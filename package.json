@@ -1,0 +1,33 @@
+{
+  "name": "leafbound",
+  "version": "0.1.0",
+  "description": "Leafbound (working name): book formatter prototype. DOCX import, print PDF and EPUB 3 export.",
+  "scripts": {
+    "build": "tsx src/cli.ts",
+    "typecheck": "tsc",
+    "samples": "tsx scripts/make-samples.ts",
+    "test": "tsx scripts/make-samples.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/crimson-pro": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "hyphen": "^1.14.1",
+    "jszip": "^3.10.2",
+    "linkedom": "^0.18.15",
+    "mammoth": "^1.13.1",
+    "pagedjs": "^0.4.3",
+    "puppeteer-core": "^26.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "docx": "^9.18.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "type": "module",
+  "private": true
+}
