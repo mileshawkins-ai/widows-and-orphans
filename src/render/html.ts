@@ -1,0 +1,177 @@
+/**
+ * Book model -> semantic HTML, shared by the print and EPUB exporters.
+ * Styles (themes) only add CSS and a few layout choices; the markup is the same,
+ * so what you see in print and in the ebook always comes from one rendering.
+ */
+import type { Block, Book, Inline, Section } from "../model/types.js";
+import { plainText } from "../model/types.js";
+import type { Theme } from "../themes/theme.js";
+
+export type Target = "print" | "epub";
+
+export interface RenderContext {
+  book: Book;
+  theme: Theme;
+  target: Target;
+  /** Optional text transform for print (e.g. soft hyphenation). */
+  hyphenate?: (text: string) => string;
+  /** Footnote numbering restarts per section; collected for EPUB endnote asides. */
+  notes: { id: string; n: number }[];
+}
+
+export function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// ------------------------------------------------------------------ inlines
+
+export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
+  let html = "";
+  for (const i of inlines) {
+    if (i.type === "line-break") html += "<br/>";
+    else if (i.type === "index-term") html += `<span class="lb-ix" data-term="${esc(i.term)}"></span>`;
+    else if (i.type === "footnote-ref") html += renderNoteRef(i.id, ctx);
+    else {
+      let t = esc(i.text);
+      if (ctx.hyphenate && !i.href) t = ctx.hyphenate(t);
+      for (const m of i.marks ?? []) {
+        if (m === "italic") t = `<em>${t}</em>`;
+        else if (m === "bold") t = `<strong>${t}</strong>`;
+        else if (m === "small-caps") t = `<span class="lb-sc">${t}</span>`;
+        else if (m === "underline") t = `<span class="lb-u">${t}</span>`;
+        else if (m === "superscript") t = `<sup>${t}</sup>`;
+        else if (m === "subscript") t = `<sub>${t}</sub>`;
+        else if (m === "strike") t = `<s>${t}</s>`;
+      }
+      if (i.href) t = `<a href="${esc(i.href)}">${t}</a>`;
+      html += t;
+    }
+  }
+  return html;
+}
+
+function renderNoteRef(id: string, ctx: RenderContext): string {
+  const note = ctx.book.footnotes[id];
+  if (!note) return "";
+  const n = ctx.notes.length + 1;
+  ctx.notes.push({ id, n });
+  if (ctx.target === "print") {
+    // Paged.js moves elements with `float: footnote` to the bottom of the page and numbers them.
+    const inner = note.blocks.map((b) => (b.type === "paragraph" ? renderInlines(b.content, ctx) : renderBlock(b, ctx))).join(" ");
+    return `<span class="lb-footnote">${inner}</span>`;
+  }
+  return `<a class="lb-noteref" epub:type="noteref" role="doc-noteref" id="ref-${esc(id)}" href="#${esc(id)}">${n}</a>`;
+}
+
+/** EPUB: footnote bodies as <aside> at the end of the section (pop-up notes in most readers). */
+export function renderNoteAsides(ctx: RenderContext): string {
+  if (ctx.target !== "epub" || ctx.notes.length === 0) return "";
+  const items = ctx.notes.map(({ id, n }) => {
+    const note = ctx.book.footnotes[id];
+    const body = note.blocks.map((b, idx) => {
+      if (b.type === "paragraph" && idx === 0) return `<p><a href="#ref-${esc(id)}">${n}.</a> ${renderInlines(b.content, ctx)}</p>`;
+      return renderBlock(b, ctx);
+    }).join("\n");
+    return `<aside class="lb-note" epub:type="footnote" role="doc-footnote" id="${esc(id)}">\n${body}\n</aside>`;
+  });
+  return `<section class="lb-notes" epub:type="footnotes">\n${items.join("\n")}\n</section>`;
+}
+
+// ------------------------------------------------------------------ blocks
+
+export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
+  const out: string[] = [];
+  let first = true; // first paragraph after a heading or scene break: no indent
+  let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
+  for (const b of blocks) {
+    if (b.type === "paragraph" && !b.role) {
+      const cls = [first ? "lb-first" : "", opening ? "lb-opening" : ""].filter(Boolean).join(" ");
+      out.push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`);
+      first = false;
+      opening = false;
+      continue;
+    }
+    out.push(renderBlock(b, ctx));
+    if (b.type === "scene-break" || b.type === "heading" || b.type === "blockquote" || b.type === "verse" || b.type === "figure" || b.type === "table" || b.type === "list") first = true;
+    if (b.type === "paragraph" || b.type === "blockquote") opening = false;
+  }
+  return out.join("\n");
+}
+
+export function renderBlock(b: Block, ctx: RenderContext): string {
+  switch (b.type) {
+    case "paragraph": {
+      const cls = b.role ? ` class="lb-${b.role}"` : "";
+      return `<p${cls}>${renderInlines(b.content, ctx)}</p>`;
+    }
+    case "heading":
+      return `<h${b.level} class="lb-h${b.level}">${renderInlines(b.content, ctx)}</h${b.level}>`;
+    case "scene-break":
+      return `<div class="lb-scene-break" role="separator" aria-label="Scene break">${ctx.theme.sceneBreak(ctx.target)}</div>`;
+    case "blockquote":
+      return `<blockquote class="lb-quote">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
+    case "verse":
+      return `<div class="lb-verse">${b.lines.map((l) => (l.length ? `<p class="lb-line">${renderInlines(l, ctx)}</p>` : `<p class="lb-stanza-break"></p>`)).join("")}</div>`;
+    case "list": {
+      const tag = b.ordered ? "ol" : "ul";
+      return `<${tag} class="lb-list">${b.items.map((it) => `<li>${it.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("")}</li>`).join("")}</${tag}>`;
+    }
+    case "table": {
+      const rows = b.rows.map((r, ri) => {
+        const cellTag = ri < b.headerRows ? "th" : "td";
+        return `<tr>${r.map((c) => `<${cellTag}${c.colSpan ? ` colspan="${c.colSpan}"` : ""}${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ""}>${c.blocks.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("<br/>")}</${cellTag}>`).join("")}</tr>`;
+      });
+      const head = rows.slice(0, b.headerRows), body = rows.slice(b.headerRows);
+      return `<table class="lb-table">${head.length ? `<thead>${head.join("")}</thead>` : ""}<tbody>${body.join("")}</tbody></table>`;
+    }
+    case "figure": {
+      const asset = ctx.book.assets[b.assetId];
+      if (!asset) return "";
+      const src = `images/${asset.fileName}`;
+      return `<figure class="lb-figure"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${b.caption ? `<figcaption>${renderInlines(b.caption, ctx)}</figcaption>` : ""}</figure>`;
+    }
+    case "page-break":
+      return `<div class="lb-page-break"></div>`;
+  }
+}
+
+// ------------------------------------------------------------------ numbers & labels
+
+const ONES = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+export function numberToWords(n: number): string {
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? "-" + ONES[n % 10] : "");
+  if (n < 1000) return ONES[Math.floor(n / 100)] + " Hundred" + (n % 100 ? " and " + numberToWords(n % 100) : "");
+  return String(n);
+}
+
+export function labelToNumber(label?: string): number | undefined {
+  if (!label) return undefined;
+  if (/^\d+$/.test(label)) return Number(label);
+  if (/^[IVXLCDM]+$/i.test(label)) {
+    const map: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    let total = 0;
+    const s = label.toUpperCase();
+    for (let i = 0; i < s.length; i++) {
+      const v = map[s[i]], next = map[s[i + 1]] ?? 0;
+      total += v < next ? -v : v;
+    }
+    return total;
+  }
+  const norm = label.toLowerCase().replace(/[\s-]+/g, " ").trim();
+  for (let n = 1; n < 200; n++) if (numberToWords(n).toLowerCase().replace(/[\s-]+/g, " ") === norm) return n;
+  return undefined;
+}
+
+export function sectionTocTitle(s: Section, theme: Theme): string {
+  if (s.kind === "chapter" || s.kind === "part") {
+    const label = theme.formatLabel(s);
+    if (label && s.title) return `${label}: ${s.title}`;
+    return label || s.title || "";
+  }
+  return s.title || "";
+}
+
+export { plainText };

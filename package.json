@@ -20,6 +20,7 @@
     "linkedom": "^0.18.15",
     "mammoth": "^1.13.1",
     "pagedjs": "^0.4.3",
+    "pdf-lib": "^1.17.1",
     "puppeteer-core": "^26.3.0"
   },
   "devDependencies": {

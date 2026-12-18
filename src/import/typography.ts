@@ -9,10 +9,10 @@ const LEFT_D = "\u201C", RIGHT_D = "\u201D", LEFT_S = "\u2018", RIGHT_S = "\u201
 export function smartenText(s: string): string {
   return s
     .replace(/\.\s?\.\s?\./g, "\u2026") // ... -> …
+    .replace(/(\d)\s*--?\s*(\d)/g, "$1\u2013$2") // 1871--1903 -> en dash range
     .replace(/\s*---\s*/g, "\u2014") // --- -> —
     .replace(/(\S)\s*--\s*(\S)/g, "$1\u2014$2") // word--word / word -- word -> —
-    .replace(/--/g, "\u2014")
-    .replace(/(\d)-(\d)/g, "$1\u2013$2"); // 1990-1995 -> en dash
+    .replace(/--/g, "\u2014");
 }
 
 /** Convert straight quotes; `prev` is the character before the string (for run boundaries). */

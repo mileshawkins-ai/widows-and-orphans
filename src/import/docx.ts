@@ -43,6 +43,8 @@ const STYLE_MAP = [
   "p[style-name='Epigraph'] => p.lb-epigraph:fresh",
   "p[style-name='Dedication'] => p.lb-dedication:fresh",
   "p[style-name='LB Center'] => p.lb-center:fresh",
+  "p[style-name='Image Caption'] => p.lb-caption:fresh",
+  "p[style-name='Caption'] => p.lb-caption:fresh",
   "p[style-name='LB Right'] => p.lb-right:fresh",
   "small-caps => span.lb-sc",
   "u => span.lb-u",
@@ -257,6 +259,12 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
     }
     if (tag === "hr") { sec.blocks.push({ type: "scene-break" }); sceneBreaks++; continue; }
 
+    // Captions (Word "Caption" style) attach to the picture just before them.
+    const lastBlock = sec.blocks[sec.blocks.length - 1];
+    if (cls.includes("lb-caption") && lastBlock?.type === "figure") {
+      lastBlock.caption = inlinesFrom(Array.from(node.childNodes), smart);
+      continue;
+    }
     if (tag === "table") tables++;
     const blocks = blocksFrom([node], smart);
     sec.blocks.push(...blocks);
