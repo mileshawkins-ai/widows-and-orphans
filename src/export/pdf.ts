@@ -54,7 +54,7 @@ export interface PdfResult {
 export async function exportPdf(input: Book, opts: PdfOptions): Promise<PdfResult> {
   const book = prepareBook(input);
   const { theme, trim } = opts;
-  const dir = opts.keepHtmlDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "leafbound-pdf-"));
+  const dir = opts.keepHtmlDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "widows-and-orphans-pdf-"));
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });
   fs.mkdirSync(path.join(dir, "images"), { recursive: true });
   for (const f of theme.fonts) fs.copyFileSync(f.file, path.join(dir, "fonts", fontFileName(f)));
@@ -202,7 +202,7 @@ async function loadHyphenator(lang: string): Promise<((t: string) => string) | u
 }
 
 export function findBrowser(): string {
-  const env = process.env.LEAFBOUND_BROWSER;
+  const env = process.env.WIDOWS_ORPHANS_BROWSER;
   const candidates = [
     env,
     "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge",
@@ -214,7 +214,7 @@ export function findBrowser(): string {
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
   ].filter(Boolean) as string[];
   const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error("No Chrome, Chromium or Edge found. Set LEAFBOUND_BROWSER to its path.");
+  if (!found) throw new Error("No Chrome, Chromium or Edge found. Set WIDOWS_ORPHANS_BROWSER to its path.");
   return found;
 }
 
@@ -223,8 +223,8 @@ async function setPdfMetadata(raw: Uint8Array, book: Book): Promise<Uint8Array> 
   doc.setTitle(book.meta.title);
   doc.setAuthor(book.meta.author);
   if (book.meta.subtitle) doc.setSubject(book.meta.subtitle);
-  doc.setCreator("Leafbound");
-  doc.setProducer("Leafbound (Paged.js + Chromium)");
+  doc.setCreator("Widows and Orphans");
+  doc.setProducer("Widows and Orphans (Paged.js + Chromium)");
   doc.setLanguage(book.meta.language);
   return doc.save();
 }

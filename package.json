@@ -1,7 +1,7 @@
 {
-  "name": "leafbound",
+  "name": "widows-and-orphans",
   "version": "0.1.0",
-  "description": "Leafbound (working name): book formatter prototype. DOCX import, print PDF and EPUB 3 export.",
+  "description": "Widows and Orphans: book formatter prototype. DOCX import, print PDF and EPUB 3 export.",
   "scripts": {
     "build": "tsx src/cli.ts",
     "typecheck": "tsc",

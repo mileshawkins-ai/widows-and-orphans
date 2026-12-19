@@ -1,4 +1,4 @@
-# Leafbound (working name)
+# Widows and Orphans
 
 A book-formatting app for authors: import a Word manuscript, choose a book style,
 and export a print-ready PDF and a valid EPUB 3 ebook from the same source.
@@ -47,7 +47,7 @@ npx tsx src/cli.ts samples/the-salt-road-styled.docx --style meridian --trim 5x8
 EPUBCHECK_JAR=/path/to/epubcheck.jar npm run samples   # builds and checks every sample
 ```
 
-Set `LEAFBOUND_BROWSER` if Chrome/Edge is installed somewhere unusual.
+Set `WIDOWS_ORPHANS_BROWSER` if Chrome/Edge is installed somewhere unusual.
 
 ## Samples
 

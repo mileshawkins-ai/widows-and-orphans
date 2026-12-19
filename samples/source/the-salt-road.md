@@ -159,7 +159,7 @@ The road was still open. She stepped onto it.
 
 # Acknowledgements
 
-This is a sample text written to test the Leafbound formatting pipeline. Any resemblance to real places, lighthouses, or grandfathers is coincidental.
+This is a sample text written to test the Widows and Orphans formatting pipeline. Any resemblance to real places, lighthouses, or grandfathers is coincidental.
 
 # About the Author
 

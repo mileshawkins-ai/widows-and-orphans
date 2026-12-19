@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Leafbound command line (prototype).
+ * Widows and Orphans command line (prototype).
  *
  *   npx tsx src/cli.ts <manuscript.docx> [--style harbour|meridian] [--trim 5x8|5.25x8|5.5x8.5|6x9]
  *                      [--out <dir>] [--pdf] [--epub] [--keep-html] [--isbn <isbn>] [--json]
@@ -22,7 +22,7 @@ const flag = (name: string) => process.argv.includes(`--${name}`);
 
 const input = process.argv[2];
 if (!input || input.startsWith("--")) {
-  console.log(`Usage: leafbound <manuscript.docx> [--style ${Object.keys(themes).join("|")}] [--trim ${Object.keys(TRIM_SIZES).join("|")}] [--out dir] [--pdf] [--epub]`);
+  console.log(`Usage: widows-and-orphans <manuscript.docx> [--style ${Object.keys(themes).join("|")}] [--trim ${Object.keys(TRIM_SIZES).join("|")}] [--out dir] [--pdf] [--epub]`);
   process.exit(1);
 }
 

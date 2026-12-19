@@ -125,7 +125,7 @@ ${body}
     <meta property="schema:accessibilityFeature">readingOrder</meta>
     <meta property="schema:accessibilityHazard">none</meta>
     <meta property="schema:accessibilitySummary">Reflowable text with a structured table of contents and semantic chapter markup.</meta>
-    <meta name="generator" content="Leafbound"/>
+    <meta name="generator" content="Widows and Orphans"/>
   </metadata>
   <manifest>
     ${manifest.join("\n    ")}

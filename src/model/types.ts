@@ -1,5 +1,5 @@
 /**
- * Leafbound book model.
+ * Widows and Orphans book model.
  *
  * One source of truth for every output (print PDF, EPUB, and later the editor).
  * Importers produce a Book; exporters consume it. Nothing in here knows about

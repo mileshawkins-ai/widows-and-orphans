@@ -1,6 +1,6 @@
 ---
 title: Field Notes from Aldwick
-subtitle: A Feature Test for Leafbound
+subtitle: A Feature Test for Widows and Orphans
 author: Imogen Thale
 lang: en-GB
 ---
