@@ -6,10 +6,11 @@ Windows first, macOS and Linux too.
 
 ## Download (Windows)
 
-Installers are built automatically by GitHub Actions. Open the repository's
-**Releases** page and download `Widows-and-Orphans-Setup-<version>.exe`. The app is
-not code-signed yet, so Windows SmartScreen may say "Windows protected your PC":
-click **More info**, then **Run anyway**.
+Every push to `main` builds a Windows installer with GitHub Actions. Open the
+repository's **Actions** tab, pick the latest green "Windows app" run, and download
+**Widows-and-Orphans-Windows-installer** under *Artifacts* (a .zip holding the
+`Setup .exe`). The app is not code-signed yet, so Windows SmartScreen may say
+"Windows protected your PC": click **More info**, then **Run anyway**.
 
 ## The desktop app (`app/`)
 
