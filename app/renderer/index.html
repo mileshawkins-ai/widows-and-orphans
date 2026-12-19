@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' file:; img-src 'self' file: data:; frame-src file:;" />
+<title>Widows and Orphans</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span class="wordmark">Widows <i>&amp;</i> Orphans</span></div>
+  <div class="controls" id="controls" hidden>
+    <div class="segmented" id="mode" role="tablist" aria-label="Preview">
+      <button role="tab" data-mode="print" aria-selected="true">Print</button>
+      <button role="tab" data-mode="ebook" aria-selected="false">Ebook</button>
+    </div>
+    <label class="field">Trim <select id="trim"></select></label>
+    <div class="zoom" id="zoom-box">
+      <button id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+      <span id="zoom-label">100%</span>
+      <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="ghost" id="open">Open manuscript&hellip;</button>
+    <button class="primary" id="export-pdf" disabled>Export PDF</button>
+    <button class="primary" id="export-epub" disabled>Export EPUB</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar" id="sidebar" hidden>
+    <section class="panel">
+      <h2>Book</h2>
+      <label class="stack">Title <input id="meta-title" /></label>
+      <label class="stack">Subtitle <input id="meta-subtitle" placeholder="Optional" /></label>
+      <label class="stack">Author <input id="meta-author" /></label>
+    </section>
+    <section class="panel">
+      <h2>Style</h2>
+      <div id="styles" class="style-list"></div>
+    </section>
+    <section class="panel grow">
+      <h2>Contents</h2>
+      <ol id="sections" class="section-list"></ol>
+    </section>
+  </aside>
+
+  <section class="stage" id="stage">
+    <div class="welcome" id="welcome">
+      <div class="drop" id="drop">
+        <div class="drop-mark" aria-hidden="true"></div>
+        <h1>Turn a manuscript into a book</h1>
+        <p>Drop a Word document (.docx) here, or</p>
+        <button class="primary large" id="open-big">Open manuscript&hellip;</button>
+        <p class="hint">Chapters, parts, scene breaks, italics and footnotes are found automatically.<br/>Nothing is changed in your original file.</p>
+      </div>
+    </div>
+    <iframe id="preview" title="Book preview" hidden></iframe>
+    <div class="busy" id="busy" hidden><div class="spinner"></div><span id="busy-text">Setting pages&hellip;</span></div>
+  </section>
+</main>
+
+<footer class="statusbar">
+  <span id="status">Ready.</span>
+  <span id="stats"></span>
+</footer>
+
+<div class="toast" id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

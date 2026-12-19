@@ -1,15 +1,20 @@
 {
   "name": "widows-and-orphans",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Widows and Orphans: book formatter prototype. DOCX import, print PDF and EPUB 3 export.",
   "scripts": {
     "build": "tsx src/cli.ts",
     "typecheck": "tsc",
     "samples": "tsx scripts/make-samples.ts",
-    "test": "tsx scripts/make-samples.ts"
+    "test": "tsx scripts/make-samples.ts",
+    "app:build": "node scripts/build-app.mjs",
+    "app": "node scripts/build-app.mjs && electron .",
+    "dist:win": "node scripts/build-app.mjs && electron-builder --win --publish never",
+    "dist:mac": "node scripts/build-app.mjs && electron-builder --mac --publish never",
+    "dist:linux": "node scripts/build-app.mjs && electron-builder --linux --publish never"
   },
   "keywords": [],
-  "author": "",
+  "author": "Paul",
   "license": "UNLICENSED",
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
@@ -20,15 +25,75 @@
     "linkedom": "^0.18.15",
     "mammoth": "^1.13.1",
     "pagedjs": "^0.4.3",
-    "pdf-lib": "^1.17.1",
-    "puppeteer-core": "^26.3.0"
+    "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "docx": "^9.18.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   },
   "type": "module",
-  "private": true
+  "private": true,
+  "main": "dist/app/main.mjs",
+  "productName": "Widows and Orphans",
+  "build": {
+    "appId": "com.widowsandorphans.app",
+    "productName": "Widows and Orphans",
+    "copyright": "Copyright © 2026",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/app/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "fileAssociations": [
+      {
+        "ext": "docx",
+        "name": "Word manuscript",
+        "role": "Viewer"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Widows-and-Orphans-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Widows and Orphans"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "icon": "build/icon.png"
+    }
+  }
 }

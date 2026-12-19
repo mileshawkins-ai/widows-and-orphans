@@ -4,8 +4,27 @@ A book-formatting app for authors: import a Word manuscript, choose a book style
 and export a print-ready PDF and a valid EPUB 3 ebook from the same source.
 Windows first, macOS and Linux too.
 
-This repository currently holds the **prototype pipeline** that the desktop app will
-be built on:
+## Download (Windows)
+
+Installers are built automatically by GitHub Actions. Open the repository's
+**Releases** page and download `Widows-and-Orphans-Setup-<version>.exe`. The app is
+not code-signed yet, so Windows SmartScreen may say "Windows protected your PC":
+click **More info**, then **Run anyway**.
+
+## The desktop app (`app/`)
+
+- Open a Word manuscript (button, Ctrl+O, drag and drop, or "Open with").
+- Sidebar: edit title, subtitle and author; pick a style; jump to any chapter.
+- Live preview of the printed book as facing pages, or of the ebook on a phone-sized screen.
+- Trim size picker, zoom, Export PDF (Ctrl+P) and Export EPUB (Ctrl+E).
+- PDF export uses the app's own Chromium, so no browser needs to be installed.
+
+Develop: `npm run app` (build and launch). Package: `npm run dist:win` (or `dist:mac`,
+`dist:linux`). Smoke test: `xvfb-run node scripts/smoke-app.mjs samples/features.docx out/smoke`.
+
+## The engine
+
+The engine the app is built on:
 
 ```
 DOCX ──► book model ──► HTML renderer ──┬─► print PDF  (Paged.js in Chromium)
@@ -47,7 +66,7 @@ npx tsx src/cli.ts samples/the-salt-road-styled.docx --style meridian --trim 5x8
 EPUBCHECK_JAR=/path/to/epubcheck.jar npm run samples   # builds and checks every sample
 ```
 
-Set `WIDOWS_ORPHANS_BROWSER` if Chrome/Edge is installed somewhere unusual.
+For the command line, set `WIDOWS_ORPHANS_BROWSER` if Chrome/Edge is installed somewhere unusual.
 
 ## Samples
 
@@ -58,8 +77,7 @@ in both styles and several trim sizes.
 
 ## Roadmap
 
-1. Desktop shell (Electron; reuses its Chromium for PDF so there is nothing extra
-   to install) with live preview of print pages and ebook.
+1. ~~Desktop shell with live preview~~ (done in 0.2).
 2. WYSIWYG editor (TipTap/ProseMirror) on the same book model; style picker;
    chapter list with drag-and-drop; front/back matter templates.
 3. Print polish: facing-page balancing, baseline grid, bleed and images, roman
