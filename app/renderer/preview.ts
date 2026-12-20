@@ -13,6 +13,10 @@ let rendering = false;
 let again = false;
 let zoom = 1;
 let page = 1;
+/** The page strip under the preview: open or closed, and its height. */
+let stripOpen = localStorage.getItem("strip-open") !== "false";
+let stripH = Number(localStorage.getItem("strip-h")) || 130;
+const stripHeight = () => (stripOpen && mode() === "print" ? stripH : 0);
 /** Where the caret is (section and block): kept in view, also after each new layout. */
 let target: { id: string; block: number } | null = null;
 
@@ -37,7 +41,42 @@ export function initPreview() {
   $("zoom-out").onclick = () => setZoom(zoom / 1.15);
   $("zoom-fit").onclick = () => setZoom(1);
   window.addEventListener("message", onMessage);
+  $("strip-toggle").onclick = () => { stripOpen = !stripOpen; localStorage.setItem("strip-open", String(stripOpen)); applyStrip(); };
+  initStripSplitter();
   renderViewButtons();
+  applyStrip();
+}
+
+function applyStrip() {
+  $("strip-toggle").setAttribute("aria-pressed", String(stripOpen));
+  const h = stripHeight();
+  $("strip-split").hidden = h === 0;
+  $("strip-split").style.bottom = `${h}px`;
+  post({ type: "wao-strip", height: h });
+}
+
+/** Drag the line above the page strip to make it taller or shorter. */
+function initStripSplitter() {
+  const el = $("strip-split");
+  el.addEventListener("pointerdown", (e) => {
+    el.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = stripH;
+    document.body.classList.add("resizing-v");
+    const move = (ev: PointerEvent) => {
+      const max = Math.max(90, ($("stage").clientHeight * 0.6));
+      stripH = Math.round(Math.min(max, Math.max(70, h0 + (y0 - ev.clientY))));
+      applyStrip();
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing-v");
+      localStorage.setItem("strip-h", String(stripH));
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  });
+  el.addEventListener("dblclick", () => { stripOpen = false; localStorage.setItem("strip-open", "false"); applyStrip(); });
 }
 
 export function setView(v: View) {
@@ -52,6 +91,8 @@ export function setView(v: View) {
 function renderViewButtons() {
   document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
   $("pager").hidden = S.view === "ebook";
+  $("strip-toggle").hidden = S.view === "ebook";
+  applyStrip();
 }
 
 function setZoom(z: number) {
@@ -71,7 +112,7 @@ export async function refresh() {
   try {
     const url = unwrap(await wao.preview(mode()));
     const next = frames[1 - active];
-    const q = mode() === "print" ? `?view=${S.view}&page=${page}&zoom=${zoom}` : "";
+    const q = mode() === "print" ? `?view=${S.view}&page=${page}&zoom=${zoom}&strip=${stripHeight()}` : "";
     next.dataset.token = String(my);
     next.src = url + q;
   } catch (e) {
@@ -102,6 +143,13 @@ function onMessage(e: MessageEvent) {
     if (target) post({ type: "wao-reveal", ...target });
     stats();
     if (again) refresh();
+    return;
+  }
+  // Layout facts come from the newest frame, before it is swapped in.
+  if (d.type === "wao-breaks" || d.type === "wao-sections") {
+    if (frames[fromNext].dataset.token !== String(token)) return;
+    if (d.type === "wao-breaks") S.pageBreaks = d.breaks;
+    else { S.sectionPages = d.sections; emit("layout"); }
     return;
   }
   if (fromNext !== active) return;

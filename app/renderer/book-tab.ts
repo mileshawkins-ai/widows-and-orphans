@@ -5,7 +5,7 @@
  */
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
-import { $, S, changed, emit, esc, h, on, settings, toast, unwrap, wao } from "./state.js";
+import { $, S, changed, emit, esc, h, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
 
 const LANGUAGES: [string, string][] = [
   ["en-GB", "English (UK)"], ["en-US", "English (US)"], ["en-AU", "English (Australia)"], ["en-CA", "English (Canada)"],
@@ -21,8 +21,24 @@ const RULES: { id: ChapterStartRule; name: string; note: string }[] = [
 ];
 
 export function initBookTab() {
-  on("book-opened", render);
+  on("book-opened", async () => { await loadDefaults(); render(); });
+  // A new style or trim size changes the style's own size and spacing.
+  let seen = "";
+  onSynced(async () => {
+    if (!S.book) return;
+    const key = `${settings().style}|${settings().trim}`;
+    if (key === seen) return;
+    const first = !seen;
+    seen = key;
+    if (first) return;
+    await loadDefaults();
+    render();
+  });
   on("pages", marginCheck);
+}
+
+async function loadDefaults() {
+  try { styleDefaults = unwrap(await wao.styleDefaults()); } catch { styleDefaults = null; }
 }
 
 function section(title: string, ...kids: (Node | null)[]) {
@@ -109,18 +125,21 @@ function render() {
     for (const t of S.options.trims.filter((x) => x.group === group)) og.append(h("option", { value: t.id, selected: t.id === st.trim }, `${t.label}${t.hardcover ? " \u00B7 hardcover too" : ""}`));
     trim.append(og);
   }
-  trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; render(); changed(); };
+  trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; changed(); };
 
-  const fontAuto = h("input", { type: "checkbox", checked: st.fontSize === undefined }) as HTMLInputElement;
-  const font = h("input", { type: "number", min: 8, max: 16, step: 0.25, value: st.fontSize ?? "", disabled: st.fontSize === undefined, class: "narrow" }) as HTMLInputElement;
-  fontAuto.onchange = () => { st.fontSize = fontAuto.checked ? undefined : 11; render(); changed(); };
-  font.onchange = () => { const v = Number(font.value); if (v >= 7 && v <= 18) { st.fontSize = v; changed(); } };
-
-  const lhAuto = h("input", { type: "checkbox", checked: st.lineHeight === undefined }) as HTMLInputElement;
-  const lh = h("input", { type: "range", min: 1.1, max: 1.8, step: 0.02, value: st.lineHeight ?? 1.38, disabled: st.lineHeight === undefined }) as HTMLInputElement;
-  const lhLabel = h("span", { class: "range-val" }, st.lineHeight ? st.lineHeight.toFixed(2) : "style");
-  lhAuto.onchange = () => { st.lineHeight = lhAuto.checked ? undefined : 1.38; render(); changed(); };
-  lh.oninput = () => { st.lineHeight = Number(lh.value); lhLabel.textContent = st.lineHeight.toFixed(2); changed(900); };
+  const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
+  const fontSlider = markedSlider({
+    min: 8, max: 14, step: 0.25, unit: "pt", value: st.fontSize, styleValue: defaults.fontSize,
+    marks: [9, 10, 10.5, 11, 11.5, 12, 13, 14].map((v) => ({ v, label: String(v) })),
+    limits: [6, 24],
+    onChange: (v) => { st.fontSize = v; changed(900); },
+  });
+  const lhSlider = markedSlider({
+    min: 1.1, max: 1.8, step: 0.01, unit: "\u00D7", value: st.lineHeight, styleValue: defaults.lineHeight, digits: 2,
+    marks: [{ v: 1.2, label: "1.2" }, { v: 1.3, label: "1.3" }, { v: 1.4, label: "1.4" }, { v: 1.5, label: "1.5" }, { v: 1.6, label: "1.6" }],
+    limits: [1, 2.5],
+    onChange: (v) => { st.lineHeight = v; changed(900); },
+  });
 
   const t = TRIM_SIZES[st.trim];
   const m = st.margins ?? t.margins;
@@ -134,8 +153,8 @@ function render() {
 
   root.append(section("Print settings",
     h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)"), trim, h("small", {}, "Every paperback size KDP offers. Sizes marked \u201Chardcover too\u201D also work for KDP hardcovers.")),
-    h("div", { class: "pf" }, h("span", {}, "Type size"), h("div", { class: "pf-row" }, h("label", { class: "check" }, fontAuto, " Style's size"), h("span", { class: "spacer" }), font, h("span", { class: "muted" }, "pt"))),
-    h("div", { class: "pf" }, h("span", {}, "Line spacing"), h("div", { class: "pf-row" }, h("label", { class: "check" }, lhAuto, " Style's spacing"), lh, lhLabel)),
+    h("div", { class: "pf" }, h("span", {}, "Type size"), fontSlider, h("small", {}, "Most novels use 10.5\u201312 pt; large print starts at 14 pt.")),
+    h("div", { class: "pf" }, h("span", {}, "Line spacing"), lhSlider, h("small", {}, "Multiple of the type size. Books usually sit between 1.3 and 1.45.")),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
       h("label", { class: "check" }, mAuto, " Recommended for this trim size"),
       h("div", { class: "pf-row four" }, marginInput("top", "Top"), marginInput("bottom", "Bottom"), marginInput("inside", "Inside"), marginInput("outside", "Outside")),
@@ -156,6 +175,66 @@ function render() {
     h("label", { class: "check" }, auto, " Number chapters and parts automatically, in order"),
   ));
   marginCheck();
+}
+
+// ------------------------------------------------------------------ marked slider
+
+/** The style's own size and spacing for this book (shown when nothing is overridden). */
+let styleDefaults: { fontSize: number; lineHeight: number } | null = null;
+
+interface SliderOpts {
+  min: number; max: number; step: number; unit: string; digits?: number;
+  /** Current override, or undefined to follow the style. */
+  value: number | undefined;
+  styleValue: number;
+  marks: { v: number; label: string }[];
+  /** Range the number box accepts (wider than the slider). */
+  limits: [number, number];
+  onChange: (v: number | undefined) => void;
+}
+
+/**
+ * A slider with labelled marks at the usual values (it snaps to them when close),
+ * a number box to type any value, and a way back to the style's own setting.
+ */
+function markedSlider(o: SliderOpts) {
+  const fmt = (v: number) => (o.digits ? v.toFixed(o.digits) : String(Math.round(v * 100) / 100));
+  const listId = `marks-${Math.random().toString(36).slice(2, 7)}`;
+  const range = h("input", { type: "range", min: o.min, max: o.max, step: o.step, list: listId, value: o.value ?? o.styleValue }) as HTMLInputElement;
+  const num = h("input", { type: "number", min: o.limits[0], max: o.limits[1], step: o.step, class: "narrow", value: o.value !== undefined ? fmt(o.value) : "", placeholder: fmt(o.styleValue) }) as HTMLInputElement;
+  const reset = h("button", { class: "link", title: "Use the style's setting again" }, "Style default");
+  const wrap = h("div", { class: "mslider" + (o.value === undefined ? " is-default" : "") });
+  const set = (v: number | undefined) => {
+    wrap.classList.toggle("is-default", v === undefined);
+    range.value = String(v ?? o.styleValue);
+    num.value = v === undefined ? "" : fmt(v);
+    reset.hidden = v === undefined;
+    o.onChange(v);
+  };
+  range.addEventListener("input", () => {
+    let v = Number(range.value);
+    const near = o.marks.find((m) => Math.abs(m.v - v) <= o.step * 1.5 + 0.001);
+    if (near) v = near.v;
+    set(v);
+  });
+  num.addEventListener("change", () => {
+    const v = Number(num.value);
+    if (!num.value.trim()) set(undefined);
+    else if (v >= o.limits[0] && v <= o.limits[1]) set(v);
+    else num.value = o.value !== undefined ? fmt(o.value) : "";
+  });
+  reset.addEventListener("click", () => set(undefined));
+  reset.hidden = o.value === undefined;
+  const pct = (v: number) => ((v - o.min) / (o.max - o.min)) * 100;
+  const ticks = h("div", { class: "ms-marks" }, ...o.marks.map((m) =>
+    h("button", { class: "ms-mark", style: `left: ${pct(m.v)}%`, title: `${m.label} ${o.unit}`, onclick: () => set(m.v) }, m.label)));
+  const styleMark = h("span", { class: "ms-style", style: `left: ${pct(Math.min(o.max, Math.max(o.min, o.styleValue)))}%`, title: `Style default: ${fmt(o.styleValue)} ${o.unit}` });
+  wrap.append(
+    h("datalist", { id: listId }, ...o.marks.map((m) => h("option", { value: m.v }))),
+    h("div", { class: "ms-row" }, h("div", { class: "ms-track" }, range, styleMark, ticks), num, h("span", { class: "muted" }, o.unit)),
+    reset,
+  );
+  return wrap;
 }
 
 /** KDP's minimum margins for the current page count. */

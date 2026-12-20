@@ -121,3 +121,31 @@ export function bookStart(book: Book, index: number): StartPage {
   if (rule === "first-right") return n === 0 ? "right" : "either";
   return n % 2 === 0 ? "right" : "left"; // alternate
 }
+
+/**
+ * Move a section (with its children) to just before another section, or to the end
+ * of its group (before = null), at the given depth. Used by drag and drop.
+ */
+export function moveTo(sections: Section[], index: number, beforeId: string | null, depth: number): Section[] | null {
+  const d = fixDepths(sections);
+  const [s, e] = subtreeRange(d, index);
+  const moving = d.slice(s, e);
+  if (beforeId && moving.some((x) => x.id === beforeId)) return null; // into itself
+  const shift = depth - d[s].depth!;
+  const block = moving.map((x) => ({ ...x, depth: Math.max(0, x.depth! + shift) }));
+  const rest = [...d.slice(0, s), ...d.slice(e)];
+  let at: number;
+  if (beforeId) at = rest.findIndex((x) => x.id === beforeId);
+  else {
+    at = -1;
+    rest.forEach((x, i) => { if (x.matter === d[s].matter) at = i + 1; });
+    if (at < 0) return null;
+  }
+  if (at < 0) return null;
+  // Stay within the section's own group (front, body or back matter).
+  const before = rest[at - 1], after = rest[at];
+  if ((before?.matter ?? d[s].matter) !== d[s].matter && (after?.matter ?? d[s].matter) !== d[s].matter) return null;
+  const out = [...rest.slice(0, at), ...block, ...rest.slice(at)];
+  if (out.every((x, i) => x.id === d[i].id && x.depth === d[i].depth)) return null;
+  return fixDepths(out);
+}

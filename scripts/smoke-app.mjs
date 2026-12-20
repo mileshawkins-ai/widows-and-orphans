@@ -44,6 +44,11 @@ try {
   check((await page.$$("#nav .row")).length > 5, "navigator lists the sections");
   check(/Page \d+ of \d+/.test(await pageInfo()), "single-page preview is the default");
   await shot("1-three-panels-single-page");
+  const marks = await page.evaluate(() => ({ lines: document.querySelectorAll("#editor .pb-line").length, ticks: document.querySelectorAll("#editor .pb-tick").length }));
+  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
+    console.log("split fragments:", await fr.evaluate(() => [...document.querySelectorAll(".pagedjs_page_content")].map((a) => { const el = a.querySelector("[data-wb]"); return el ? el.dataset.wb + (el.hasAttribute("data-split-from") ? "*" : "") : "-"; }).join(" ")).catch((e) => String(e)));
+  }
+  check(marks.lines + marks.ticks > 0, `editor marks print page breaks (${marks.ticks} mid-paragraph, ${marks.lines} between paragraphs)`);
 
   // Editor: type into the open chapter; the preview follows.
   let done = nextLayout();
@@ -57,6 +62,23 @@ try {
   await page.keyboard.down("Shift"); for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft"); await page.keyboard.up("Shift");
   await page.click("#tb-italic");
   check(await page.$("#editor .manuscript em"), "toolbar italic applies");
+  await page.click("#tb-indent");
+  check(await page.$('#editor .manuscript p[data-indent="1"]'), "toolbar indent indents the paragraph");
+  await page.click("#tb-outdent");
+  check(!(await page.$('#editor .manuscript p[data-indent]')), "toolbar unindent takes it back");
+
+  // Page strip under the preview: a thumbnail per page, the shown page marked.
+  const strip = async () => {
+    for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
+      const r = await fr.evaluate(() => { const s = document.getElementById("wao-strip"); return s ? { thumbs: s.querySelectorAll(".wao-th").length, on: s.querySelectorAll(".wao-th-on").length, shown: s.style.display } : null; }).catch(() => null);
+      if (r && r.thumbs) return r;
+    }
+    return null;
+  };
+  const st1 = await strip();
+  check(st1 && st1.thumbs > 10 && st1.on >= 1 && st1.shown !== "none", `page strip shows ${st1?.thumbs} thumbnails with the current page marked`);
+  const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelectorAll(".start-ico rect").length));
+  check(icons.includes(1) && icons.includes(2), "navigator shows one-page and two-page start icons");
 
   // Navigator: hover shows the arrows; nest a chapter inside a part, then move it.
   const rows = await page.$$("#nav .row.kind-chapter");
@@ -74,11 +96,25 @@ try {
   check(Number(await depthOf(1)) === Number(before), "outdent takes it out again");
   const names = () => page.$$eval("#nav .row.kind-chapter .name", (els) => els.map((e) => e.textContent));
   const n0 = await names();
-  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector('[aria-label="Move up"]').click());
+  // Drag the second chapter by its handle above the first.
+  const grip = await page.$$("#nav .row.kind-chapter");
+  await grip[1].hover();
+  const gb = await (await grip[1].$(".grip")).boundingBox();
+  const tb = await grip[0].boundingBox();
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(gb.x + 40, tb.y + 6, { steps: 8 });
+  await shot("2b-navigator-dragging");
+  await page.mouse.up();
   await sleep(300);
   const n1 = await names();
-  check(n1[0] === n0[1] && n1[1] === n0[0], "move up swaps two chapters");
-  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[0].querySelector('[aria-label="Move down"]').click());
+  check(n1[0] === n0[1] && n1[1] === n0[0], "dragging the handle moves a chapter up");
+  // Keyboard alternative: Alt+Down moves it back.
+  await page.focus("#nav .row.kind-chapter");
+  await page.keyboard.down("Alt"); await page.keyboard.press("ArrowDown"); await page.keyboard.up("Alt");
+  await sleep(300);
+  const n2 = await names();
+  check(n2[0] === n0[0] && n2[1] === n0[1], "Alt+Down moves it back");
   await done; await idle();
 
   // Entry settings: start the second chapter on a left-hand page.
@@ -113,7 +149,14 @@ try {
   await page.evaluate(() => { const sel = [...document.querySelectorAll("#book-tab select")].find((s) => [...s.options].some((o) => o.value === "6x9")); sel.value = "6x9"; sel.dispatchEvent(new Event("change")); });
   console.log("pages at 6x9:", await done);
   await idle();
+  await sleep(500);
+  done = nextLayout();
+  await page.evaluate(() => { const n = document.querySelector("#book-tab .mslider input[type=number]"); n.value = "11.5"; n.dispatchEvent(new Event("change")); });
+  console.log("pages at 11.5 pt:", await done);
+  await idle();
+  check(await page.$eval("#book-tab .mslider input[type=range]", (r) => r.value) === "11.5", "type size slider follows the typed size");
   await page.evaluate(() => document.querySelector("#book-tab details:nth-of-type(3)")?.scrollIntoView());
+  await page.evaluate(() => document.getElementById("book-tab").scrollBy(0, -40));
   await shot("6-book-tab");
 
   // Styles tab: customise a template and change its heading component.
@@ -135,12 +178,29 @@ try {
   await page.click('#tabs [data-tab="contents-tab"]');
   const saved = await page.evaluate(() => window.wao.saveProject(false));
   check(saved.ok && saved.value.saved && fs_exists(saved.value.path), "project saves");
+  await page.click("#export-menu");
+  check((await page.$$('[role="menu"] [role="menuitem"]')).length === 3, "Export caret opens a three-item menu");
+  await shot("8a-export-menu");
+  await page.keyboard.press("Escape");
+  const all = await page.evaluate(() => window.wao.exportAll());
+  console.log("export all:", JSON.stringify(all));
+  check(all.ok && all.value.length === 2 && all.value.every((r) => r.saved && true), "Export all writes the PDF and the EPUB");
+  for (const r of all.value) check(fs_exists(r.path), `exported ${path.basename(r.path)}`);
   const pdf = await page.evaluate(() => window.wao.exportPdf());
   const epub = await page.evaluate(() => window.wao.exportEpub());
   console.log("export pdf:", JSON.stringify(pdf), "\nexport epub:", JSON.stringify(epub));
   check(pdf.ok && pdf.value.saved, "PDF exports");
   check(epub.ok && epub.value.saved, "EPUB exports");
   await shot("8-final");
+  // A paragraph that runs over a page break gets a small inline tick at the break.
+  let ticked = false;
+  for (const row of await page.$$("#nav .row.kind-chapter")) {
+    await row.click(); await sleep(700);
+    const t = await page.$("#editor .pb-tick");
+    if (t) { await t.evaluate((e) => e.scrollIntoView({ block: "center" })); ticked = true; break; }
+  }
+  check(ticked, "a page break inside a paragraph is marked in the text");
+  await shot("9-page-break-markers");
 } finally {
   await browser.disconnect();
   proc.kill();

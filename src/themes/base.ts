@@ -11,6 +11,7 @@ html { -webkit-font-smoothing: antialiased; }
 body { margin: 0; padding: 0; font-kerning: normal; font-variant-ligatures: common-ligatures; }
 p { margin: 0; text-indent: 1.2em; text-align: justify; ${print ? "orphans: 2; widows: 2; hyphens: manual;" : "hyphens: auto; -webkit-hyphens: auto; adobe-hyphenate: auto;"} }
 p.lb-first { text-indent: 0; }
+p.lb-indent-1 { margin-left: 2em; } p.lb-indent-2 { margin-left: 4em; } p.lb-indent-3 { margin-left: 6em; } p.lb-indent-4 { margin-left: 8em; }
 p.lb-centered { text-align: center; text-indent: 0; }
 p.lb-right { text-align: right; text-indent: 0; }
 p.lb-signature, p.lb-attribution { text-align: right; text-indent: 0; font-style: italic; }

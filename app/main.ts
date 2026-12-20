@@ -214,11 +214,11 @@ function outputDir() {
   return path.dirname(projectPath || sourcePath || path.join(app.getPath("documents"), "x"));
 }
 
-async function exportPdfFile(): Promise<ExportResult> {
+async function exportPdfFile(target?: string): Promise<ExportResult> {
   if (!book) throw new Error("No manuscript open.");
   const theme = currentTheme();
   const trim = TRIM_SIZES[book.settings!.trim];
-  const filePath = await askSavePath({
+  const filePath = target ?? await askSavePath({
     title: "Export print PDF",
     defaultPath: path.join(outputDir(), `${safeName(book.meta.title)} (${trim.id} ${theme.name}).pdf`),
     filters: [{ name: "PDF", extensions: ["pdf"] }],
@@ -244,9 +244,9 @@ async function exportPdfFile(): Promise<ExportResult> {
   }
 }
 
-async function exportEpubFile(): Promise<ExportResult> {
+async function exportEpubFile(target?: string): Promise<ExportResult> {
   if (!book) throw new Error("No manuscript open.");
-  const filePath = await askSavePath({
+  const filePath = target ?? await askSavePath({
     title: "Export ebook (EPUB)",
     defaultPath: path.join(outputDir(), `${safeName(book.meta.title)}.epub`),
     filters: [{ name: "EPUB ebook", extensions: ["epub"] }],
@@ -255,6 +255,21 @@ async function exportEpubFile(): Promise<ExportResult> {
   const forEpub = book.meta.ebookIsbn ? { ...book, meta: { ...book.meta, identifier: `urn:isbn:${book.meta.ebookIsbn.replace(/[-\s]/g, "")}` } } : book;
   fs.writeFileSync(filePath, await exportEpub(forEpub, { theme: currentTheme() }));
   return { saved: true, path: filePath };
+}
+
+/** Export all: choose where once; the PDF and the EPUB are saved side by side. */
+async function exportAll(): Promise<ExportResult[]> {
+  if (!book) throw new Error("No manuscript open.");
+  const base = safeName(book.meta.title);
+  const pdfPath = await askSavePath({
+    title: "Export print PDF and ebook",
+    defaultPath: path.join(outputDir(), `${base}.pdf`),
+    buttonLabel: "Export both",
+    filters: [{ name: "PDF (the EPUB is saved next to it)", extensions: ["pdf"] }],
+  });
+  if (!pdfPath) return [{ saved: false }];
+  const epubPath = pdfPath.replace(/\.pdf$/i, "") + ".epub";
+  return [await exportPdfFile(pdfPath), await exportEpubFile(epubPath)];
 }
 
 async function addImage(): Promise<AssetRef | null> {
@@ -318,6 +333,13 @@ handle("add-image", () => addImage());
 handle("preview", (mode: PreviewMode) => preview(mode));
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
+handle("export-all", () => exportAll());
+handle("style-defaults", () => {
+  if (!book) throw new Error("No book open.");
+  const theme = currentTheme();
+  const lh = theme.css("print").match(/body\s*\{[^}]*line-height:\s*([\d.]+)/);
+  return { fontSize: theme.bodySize(TRIM_SIZES[book.settings!.trim].widthIn), lineHeight: lh ? Number(lh[1]) : 1.38 };
+});
 handle("ready", () => { const f = pendingFile; pendingFile = undefined; return f ?? null; });
 handle("show-file", (p: string) => shell.showItemInFolder(p));
 
@@ -359,6 +381,7 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: "Save", accelerator: "CmdOrCtrl+S", click: send("save") },
       { label: "Save As\u2026", accelerator: "CmdOrCtrl+Shift+S", click: send("save-as") },
       { type: "separator" },
+      { label: "Export All (PDF and Ebook)\u2026", accelerator: "CmdOrCtrl+Shift+E", click: send("export-all") },
       { label: "Export Print PDF\u2026", accelerator: "CmdOrCtrl+P", click: send("export-pdf") },
       { label: "Export Ebook (EPUB)\u2026", accelerator: "CmdOrCtrl+E", click: send("export-epub") },
       { type: "separator" },

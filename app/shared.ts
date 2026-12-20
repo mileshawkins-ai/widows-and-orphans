@@ -58,10 +58,14 @@ export interface WaoApi {
   preview(mode: PreviewMode): Promise<Result<string>>;
   exportPdf(): Promise<Result<ExportResult>>;
   exportEpub(): Promise<Result<ExportResult>>;
+  /** Print PDF and EPUB in one go: one save dialog, both files side by side. */
+  exportAll(): Promise<Result<ExportResult[]>>;
   setDirty(dirty: boolean): Promise<Result<void>>;
   showFile(path: string): Promise<Result<void>>;
   /** The window is ready; returns a file the app was opened with, if any. */
   ready(): Promise<Result<string | null>>;
+  /** The current style's type size (pt) and line spacing for the book's trim size. */
+  styleDefaults(): Promise<Result<{ fontSize: number; lineHeight: number }>>;
   pathForFile(file: File): string;
   onMenu(cb: (cmd: string) => void): void;
   onOpenPath(cb: (path: string) => void): void;

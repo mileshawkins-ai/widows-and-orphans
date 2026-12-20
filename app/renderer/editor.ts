@@ -4,7 +4,9 @@
  * breaks, verse, figures, footnotes and index markers. Changes are written back to
  * the book model a moment after typing stops.
  */
-import { Editor, Mark, Node, mergeAttributes } from "@tiptap/core";
+import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Paragraph from "@tiptap/extension-paragraph";
 import Subscript from "@tiptap/extension-subscript";
@@ -26,9 +28,98 @@ const BookParagraph = Paragraph.extend({
         parseHTML: (el) => el.getAttribute("data-role"),
         renderHTML: (a) => (a.role ? { "data-role": a.role } : {}),
       },
+      indent: {
+        default: 0,
+        parseHTML: (el) => Number(el.getAttribute("data-indent")) || 0,
+        renderHTML: (a) => (a.indent ? { "data-indent": a.indent } : {}),
+      },
     };
   },
 });
+
+const IndentKeys = Extension.create({
+  name: "indentKeys",
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => { if (this.editor.isActive("table")) return false; indentBy(1); return true; },
+      "Shift-Tab": () => { if (this.editor.isActive("table")) return false; indentBy(-1); return true; },
+    };
+  },
+});
+
+// ------------------------------------------------------------------ page-break markers
+
+const pageKey = new PluginKey<DecorationSet>("pageBreaks");
+
+/**
+ * Faint lines where the printed book turns a page, from the last print layout.
+ * Between paragraphs: a hairline across the text with the page number; inside a
+ * paragraph that runs over: a small tick at the word where the new page begins.
+ * They move with the text while typing and are redrawn after each layout.
+ */
+const PageMarkers = Extension.create({
+  name: "pageMarkers",
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: pageKey,
+      state: {
+        init: () => DecorationSet.empty,
+        apply: (tr, set) => (tr.getMeta(pageKey) as DecorationSet | undefined) ?? set.map(tr.mapping, tr.doc),
+      },
+      props: { decorations: (state) => pageKey.getState(state) },
+    })];
+  },
+});
+
+function markerDom(page: number, side: string, inline: boolean) {
+  const label = `${side === "right" ? "Right" : "Left"} page ${page}`;
+  const el = document.createElement("span");
+  el.className = inline ? "pb-tick" : "pb-line";
+  el.contentEditable = "false";
+  el.title = `Page ${page} (${side}-hand) begins here in print`;
+  el.dataset.label = inline ? String(page) : label;
+  return el;
+}
+
+/** Redraw the markers for the open section from S.pageBreaks. */
+export function drawPageMarkers() {
+  if (!editor) return;
+  const doc = editor.state.doc;
+  const decos: Decoration[] = [];
+  const starts: number[] = [];
+  let pos = 0;
+  for (let i = 0; i < doc.childCount; i++) { starts.push(pos); pos += doc.child(i).nodeSize; }
+  for (const b of S.pageBreaks) {
+    if (b.id !== S.current || b.block >= doc.childCount) continue;
+    const start = starts[b.block];
+    if (b.offset <= 0) {
+      if (b.block === 0 && b.offset < 0) continue; // the section's own first page: shown in the heading
+      decos.push(Decoration.widget(start, () => markerDom(b.page, b.side, false), { side: -1, key: `pb${b.page}` }));
+      continue;
+    }
+    // Find the character `offset` characters into the block.
+    let left = b.offset;
+    let at = -1;
+    doc.child(b.block).descendants((n, p) => {
+      if (at >= 0) return false;
+      if (n.isText) {
+        const t = n.text ?? "";
+        if (left <= t.length) { at = start + 1 + p + left; return false; }
+        left -= t.length;
+      }
+      return true;
+    });
+    if (at < 0) at = start + 1;
+    // Snap back to the start of the word so the tick doesn't split it.
+    const text = doc.textBetween(Math.max(start + 1, at - 30), at, "\n", " ");
+    const m = text.match(/[^\s\u2014\u2013-]*$/);
+    if (m) at -= m[0].length;
+    decos.push(Decoration.widget(at, () => markerDom(b.page, b.side, true), { side: -1, key: `pt${b.page}` }));
+  }
+  const first = S.sectionPages[S.current];
+  $("ed-kind").dataset.page = first ? `${first.side === "right" ? "Right" : "Left"} page ${first.page}` : "";
+  editor.view.dispatch(editor.state.tr.setMeta(pageKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+}
 
 const SmallCaps = Mark.create({
   name: "smallCaps",
@@ -157,7 +248,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, SmallCaps, Subscript, Superscript, Typography,
+      BookParagraph, IndentKeys, PageMarkers, SmallCaps, Subscript, Superscript, Typography,
       SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -189,6 +280,7 @@ export function initEditor() {
   }
   on("select", (id, block) => openSection(id, block));
   on("outline", () => renderHead());
+  on("layout", () => drawPageMarkers());
 }
 
 let caretListener: (block: number) => void = () => {};
@@ -256,6 +348,7 @@ export function openSection(id: string, block?: number) {
   if (block !== undefined && block >= 0) placeCaret(block);
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot
+  drawPageMarkers();
 }
 
 function placeCaret(block: number) {
@@ -384,6 +477,25 @@ function toggleVerse() {
   editor.chain().focus().insertContentAt({ from: start, to: end }, { type: "verse", content: lines.length ? lines : [{ type: "verseLine" }] }).run();
 }
 
+/** Indent: in a list, nest the item; otherwise move the paragraph in one step (up to four). */
+function indentBy(delta: 1 | -1) {
+  if (editor.isActive("listItem")) {
+    if (delta > 0) editor.chain().focus().sinkListItem("listItem").run();
+    else editor.chain().focus().liftListItem("listItem").run();
+    return;
+  }
+  const { state } = editor;
+  const tr = state.tr;
+  state.doc.nodesBetween(state.selection.from, state.selection.to, (node, pos) => {
+    if (node.type.name !== "paragraph") return true;
+    const next = Math.max(0, Math.min(4, (node.attrs.indent ?? 0) + delta));
+    if (next !== node.attrs.indent) tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: next });
+    return false;
+  });
+  if (tr.docChanged) editor.view.dispatch(tr);
+  editor.commands.focus();
+}
+
 function align(role: "centered" | "right" | null) {
   return () => setRole(editor.getAttributes("paragraph").role === role ? null : role);
 }
@@ -452,6 +564,8 @@ function buildToolbar() {
     "|",
     { id: "center", title: "Centre", icon: ICONS.alignCenter, run: align("centered"), active: () => editor.getAttributes("paragraph").role === "centered" },
     { id: "right", title: "Align right", icon: ICONS.alignRight, run: align("right"), active: () => editor.getAttributes("paragraph").role === "right" },
+    { id: "outdent", title: "Decrease indent (Shift+Tab)", icon: ICONS.outdent, run: () => indentBy(-1) },
+    { id: "indent", title: "Increase indent (Tab)", icon: ICONS.indent, run: () => indentBy(1) },
     "|",
     { id: "bullets", title: "Bulleted list", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList") },
     { id: "numbers", title: "Numbered list", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList") },

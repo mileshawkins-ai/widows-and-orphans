@@ -164,6 +164,8 @@ export interface Paragraph {
   content: Inline[];
   /** Semantic role; styles decide the look. */
   role?: "body" | "first" | "centered" | "right" | "signature" | "attribution";
+  /** Left indent in steps (about 2em each), set with the editor's indent buttons. */
+  indent?: 1 | 2 | 3 | 4;
 }
 
 export interface Heading {

@@ -78,7 +78,7 @@ window.PagedConfig = { auto: true, after: () => {
     const st = document.createElement("style"); st.textContent = previewCss.innerHTML; document.head.appendChild(st);
     const sizer = document.createElement("div"); sizer.id = "wao-sizer"; document.body.appendChild(sizer);
     const q = new URLSearchParams(location.search);
-    window.__waoPreviewSetup(q.get("view"), Number(q.get("page")) || 1, Number(q.get("zoom")) || 1);
+    window.__waoPreviewSetup(q.get("view"), Number(q.get("page")) || 1, Number(q.get("zoom")) || 1, Number(q.get("strip")) || 0);
   }
   window.__lbDone = true;
   if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-done", pages: pages.length }, "*");
@@ -105,7 +105,7 @@ ${sectionsHtml}
 const previewScript = (pageW: number, pageH: number) => `<script>
 (() => {
   const W = ${pageW}, H = ${pageH}, GAP = 28;
-  const st = { view: "single", index: 0, zoom: 1, ready: false, pages: [], sectionOfPage: [] };
+  const st = { view: "single", index: 0, zoom: 1, ready: false, pages: [], sectionOfPage: [], strip: 0, thumbs: [] };
   const post = (m) => { if (window.parent !== window) window.parent.postMessage(m, "*"); };
   function setup() {
     st.pages = Array.from(document.querySelectorAll(".pagedjs_page"));
@@ -137,7 +137,109 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       if (e.key === "ArrowLeft" || e.key === "PageUp") go(-1);
     });
     st.ready = true;
+    reportBreaks();
+    buildStrip();
+    reportSections();
     show();
+  }
+  /**
+   * Where every page begins in the manuscript: the section, the top-level block, and
+   * (when a paragraph runs over from the page before) how many characters into it.
+   * The editor draws a faint line there.
+   */
+  function reportBreaks() {
+    const len = (el) => {
+      const c = el.cloneNode(true);
+      c.querySelectorAll(".lb-footnote, .footnote-call, [data-footnote-call], .pagedjs_footnote").forEach((x) => x.remove());
+      return (c.textContent || "").replace(/\u00AD/g, "").length;
+    };
+    const breaks = [];
+    st.pages.forEach((p, i) => {
+      const area = p.querySelector(".pagedjs_page_content") || p;
+      const el = area.querySelector("[data-wb]");
+      if (!el) return;
+      const [id, b] = el.dataset.wb.split(":");
+      let offset = -1;
+      if (el.hasAttribute("data-split-from")) {
+        offset = 0;
+        for (const f of document.querySelectorAll('[data-wb="' + el.dataset.wb + '"]')) { if (f === el) break; offset += len(f); }
+      }
+      breaks.push({ page: i + 1, side: isRight(i) ? "right" : "left", id, block: Number(b), offset });
+    });
+    post({ type: "wao-breaks", breaks });
+  }
+  /** Each section's first page and side, and how many pages it fills (for the navigator's icons). */
+  function reportSections() {
+    const out = {};
+    st.sectionOfPage.forEach((id, i) => {
+      if (!id) return;
+      if (!out[id]) out[id] = { page: i + 1, side: isRight(i) ? "right" : "left", pages: 0 };
+      out[id].pages++;
+    });
+    post({ type: "wao-sections", sections: out });
+  }
+  /**
+   * The page strip along the bottom: a thumbnail of every page, grouped as the book
+   * opens (first page alone on the right, then left/right spreads, a last left page alone).
+   */
+  function buildStrip() {
+    const strip = document.createElement("div");
+    strip.id = "wao-strip";
+    let group = null;
+    st.pages.forEach((p, i) => {
+      const right = isRight(i);
+      // A left page starts a spread; a right page joins it if the spread has only its left page.
+      const ths = group ? group.querySelectorAll(".wao-th") : [];
+      if (!group || !right || ths.length !== 1 || ths[0].classList.contains("wao-th-r")) {
+        group = document.createElement("div");
+        group.className = "wao-th-spread";
+        const label = document.createElement("div");
+        label.className = "wao-th-label";
+        group.appendChild(label);
+        strip.appendChild(group);
+      }
+      const th = document.createElement("div");
+      th.className = "wao-th " + (right ? "wao-th-r" : "wao-th-l");
+      th.title = "Page " + (i + 1) + (right ? " (right)" : " (left)");
+      const clone = p.cloneNode(true);
+      clone.classList.add("wao-on");
+      clone.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+      clone.querySelectorAll("[data-wb]").forEach((x) => x.removeAttribute("data-wb"));
+      th.appendChild(clone);
+      th.addEventListener("click", (e) => { e.stopPropagation(); st.index = i; show(); });
+      group.insertBefore(th, group.lastChild);
+      st.thumbs[i] = th;
+    });
+    strip.querySelectorAll(".wao-th-spread").forEach((g) => {
+      const n = Array.from(g.querySelectorAll(".wao-th")).map((t) => st.thumbs.indexOf(t) + 1);
+      g.lastChild.textContent = n.length > 1 ? n[0] + "\u2013" + n[1] : String(n[0]);
+    });
+    document.body.appendChild(strip);
+    sizeStrip();
+  }
+  function sizeStrip() {
+    const strip = document.getElementById("wao-strip");
+    if (!strip) return;
+    strip.style.height = st.strip + "px";
+    strip.style.display = st.strip > 0 ? "flex" : "none";
+    // Room for the top padding, the page-number label and a horizontal scrollbar.
+    const s = Math.max(0.02, (st.strip - 8 - 20 - 16) / H);
+    strip.style.setProperty("--th-w", W * s + "px");
+    strip.style.setProperty("--th-h", H * s + "px");
+    strip.style.setProperty("--th-s", String(s));
+  }
+  function markStrip(vis) {
+    st.thumbs.forEach((t, i) => {
+      t.classList.toggle("wao-th-on", vis.includes(i));
+      t.classList.toggle("wao-th-current", i === st.index && st.view === "single");
+    });
+    const cur = st.thumbs[vis[0]];
+    if (cur && st.strip > 0) {
+      const strip = document.getElementById("wao-strip");
+      const g = cur.parentElement;
+      if (g.offsetLeft < strip.scrollLeft || g.offsetLeft + g.offsetWidth > strip.scrollLeft + strip.clientWidth)
+        strip.scrollTo({ left: g.offsetLeft - strip.clientWidth / 2 + g.offsetWidth / 2, behavior: "smooth" });
+    }
   }
   const isRight = (i) => st.pages[i] && st.pages[i].classList.contains("pagedjs_right_page");
   /** Pages visible for the current index: a spread pairs each left page with the right page after it. */
@@ -155,6 +257,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     document.getElementById("wao-ph-start").classList.toggle("wao-on", lone && isRight(vis[0]));
     document.getElementById("wao-ph-end").classList.toggle("wao-on", lone && !isRight(vis[0]));
     document.body.dataset.view = st.view;
+    markStrip(vis);
     layout();
     const i = st.index;
     post({ type: "wao-page", page: i + 1, total: st.pages.length, side: isRight(i) ? "right" : "left",
@@ -164,14 +267,15 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     const box = document.querySelector(".pagedjs_pages");
     if (!box) return;
     const cw = st.view === "spread" ? 2 * W : W;
-    const fit = Math.min((innerWidth - 2 * GAP) / cw, (innerHeight - 2 * GAP) / H);
+    const vh = innerHeight - st.strip;
+    const fit = Math.min((innerWidth - 2 * GAP) / cw, (vh - 2 * GAP) / H);
     const s = Math.max(0.1, fit * st.zoom);
     box.style.transform = "scale(" + s + ")";
     box.style.left = Math.max(GAP, (innerWidth - cw * s) / 2) + "px";
-    box.style.top = Math.max(GAP, (innerHeight - H * s) / 2) + "px";
+    box.style.top = Math.max(GAP, (vh - H * s) / 2) + "px";
     const sizer = document.getElementById("wao-sizer");
     sizer.style.width = (cw * s + 2 * GAP) + "px";
-    sizer.style.height = (H * s + 2 * GAP) + "px";
+    sizer.style.height = (H * s + 2 * GAP + st.strip) + "px";
     post({ type: "wao-scale", scale: s, fit });
   }
   function go(delta) {
@@ -188,6 +292,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
   window.addEventListener("message", (e) => {
     const d = e.data || {};
     if (d.type === "wao-zoom") { st.zoom = d.zoom; layout(); }
+    else if (d.type === "wao-strip") { st.strip = d.height; sizeStrip(); layout(); }
     else if (d.type === "wao-view") { st.view = d.view; show(); }
     else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
     else if (d.type === "wao-reveal" || d.type === "wao-scroll") {
@@ -198,7 +303,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       else if (i >= 0 && d.force) { st.index = i; show(); }
     }
   });
-  window.__waoPreviewSetup = (view, page, zoom) => { st.view = view || "single"; st.zoom = zoom || 1; st.index = Math.max(0, (page || 1) - 1); setup(); if (st.index >= st.pages.length) { st.index = st.pages.length - 1; show(); } };
+  window.__waoPreviewSetup = (view, page, zoom, strip) => { st.view = view || "single"; st.zoom = zoom || 1; st.strip = strip || 0; st.index = Math.max(0, (page || 1) - 1); setup(); if (st.index >= st.pages.length) { st.index = st.pages.length - 1; show(); } };
 })();
 </script>`;
 
@@ -218,6 +323,15 @@ const PREVIEW_CSS = `
   .pagedjs_right_page .wao-gutter { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-left: 1px solid rgba(60,45,20,0.14); }
   .pagedjs_left_page .wao-gutter { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-right: 1px solid rgba(60,45,20,0.14); }
   [data-wb].wao-hl { background: rgba(164,72,47,0.10); }
+  /* Page strip (thumbnails of every spread) */
+  #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 14px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
+  .wao-th-spread { display: grid; grid-auto-flow: column; position: relative; padding-bottom: 18px; flex: none; }
+  .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
+  .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+  .wao-th .pagedjs_page { transform: scale(var(--th-s)); transform-origin: 0 0; pointer-events: none; box-shadow: none; display: block !important; }
+  .wao-th.wao-th-on { outline: 2px solid #a4482f; outline-offset: 1px; z-index: 1; }
+  .wao-th.wao-th-current::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #a4482f; }
+  .wao-th-spread:has(.wao-th-on) .wao-th-label { color: #a4482f; font-weight: 600; }
 }`;
 
 function cssString(s: string) {

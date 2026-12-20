@@ -13,8 +13,9 @@
     <button class="ghost" id="open">Open manuscript&hellip;</button>
     <button class="ghost needs-book" id="save">Save</button>
     <span class="tb-sep"></span>
-    <button class="primary needs-book" id="export-pdf">Export PDF</button>
-    <button class="primary needs-book" id="export-epub">Export EPUB</button>
+    <div class="split-btn needs-book" id="export-group">
+      <button class="primary" id="export-all" title="Export the print PDF and the ebook (Ctrl+Shift+E)">Export</button><button class="primary caret" id="export-menu" title="Export options" aria-label="Export options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg></button>
+    </div>
   </div>
 </header>
 
@@ -63,15 +64,19 @@
         <button class="icon-btn" id="pg-next" title="Next page" aria-label="Next page">&#8250;</button>
         <span class="side" id="pg-side"></span>
       </div>
+      <button class="icon-btn strip-btn" id="strip-toggle" title="Show or hide the page strip" aria-label="Page strip" aria-pressed="true">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M1.5 9.5h13M5 9.5V13M8 9.5V13M11 9.5V13"/></svg>
+      </button>
       <div class="zoom">
         <button class="icon-btn" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
         <button class="icon-btn fit" id="zoom-fit" title="Fit to panel"><span id="zoom-label">Fit</span></button>
         <button class="icon-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
       </div>
     </div>
-    <div class="stage">
+    <div class="stage" id="stage">
       <iframe id="preview-a" title="Book preview"></iframe>
       <iframe id="preview-b" title="Book preview" class="back"></iframe>
+      <div class="strip-split" id="strip-split" title="Drag to resize the page strip; double-click to hide it"></div>
       <div class="busy" id="preview-busy" hidden><div class="spinner"></div><span id="busy-text">Updating preview&hellip;</span></div>
     </div>
   </section>

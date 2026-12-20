@@ -92,7 +92,7 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
   blocks.forEach((b, i) => {
     if (b.type === "paragraph" && !b.role) {
-      const cls = [first ? "lb-first" : "", opening ? "lb-opening" : ""].filter(Boolean).join(" ");
+      const cls = [first ? "lb-first" : "", opening ? "lb-opening" : "", b.indent ? `lb-indent-${b.indent}` : ""].filter(Boolean).join(" ");
       push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`, i);
       first = false;
       opening = false;
@@ -109,7 +109,8 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
 export function renderBlock(b: Block, ctx: RenderContext): string {
   switch (b.type) {
     case "paragraph": {
-      const cls = b.role ? ` class="lb-${b.role}"` : "";
+      const names = [b.role ? `lb-${b.role}` : "", b.indent ? `lb-indent-${b.indent}` : ""].filter(Boolean).join(" ");
+      const cls = names ? ` class="${names}"` : "";
       return `<p${cls}>${renderInlines(b.content, ctx)}</p>`;
     }
     case "heading":

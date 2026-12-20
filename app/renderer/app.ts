@@ -116,17 +116,18 @@ async function save(saveAs: boolean) {
   }
 }
 
-async function doExport(kind: "pdf" | "epub") {
+async function doExport(kind: "pdf" | "epub" | "all") {
   if (!S.book) return;
   flushEditor();
   await wao.setBook(S.book);
   $("preview-busy").hidden = false;
-  $("busy-text").textContent = kind === "pdf" ? "Making print PDF\u2026" : "Making EPUB\u2026";
+  $("busy-text").textContent = kind === "pdf" ? "Making print PDF\u2026" : kind === "epub" ? "Making EPUB\u2026" : "Making print PDF and EPUB\u2026";
   try {
-    const r = unwrap(kind === "pdf" ? await wao.exportPdf() : await wao.exportEpub());
-    if (r.saved && r.path) {
-      const p = r.path;
-      toast(`<strong>Saved</strong> ${esc(p.split(/[\\/]/).pop()!)}${r.detail ? ` (${esc(r.detail)})` : ""} <button class="link" id="reveal">Show in folder</button>`, 9000);
+    const results = kind === "all" ? unwrap(await wao.exportAll()) : [unwrap(kind === "pdf" ? await wao.exportPdf() : await wao.exportEpub())];
+    const saved = results.filter((r) => r.saved && r.path);
+    if (saved.length) {
+      const p = saved[0].path!;
+      toast(`<strong>Saved</strong> ${saved.map((r) => `${esc(r.path!.split(/[\\/]/).pop()!)}${r.detail ? ` (${esc(r.detail)})` : ""}`).join(" and ")} <button class="link" id="reveal">Show in folder</button>`, 9000);
       $("reveal").onclick = () => wao.showFile(p);
     }
   } catch (e) {
@@ -137,6 +138,34 @@ async function doExport(kind: "pdf" | "epub") {
   }
 }
 
+/** The small menu under Export's arrow. */
+function exportMenu() {
+  const pop = $("popover");
+  const btn = $("export-menu");
+  pop.innerHTML = "";
+  const item = (label: string, note: string, keys: string, kind: "all" | "pdf" | "epub") => {
+    const b = document.createElement("button");
+    b.className = "menu-item";
+    b.setAttribute("role", "menuitem");
+    b.innerHTML = `<kbd>${keys}</kbd>${esc(label)}<small>${esc(note)}</small>`;
+    b.onclick = () => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); doExport(kind); };
+    return b;
+  };
+  pop.setAttribute("role", "menu");
+  pop.append(
+    item("Export all", "Print PDF and ebook, saved side by side", "Ctrl+Shift+E", "all"),
+    item("Export print PDF", "Print-ready PDF at the chosen trim size", "Ctrl+P", "pdf"),
+    item("Export ebook", "EPUB 3 for Kindle, Apple Books, Kobo\u2026", "Ctrl+E", "epub"),
+  );
+  pop.hidden = false;
+  pop.style.width = "300px";
+  const r = btn.getBoundingClientRect();
+  pop.style.left = `${Math.max(12, r.right - 300)}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  btn.setAttribute("aria-expanded", "true");
+  (pop.querySelector("button") as HTMLButtonElement).focus();
+}
+
 function command(cmd: string) {
   if (cmd === "open") open("docx");
   else if (cmd === "open-project") open("project");
@@ -144,6 +173,7 @@ function command(cmd: string) {
   else if (cmd === "save-as") save(true);
   else if (cmd === "export-pdf") doExport("pdf");
   else if (cmd === "export-epub") doExport("epub");
+  else if (cmd === "export-all") doExport("all");
   else if (cmd.startsWith("view-")) setView(cmd.slice(5) as View);
 }
 
@@ -169,8 +199,8 @@ async function init() {
   $("open-big").onclick = () => open("docx");
   $("open-project-big").onclick = () => open("project");
   $("save").onclick = () => save(false);
-  $("export-pdf").onclick = () => doExport("pdf");
-  $("export-epub").onclick = () => doExport("epub");
+  $("export-all").onclick = () => doExport("all");
+  $("export-menu").onclick = () => exportMenu();
   onBookTabCommand(command);
   wao.onMenu(command);
   wao.onOpenPath((p) => open(/\.wao$/i.test(p) ? "project" : "docx", p));

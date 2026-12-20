@@ -6,6 +6,8 @@ export const ICONS = {
   redo: svg(`<path d="M10.5 4.5l3 3-3 3"/><path d="M13.5 7.5h-7a4 4 0 0 0 0 8h2"/>`),
   alignCenter: svg(`<path d="M3 4h10M5 7h6M3 10h10M5 13h6"/>`),
   alignRight: svg(`<path d="M3 4h10M7 7h6M3 10h10M7 13h6"/>`),
+  indent: svg(`<path d="M7 4h7M7 8h7M7 12h7M2 5.5 4.5 8 2 10.5"/>`),
+  outdent: svg(`<path d="M7 4h7M7 8h7M7 12h7M4.5 5.5 2 8l2.5 2.5"/>`),
   bullets: svg(`<circle cx="3.5" cy="4.5" r=".8" fill="currentColor"/><circle cx="3.5" cy="8" r=".8" fill="currentColor"/><circle cx="3.5" cy="11.5" r=".8" fill="currentColor"/><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
   numbers: svg(`<path d="M2.6 3.5h1v3M2.4 6.5h1.6M2.4 9.6c.3-.5 1.6-.6 1.6.3 0 .8-1.6 1.4-1.6 2.1h1.7"/><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
   scene: svg(`<path d="M2 8h3.5M10.5 8H14"/><path d="M8 5.5 10.5 8 8 10.5 5.5 8Z" fill="currentColor"/>`),

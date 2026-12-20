@@ -6,7 +6,7 @@
  * settings button for the entry's type, title, numbering, start page and so on.
  */
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
-import { fixDepths, indent, moveDown, moveUp, outdent, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
+import { fixDepths, indent, moveDown, moveTo, moveUp, outdent, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
 import { showPopover } from "./editor.js";
@@ -33,14 +33,33 @@ export function initNavigator() {
   on("outline", render);
   on("select", () => markActive());
   on("content", () => { if (showSubs.has(S.current)) render(); });
+  on("layout", render);
 }
 
-function icon(s: Section) {
-  if (s.kind === "chapter") return ICONS.chapter;
-  if (s.kind === "part") return ICONS.part;
-  if (s.kind === "volume") return ICONS.volume;
-  if (s.kind === "full-page-image") return ICONS.image;
-  return ICONS.front;
+const ONE_PAGE: SectionKind[] = ["half-title", "title-page", "copyright", "dedication", "epigraph", "full-page-image"];
+
+/**
+ * Where a section opens, drawn as an open book: a split square for sections that
+ * run over several pages (the half it starts on is filled), or a single half for a
+ * one-page section (on the left or the right). Uses the last print layout when known.
+ */
+function startIcon(s: Section, index: number): { svg: string; title: string } {
+  const at = S.sectionPages[s.id];
+  const rule = bookStart(S.book! as never, index);
+  const side: "left" | "right" | "either" = at ? at.side : rule;
+  const spread = s.kind === "full-page-image" && !!s.image?.spread;
+  const single = !spread && (at ? at.pages === 1 : ONE_PAGE.includes(s.kind));
+  const fillL = spread || side === "left", fillR = spread || side === "right";
+  const half = (x: number, filled: boolean) =>
+    `<rect x="${x}" y="1.5" width="7.5" height="11" rx="0.8" fill="${filled ? "currentColor" : "none"}" fill-opacity="${filled ? 0.35 : 0}" stroke="currentColor" stroke-width="1.1"/>`;
+  let body: string;
+  if (single) body = half(side === "left" ? 1.5 : 9, true);
+  else body = half(1.5, fillL) + half(9, fillR);
+  const where = side === "either" ? "the next page" : `a ${side}-hand page`;
+  const page = at ? ` (page ${at.page})` : "";
+  const rulePart = s.start ? " \u2014 set in this entry's settings" : "";
+  const title = spread ? `Double-page spread${page}` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${rulePart}` : `Starts on ${where}${page}${rulePart}`;
+  return { svg: `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true">${body}</svg>`, title };
 }
 
 function headingsOf(s: Section) {
@@ -48,6 +67,7 @@ function headingsOf(s: Section) {
 }
 
 export function render() {
+  if (dragging) { renderPending = true; return; }
   const root = $("nav");
   root.innerHTML = "";
   const book = S.book;
@@ -95,7 +115,7 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   const book = S.book!;
   const kindName = KIND_NAMES[s.kind]?.toLowerCase() ?? "";
   const tag = s.kind === "chapter" ? (s.label ?? "") : s.kind === "part" || s.kind === "volume" || sectionName(s).toLowerCase() === kindName ? "" : kindName;
-  const startTag = s.start ? ({ right: "R", left: "L", either: "\u00B7" } as Record<StartPage, string>)[s.start] : "";
+  const ico = startIcon(s, index);
   const act = (title: string, ico: string, fn: () => Section[] | null) =>
     h("button", {
       class: "icon-btn", title, "aria-label": title, html: ico,
@@ -109,9 +129,26 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
       },
     });
   const li = h("li", {
-    class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc"), "data-id": s.id, style: `--d:${depth}`, role: "treeitem",
+    class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc"), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
     onclick: () => emit("select", s.id),
+    onkeydown: (e: KeyboardEvent) => {
+      // Keyboard alternative to dragging: Alt+Up / Alt+Down.
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      const next = (e.key === "ArrowUp" ? moveUp : moveDown)(book.sections, index);
+      if (!next) return;
+      book.sections = next;
+      emit("outline");
+      changed();
+      document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"]`)?.focus();
+    },
   },
+  h("span", {
+    class: "grip", title: "Drag to move (or Alt+\u2191 / Alt+\u2193)", "aria-hidden": "true",
+    html: `<svg viewBox="0 0 10 16" width="10" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5 5 2.5l3 3M5 2.5v4.5M2 10.5l3 3 3-3M5 13.5V9"/></svg>`,
+    onpointerdown: (e: PointerEvent) => startDrag(e, s.id),
+    onclick: (e: MouseEvent) => e.stopPropagation(),
+  }),
   h("button", {
     class: "twist" + (open ? " open" : ""), title: expandable ? (open ? "Collapse" : "Expand") : undefined, disabled: !expandable, html: expandable ? ICONS.chevron : "",
     onclick: (e: MouseEvent) => {
@@ -122,13 +159,10 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
       render();
     },
   }),
-  h("span", { class: "kind-ico", html: icon(s) }),
+  h("span", { class: "start-ico" + (s.start ? " overridden" : ""), title: ico.title, html: ico.svg }),
   h("span", { class: "name", title: sectionName(s) }, sectionName(s)),
-  startTag ? h("span", { class: "start-tag", title: `Starts on ${s.start === "either" ? "either page" : `a ${s.start}-hand page`}` }, startTag) : null,
   tag ? h("span", { class: "tag" }, tag) : null,
   h("span", { class: "actions" },
-    act("Move up", ICONS.up, () => moveUp(book.sections, index)),
-    act("Move down", ICONS.down, () => moveDown(book.sections, index)),
     act("Move out of the entry above (outdent)", ICONS.left, () => outdent(book.sections, index)),
     act("Nest inside the entry above (indent)", ICONS.right, () => indent(book.sections, index)),
     h("button", { class: "icon-btn gear", title: "Settings", "aria-label": `Settings for ${sectionName(s)}`, html: ICONS.gear, onclick: (e: MouseEvent) => { e.stopPropagation(); entrySettings(s, e.currentTarget as HTMLElement); } }),
@@ -145,6 +179,69 @@ function flash(el: HTMLElement) {
 function markActive() {
   document.querySelectorAll("#nav .row.active").forEach((x) => x.classList.remove("active"));
   document.querySelector(`#nav .row[data-id="${CSS.escape(S.current)}"]`)?.classList.add("active");
+}
+
+// ------------------------------------------------------------------ drag and drop
+
+/** Drag an entry by its handle; a line shows where it will land (and at what depth). */
+/** True while an entry is being dragged: re-rendering then would drop the drag. */
+let dragging = false;
+let renderPending = false;
+
+function startDrag(e: PointerEvent, id: string) {
+  dragging = true;
+  e.preventDefault();
+  e.stopPropagation();
+  const book = S.book!;
+  const handle = e.currentTarget as HTMLElement;
+  handle.setPointerCapture(e.pointerId);
+  const srcRow = handle.closest<HTMLElement>(".row")!;
+  const list = srcRow.closest<HTMLElement>(".tree")!;
+  const indicator = h("div", { class: "drop-line" });
+  document.body.append(indicator);
+  srcRow.classList.add("dragging");
+  let target: { beforeId: string | null; depth: number } | null = null;
+
+  const move = (ev: PointerEvent) => {
+    const rows = [...list.querySelectorAll<HTMLElement>(".row[data-id]")].filter((r) => r !== srcRow);
+    if (!rows.length) return;
+    let before: HTMLElement | null = null;
+    for (const r of rows) {
+      const box = r.getBoundingClientRect();
+      if (ev.clientY < box.top + box.height / 2) { before = r; break; }
+    }
+    const last = rows[rows.length - 1];
+    const ref = before ?? last;
+    const box = ref.getBoundingClientRect();
+    const y = before ? box.top : box.bottom;
+    // Depth: that of the entry below the line (or the one above, at the end of the group).
+    const depth = Number(ref.dataset.depth ?? 0);
+    target = { beforeId: before ? before.dataset.id! : null, depth };
+    indicator.style.left = `${box.left + 8 + depth * 16}px`;
+    indicator.style.width = `${box.width - 12 - depth * 16}px`;
+    indicator.style.top = `${y - 1}px`;
+    indicator.hidden = false;
+  };
+  const up = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", up);
+    handle.removeEventListener("pointercancel", up);
+    indicator.remove();
+    srcRow.classList.remove("dragging");
+    dragging = false;
+    if (renderPending) { renderPending = false; render(); }
+    if (!target) return;
+    const index = book.sections.findIndex((x) => x.id === id);
+    const next = moveTo(book.sections, index, target.beforeId, target.depth);
+    if (!next) return;
+    book.sections = next;
+    emit("outline");
+    changed();
+  };
+  indicator.hidden = true;
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", up);
+  handle.addEventListener("pointercancel", up);
 }
 
 // ------------------------------------------------------------------ add

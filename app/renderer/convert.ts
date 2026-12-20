@@ -29,9 +29,9 @@ function inlinesToPm(inlines: Inline[]): JSONContent[] {
   return out;
 }
 
-function para(content: Inline[], role?: string | null): JSONContent {
+function para(content: Inline[], role?: string | null, indent?: number): JSONContent {
   const c = inlinesToPm(content);
-  return { type: "paragraph", attrs: { role: role ?? null }, ...(c.length ? { content: c } : {}) };
+  return { type: "paragraph", attrs: { role: role ?? null, indent: indent ?? 0 }, ...(c.length ? { content: c } : {}) };
 }
 
 /** Blocks inside a list item or table cell: the editor needs a paragraph first. */
@@ -43,7 +43,7 @@ function nested(blocks: Block[]): JSONContent[] {
 
 export function blockToPm(b: Block): JSONContent {
   switch (b.type) {
-    case "paragraph": return para(b.content, b.role);
+    case "paragraph": return para(b.content, b.role, b.indent);
     case "heading": {
       const c = inlinesToPm(b.content);
       return { type: "heading", attrs: { level: b.level }, ...(c.length ? { content: c } : {}) };
@@ -115,6 +115,7 @@ export function pmToBlock(n: JSONContent): Block | null {
     case "paragraph": {
       const p: Block = { type: "paragraph", content: pmToInlines(n.content) };
       if (n.attrs?.role) p.role = n.attrs.role;
+      if (n.attrs?.indent) p.indent = Math.min(4, n.attrs.indent) as 1 | 2 | 3 | 4;
       return p;
     }
     case "heading": return { type: "heading", level: Math.min(4, Math.max(2, n.attrs?.level ?? 2)) as 2 | 3 | 4, content: pmToInlines(n.content) };
