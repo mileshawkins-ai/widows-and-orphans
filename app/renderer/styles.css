@@ -435,3 +435,10 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .ts-indents { display: flex; gap: 10px; grid-column: 2 / 4; }
 .ts-indents label { display: flex; align-items: center; gap: 5px; color: var(--muted); }
 .ts-sample p { margin: 0; }
+
+/* Left/right page bands in the editor: which printed page the text beside them falls on. */
+.sheet { position: relative; }
+.page-sides { position: absolute; inset: 0; pointer-events: none; }
+.page-side { position: absolute; width: 4px; pointer-events: auto; cursor: help; }
+.page-side.left { left: 0; background: linear-gradient(to right, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 4px 0 0 4px; }
+.page-side.right { right: 0; background: linear-gradient(to left, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 0 4px 4px 0; }

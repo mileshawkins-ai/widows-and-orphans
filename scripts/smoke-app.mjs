@@ -258,6 +258,8 @@ try {
     if (t) { await t.evaluate((e) => e.scrollIntoView({ block: "center" })); ticked = true; break; }
   }
   check(ticked, "a page break inside a paragraph is marked in the text");
+  const sides = await page.$$eval(".page-side", (els) => els.map((e) => e.classList.contains("left") ? "L" : "R").join(""));
+  check(/LR|RL/.test(sides), `editor shows left/right page bands (${sides})`);
   await shot("9-page-break-markers");
 } finally {
   await browser.disconnect();

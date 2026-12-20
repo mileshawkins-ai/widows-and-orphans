@@ -99,6 +99,7 @@ function markerDom(page: number, side: string, inline: boolean) {
   // Small page numbers: the page above the line at its left end, the page below at its right end.
   el.dataset.prev = page > 1 ? `p. ${page - 1}` : "";
   el.dataset.next = `p. ${page}`;
+  el.dataset.side = side;
   // Inside a paragraph the marker is a Z: along the foot of the old page's last line
   // from the left edge, up at the break, then along the top of the new page to the right edge.
   if (inline) el.append(h("span", { class: "pb-z-bottom", "data-label": el.dataset.prev }), h("span", { class: "pb-z-top", "data-label": el.dataset.next }));
@@ -122,6 +123,36 @@ export function placeTicks() {
     l.style.marginLeft = `${-(m.left - left)}px`;
     l.style.marginRight = `${-(right - m.right)}px`;
   });
+  drawPageSides();
+}
+
+/**
+ * A thin band down the sheet's left edge beside text that prints on a left-hand
+ * page, and down its right edge beside text on a right-hand page, changing at
+ * each page break.
+ */
+function drawPageSides() {
+  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+  if (!sheet) return;
+  let layer = sheet.querySelector<HTMLElement>(".page-sides");
+  if (!layer) { layer = h("div", { class: "page-sides", "aria-hidden": "true" }); sheet.prepend(layer); }
+  layer.innerHTML = "";
+  const first = S.sectionPages[S.current ?? ""];
+  if (!first) return;
+  const top = sheet.getBoundingClientRect().top;
+  const cuts: { y: number; side: string }[] = [];
+  sheet.querySelectorAll<HTMLElement>(".manuscript .pb-line, .manuscript .pb-tick").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    cuts.push({ y: (el.classList.contains("pb-line") ? r.top : r.top + r.height / 2) - top, side: el.dataset.side ?? "right" });
+  });
+  cuts.sort((a, b) => a.y - b.y);
+  let y = 0, side = first.side;
+  const band = (from: number, to: number, s: string) => {
+    if (to - from < 2) return;
+    layer!.append(h("div", { class: `page-side ${s}`, style: `top:${from}px;height:${to - from}px`, title: `${s === "right" ? "Right" : "Left"}-hand page` }));
+  };
+  for (const c of cuts) { band(y, c.y, side); y = c.y; side = c.side as typeof side; }
+  band(y, sheet.offsetHeight, side);
 }
 
 /** Redraw the markers for the open section from S.pageBreaks. */
