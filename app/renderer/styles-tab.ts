@@ -8,7 +8,7 @@ import {
   formatChapterLabel, newId,
   type Component, type FontId, type HeadingComponent, type SceneBreakComponent, type TemplateSpec,
 } from "../../src/themes/templates.js";
-import { $, S, changed, esc, h, on, settings, wao } from "./state.js";
+import { $, S, changed, esc, h, info, on, settings, wao } from "./state.js";
 import { ICONS } from "./icons.js";
 
 let editing: string | null = null;
@@ -70,8 +70,7 @@ export function render() {
       h("div", { class: "s-body" + (t.dropCap ? " dc" : "") }, "The road ran out of the town and down to the flats."));
     const card = h("div", { class: "tpl-card" + (t.id === current ? " selected" : ""), role: "button", tabindex: 0, title: t.description },
       sample,
-      h("div", { class: "tpl-meta" }, h("strong", {}, t.name), t.builtIn ? null : h("span", { class: "badge" }, "Mine")),
-      h("small", {}, t.description),
+      h("div", { class: "tpl-meta" }, h("strong", {}, t.name), t.builtIn ? null : h("span", { class: "badge" }, "Mine"), info(t.description)),
       h("div", { class: "tpl-actions" },
         t.builtIn
           ? h("button", { class: "small", onclick: (e: Event) => { e.stopPropagation(); customise(t); } }, "Customise")
@@ -82,8 +81,7 @@ export function render() {
     grid.append(card);
   }
 
-  root.append(h("details", { class: "fs", open: true }, h("summary", {}, "Template library"),
-    h("small", { class: "pf-note" }, "Choose a look for the whole book. Customise makes your own copy to change."), grid));
+  root.append(h("details", { class: "fs", open: true }, h("summary", {}, "Template library", info("Choose a look for the whole book. Customise makes your own copy to change.")), grid));
 
   const edited = S.library.templates.find((t) => t.id === editing);
   if (edited) root.append(templateEditor(edited));
@@ -114,7 +112,7 @@ function select<T extends string>(value: T, options: [T, string][], onChange: (v
   el.onchange = () => onChange(el.value as T);
   return el;
 }
-const row = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label), el, hint ? h("small", {}, hint) : null);
+const row = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label, hint ? info(hint) : null), el);
 
 function templateEditor(t: TemplateSpec) {
   const set = <K extends keyof TemplateSpec>(k: K) => (v: TemplateSpec[K]) => { t[k] = v; touched(); render(); };
@@ -160,8 +158,7 @@ function componentsSection() {
         c.builtIn ? null : h("button", { class: "small", title: "Delete", onclick: () => removeComponent(c) }, h("span", { html: ICONS.trash }))),
       open ? (c.kind === "heading" ? headingEditor(c) : breakEditor(c)) : null));
   }
-  return h("details", { class: "fs", open: true }, h("summary", {}, "Components"),
-    h("small", { class: "pf-note" }, "Building blocks that templates use. Duplicate one to make your own, then pick it in a template."),
+  return h("details", { class: "fs", open: true }, h("summary", {}, "Components", info("Building blocks that templates use. Duplicate one to make your own, then pick it in a template. Text styles for paragraphs and subheadings are made from the style menu above the manuscript.")),
     h("div", { class: "pf-row" },
       h("button", { class: "small", onclick: () => duplicate(S.options.builtInComponents.find((c) => c.kind === "heading")!, "New chapter heading") }, "+ Chapter heading"),
       h("button", { class: "small", onclick: () => duplicate({ kind: "scene-break", id: "", name: "", glyph: "\u2766", size: 1.2 }, "New scene break") }, "+ Scene break")),

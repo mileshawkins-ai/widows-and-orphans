@@ -142,3 +142,35 @@ export function onSynced(fn: () => void) {
 export function newSectionId() {
   return `s-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 }
+
+// ------------------------------------------------------------------ info icons
+
+let tipEl: HTMLElement | null = null;
+
+/**
+ * A small (i) icon whose explanation shows on hover or keyboard focus, so the
+ * panels stay uncluttered.
+ */
+export function info(text: string): HTMLElement {
+  const el = h("span", { class: "info", tabindex: "0", role: "img", "aria-label": text, "data-tip": text,
+    html: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/><path d="M8 7.2v4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' });
+  const show = () => {
+    tipEl ??= document.body.appendChild(h("div", { class: "tip", role: "tooltip" }));
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    const r = el.getBoundingClientRect();
+    const w = Math.min(260, window.innerWidth - 16);
+    tipEl.style.maxWidth = `${w}px`;
+    const tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+    tipEl.style.left = `${Math.max(8, Math.min(window.innerWidth - tw - 8, r.left + r.width / 2 - tw / 2))}px`;
+    tipEl.style.top = `${r.bottom + 6 + th > window.innerHeight ? r.top - th - 6 : r.bottom + 6}px`;
+  };
+  const hide = () => { if (tipEl) tipEl.hidden = true; };
+  el.addEventListener("mouseenter", show);
+  el.addEventListener("mouseleave", hide);
+  el.addEventListener("focus", show);
+  el.addEventListener("blur", hide);
+  // Inside a <label> or <summary>, a click on the icon shouldn't toggle anything.
+  el.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); show(); });
+  return el;
+}

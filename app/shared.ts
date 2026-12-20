@@ -1,5 +1,5 @@
 /** Types shared by the main process, preload and the window's UI. */
-import type { Asset, Book } from "../src/model/types.js";
+import type { Asset, Book, TextStyle } from "../src/model/types.js";
 import type { TrimSize } from "../src/export/trims.js";
 import type { Component, FontId, TemplateSpec } from "../src/themes/templates.js";
 
@@ -34,6 +34,8 @@ export interface ExportResult {
 export interface UserLibrary {
   templates: TemplateSpec[];
   components: Component[];
+  /** Custom text styles made in the editor, offered to every book. */
+  textStyles?: TextStyle[];
 }
 
 export interface AppOptions {

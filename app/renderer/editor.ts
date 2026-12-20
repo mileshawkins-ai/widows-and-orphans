@@ -17,6 +17,7 @@ import type { Block, Section } from "../../src/model/types.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
+import { applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -28,12 +29,31 @@ const BookParagraph = Paragraph.extend({
         parseHTML: (el) => el.getAttribute("data-role"),
         renderHTML: (a) => (a.role ? { "data-role": a.role } : {}),
       },
-      indent: {
-        default: 0,
-        parseHTML: (el) => Number(el.getAttribute("data-indent")) || 0,
-        renderHTML: (a) => (a.indent ? { "data-indent": a.indent } : {}),
-      },
     };
+  },
+});
+
+/**
+ * Combinable block formatting (see BlockFormat): alignment, left/right indent and a
+ * custom text style on paragraphs and subheadings; a text style on quotations and verse.
+ */
+const FormatAttrs = Extension.create({
+  name: "formatAttrs",
+  addGlobalAttributes() {
+    const num = (name: string, attr: string) => ({
+      default: 0,
+      parseHTML: (el: HTMLElement) => Number(el.getAttribute(attr)) || 0,
+      renderHTML: (a: Record<string, unknown>) => (a[name] ? { [attr]: a[name] } : {}),
+    });
+    const str = (name: string, attr: string) => ({
+      default: null,
+      parseHTML: (el: HTMLElement) => el.getAttribute(attr),
+      renderHTML: (a: Record<string, unknown>) => (a[name] ? { [attr]: a[name] } : {}),
+    });
+    return [
+      { types: ["paragraph", "heading"], attributes: { align: str("align", "data-align"), indent: num("indent", "data-indent"), indentRight: num("indentRight", "data-indent-r"), textStyle: str("textStyle", "data-ts") } },
+      { types: ["blockquote", "verse"], attributes: { textStyle: str("textStyle", "data-ts") } },
+    ];
   },
 });
 
@@ -248,7 +268,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, IndentKeys, PageMarkers, SmallCaps, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, IndentKeys, PageMarkers, SmallCaps, Subscript, Superscript, Typography,
       SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -266,6 +286,7 @@ export function initEditor() {
     const ref = (e.target as HTMLElement).closest<HTMLElement>(".fn-ref");
     if (ref) editFootnote(ref.dataset.fn!, ref);
   });
+  setStyleEditor(editor);
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
     $(id).addEventListener("input", () => {
@@ -327,6 +348,7 @@ export function openSection(id: string, block?: number) {
   if (!s) return;
   if (S.current !== id) flushEditor();
   S.current = id;
+  refreshStyleCss();
   renderHead();
   const generated = GENERATED_NOTE[s.kind];
   const hidden = (!!generated || s.kind === "copyright") && s.blocks.length === 0;
@@ -440,43 +462,6 @@ function insertFootnote() {
 
 type Tool = { id: string; title: string; icon: string; run: () => void; active?: () => boolean };
 
-const STYLES: { id: string; name: string; apply: () => void; is: () => boolean }[] = [
-  { id: "body", name: "Body text", apply: () => editor.chain().focus().setParagraph().updateAttributes("paragraph", { role: null }).run(), is: () => editor.isActive("paragraph") && !editor.getAttributes("paragraph").role && !editor.isActive("blockquote") },
-  { id: "h2", name: "Heading", apply: () => editor.chain().focus().setHeading({ level: 2 }).run(), is: () => editor.isActive("heading", { level: 2 }) },
-  { id: "h3", name: "Subheading", apply: () => editor.chain().focus().setHeading({ level: 3 }).run(), is: () => editor.isActive("heading", { level: 3 }) },
-  { id: "h4", name: "Minor heading", apply: () => editor.chain().focus().setHeading({ level: 4 }).run(), is: () => editor.isActive("heading", { level: 4 }) },
-  { id: "quote", name: "Block quotation", apply: () => editor.chain().focus().setParagraph().toggleBlockquote().run(), is: () => editor.isActive("blockquote") },
-  { id: "verse", name: "Verse", apply: () => toggleVerse(), is: () => editor.isActive("verse") },
-  { id: "signature", name: "Signature", apply: () => setRole("signature"), is: () => editor.getAttributes("paragraph").role === "signature" },
-  { id: "attribution", name: "Attribution", apply: () => setRole("attribution"), is: () => editor.getAttributes("paragraph").role === "attribution" },
-];
-
-function setRole(role: string | null) {
-  editor.chain().focus().setParagraph().updateAttributes("paragraph", { role }).run();
-}
-
-function toggleVerse() {
-  const { state } = editor;
-  const { $from, $to } = state.selection;
-  if (editor.isActive("verse")) {
-    // Back to paragraphs: one per line.
-    const depth = $from.depth - 1;
-    const start = $from.before(depth), end = $from.after(depth);
-    const node = state.doc.nodeAt(start)!;
-    const paras: object[] = [];
-    node.forEach((line) => paras.push({ type: "paragraph", content: line.content.toJSON() ?? undefined }));
-    editor.chain().focus().insertContentAt({ from: start, to: end }, paras).run();
-    return;
-  }
-  const start = $from.before(1), end = $to.after(1);
-  const lines: object[] = [];
-  state.doc.nodesBetween(start, end, (n) => {
-    if (n.isTextblock) { lines.push({ type: "verseLine", content: n.content.toJSON() ?? undefined }); return false; }
-    return true;
-  });
-  editor.chain().focus().insertContentAt({ from: start, to: end }, { type: "verse", content: lines.length ? lines : [{ type: "verseLine" }] }).run();
-}
-
 /** Indent: in a list, nest the item; otherwise move the paragraph in one step (up to four). */
 function indentBy(delta: 1 | -1) {
   if (editor.isActive("listItem")) {
@@ -487,17 +472,13 @@ function indentBy(delta: 1 | -1) {
   const { state } = editor;
   const tr = state.tr;
   state.doc.nodesBetween(state.selection.from, state.selection.to, (node, pos) => {
-    if (node.type.name !== "paragraph") return true;
+    if (node.type.name !== "paragraph" && node.type.name !== "heading") return true;
     const next = Math.max(0, Math.min(4, (node.attrs.indent ?? 0) + delta));
     if (next !== node.attrs.indent) tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: next });
     return false;
   });
   if (tr.docChanged) editor.view.dispatch(tr);
   editor.commands.focus();
-}
-
-function align(role: "centered" | "right" | null) {
-  return () => setRole(editor.getAttributes("paragraph").role === role ? null : role);
 }
 
 async function insertPicture() {
@@ -550,10 +531,12 @@ function tableMenu() {
 
 function buildToolbar() {
   const tb = $("toolbar");
-  const groups: (Tool | "style" | "|")[] = [
+  // Three areas: character formatting on the left, the style menu in the centre,
+  // paragraph tools and inserts on the right.
+  const groups: (Tool | "style" | "|" | "right")[] = [
     { id: "undo", title: "Undo (Ctrl+Z)", icon: ICONS.undo, run: () => editor.chain().focus().undo().run() },
     { id: "redo", title: "Redo (Ctrl+Y)", icon: ICONS.redo, run: () => editor.chain().focus().redo().run() },
-    "|", "style", "|",
+    "|",
     { id: "bold", title: "Bold (Ctrl+B)", icon: "<b>B</b>", run: () => editor.chain().focus().toggleBold().run(), active: () => editor.isActive("bold") },
     { id: "italic", title: "Italic (Ctrl+I)", icon: "<i>I</i>", run: () => editor.chain().focus().toggleItalic().run(), active: () => editor.isActive("italic") },
     { id: "underline", title: "Underline (Ctrl+U)", icon: "<u>U</u>", run: () => editor.chain().focus().toggleUnderline().run(), active: () => editor.isActive("underline") },
@@ -561,9 +544,9 @@ function buildToolbar() {
     { id: "smallcaps", title: "Small capitals (Ctrl+Shift+K)", icon: `<span class="tb-sc">Sc</span>`, run: () => editor.chain().focus().toggleMark("smallCaps").run(), active: () => editor.isActive("smallCaps") },
     { id: "sup", title: "Superscript", icon: "x<sup>2</sup>", run: () => editor.chain().focus().toggleSuperscript().run(), active: () => editor.isActive("superscript") },
     { id: "sub", title: "Subscript", icon: "x<sub>2</sub>", run: () => editor.chain().focus().toggleSubscript().run(), active: () => editor.isActive("subscript") },
-    "|",
-    { id: "center", title: "Centre", icon: ICONS.alignCenter, run: align("centered"), active: () => editor.getAttributes("paragraph").role === "centered" },
-    { id: "right", title: "Align right", icon: ICONS.alignRight, run: align("right"), active: () => editor.getAttributes("paragraph").role === "right" },
+    "style", "right",
+    { id: "center", title: "Centre", icon: ICONS.alignCenter, run: () => applyAlign("center"), active: () => alignIs("center") },
+    { id: "right", title: "Align right", icon: ICONS.alignRight, run: () => applyAlign("right"), active: () => alignIs("right") },
     { id: "outdent", title: "Decrease indent (Shift+Tab)", icon: ICONS.outdent, run: () => indentBy(-1) },
     { id: "indent", title: "Increase indent (Tab)", icon: ICONS.indent, run: () => indentBy(1) },
     "|",
@@ -577,37 +560,42 @@ function buildToolbar() {
     { id: "table", title: "Table", icon: ICONS.table, run: tableMenu, active: () => editor.isActive("table") },
     { id: "link", title: "Link", icon: ICONS.link, run: setLink, active: () => editor.isActive("link") },
   ];
+  const left = h("div", { class: "tb-area tb-left" });
+  const centre = h("div", { class: "tb-area tb-centre" }, stylePicker());
+  const right = h("div", { class: "tb-area tb-right" });
+  tb.append(left, centre, right);
+  let area = left;
   for (const g of groups) {
-    if (g === "|") { tb.append(h("span", { class: "tb-sep" })); continue; }
-    if (g === "style") {
-      const sel = h("select", { id: "tb-style", title: "Paragraph style" }, ...STYLES.map((s) => h("option", { value: s.id }, s.name)));
-      sel.addEventListener("change", () => STYLES.find((s) => s.id === sel.value)?.apply());
-      tb.append(sel);
-      continue;
-    }
+    if (g === "|") { area.append(h("span", { class: "tb-sep" })); continue; }
+    if (g === "style") continue;
+    if (g === "right") { area = right; continue; }
     const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: g.icon });
     b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     b.addEventListener("click", () => g.run());
-    tb.append(b);
+    area.append(b);
   }
 }
 
 function updateToolbar() {
   if (!editor) return;
-  const sel = $("tb-style") as HTMLSelectElement;
-  const cur = STYLES.find((s) => s.is());
-  sel.value = cur?.id ?? "body";
+  updatePicker();
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
       bold: () => editor.isActive("bold"), italic: () => editor.isActive("italic"), underline: () => editor.isActive("underline"),
       strike: () => editor.isActive("strike"), smallcaps: () => editor.isActive("smallCaps"), sup: () => editor.isActive("superscript"),
-      sub: () => editor.isActive("subscript"), center: () => editor.getAttributes("paragraph").role === "centered",
-      right: () => editor.getAttributes("paragraph").role === "right", bullets: () => editor.isActive("bulletList"),
+      sub: () => editor.isActive("subscript"), center: () => alignIs("center"),
+      right: () => alignIs("right"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());
   });
+}
+
+/** Alignment of the block at the caret (older files kept it in the role). */
+function alignIs(a: string) {
+  const at = editor.isActive("heading") ? editor.getAttributes("heading") : editor.getAttributes("paragraph");
+  return (at.align ?? (at.role === "centered" ? "center" : at.role === "right" ? "right" : null)) === a;
 }
 
 export function getEditor() {

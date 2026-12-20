@@ -5,7 +5,7 @@
  */
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
-import { $, S, changed, emit, esc, h, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
+import { $, S, changed, emit, esc, h, info, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
 
 const LANGUAGES: [string, string][] = [
   ["en-GB", "English (UK)"], ["en-US", "English (US)"], ["en-AU", "English (Australia)"], ["en-CA", "English (Canada)"],
@@ -41,9 +41,11 @@ async function loadDefaults() {
   try { styleDefaults = unwrap(await wao.styleDefaults()); } catch { styleDefaults = null; }
 }
 
-function section(title: string, ...kids: (Node | null)[]) {
+/** A collapsible group; `title` may carry an explanation shown from an (i) icon. */
+function section(heading: string | [string, string], ...kids: (Node | null)[]) {
+  const [title, note] = Array.isArray(heading) ? heading : [heading, ""];
   const open = localStorage.getItem(`book-sec-${title}`) !== "closed";
-  const det = h("details", { class: "fs", open }, h("summary", {}, title), ...kids.filter(Boolean) as Node[]);
+  const det = h("details", { class: "fs", open }, h("summary", {}, title, note ? info(note) : null), ...kids.filter(Boolean) as Node[]);
   det.addEventListener("toggle", () => localStorage.setItem(`book-sec-${title}`, det.open ? "open" : "closed"));
   return det;
 }
@@ -59,7 +61,7 @@ function text(label: string, key: keyof BookMeta, opts: { placeholder?: string; 
     if (key === "title") emit("outline");
     changed();
   });
-  return h("label", { class: "pf" }, h("span", {}, label), el, opts.hint ? h("small", {}, opts.hint) : null);
+  return h("label", { class: "pf" }, h("span", {}, label, opts.hint ? info(opts.hint) : null), el);
 }
 
 function render() {
@@ -101,21 +103,20 @@ function render() {
     text("Subtitle", "subtitle", { placeholder: "Optional" }),
     text("Author", "author"),
     text("Publisher", "publisher", { placeholder: "Optional" }),
-    h("div", { class: "pf" }, h("span", {}, "Publisher logo"), logoBox, h("small", {}, "Shown at the foot of the title page.")),
-    h("label", { class: "pf" }, h("span", {}, "Language"), lang, h("small", {}, "Sets hyphenation and spelling conventions.")),
+    h("div", { class: "pf" }, h("span", {}, "Publisher logo", info("Shown at the foot of the title page.")), logoBox),
+    h("label", { class: "pf" }, h("span", {}, "Language", info("Sets hyphenation and spelling conventions.")), lang),
     h("div", { class: "pf-row two" }, text("Print ISBN", "identifier", { placeholder: "978\u2026" }), text("Ebook ISBN", "ebookIsbn", { placeholder: "Optional" })),
     text("Copyright line", "rights", { placeholder: `Copyright \u00A9 ${new Date().getFullYear()} ${b.meta.author}` }),
     text("Description", "description", { multiline: true, hint: "Used in the ebook's catalogue details." }),
   ));
 
   // ---------------- file
-  root.append(section("File",
+  root.append(section(["File", "Projects (.wao) keep your edits, pictures and settings. Your Word file is never changed."],
     h("div", { class: "file-line" }, h("span", { class: "muted" }, S.projectPath ? "Project" : "Not saved yet"), h("span", { class: "path", title: S.projectPath }, S.projectPath ? S.projectPath.split(/[\\/]/).pop()! : S.fileName)),
     h("div", { class: "pf-row" },
       h("button", { class: "small", onclick: () => emitMenu("save") }, "Save"),
       h("button", { class: "small", onclick: () => emitMenu("save-as") }, "Save as\u2026"),
       h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open project\u2026")),
-    h("small", { class: "pf-note" }, "Projects (.wao) keep your edits, pictures and settings. Your Word file is never changed."),
   ));
 
   // ---------------- print
@@ -130,7 +131,7 @@ function render() {
   const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
   const fontSlider = markedSlider({
     min: 8, max: 14, step: 0.25, unit: "pt", value: st.fontSize, styleValue: defaults.fontSize,
-    marks: [9, 10, 10.5, 11, 11.5, 12, 13, 14].map((v) => ({ v, label: String(v) })),
+    marks: [9, 10, 10.5, 11, 11.5, 12, 13, 14].map((v) => ({ v, label: Number.isInteger(v) ? String(v) : "" })),
     limits: [6, 24],
     onChange: (v) => { st.fontSize = v; changed(900); },
   });
@@ -152,9 +153,9 @@ function render() {
   };
 
   root.append(section("Print settings",
-    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)"), trim, h("small", {}, "Every paperback size KDP offers. Sizes marked \u201Chardcover too\u201D also work for KDP hardcovers.")),
-    h("div", { class: "pf" }, h("span", {}, "Type size"), fontSlider, h("small", {}, "Most novels use 10.5\u201312 pt; large print starts at 14 pt.")),
-    h("div", { class: "pf" }, h("span", {}, "Line spacing"), lhSlider, h("small", {}, "Multiple of the type size. Books usually sit between 1.3 and 1.45.")),
+    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. Sizes marked \u201Chardcover too\u201D also work for KDP hardcovers.")), trim),
+    h("div", { class: "pf" }, h("span", {}, "Type size", info("Most novels use 10.5\u201312 pt; large print starts at 14 pt.")), fontSlider),
+    h("div", { class: "pf" }, h("span", {}, "Line spacing", info("Multiple of the type size. Books usually sit between 1.3 and 1.45.")), lhSlider),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
       h("label", { class: "check" }, mAuto, " Recommended for this trim size"),
       h("div", { class: "pf-row four" }, marginInput("top", "Top"), marginInput("bottom", "Bottom"), marginInput("inside", "Inside"), marginInput("outside", "Outside")),
@@ -165,13 +166,12 @@ function render() {
   const rules = h("div", { class: "radio-list" }, ...RULES.map((r) => {
     const input = h("input", { type: "radio", name: "chapter-start", value: r.id, checked: st.chapterStart === r.id }) as HTMLInputElement;
     input.onchange = () => { st.chapterStart = r.id; changed(); emit("outline"); };
-    return h("label", { class: "radio" }, input, h("span", {}, h("strong", {}, r.name), h("small", {}, r.note)));
+    return h("label", { class: "radio" }, input, h("span", {}, h("strong", {}, r.name), info(r.note)));
   }));
   const auto = h("input", { type: "checkbox", checked: st.autoNumber }) as HTMLInputElement;
   auto.onchange = () => { st.autoNumber = auto.checked; changed(); emit("outline"); };
-  root.append(section("Chapter openings",
+  root.append(section(["Chapter openings", "Any entry can override this in its settings in the Contents tab."],
     rules,
-    h("small", { class: "pf-note" }, "Any entry can override this in its settings in the Contents tab."),
     h("label", { class: "check" }, auto, " Number chapters and parts automatically, in order"),
   ));
   marginCheck();
@@ -227,7 +227,7 @@ function markedSlider(o: SliderOpts) {
   reset.hidden = o.value === undefined;
   const pct = (v: number) => ((v - o.min) / (o.max - o.min)) * 100;
   const ticks = h("div", { class: "ms-marks" }, ...o.marks.map((m) =>
-    h("button", { class: "ms-mark", style: `left: ${pct(m.v)}%`, title: `${m.label} ${o.unit}`, onclick: () => set(m.v) }, m.label)));
+    h("button", { class: "ms-mark", style: `left: ${pct(m.v)}%`, title: `${m.v} ${o.unit}`, onclick: () => set(m.v) }, m.label)));
   const styleMark = h("span", { class: "ms-style", style: `left: ${pct(Math.min(o.max, Math.max(o.min, o.styleValue)))}%`, title: `Style default: ${fmt(o.styleValue)} ${o.unit}` });
   wrap.append(
     h("datalist", { id: listId }, ...o.marks.map((m) => h("option", { value: m.v }))),

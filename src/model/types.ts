@@ -135,6 +135,8 @@ export interface BookSettings {
   autoNumber: boolean;
   /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */
   template?: unknown;
+  /** Custom text styles used in this book (made in the editor's style menu). */
+  textStyles?: TextStyle[];
 }
 
 export interface SectionImage {
@@ -159,20 +161,54 @@ export type Block =
   | Figure
   | PageBreak;
 
-export interface Paragraph {
-  type: "paragraph";
-  content: Inline[];
-  /** Semantic role; styles decide the look. */
-  role?: "body" | "first" | "centered" | "right" | "signature" | "attribution";
-  /** Left indent in steps (about 2em each), set with the editor's indent buttons. */
+/**
+ * Formatting that adds to a block's style rather than replacing it: a paragraph can
+ * be body text, justified, indented both sides and in a custom style all at once.
+ */
+export interface BlockFormat {
+  align?: "left" | "center" | "right" | "justify";
+  /** Left indent in steps (about 2em each). */
   indent?: 1 | 2 | 3 | 4;
+  /** Right indent in steps. */
+  indentRight?: 1 | 2 | 3 | 4;
+  /** A custom text style (see TextStyle), by id. */
+  textStyle?: string;
 }
 
-export interface Heading {
+export interface Paragraph extends BlockFormat {
+  type: "paragraph";
+  content: Inline[];
+  /** Semantic role; styles decide the look. ("centered"/"right" are older files' alignment.) */
+  role?: "body" | "first" | "centered" | "right" | "signature" | "attribution";
+}
+
+export interface Heading extends BlockFormat {
   type: "heading";
-  /** 2..4: level 1 is reserved for section (chapter) titles. */
+  /** 2..4: level 1 is reserved for section (chapter) titles. Shown as Subheading 1..3. */
   level: 2 | 3 | 4;
   content: Inline[];
+}
+
+/** What a custom text style builds on. */
+export type TextStyleBase = "body" | "h2" | "h3" | "h4" | "quote" | "verse";
+
+/** A custom text style ("component") made in the editor's style menu; travels with the book. */
+export interface TextStyle {
+  id: string;
+  name: string;
+  base: TextStyleBase;
+  font: "body" | "heading";
+  /** Size relative to body text. */
+  size: number;
+  bold: boolean;
+  italic: boolean;
+  smallCaps: boolean;
+  /** Spaced capitals. */
+  caps: boolean;
+  align?: "left" | "center" | "right" | "justify";
+  /** Space above and below in lines (em). */
+  spaceAbove: number;
+  spaceBelow: number;
 }
 
 export interface SceneBreak {
@@ -181,11 +217,13 @@ export interface SceneBreak {
 
 export interface BlockQuote {
   type: "blockquote";
+  textStyle?: string;
   blocks: Block[];
 }
 
 export interface Verse {
   type: "verse";
+  textStyle?: string;
   lines: Inline[][];
 }
 

@@ -33,7 +33,7 @@ function fontFiles(id: FontId): FontFile[] {
   return out;
 }
 
-function stack(id: FontId): string {
+export function stack(id: FontId): string {
   const f = FONTS.find((x) => x.id === id)!;
   return `"${f.family}", ${f.fallback}`;
 }

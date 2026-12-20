@@ -3,7 +3,7 @@
  * Styles (themes) only add CSS and a few layout choices; the markup is the same,
  * so what you see in print and in the ebook always comes from one rendering.
  */
-import type { Block, Book, Inline, Section } from "../model/types.js";
+import type { Block, BlockFormat, Book, Inline, Section } from "../model/types.js";
 import { plainText } from "../model/types.js";
 import type { Theme } from "../themes/theme.js";
 
@@ -83,6 +83,21 @@ export function renderNoteAsides(ctx: RenderContext): string {
 
 // ------------------------------------------------------------------ blocks
 
+/** Classes for a block's combinable formatting (alignment, indents, custom text style). */
+export function formatClasses(b: BlockFormat): string[] {
+  return [
+    b.align ? `lb-align-${b.align}` : "",
+    b.indent ? `lb-indent-${b.indent}` : "",
+    b.indentRight ? `lb-indent-r-${b.indentRight}` : "",
+    b.textStyle ? `lb-ts-${cssId(b.textStyle)}` : "",
+  ].filter(Boolean);
+}
+
+/** A text-style id made safe for a class name. */
+export function cssId(id: string): string {
+  return id.replace(/[^A-Za-z0-9_-]/g, "_");
+}
+
 export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   const trace = ctx.trace;
   ctx.trace = undefined; // nested blocks (quotes, lists) are not traced
@@ -92,7 +107,7 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
   blocks.forEach((b, i) => {
     if (b.type === "paragraph" && !b.role) {
-      const cls = [first ? "lb-first" : "", opening ? "lb-opening" : "", b.indent ? `lb-indent-${b.indent}` : ""].filter(Boolean).join(" ");
+      const cls = [first ? "lb-first" : "", opening ? "lb-opening" : "", ...formatClasses(b)].filter(Boolean).join(" ");
       push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`, i);
       first = false;
       opening = false;
@@ -109,18 +124,18 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
 export function renderBlock(b: Block, ctx: RenderContext): string {
   switch (b.type) {
     case "paragraph": {
-      const names = [b.role ? `lb-${b.role}` : "", b.indent ? `lb-indent-${b.indent}` : ""].filter(Boolean).join(" ");
+      const names = [b.role ? `lb-${b.role}` : "", ...formatClasses(b)].filter(Boolean).join(" ");
       const cls = names ? ` class="${names}"` : "";
       return `<p${cls}>${renderInlines(b.content, ctx)}</p>`;
     }
     case "heading":
-      return `<h${b.level} class="lb-h${b.level}">${renderInlines(b.content, ctx)}</h${b.level}>`;
+      return `<h${b.level} class="${[`lb-h${b.level}`, ...formatClasses(b)].join(" ")}">${renderInlines(b.content, ctx)}</h${b.level}>`;
     case "scene-break":
       return `<div class="lb-scene-break" role="separator" aria-label="Scene break">${ctx.theme.sceneBreak(ctx.target)}</div>`;
     case "blockquote":
-      return `<blockquote class="lb-quote">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
+      return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
     case "verse":
-      return `<div class="lb-verse">${b.lines.map((l) => (l.length ? `<p class="lb-line">${renderInlines(l, ctx)}</p>` : `<p class="lb-stanza-break"></p>`)).join("")}</div>`;
+      return `<div class="${["lb-verse", ...formatClasses(b)].join(" ")}">${b.lines.map((l) => (l.length ? `<p class="lb-line">${renderInlines(l, ctx)}</p>` : `<p class="lb-stanza-break"></p>`)).join("")}</div>`;
     case "list": {
       const tag = b.ordered ? "ol" : "ul";
       return `<${tag} class="lb-list">${b.items.map((it) => `<li>${it.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("")}</li>`).join("")}</${tag}>`;

@@ -171,9 +171,9 @@ async function confirmDiscard(): Promise<boolean> {
 function readLibrary(): UserLibrary {
   try {
     const lib = JSON.parse(fs.readFileSync(libraryFile(), "utf8")) as UserLibrary;
-    return { templates: lib.templates ?? [], components: lib.components ?? [] };
+    return { templates: lib.templates ?? [], components: lib.components ?? [], textStyles: lib.textStyles ?? [] };
   } catch {
-    return { templates: [], components: [] };
+    return { templates: [], components: [], textStyles: [] };
   }
 }
 

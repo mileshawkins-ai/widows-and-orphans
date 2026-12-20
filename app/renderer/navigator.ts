@@ -10,7 +10,7 @@ import { fixDepths, indent, moveDown, moveTo, moveUp, outdent, sectionDepths, su
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
 import { showPopover } from "./editor.js";
-import { $, KIND_NAMES, S, changed, emit, esc, h, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
+import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
 
 const GROUPS: { matter: Matter; name: string; add: SectionKind[] }[] = [
   { matter: "front", name: "Front matter", add: ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc", "uncategorized", "full-page-image"] },
@@ -309,7 +309,7 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
   const pop = $("popover");
   pop.innerHTML = "";
   const done = () => { emit("outline"); changed(); };
-  const field = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label), el, hint ? h("small", {}, hint) : null);
+  const field = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label, hint ? info(hint) : null), el);
 
   const kind = h("select", {}, ...SECTION_KINDS.map((k) => h("option", { value: k.kind, selected: k.kind === sec.kind }, k.name))) as HTMLSelectElement;
   kind.onchange = () => {
@@ -356,8 +356,8 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
     sec.kind !== "toc" && sec.kind !== "title-page" && sec.kind !== "half-title" ? field("Title", title) : null,
     numberable || sec.kind === "uncategorized" ? field("Subtitle", subtitle) : null,
     field("Placement", matter),
-    numberable ? h("div", { class: "pf-row" }, h("label", { class: "check" }, numbered, " Numbered"), h("label", { class: "check" }, "Number ", label)) : null,
-    numberable && settings().autoNumber ? h("small", { class: "pf-note" }, "Numbers follow the order of the book. Turn off automatic numbering under Book details to type your own.") : null,
+    numberable ? h("div", { class: "pf-row" }, h("label", { class: "check" }, numbered, " Numbered"), h("label", { class: "check" }, "Number ", label),
+      settings().autoNumber ? info("Numbers follow the order of the book. Turn off automatic numbering under Book details to type your own.") : null) : null,
     h("label", { class: "check" }, inToc, " Include in contents"),
     field("Starts on", start, sec.kind === "full-page-image" && sec.image?.spread ? "A double-page spread always starts on a left-hand page." : undefined),
   ];

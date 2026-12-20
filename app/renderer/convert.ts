@@ -4,7 +4,7 @@
  * block's index is the same in both: the preview uses it to follow the caret.
  */
 import type { JSONContent } from "@tiptap/core";
-import type { Block, Inline, Mark, TableCell } from "../../src/model/types.js";
+import type { Block, BlockFormat, Inline, Mark, TableCell } from "../../src/model/types.js";
 
 const MARK_TO_PM: Record<Mark, string> = {
   italic: "italic", bold: "bold", "small-caps": "smallCaps", underline: "underline",
@@ -29,9 +29,27 @@ function inlinesToPm(inlines: Inline[]): JSONContent[] {
   return out;
 }
 
-function para(content: Inline[], role?: string | null, indent?: number): JSONContent {
+/** Editor attributes for a block's combinable formatting. */
+function fmtAttrs(b: BlockFormat) {
+  return { align: b.align ?? null, indent: b.indent ?? 0, indentRight: b.indentRight ?? 0, textStyle: b.textStyle ?? null };
+}
+
+function para(content: Inline[], role?: string | null, fmt: BlockFormat = {}): JSONContent {
   const c = inlinesToPm(content);
-  return { type: "paragraph", attrs: { role: role ?? null, indent: indent ?? 0 }, ...(c.length ? { content: c } : {}) };
+  // Older files kept alignment in the role.
+  let align = fmt.align;
+  if (role === "centered") { align = "center"; role = null; }
+  else if (role === "right") { align = "right"; role = null; }
+  return { type: "paragraph", attrs: { role: role ?? null, ...fmtAttrs({ ...fmt, align }) }, ...(c.length ? { content: c } : {}) };
+}
+
+/** Read the editor's formatting attributes back into the model (only what is set). */
+function readFmt(attrs: Record<string, unknown> | undefined, into: BlockFormat) {
+  if (!attrs) return;
+  if (attrs.align) into.align = attrs.align as BlockFormat["align"];
+  if (attrs.indent) into.indent = Math.min(4, Number(attrs.indent)) as 1 | 2 | 3 | 4;
+  if (attrs.indentRight) into.indentRight = Math.min(4, Number(attrs.indentRight)) as 1 | 2 | 3 | 4;
+  if (attrs.textStyle) into.textStyle = String(attrs.textStyle);
 }
 
 /** Blocks inside a list item or table cell: the editor needs a paragraph first. */
@@ -43,16 +61,17 @@ function nested(blocks: Block[]): JSONContent[] {
 
 export function blockToPm(b: Block): JSONContent {
   switch (b.type) {
-    case "paragraph": return para(b.content, b.role, b.indent);
+    case "paragraph": return para(b.content, b.role, b);
     case "heading": {
       const c = inlinesToPm(b.content);
-      return { type: "heading", attrs: { level: b.level }, ...(c.length ? { content: c } : {}) };
+      return { type: "heading", attrs: { level: b.level, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
     }
     case "scene-break": return { type: "sceneBreak" };
     case "page-break": return { type: "pageBreak" };
-    case "blockquote": return { type: "blockquote", content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
+    case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
     case "verse": return {
       type: "verse",
+      attrs: { textStyle: b.textStyle ?? null },
       content: (b.lines.length ? b.lines : [[]]).map((l) => {
         const c = inlinesToPm(l);
         return { type: "verseLine", ...(c.length ? { content: c } : {}) };
@@ -115,14 +134,18 @@ export function pmToBlock(n: JSONContent): Block | null {
     case "paragraph": {
       const p: Block = { type: "paragraph", content: pmToInlines(n.content) };
       if (n.attrs?.role) p.role = n.attrs.role;
-      if (n.attrs?.indent) p.indent = Math.min(4, n.attrs.indent) as 1 | 2 | 3 | 4;
+      readFmt(n.attrs, p);
       return p;
     }
-    case "heading": return { type: "heading", level: Math.min(4, Math.max(2, n.attrs?.level ?? 2)) as 2 | 3 | 4, content: pmToInlines(n.content) };
+    case "heading": {
+      const hd: Block = { type: "heading", level: Math.min(4, Math.max(2, n.attrs?.level ?? 2)) as 2 | 3 | 4, content: pmToInlines(n.content) };
+      readFmt(n.attrs, hd);
+      return hd;
+    }
     case "sceneBreak": return { type: "scene-break" };
     case "pageBreak": return { type: "page-break" };
-    case "blockquote": return { type: "blockquote", blocks: pmToBlocks(n.content) };
-    case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)) };
+    case "blockquote": return { type: "blockquote", blocks: pmToBlocks(n.content), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
+    case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
     case "bulletList":
     case "orderedList":
       return { type: "list", ordered: n.type === "orderedList", items: (n.content ?? []).map((li) => dropEmptyLead(pmToBlocks(li.content))) };

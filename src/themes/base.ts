@@ -12,6 +12,11 @@ body { margin: 0; padding: 0; font-kerning: normal; font-variant-ligatures: comm
 p { margin: 0; text-indent: 1.2em; text-align: justify; ${print ? "orphans: 2; widows: 2; hyphens: manual;" : "hyphens: auto; -webkit-hyphens: auto; adobe-hyphenate: auto;"} }
 p.lb-first { text-indent: 0; }
 p.lb-indent-1 { margin-left: 2em; } p.lb-indent-2 { margin-left: 4em; } p.lb-indent-3 { margin-left: 6em; } p.lb-indent-4 { margin-left: 8em; }
+/* Direct formatting from the editor's style menu wins over the style's defaults. */
+.lb-indent-1 { margin-left: 2em !important; } .lb-indent-2 { margin-left: 4em !important; } .lb-indent-3 { margin-left: 6em !important; } .lb-indent-4 { margin-left: 8em !important; }
+.lb-indent-r-1 { margin-right: 2em !important; } .lb-indent-r-2 { margin-right: 4em !important; } .lb-indent-r-3 { margin-right: 6em !important; } .lb-indent-r-4 { margin-right: 8em !important; }
+.lb-align-left { text-align: left !important; } .lb-align-right { text-align: right !important; text-indent: 0; }
+.lb-align-center { text-align: center !important; text-indent: 0; } .lb-align-justify { text-align: justify !important; }
 p.lb-centered { text-align: center; text-indent: 0; }
 p.lb-right { text-align: right; text-indent: 0; }
 p.lb-signature, p.lb-attribution { text-align: right; text-indent: 0; font-style: italic; }

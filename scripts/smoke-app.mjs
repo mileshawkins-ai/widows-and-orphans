@@ -67,6 +67,58 @@ try {
   await page.click("#tb-outdent");
   check(!(await page.$('#editor .manuscript p[data-indent]')), "toolbar unindent takes it back");
 
+  // Style menu (centre of the formatting bar): kinds replace each other, alignment and indents add up.
+  const item = async (level, label) => {
+    const el = await page.evaluateHandle((lv, lb) => [...document.querySelectorAll(`.smenu[data-level="${lv}"] .smenu-item`)].find((r) => r.querySelector(".smenu-label").textContent.trim() === lb), level, label);
+    if (!el.asElement()) throw new Error(`menu item not found: ${label}`);
+    return el.asElement();
+  };
+  const openMenu = async () => { if (!(await page.$(".smenu"))) await page.click("#tb-style"); await sleep(150); };
+  await openMenu();
+  await (await item(0, "Subheading")).hover(); await sleep(400);
+  check((await page.$$('.smenu[data-level="1"] .smenu-item')).length >= 4, "hovering Subheading opens its submenu with previews");
+  await shot("1b-style-menu-subheadings");
+  await (await item(1, "Subheading 2")).click();
+  check(await page.$("#editor .manuscript h3"), "Subheading 2 turns the paragraph into a subheading");
+  await openMenu();
+  await (await item(0, "Body")).click();
+  check(!(await page.$("#editor .manuscript h3")), "clicking Body applies the default body style");
+  await openMenu();
+  await (await item(0, "Alignment")).hover(); await sleep(400);
+  await (await item(1, "Justify")).click(); await sleep(200);
+  await (await item(0, "Indent")).hover(); await sleep(400);
+  await (await item(1, "Both sides")).click(); await sleep(200);
+  check(await page.$('#editor .manuscript p[data-align="justify"][data-indent="1"][data-indent-r="1"]'), "alignment and indents combine on one paragraph");
+  check(/Justify/.test(await page.$eval("#sp-extra", (e) => e.textContent)), "the picker shows what is added to the style");
+  await shot("1c-style-menu-combined");
+  await page.keyboard.press("Escape");
+  await openMenu();
+  await (await item(0, "New custom style\u2026")).click(); await sleep(200);
+  await page.type("#popover .pop-input", "Letter");
+  await page.evaluate(() => [...document.querySelectorAll("#popover .ts-toggle")].find((b) => b.textContent === "Italic").click());
+  await shot("1d-new-custom-style");
+  done = nextLayout();
+  await page.click("#ts-save");
+  check(await page.$("#editor .manuscript p[data-ts]"), "a new custom style is created and applied");
+  await done; await idle();
+  let tsInPreview = false;
+  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) tsInPreview ||= await fr.evaluate(() => !!document.querySelector("[class*='lb-ts-']")).catch(() => false);
+  check(tsInPreview, "the custom style reaches the print preview");
+  await openMenu();
+  await (await item(0, "Body")).hover(); await sleep(400);
+  check(!!(await item(1, "Letter")), "the custom style is offered in the Body submenu");
+  await page.keyboard.press("Escape");
+
+  // Previous/next bars on the preview and the page strip.
+  const pageNo = async () => Number((await page.$eval("#pg-label", (e) => e.textContent)).match(/\d+/)[0]);
+  const p0 = await pageNo();
+  const navFrame = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.$("#wao-nav-next").catch(() => null) && await fr.evaluate(() => document.querySelector(".wao-on") !== null)) return fr; };
+  let nf = await navFrame();
+  await (await nf.$("#wao-nav-next")).click(); await sleep(300);
+  check(await pageNo() === p0 + 1, "the right-hand bar on the preview goes to the next page");
+  await (await nf.$("#wao-sp-prev")).click(); await sleep(300);
+  check(await pageNo() === p0, "the strip's left arrow goes back a page");
+
   // Page strip under the preview: a thumbnail per page, the shown page marked.
   const strip = async () => {
     for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
@@ -157,6 +209,10 @@ try {
   check(await page.$eval("#book-tab .mslider input[type=range]", (r) => r.value) === "11.5", "type size slider follows the typed size");
   await page.evaluate(() => document.querySelector("#book-tab details:nth-of-type(3)")?.scrollIntoView());
   await page.evaluate(() => document.getElementById("book-tab").scrollBy(0, -40));
+  check((await page.$$("#book-tab .info")).length >= 8, "Book tab explanations sit behind (i) icons");
+  const inf = (await page.$$("#book-tab .info"))[6];
+  await inf.hover(); await sleep(200);
+  check(await page.$eval(".tip", (t) => !t.hidden && t.textContent.length > 10), "hovering an (i) icon shows its explanation");
   await shot("6-book-tab");
 
   // Styles tab: customise a template and change its heading component.

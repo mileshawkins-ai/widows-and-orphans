@@ -104,7 +104,7 @@ ${sectionsHtml}
  */
 const previewScript = (pageW: number, pageH: number) => `<script>
 (() => {
-  const W = ${pageW}, H = ${pageH}, GAP = 28;
+  const W = ${pageW}, H = ${pageH}, GAP = 28, NAV_W = 30;
   const st = { view: "single", index: 0, zoom: 1, ready: false, pages: [], sectionOfPage: [], strip: 0, thumbs: [] };
   const post = (m) => { if (window.parent !== window) window.parent.postMessage(m, "*"); };
   function setup() {
@@ -139,6 +139,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     st.ready = true;
     reportBreaks();
     buildStrip();
+    buildNav();
     reportSections();
     show();
   }
@@ -217,11 +218,40 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     document.body.appendChild(strip);
     sizeStrip();
   }
+  /**
+   * Previous/next controls: slim bars down both sides of the page view, and arrows at
+   * both ends of the page strip. Each moves one page (single view) or one spread.
+   */
+  function buildNav() {
+    const chevron = (dir) => '<svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><path d="' + (dir < 0 ? "M9 2 2 10l7 8" : "M3 2l7 8-7 8") + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const make = (id, cls, dir, label) => {
+      const b = document.createElement("button");
+      b.id = id;
+      b.className = cls + (dir < 0 ? " wao-prev" : " wao-next");
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.innerHTML = chevron(dir);
+      b.addEventListener("click", (e) => { e.stopPropagation(); go(dir); });
+      document.body.appendChild(b);
+    };
+    make("wao-nav-prev", "wao-nav", -1, "Previous page or spread (Left arrow)");
+    make("wao-nav-next", "wao-nav", 1, "Next page or spread (Right arrow)");
+    make("wao-sp-prev", "wao-sp", -1, "Previous page or spread");
+    make("wao-sp-next", "wao-sp", 1, "Next page or spread");
+    sizeStrip();
+  }
+  function navState(vis) {
+    const first = vis[0] <= 0, last = vis[vis.length - 1] >= st.pages.length - 1;
+    for (const id of ["wao-nav-prev", "wao-sp-prev"]) { const b = document.getElementById(id); if (b) b.disabled = first; }
+    for (const id of ["wao-nav-next", "wao-sp-next"]) { const b = document.getElementById(id); if (b) b.disabled = last; }
+  }
   function sizeStrip() {
     const strip = document.getElementById("wao-strip");
     if (!strip) return;
     strip.style.height = st.strip + "px";
     strip.style.display = st.strip > 0 ? "flex" : "none";
+    document.documentElement.style.setProperty("--wao-strip", st.strip + "px");
+    for (const id of ["wao-sp-prev", "wao-sp-next"]) { const b = document.getElementById(id); if (b) b.style.display = st.strip > 0 ? "" : "none"; }
     // Room for the top padding, the page-number label and a horizontal scrollbar.
     const s = Math.max(0.02, (st.strip - 8 - 20 - 16) / H);
     strip.style.setProperty("--th-w", W * s + "px");
@@ -258,6 +288,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     document.getElementById("wao-ph-end").classList.toggle("wao-on", lone && !isRight(vis[0]));
     document.body.dataset.view = st.view;
     markStrip(vis);
+    navState(vis);
     layout();
     const i = st.index;
     post({ type: "wao-page", page: i + 1, total: st.pages.length, side: isRight(i) ? "right" : "left",
@@ -268,7 +299,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     if (!box) return;
     const cw = st.view === "spread" ? 2 * W : W;
     const vh = innerHeight - st.strip;
-    const fit = Math.min((innerWidth - 2 * GAP) / cw, (vh - 2 * GAP) / H);
+    const fit = Math.min((innerWidth - 2 * GAP - 2 * NAV_W) / cw, (vh - 2 * GAP) / H);
     const s = Math.max(0.1, fit * st.zoom);
     box.style.transform = "scale(" + s + ")";
     box.style.left = Math.max(GAP, (innerWidth - cw * s) / 2) + "px";
@@ -324,7 +355,15 @@ const PREVIEW_CSS = `
   .pagedjs_left_page .wao-gutter { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-right: 1px solid rgba(60,45,20,0.14); }
   [data-wb].wao-hl { background: rgba(164,72,47,0.10); }
   /* Page strip (thumbnails of every spread) */
-  #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 14px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
+  .wao-nav { position: fixed; top: 0; bottom: var(--wao-strip, 0px); width: 34px; z-index: 15; border: 0; padding: 0; margin: 0; background: transparent; color: rgba(60,56,48,0.38); cursor: pointer; display: grid; place-items: center; transition: background 0.15s, color 0.15s; }
+  .wao-nav.wao-prev { left: 0; } .wao-nav.wao-next { right: 0; }
+  .wao-nav:hover:not(:disabled) { background: rgba(60,56,48,0.07); color: #a4482f; }
+  .wao-nav:disabled { color: rgba(60,56,48,0.12); cursor: default; }
+  .wao-sp { position: fixed; bottom: 0; height: var(--wao-strip, 0px); width: 28px; z-index: 25; border: 0; padding: 0 0 16px; margin: 0; background: #c6c1b6; color: #5d5a52; cursor: pointer; display: grid; place-items: center; box-sizing: border-box; border-top: 1px solid #bdb7aa; }
+  .wao-sp.wao-prev { left: 0; border-right: 1px solid #b4ad9f; } .wao-sp.wao-next { right: 0; border-left: 1px solid #b4ad9f; }
+  .wao-sp:hover:not(:disabled) { background: #b9b3a6; color: #a4482f; }
+  .wao-sp:disabled { color: #a9a396; cursor: default; }
+  #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 40px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
   .wao-th-spread { display: grid; grid-auto-flow: column; position: relative; padding-bottom: 18px; flex: none; }
   .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
   .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
