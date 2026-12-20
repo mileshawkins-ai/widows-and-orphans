@@ -98,7 +98,22 @@ function markerDom(page: number, side: string, inline: boolean) {
   el.contentEditable = "false";
   el.title = `Page ${page} (${side}-hand) begins here in print`;
   el.dataset.label = inline ? String(page) : label;
+  // Inside a paragraph the marker is a Z: along the foot of the old page's last line
+  // from the left edge, up the tick, then along the top of the new page to the right edge.
+  if (inline) el.append(h("span", { class: "pb-z-top", "data-label": label }), h("span", { class: "pb-z-bottom" }));
   return el;
+}
+
+/** Stretch each Z marker's arms to the edges of the text column. */
+export function placeTicks() {
+  const ms = document.querySelector<HTMLElement>("#editor .manuscript");
+  if (!ms) return;
+  const m = ms.getBoundingClientRect();
+  ms.querySelectorAll<HTMLElement>(".pb-tick").forEach((t) => {
+    const r = t.getBoundingClientRect();
+    t.style.setProperty("--zl", `${Math.max(0, r.left - m.left) + 24}px`);
+    t.style.setProperty("--zr", `${Math.max(0, m.right - r.left) + 24}px`);
+  });
 }
 
 /** Redraw the markers for the open section from S.pageBreaks. */
@@ -139,6 +154,7 @@ export function drawPageMarkers() {
   const first = S.sectionPages[S.current];
   $("ed-kind").dataset.page = first ? `${first.side === "right" ? "Right" : "Left"} page ${first.page}` : "";
   editor.view.dispatch(editor.state.tr.setMeta(pageKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+  requestAnimationFrame(placeTicks);
 }
 
 const SmallCaps = Mark.create({
@@ -280,13 +296,14 @@ export function initEditor() {
       numberFootnotes();
     },
     onSelectionUpdate: () => { updateToolbar(); followCaret(); },
-    onTransaction: () => updateToolbar(),
+    onTransaction: () => { updateToolbar(); requestAnimationFrame(placeTicks); },
   });
   editor.view.dom.addEventListener("click", (e) => {
     const ref = (e.target as HTMLElement).closest<HTMLElement>(".fn-ref");
     if (ref) editFootnote(ref.dataset.fn!, ref);
   });
   setStyleEditor(editor);
+  new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
     $(id).addEventListener("input", () => {
