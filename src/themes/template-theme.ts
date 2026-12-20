@@ -1,0 +1,142 @@
+/**
+ * Turns a template (data) into a Theme the exporters can use. Starts from the
+ * template's hand-built base style and layers CSS only for what differs.
+ */
+import type { Section } from "../model/types.js";
+import { labelToNumber, esc, type Target } from "../render/html.js";
+import { fontsource, type FontFile, type Theme } from "./theme.js";
+import { harbour } from "./harbour.js";
+import { meridian } from "./meridian.js";
+import {
+  BUILT_IN_COMPONENTS, FONTS, baseDefaults, formatChapterLabel,
+  type Component, type FontId, type HeadingComponent, type SceneBreakComponent, type TemplateSpec,
+} from "./templates.js";
+
+const BASES = { harbour, meridian };
+
+const AVAILABLE: Record<FontId, number[]> = {
+  "eb-garamond": [400, 600],
+  "crimson-pro": [300, 400, 600],
+  "cormorant-garamond": [300, 500, 600],
+  lora: [400, 600],
+  "libre-baskerville": [400, 600],
+  "source-sans-3": [300, 400, 600],
+};
+
+function fontFiles(id: FontId): FontFile[] {
+  const fam = FONTS.find((f) => f.id === id)!.family;
+  const out: FontFile[] = [];
+  for (const w of AVAILABLE[id]) {
+    out.push(fontsource(id, fam, w, "normal"));
+    if (w === 400 || w === 600) out.push(fontsource(id, fam, w, "italic"));
+  }
+  return out;
+}
+
+function stack(id: FontId): string {
+  const f = FONTS.find((x) => x.id === id)!;
+  return `"${f.family}", ${f.fallback}`;
+}
+
+function findComponent<T extends Component>(list: Component[], id: string, kind: T["kind"]): T {
+  return (list.find((c) => c.id === id && c.kind === kind) ?? BUILT_IN_COMPONENTS.find((c) => c.kind === kind)!) as T;
+}
+
+function sceneBreakMarkup(c: SceneBreakComponent): string {
+  if (c.svg) return c.svg;
+  if (!c.glyph.trim()) return `<span class="lb-blank-break">\u00A0</span>`;
+  return `<span class="lb-glyph-break" style="font-size: ${c.size}em">${esc(c.glyph)}</span>`;
+}
+
+function headingCss(h: HeadingComponent, font: string, target: Target): string {
+  const print = target === "print";
+  const label: Record<HeadingComponent["labelStyle"], string> = {
+    "small-caps": "font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.22em; font-size: 1em; font-weight: 400; font-style: normal; line-height: 1.3;",
+    "numeral-large": "font-variant: normal; font-variant-numeric: lining-nums; text-transform: none; letter-spacing: 0; font-size: 3.6em; font-weight: 300; font-style: normal; line-height: 1;",
+    "caps-tracked": "font-variant: normal; text-transform: uppercase; letter-spacing: 0.3em; font-size: 0.78em; font-weight: 600; font-style: normal; line-height: 1.4;",
+    italic: "font-variant: normal; text-transform: none; letter-spacing: 0.02em; font-size: 1.15em; font-weight: 400; font-style: italic; line-height: 1.3;",
+  };
+  const title: Record<HeadingComponent["titleStyle"], string> = {
+    italic: "font-style: italic; font-size: 1.55em; font-weight: 400; text-transform: none; letter-spacing: 0; line-height: 1.2;",
+    "caps-tracked": "font-style: normal; font-size: 0.88em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.24em; line-height: 1.5;",
+    regular: "font-style: normal; font-size: 1.5em; font-weight: 400; text-transform: none; letter-spacing: 0; line-height: 1.2;",
+    bold: "font-style: normal; font-size: 1.4em; font-weight: 600; text-transform: none; letter-spacing: 0; line-height: 1.2;",
+    large: "font-style: normal; font-size: 2.1em; font-weight: 300; text-transform: none; letter-spacing: 0.01em; line-height: 1.15;",
+  };
+  const ruleMargin = h.align === "center" ? "0.5rem auto 0" : h.align === "right" ? "0.5rem 0 0 auto" : "0.5rem 0 0 0";
+  const rule = h.rule === "none"
+    ? "content: none;"
+    : `content: ""; display: block; width: ${h.rule === "short" ? "2.6rem" : "100%"}; margin: ${ruleMargin}; border-top: 0.6pt solid currentColor;`;
+  return `
+.lb-chapter-head { text-align: ${h.align}; ${print ? `padding-top: ${h.sink}%; margin: 0 0 2.4em;` : "margin: 2.5em 0 2em; padding-top: 0;"} }
+.lb-chapter-head .lb-label { font-family: ${font}; text-align: ${h.align}; text-indent: 0; margin: 0; ${label[h.labelStyle]} }
+.lb-chapter-head .lb-label::after { ${rule} }
+.lb-chapter-head .lb-title { font-family: ${font}; text-align: ${h.align}; margin-top: 0.6em; ${title[h.titleStyle]} }
+.lb-chapter-head .lb-title-empty { display: none; }
+.lb-chapter-head .lb-subtitle { text-align: ${h.align}; text-indent: 0; }
+`;
+}
+
+/** Build a Theme from a template; `components` adds the user's own components to the built-ins. */
+export function themeFromTemplate(spec: TemplateSpec, components: Component[] = []): Theme {
+  const base = BASES[spec.base];
+  const def = baseDefaults(spec.base);
+  const all = [...components, ...BUILT_IN_COMPONENTS];
+  const heading = findComponent<HeadingComponent>(all, spec.heading, "heading");
+  const scene = findComponent<SceneBreakComponent>(all, spec.sceneBreak, "scene-break");
+  const headingChanged = spec.heading !== def.heading || !heading.builtIn;
+  const sceneChanged = spec.sceneBreak !== def.sceneBreak || !scene.builtIn;
+
+  const fonts = [...base.fonts];
+  for (const id of new Set([spec.bodyFont, spec.headingFont])) {
+    if (id !== def.bodyFont && id !== def.headingFont) fonts.push(...fontFiles(id));
+  }
+
+  const css = (target: Target) => {
+    const print = target === "print";
+    const parts = [base.css(target)];
+    const hf = stack(spec.headingFont);
+    if (spec.bodyFont !== def.bodyFont) parts.push(`body { font-family: ${stack(spec.bodyFont)}; }`);
+    if (spec.headingFont !== def.headingFont) {
+      parts.push(`h1, h2, h3, h4, .lb-book-title, .lb-book-subtitle, .lb-book-author, .lb-part-head .lb-title, .lb-part-head .lb-label, .lb-chapter-head .lb-label, .lb-chapter-head .lb-title, h1.lb-section-title, .lb-runhead { font-family: ${hf}; }`);
+    }
+    if (headingChanged) parts.push(headingCss(heading, hf, target));
+    if (spec.dropCap !== def.dropCap) {
+      parts.push(spec.dropCap === 0
+        ? `section.lb-chapter p.lb-opening::first-letter { initial-letter: normal; -webkit-initial-letter: normal; float: none; font-size: inherit; line-height: inherit; margin: 0; padding: 0; }`
+        : print
+          ? `section.lb-chapter p.lb-opening::first-letter { initial-letter: ${spec.dropCap}; -webkit-initial-letter: ${spec.dropCap}; padding-right: 0.08em; }`
+          : `section.lb-chapter p.lb-opening::first-letter { float: left; font-size: ${spec.dropCap === 3 ? 3.4 : 2.4}em; line-height: 0.85; margin: 0.04em 0.06em 0 0; }`);
+    }
+    if (spec.leadIn !== def.leadIn) {
+      parts.push(spec.leadIn
+        ? `section.lb-chapter p.lb-opening::first-line { font-variant: small-caps; letter-spacing: 0.05em; }`
+        : `section.lb-chapter p.lb-opening::first-line { font-variant: normal; text-transform: none; letter-spacing: 0; }`);
+    }
+    if (spec.paragraphs !== def.paragraphs && spec.paragraphs === "spaced") {
+      parts.push(`.lb-body p { text-indent: 0; } .lb-body p + p { margin-top: 0.55em; }`);
+    }
+    if (sceneChanged) parts.push(`.lb-glyph-break { letter-spacing: 0.3em; } .lb-blank-break { display: inline-block; height: 0.6em; }`);
+    return parts.join("\n");
+  };
+
+  return {
+    ...base,
+    id: spec.id,
+    name: spec.name,
+    description: spec.description,
+    fonts,
+    runningHeads: { ...spec.runningHeads },
+    formatLabel(s: Section) {
+      if (s.kind === "volume") {
+        const n = labelToNumber(s.label);
+        return s.label ? `Volume ${n ? formatChapterLabel({ ...heading, labelFormat: "words", labelPrefix: "" }, n) : s.label}` : "Volume";
+      }
+      if (!headingChanged || s.kind !== "chapter") return base.formatLabel(s);
+      if (!s.label) return "";
+      return formatChapterLabel(heading, labelToNumber(s.label), s.label);
+    },
+    sceneBreak: (t: Target) => (sceneChanged ? sceneBreakMarkup(scene) : base.sceneBreak(t)),
+    css,
+  };
+}

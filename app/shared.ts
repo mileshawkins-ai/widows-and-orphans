@@ -1,24 +1,27 @@
 /** Types shared by the main process, preload and the window's UI. */
+import type { Asset, Book } from "../src/model/types.js";
+import type { TrimSize } from "../src/export/trims.js";
+import type { Component, FontId, TemplateSpec } from "../src/themes/templates.js";
 
-export interface PreviewRequest {
-  style: string;
-  trim: string;
-  mode: "print" | "ebook";
+export type PreviewMode = "print" | "ebook";
+
+/** An image as the window sees it: no bytes, a data: URL for display. */
+export interface AssetRef extends Omit<Asset, "data"> {
+  url: string;
 }
 
-export interface SectionSummary {
-  id: string;
-  kind: string;
-  matter: "front" | "body" | "back";
-  title: string;
-  label: string;
+/** The whole book as the window edits it (images by reference). */
+export interface BookDoc extends Omit<Book, "assets"> {
+  assets: Record<string, AssetRef>;
 }
 
-export interface BookSummary {
+export interface OpenResult {
+  book: BookDoc;
+  /** Name shown in the title bar: the project file, or the manuscript it came from. */
   fileName: string;
-  meta: { title: string; subtitle: string; author: string };
-  sections: SectionSummary[];
-  detected: { chapters: number; parts: number; sceneBreaks: number; footnotes: number; images: number; tables: number };
+  projectPath?: string;
+  sourcePath?: string;
+  detected?: { chapters: number; parts: number; sceneBreaks: number; footnotes: number; images: number; tables: number };
   warnings: string[];
 }
 
@@ -28,20 +31,34 @@ export interface ExportResult {
   detail?: string;
 }
 
+export interface UserLibrary {
+  templates: TemplateSpec[];
+  components: Component[];
+}
+
 export interface AppOptions {
-  styles: { id: string; name: string; description: string }[];
-  trims: string[];
+  trims: (TrimSize & { label: string })[];
+  library: TemplateSpec[];
+  builtInComponents: Component[];
+  fonts: { id: FontId; family: string; note: string }[];
+  version: string;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export interface WaoApi {
   options(): Promise<Result<AppOptions>>;
-  openDocx(path?: string): Promise<Result<BookSummary | null>>;
-  updateMeta(meta: BookSummary["meta"]): Promise<Result<BookSummary | null>>;
-  preview(req: PreviewRequest): Promise<Result<string>>;
-  exportPdf(req: PreviewRequest): Promise<Result<ExportResult>>;
-  exportEpub(req: PreviewRequest): Promise<Result<ExportResult>>;
+  getLibrary(): Promise<Result<UserLibrary>>;
+  saveLibrary(lib: UserLibrary): Promise<Result<void>>;
+  openDocx(path?: string): Promise<Result<OpenResult | null>>;
+  openProject(path?: string): Promise<Result<OpenResult | null>>;
+  saveProject(saveAs: boolean): Promise<Result<ExportResult>>;
+  setBook(book: BookDoc): Promise<Result<void>>;
+  addImage(): Promise<Result<AssetRef | null>>;
+  preview(mode: PreviewMode): Promise<Result<string>>;
+  exportPdf(): Promise<Result<ExportResult>>;
+  exportEpub(): Promise<Result<ExportResult>>;
+  setDirty(dirty: boolean): Promise<Result<void>>;
   showFile(path: string): Promise<Result<void>>;
   pathForFile(file: File): string;
   onMenu(cb: (cmd: string) => void): void;

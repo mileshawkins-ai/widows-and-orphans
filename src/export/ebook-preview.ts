@@ -17,7 +17,7 @@ export async function buildEbookPreviewHtml(input: Book, theme: Theme, dir: stri
   for (const f of theme.fonts) fs.copyFileSync(f.file, path.join(dir, "fonts", fontFileName(f)));
   for (const a of Object.values(book.assets)) fs.writeFileSync(path.join(dir, "images", a.fileName), a.data);
 
-  const ctx: RenderContext = { book, theme, target: "epub", notes: [] };
+  const ctx: RenderContext = { book, theme, target: "epub", notes: [], traceBlocks: true };
   const sections = book.sections.map((s) =>
     `<div class="wao-screen"><section id="${s.id}" class="${sectionClasses(s)}">\n${renderSectionContent(s, ctx)}\n</section></div>`,
   ).join("\n");
@@ -34,12 +34,23 @@ ${theme.css("epub")}
 html { background: #d9d6cf; font-size: 17px; }
 body { margin: 0; padding: 24px 0; }
 .wao-screen { box-sizing: border-box; width: 390px; min-height: 640px; margin: 0 auto 24px; padding: 28px 22px; background: #fff; border-radius: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.25); }
+[data-wb] { cursor: text; }
 section.lb-title-page { text-align: center; }
 </style>
 <script>
 window.addEventListener("message", (e) => {
-  if (e.data && e.data.type === "wao-zoom") { document.documentElement.style.zoom = String(e.data.zoom); return; }
-  if (e.data && e.data.type === "wao-scroll") document.getElementById(e.data.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const d = e.data || {};
+  if (d.type === "wao-zoom") { document.documentElement.style.zoom = String(d.zoom); return; }
+  if (d.type === "wao-scroll" || d.type === "wao-reveal") {
+    const el = (d.block >= 0 && document.querySelector('[data-wb="' + d.id + ':' + d.block + '"]')) || document.getElementById(d.id);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (d.force || r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-wb]");
+  if (el && window.parent !== window) { const [id, i] = el.dataset.wb.split(":"); window.parent.postMessage({ type: "wao-pick", id, block: Number(i) }, "*"); }
 });
 window.addEventListener("load", () => { if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-done", pages: ${book.sections.length} }, "*"); });
 </script>

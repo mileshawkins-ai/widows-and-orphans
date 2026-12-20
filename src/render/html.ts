@@ -17,6 +17,10 @@ export interface RenderContext {
   hyphenate?: (text: string) => string;
   /** Footnote numbering restarts per section; collected for EPUB endnote asides. */
   notes: { id: string; n: number }[];
+  /** Previews: tag each top-level block with data-wb="sectionId:index" so the app can find it. */
+  traceBlocks?: boolean;
+  /** Set while rendering a section's own blocks (internal). */
+  trace?: string;
 }
 
 export function esc(s: string): string {
@@ -80,21 +84,25 @@ export function renderNoteAsides(ctx: RenderContext): string {
 // ------------------------------------------------------------------ blocks
 
 export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
+  const trace = ctx.trace;
+  ctx.trace = undefined; // nested blocks (quotes, lists) are not traced
   const out: string[] = [];
+  const push = (html: string, i: number) => out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
   let first = true; // first paragraph after a heading or scene break: no indent
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
-  for (const b of blocks) {
+  blocks.forEach((b, i) => {
     if (b.type === "paragraph" && !b.role) {
       const cls = [first ? "lb-first" : "", opening ? "lb-opening" : ""].filter(Boolean).join(" ");
-      out.push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`);
+      push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`, i);
       first = false;
       opening = false;
-      continue;
+      return;
     }
-    out.push(renderBlock(b, ctx));
+    push(renderBlock(b, ctx), i);
     if (b.type === "scene-break" || b.type === "heading" || b.type === "blockquote" || b.type === "verse" || b.type === "figure" || b.type === "table" || b.type === "list") first = true;
     if (b.type === "paragraph" || b.type === "blockquote") opening = false;
-  }
+  });
+  ctx.trace = trace;
   return out.join("\n");
 }
 

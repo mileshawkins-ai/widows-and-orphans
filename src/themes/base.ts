@@ -48,6 +48,9 @@ figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 .lb-title-page .lb-book-title { ${print ? "margin-top: 28%;" : "margin-top: 3em;"} font-size: 2.4em; line-height: 1.1; }
 .lb-title-page .lb-book-subtitle { margin-top: 0.8em; font-size: 1.1em; font-style: italic; text-indent: 0; text-align: center; }
 .lb-title-page .lb-book-author { margin-top: ${print ? "38%" : "4em"}; font-size: 1.2em; letter-spacing: 0.12em; text-transform: uppercase; text-indent: 0; text-align: center; }
+.lb-title-page .lb-book-logo { margin-top: 3em; text-indent: 0; text-align: center; }
+.lb-title-page .lb-book-logo img { max-height: 0.6in; max-width: 40%; }
+.lb-title-page .lb-book-logo + .lb-book-publisher { margin-top: 0.5em; }
 .lb-title-page .lb-book-publisher { margin-top: 3em; font-size: 0.85em; text-indent: 0; text-align: center; }
 
 .lb-copyright .lb-copyright-text { font-size: 0.78em; line-height: 1.45; ${print ? "padding-top: 95%;" : "margin-top: 2em;"} }
@@ -63,7 +66,9 @@ ol.lb-toc { list-style: none; margin: 0; padding: 0; }
 ol.lb-toc li { margin: 0.35em 0; text-indent: 0; }
 ol.lb-toc li.lb-toc-part { margin-top: 1.1em; }
 ol.lb-toc li.lb-toc-part > a { font-variant: small-caps; letter-spacing: 0.06em; }
-ol.lb-toc ol { list-style: none; margin: 0.35em 0 0; padding: 0; }
+ol.lb-toc ol { list-style: none; margin: 0.35em 0 0; padding: 0 0 0 1.2em; }
+ol.lb-toc li.lb-toc-volume { margin-top: 1.3em; }
+ol.lb-toc li.lb-toc-volume > a { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.9em; }
 ol.lb-toc a { display: block; }
 ${print ? `ol.lb-toc a::after { content: target-counter(attr(href), page); float: right; }` : ""}
 

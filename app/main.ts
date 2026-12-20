@@ -1,43 +1,76 @@
 /**
  * Widows and Orphans desktop app: main process.
- * Holds the open book, builds previews, and exports PDF (with Electron's own
- * Chromium, so users need no separate browser) and EPUB.
+ * Holds the open book (with its images), saves and opens projects, builds the
+ * live previews, and exports PDF (with Electron's own Chromium, so users need no
+ * separate browser) and EPUB. The window edits the book and sends it back here.
  */
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { Book } from "../src/model/types.js";
-import { importDocx, type ImportReport } from "../src/import/docx.js";
-import { buildPrintHtml, setPdfMetadata, TRIM_SIZES } from "../src/export/print-html.js";
+import type { Asset, Book } from "../src/model/types.js";
+import { fixDepths } from "../src/model/outline.js";
+import { importDocx } from "../src/import/docx.js";
+import { buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
+import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
 import { prepareBook } from "../src/render/sections.js";
-import { getTheme, themes } from "../src/themes/index.js";
-import type { BookSummary, ExportResult, PreviewRequest } from "./shared.js";
+import { themeForSettings } from "../src/themes/index.js";
+import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
+import type { Theme } from "../src/themes/theme.js";
+import type { AssetRef, BookDoc, ExportResult, OpenResult, PreviewMode, UserLibrary } from "./shared.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "widows-and-orphans-"));
+const libraryFile = () => path.join(app.getPath("userData"), "library.json");
+const testMode = !!process.env.WAO_TEST_SAVE_DIR;
+
 let book: Book | null = null;
-let bookPath = "";
-let report: ImportReport | null = null;
+let projectPath = "";
+let sourcePath = "";
+let dirty = false;
 let previewCounter = 0;
 let win: BrowserWindow | null = null;
 
-function summary(): BookSummary | null {
-  if (!book || !report) return null;
-  const prepared = prepareBook(book);
-  return {
-    fileName: path.basename(bookPath),
-    meta: { title: book.meta.title, subtitle: book.meta.subtitle ?? "", author: book.meta.author },
-    sections: prepared.sections.map((s) => ({ id: s.id, kind: s.kind, matter: s.matter, title: s.title ?? "", label: s.label ?? "" })),
-    detected: report.detected,
-    warnings: report.warnings,
-  };
+// ------------------------------------------------------------------ book <-> window
+
+function assetRef(a: Asset): AssetRef {
+  return { id: a.id, mediaType: a.mediaType, fileName: a.fileName, url: `data:${a.mediaType};base64,${Buffer.from(a.data).toString("base64")}` };
 }
 
-async function openDocx(file?: string): Promise<BookSummary | null> {
+function toDoc(b: Book): BookDoc {
+  return { ...b, assets: Object.fromEntries(Object.values(b.assets).map((a) => [a.id, assetRef(a)])) };
+}
+
+function displayName() {
+  return path.basename(projectPath || sourcePath || "Untitled");
+}
+
+function updateTitle() {
+  if (!win) return;
+  win.setTitle(book ? `${dirty ? "\u2022 " : ""}${book.meta.title} \u2014 Widows and Orphans` : "Widows and Orphans");
+  win.setDocumentEdited(dirty);
+}
+
+/** First time a book is opened in the app: add the generated pages, fix the outline and choose settings. */
+function adopt(b: Book): Book {
+  const prepared = b.prepared ? b : { ...prepareBook(b), prepared: true };
+  const lib = readLibrary();
+  const settings = prepared.settings ?? {
+    style: "harbour",
+    trim: "5.5x8.5",
+    chapterStart: "right" as const,
+    autoNumber: true,
+  };
+  if (!prepared.settings) settings.chapterStart = themeForSettings(settings, lib).chaptersOnRecto ? "right" : "either";
+  if (!TRIM_SIZES[settings.trim]) settings.trim = "5.5x8.5";
+  return { ...prepared, sections: fixDepths(prepared.sections), settings };
+}
+
+async function openDocx(file?: string): Promise<OpenResult | null> {
   if (!file) {
     const res = await dialog.showOpenDialog(win!, {
       title: "Open manuscript",
@@ -48,26 +81,120 @@ async function openDocx(file?: string): Promise<BookSummary | null> {
     file = res.filePaths[0];
   }
   if (!/\.docx$/i.test(file)) throw new Error("Please choose a Word .docx file. Older .doc files need to be saved as .docx first.");
+  if (!(await confirmDiscard())) return null;
   const result = await importDocx(fs.readFileSync(file));
-  book = result.book;
-  report = result.report;
-  bookPath = file;
+  book = adopt(result.book);
+  sourcePath = file;
+  projectPath = "";
+  dirty = false;
   app.addRecentDocument(file);
-  win?.setTitle(`${book.meta.title} \u2014 Widows and Orphans`);
-  return summary();
+  updateTitle();
+  return { book: toDoc(book), fileName: displayName(), sourcePath, detected: result.report.detected, warnings: result.report.warnings };
 }
 
-async function preview(req: PreviewRequest): Promise<string> {
+// ------------------------------------------------------------------ project files (.wao)
+
+interface ProjectFile {
+  format: "widows-and-orphans";
+  version: 1;
+  savedBy: string;
+  book: Omit<Book, "assets"> & { assets: Record<string, Omit<Asset, "data"> & { data: string }> };
+}
+
+async function openProject(file?: string): Promise<OpenResult | null> {
+  if (!file) {
+    const res = await dialog.showOpenDialog(win!, {
+      title: "Open book project",
+      filters: [{ name: "Widows and Orphans project", extensions: ["wao"] }],
+      properties: ["openFile"],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    file = res.filePaths[0];
+  }
+  if (!(await confirmDiscard())) return null;
+  const data = JSON.parse(fs.readFileSync(file, "utf8")) as ProjectFile;
+  if (data.format !== "widows-and-orphans") throw new Error("This file is not a Widows and Orphans project.");
+  const assets: Record<string, Asset> = {};
+  for (const a of Object.values(data.book.assets)) assets[a.id] = { ...a, data: new Uint8Array(Buffer.from(a.data, "base64")) };
+  book = adopt({ ...data.book, assets });
+  projectPath = file;
+  sourcePath = "";
+  dirty = false;
+  app.addRecentDocument(file);
+  updateTitle();
+  return { book: toDoc(book), fileName: displayName(), projectPath, warnings: [] };
+}
+
+async function saveProject(saveAs: boolean): Promise<ExportResult> {
+  if (!book) throw new Error("No book open.");
+  let file = projectPath;
+  if (!file || saveAs) {
+    const dir = path.dirname(projectPath || sourcePath || path.join(app.getPath("documents"), "x"));
+    const picked = await askSavePath({
+      title: "Save book project",
+      defaultPath: path.join(dir, `${safeName(book.meta.title)}.wao`),
+      filters: [{ name: "Widows and Orphans project", extensions: ["wao"] }],
+    });
+    if (!picked) return { saved: false };
+    file = picked;
+  }
+  const data: ProjectFile = {
+    format: "widows-and-orphans",
+    version: 1,
+    savedBy: `Widows and Orphans ${app.getVersion()}`,
+    book: { ...book, assets: Object.fromEntries(Object.values(book.assets).map((a) => [a.id, { ...a, data: Buffer.from(a.data).toString("base64") }])) },
+  };
+  fs.writeFileSync(file, JSON.stringify(data));
+  projectPath = file;
+  dirty = false;
+  updateTitle();
+  return { saved: true, path: file };
+}
+
+/** Before replacing an edited book: Save / Don't save / Cancel. */
+async function confirmDiscard(): Promise<boolean> {
+  if (!book || !dirty || testMode) return true;
+  const r = await dialog.showMessageBox(win!, {
+    type: "question",
+    buttons: ["Save", "Don't save", "Cancel"],
+    defaultId: 0,
+    cancelId: 2,
+    message: `Save changes to \u201C${book.meta.title}\u201D?`,
+    detail: "Your changes will be lost if you don't save them.",
+  });
+  if (r.response === 2) return false;
+  if (r.response === 0) return (await saveProject(false)).saved;
+  return true;
+}
+
+// ------------------------------------------------------------------ user template library
+
+function readLibrary(): UserLibrary {
+  try {
+    const lib = JSON.parse(fs.readFileSync(libraryFile(), "utf8")) as UserLibrary;
+    return { templates: lib.templates ?? [], components: lib.components ?? [] };
+  } catch {
+    return { templates: [], components: [] };
+  }
+}
+
+function currentTheme(): Theme {
+  return themeForSettings(book?.settings, readLibrary());
+}
+
+// ------------------------------------------------------------------ previews and exports
+
+async function preview(mode: PreviewMode): Promise<string> {
   if (!book) throw new Error("No manuscript open.");
   const dir = path.join(workDir, `preview-${++previewCounter}`);
-  const theme = getTheme(req.style);
-  const file = req.mode === "ebook"
+  const theme = currentTheme();
+  const file = mode === "ebook"
     ? await buildEbookPreviewHtml(book, theme, dir)
-    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[req.trim], dir, preview: true });
-  // Clean up older previews (keep the last two in case one is still loading).
+    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true });
+  // Clean up older previews (keep the last three in case one is still loading).
   for (const d of fs.readdirSync(workDir)) {
     const n = Number(d.replace("preview-", ""));
-    if (d.startsWith("preview-") && n < previewCounter - 1) fs.rmSync(path.join(workDir, d), { recursive: true, force: true });
+    if (d.startsWith("preview-") && n < previewCounter - 2) fs.rmSync(path.join(workDir, d), { recursive: true, force: true });
   }
   return pathToFileURL(file).href;
 }
@@ -84,16 +211,22 @@ function safeName(s: string) {
   return s.replace(/[\\/:*?"<>|]+/g, "").trim() || "book";
 }
 
-async function exportPdfFile(req: PreviewRequest): Promise<ExportResult> {
+function outputDir() {
+  return path.dirname(projectPath || sourcePath || path.join(app.getPath("documents"), "x"));
+}
+
+async function exportPdfFile(): Promise<ExportResult> {
   if (!book) throw new Error("No manuscript open.");
+  const theme = currentTheme();
+  const trim = TRIM_SIZES[book.settings!.trim];
   const filePath = await askSavePath({
     title: "Export print PDF",
-    defaultPath: path.join(path.dirname(bookPath), `${safeName(book.meta.title)} (${req.trim} ${getTheme(req.style).name}).pdf`),
+    defaultPath: path.join(outputDir(), `${safeName(book.meta.title)} (${trim.id} ${theme.name}).pdf`),
     filters: [{ name: "PDF", extensions: ["pdf"] }],
   });
   if (!filePath) return { saved: false };
   const dir = path.join(workDir, `export-${Date.now()}`);
-  const htmlPath = await buildPrintHtml(book, { theme: getTheme(req.style), trim: TRIM_SIZES[req.trim], dir });
+  const htmlPath = await buildPrintHtml(book, { theme, trim, dir });
   const pdfWin = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
   try {
     await pdfWin.loadFile(htmlPath);
@@ -112,17 +245,41 @@ async function exportPdfFile(req: PreviewRequest): Promise<ExportResult> {
   }
 }
 
-async function exportEpubFile(req: PreviewRequest): Promise<ExportResult> {
+async function exportEpubFile(): Promise<ExportResult> {
   if (!book) throw new Error("No manuscript open.");
   const filePath = await askSavePath({
     title: "Export ebook (EPUB)",
-    defaultPath: path.join(path.dirname(bookPath), `${safeName(book.meta.title)}.epub`),
+    defaultPath: path.join(outputDir(), `${safeName(book.meta.title)}.epub`),
     filters: [{ name: "EPUB ebook", extensions: ["epub"] }],
   });
   if (!filePath) return { saved: false };
-  fs.writeFileSync(filePath, await exportEpub(book, { theme: getTheme(req.style) }));
+  const forEpub = book.meta.ebookIsbn ? { ...book, meta: { ...book.meta, identifier: `urn:isbn:${book.meta.ebookIsbn.replace(/[-\s]/g, "")}` } } : book;
+  fs.writeFileSync(filePath, await exportEpub(forEpub, { theme: currentTheme() }));
   return { saved: true, path: filePath };
 }
+
+async function addImage(): Promise<AssetRef | null> {
+  if (!book) throw new Error("No book open.");
+  let file = process.env.WAO_TEST_IMAGE;
+  if (!file) {
+    const res = await dialog.showOpenDialog(win!, {
+      title: "Choose a picture",
+      filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "gif", "svg", "webp"] }],
+      properties: ["openFile"],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    file = res.filePaths[0];
+  }
+  const ext = path.extname(file).slice(1).toLowerCase();
+  const mediaType = ({ jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp" } as Record<string, string>)[ext];
+  if (!mediaType) throw new Error("Please choose a PNG, JPEG, GIF, SVG or WebP picture.");
+  const id = `img-${randomUUID().slice(0, 8)}`;
+  const asset: Asset = { id, mediaType, fileName: `${id}.${ext === "jpeg" ? "jpg" : ext}`, data: new Uint8Array(fs.readFileSync(file)) };
+  book.assets[id] = asset;
+  return assetRef(asset);
+}
+
+// ------------------------------------------------------------------ IPC
 
 function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Promise<R> | R) {
   ipcMain.handle(channel, async (_e, ...args) => {
@@ -135,29 +292,43 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Pro
 }
 
 handle("options", () => ({
-  styles: Object.values(themes).map((t) => ({ id: t.id, name: t.name, description: t.description })),
-  trims: Object.keys(TRIM_SIZES),
+  trims: TRIM_LIST.map((t) => ({ ...t, label: trimLabel(t) })),
+  library: LIBRARY,
+  builtInComponents: BUILT_IN_COMPONENTS,
+  fonts: FONTS.map(({ id, family, note }) => ({ id, family, note })),
+  version: app.getVersion(),
 }));
-handle("open-docx", (file?: string) => openDocx(file));
-handle("update-meta", (meta: { title: string; subtitle: string; author: string }) => {
-  if (!book) return null;
-  book.meta.title = meta.title.trim() || book.meta.title;
-  book.meta.subtitle = meta.subtitle.trim() || undefined;
-  book.meta.author = meta.author.trim() || book.meta.author;
-  win?.setTitle(`${book.meta.title} \u2014 Widows and Orphans`);
-  return summary();
+handle("library-get", () => readLibrary());
+handle("library-save", (lib: UserLibrary) => {
+  fs.mkdirSync(path.dirname(libraryFile()), { recursive: true });
+  fs.writeFileSync(libraryFile(), JSON.stringify(lib, null, 2));
 });
-handle("preview", (req: PreviewRequest) => preview(req));
-handle("export-pdf", (req: PreviewRequest) => exportPdfFile(req));
-handle("export-epub", (req: PreviewRequest) => exportEpubFile(req));
+handle("open-docx", (file?: string) => openDocx(file));
+handle("open-project", (file?: string) => openProject(file));
+handle("save-project", (saveAs: boolean) => saveProject(saveAs));
+handle("set-book", (doc: BookDoc) => {
+  if (!book) throw new Error("No book open.");
+  // Keep the bytes of every image the window still refers to.
+  const assets: Record<string, Asset> = {};
+  for (const id of Object.keys(doc.assets)) if (book.assets[id]) assets[id] = book.assets[id];
+  book = { ...doc, assets };
+  updateTitle();
+});
+handle("set-dirty", (d: boolean) => { dirty = d; updateTitle(); });
+handle("add-image", () => addImage());
+handle("preview", (mode: PreviewMode) => preview(mode));
+handle("export-pdf", () => exportPdfFile());
+handle("export-epub", () => exportEpubFile());
 handle("show-file", (p: string) => shell.showItemInFolder(p));
+
+// ------------------------------------------------------------------ window and menu
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1360,
-    height: 880,
-    minWidth: 980,
-    minHeight: 640,
+    width: 1480,
+    height: 920,
+    minWidth: 1100,
+    minHeight: 680,
     title: "Widows and Orphans",
     backgroundColor: "#f4f1ea",
     icon: path.join(here, "..", "..", "build", "icon.png"),
@@ -168,30 +339,52 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(here, "renderer", "index.html"));
+  win.on("close", async (e) => {
+    if (!dirty || testMode || !book) return;
+    e.preventDefault();
+    if (await confirmDiscard()) { dirty = false; win?.destroy(); }
+  });
   win.on("closed", () => { win = null; });
 }
 
+const send = (cmd: string) => () => win?.webContents.send("menu", cmd);
 Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
   {
     label: "File",
     submenu: [
-      { label: "Open Manuscript\u2026", accelerator: "CmdOrCtrl+O", click: () => win?.webContents.send("menu", "open") },
+      { label: "Open Manuscript (Word)\u2026", accelerator: "CmdOrCtrl+O", click: send("open") },
+      { label: "Open Project\u2026", accelerator: "CmdOrCtrl+Shift+O", click: send("open-project") },
       { type: "separator" },
-      { label: "Export Print PDF\u2026", accelerator: "CmdOrCtrl+P", click: () => win?.webContents.send("menu", "export-pdf") },
-      { label: "Export Ebook (EPUB)\u2026", accelerator: "CmdOrCtrl+E", click: () => win?.webContents.send("menu", "export-epub") },
+      { label: "Save", accelerator: "CmdOrCtrl+S", click: send("save") },
+      { label: "Save As\u2026", accelerator: "CmdOrCtrl+Shift+S", click: send("save-as") },
+      { type: "separator" },
+      { label: "Export Print PDF\u2026", accelerator: "CmdOrCtrl+P", click: send("export-pdf") },
+      { label: "Export Ebook (EPUB)\u2026", accelerator: "CmdOrCtrl+E", click: send("export-epub") },
       { type: "separator" },
       { role: process.platform === "darwin" ? "close" : "quit" },
     ],
   },
   { role: "editMenu" },
-  { role: "viewMenu" },
+  {
+    label: "View",
+    submenu: [
+      { label: "Single Page", accelerator: "CmdOrCtrl+1", click: send("view-single") },
+      { label: "Two-Page Spread", accelerator: "CmdOrCtrl+2", click: send("view-spread") },
+      { label: "Ebook", accelerator: "CmdOrCtrl+3", click: send("view-ebook") },
+      { type: "separator" },
+      { role: "reload" },
+      { role: "toggleDevTools" },
+      { type: "separator" },
+      { role: "togglefullscreen" },
+    ],
+  },
 ]));
 
 app.whenReady().then(() => {
   createWindow();
-  // Opening a .docx with the app (e.g. "Open with" on Windows) passes it as an argument.
-  const fileArg = process.argv.slice(1).find((a) => /\.docx$/i.test(a) && fs.existsSync(a));
+  // Opening a file with the app (e.g. "Open with" on Windows) passes it as an argument.
+  const fileArg = process.argv.slice(1).find((a) => /\.(docx|wao)$/i.test(a) && fs.existsSync(a));
   if (fileArg) win!.webContents.once("did-finish-load", () => win!.webContents.send("open-path", fileArg));
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
