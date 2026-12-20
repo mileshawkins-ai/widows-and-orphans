@@ -13,7 +13,9 @@ import { importDocx, type ImportReport } from "../src/import/docx.js";
 import { buildPrintHtml, setPdfMetadata, TRIM_SIZES } from "../src/export/print-html.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
-import { prepareBook } from "../src/render/sections.js";
+import { effectiveStart, prepareBook } from "../src/render/sections.js";
+import { addSection, removeSection, setSectionImage, updateSection, type SectionPatch } from "../src/model/edit.js";
+import { SECTION_KINDS, type SectionKind } from "../src/model/types.js";
 import { getTheme, themes } from "../src/themes/index.js";
 import type { BookSummary, ExportResult, PreviewRequest } from "./shared.js";
 
@@ -31,7 +33,15 @@ function summary(): BookSummary | null {
   return {
     fileName: path.basename(bookPath),
     meta: { title: book.meta.title, subtitle: book.meta.subtitle ?? "", author: book.meta.author },
-    sections: prepared.sections.map((s) => ({ id: s.id, kind: s.kind, matter: s.matter, title: s.title ?? "", label: s.label ?? "" })),
+    sections: prepared.sections.map((s) => ({
+      id: s.id, kind: s.kind, matter: s.matter, title: s.title ?? "", label: s.label ?? "",
+      start: effectiveStart(s), startIsDefault: s.start === undefined,
+      image: s.image ? {
+        fileName: book!.assets[s.image.assetId]?.fileName ?? "", hasPicture: !!book!.assets[s.image.assetId],
+        bleed: s.image.bleed, spread: s.image.spread, alt: s.image.alt,
+      } : undefined,
+      removable: s.blocks.length === 0,
+    })),
     detected: report.detected,
     warnings: report.warnings,
   };
@@ -49,7 +59,7 @@ async function openDocx(file?: string): Promise<BookSummary | null> {
   }
   if (!/\.docx$/i.test(file)) throw new Error("Please choose a Word .docx file. Older .doc files need to be saved as .docx first.");
   const result = await importDocx(fs.readFileSync(file));
-  book = result.book;
+  book = prepareBook(result.book); // adds title page, copyright and contents once; the user can then change them
   report = result.report;
   bookPath = file;
   app.addRecentDocument(file);
@@ -137,6 +147,7 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Pro
 handle("options", () => ({
   styles: Object.values(themes).map((t) => ({ id: t.id, name: t.name, description: t.description })),
   trims: Object.keys(TRIM_SIZES),
+  sectionKinds: SECTION_KINDS,
 }));
 handle("open-docx", (file?: string) => openDocx(file));
 handle("update-meta", (meta: { title: string; subtitle: string; author: string }) => {
@@ -151,6 +162,44 @@ handle("preview", (req: PreviewRequest) => preview(req));
 handle("export-pdf", (req: PreviewRequest) => exportPdfFile(req));
 handle("export-epub", (req: PreviewRequest) => exportEpubFile(req));
 handle("show-file", (p: string) => shell.showItemInFolder(p));
+
+// ---- section editing (type, start page, images); each returns the refreshed summary
+function requireBook(): Book {
+  if (!book) throw new Error("No manuscript open.");
+  return book;
+}
+function asKind(k: string | undefined): SectionKind | undefined {
+  if (k === undefined) return undefined;
+  if (!SECTION_KINDS.some((x) => x.kind === k)) throw new Error(`Unknown section type ${k}`);
+  return k as SectionKind;
+}
+async function choosePicture(id: string) {
+  const res = await dialog.showOpenDialog(win!, {
+    title: "Choose a picture",
+    filters: [{ name: "Pictures", extensions: ["jpg", "jpeg", "png", "gif", "webp"] }],
+    properties: ["openFile"],
+  });
+  if (res.canceled || !res.filePaths[0]) return false;
+  setSectionImage(requireBook(), id, fs.readFileSync(res.filePaths[0]), res.filePaths[0]);
+  return true;
+}
+handle("update-section", (id: string, patch: SectionPatch & { kind?: string }) => {
+  updateSection(requireBook(), id, { ...patch, kind: asKind(patch.kind) });
+  return summary();
+});
+handle("add-section", async (afterId: string | null, kind: string) => {
+  const s = addSection(requireBook(), afterId, asKind(kind)!);
+  if (s.kind === "full-page-image") await choosePicture(s.id);
+  return summary();
+});
+handle("set-section-image", async (id: string) => {
+  await choosePicture(id);
+  return summary();
+});
+handle("remove-section", (id: string) => {
+  removeSection(requireBook(), id);
+  return summary();
+});
 
 function createWindow() {
   win = new BrowserWindow({

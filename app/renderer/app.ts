@@ -18,6 +18,7 @@ const state = {
   /** Until the user zooms by hand, fit a whole spread (or phone screen) to the window. */
   autoZoom: true,
   previewToken: 0,
+  selected: null as string | null,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -86,6 +87,7 @@ function renderBook() {
   const list = $("sections");
   list.innerHTML = "";
   const kindName: Record<string, string> = {
+    "half-title": "Half title", "full-page-image": "Full-page image", testimonials: "Testimonials", volume: "Volume", uncategorized: "Untitled section",
     "title-page": "Title page", copyright: "Copyright", dedication: "Dedication", epigraph: "Epigraph", toc: "Contents",
     acknowledgements: "Acknowledgements", "about-author": "About the author", "also-by": "Also by", part: "Part", chapter: "Chapter",
   };
@@ -94,18 +96,23 @@ function renderBook() {
     li.className = `sec sec-${s.matter} sec-${s.kind}`;
     const name = s.kind === "chapter"
       ? (s.title || `Chapter ${s.label}`)
-      : s.kind === "part" ? `Part ${s.label}${s.title ? ": " + s.title : ""}`
+      : s.kind === "part" || s.kind === "volume" ? `${s.kind === "part" ? "Part" : "Volume"} ${s.label}${s.title ? ": " + s.title : ""}`
       : s.title || kindName[s.kind] || s.kind;
-    const tag = s.kind === "chapter" && s.label ? s.label : s.matter === "front" ? "front" : s.matter === "back" ? "back" : "";
+    const typeName = state.options?.sectionKinds.find((k) => k.kind === s.kind)?.name ?? s.kind;
+    const tag = s.kind === "chapter" && s.label ? s.label : s.kind === "chapter" ? "" : typeName.toLowerCase();
     li.innerHTML = `<button><span class="sec-name">${esc(name)}</span>${tag ? `<span class="sec-tag">${esc(tag)}</span>` : ""}</button>`;
+    if (s.id === state.selected) li.classList.add("active");
     li.querySelector("button")!.onclick = () => {
       $<HTMLIFrameElement>("preview").contentWindow?.postMessage({ type: "wao-scroll", id: s.id }, "*");
+      state.selected = s.id;
       list.querySelectorAll(".active").forEach((x) => x.classList.remove("active"));
       li.classList.add("active");
+      renderSectionSettings();
     };
     list.appendChild(li);
   }
 
+  renderSectionSettings();
   const d = b.detected;
   const bits = [plural(d.chapters, "chapter")];
   if (d.parts) bits.push(plural(d.parts, "part"));
@@ -115,6 +122,32 @@ function renderBook() {
   if (d.tables) bits.push(plural(d.tables, "table"));
   status(`${b.fileName}: found ${bits.join(", ")}.`);
   if (b.warnings.length) toast(`<strong>Check your manuscript</strong><br/>${b.warnings.map(esc).join("<br/>")}`, 10000);
+}
+
+function renderSectionSettings() {
+  const sec = state.book?.sections.find((s) => s.id === state.selected);
+  $("section-settings").hidden = !sec;
+  if (!sec) return;
+  const kind = $("sec-kind") as HTMLSelectElement;
+  kind.innerHTML = (state.options?.sectionKinds ?? []).map((k) => `<option value="${k.kind}">${esc(k.name)}</option>`).join("");
+  kind.value = sec.kind;
+  const start = $("sec-start") as HTMLSelectElement;
+  start.value = sec.start;
+  start.disabled = !!sec.image?.spread;
+  $("sec-image").hidden = sec.kind !== "full-page-image";
+  $("sec-pic-name").textContent = sec.image?.hasPicture ? "Picture chosen" : "No picture yet";
+  ($("sec-bleed") as HTMLInputElement).checked = !!sec.image?.bleed;
+  ($("sec-spread") as HTMLInputElement).checked = !!sec.image?.spread;
+  $("sec-remove").hidden = !sec.removable;
+}
+
+async function sectionAction(fn: () => Promise<Result<BookSummary | null>>) {
+  try {
+    const b = unwrap(await fn());
+    if (b) { state.book = { ...b, warnings: [] }; renderBook(); refreshPreview(); }
+  } catch (e) {
+    toast(`<strong>Couldn't change that section</strong><br/>${esc((e as Error).message)}`);
+  }
 }
 
 function renderModes() {
@@ -231,6 +264,16 @@ async function init() {
   $("zoom-in").onclick = () => setZoom(state.zoom + 0.1);
   $("zoom-out").onclick = () => setZoom(state.zoom - 0.1);
   for (const id of ["meta-title", "meta-subtitle", "meta-author"]) $(id).addEventListener("input", onMetaInput);
+
+  const sel = () => state.selected!;
+  $("sec-kind").onchange = () => sectionAction(() => wao.updateSection(sel(), { kind: ($("sec-kind") as HTMLSelectElement).value }));
+  $("sec-start").onchange = () => sectionAction(() => wao.updateSection(sel(), { start: ($("sec-start") as HTMLSelectElement).value as "right" }));
+  $("sec-bleed").onchange = () => sectionAction(() => wao.updateSection(sel(), { bleed: ($("sec-bleed") as HTMLInputElement).checked }));
+  $("sec-spread").onchange = () => sectionAction(() => wao.updateSection(sel(), { spread: ($("sec-spread") as HTMLInputElement).checked }));
+  $("sec-pick").onclick = () => sectionAction(() => wao.setSectionImage(sel()));
+  $("sec-remove").onclick = () => { const id = sel(); state.selected = null; sectionAction(() => wao.removeSection(id)); };
+  $("add-half-title").onclick = () => sectionAction(() => wao.addSection(null, "half-title"));
+  $("add-image").onclick = () => sectionAction(() => wao.addSection(state.selected, "full-page-image"));
 
   // Drag and drop anywhere in the window.
   const stage = document.body;

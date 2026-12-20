@@ -1,6 +1,6 @@
 {
   "name": "widows-and-orphans",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Widows and Orphans: book formatter prototype. DOCX import, print PDF and EPUB 3 export.",
   "scripts": {
     "build": "tsx src/cli.ts",

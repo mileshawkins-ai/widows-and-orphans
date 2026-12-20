@@ -43,6 +43,28 @@
     <section class="panel grow">
       <h2>Contents</h2>
       <ol id="sections" class="section-list"></ol>
+      <div class="add-row">
+        <button class="small" id="add-half-title">+ Half title</button>
+        <button class="small" id="add-image">+ Full-page image</button>
+      </div>
+    </section>
+    <section class="panel section-settings" id="section-settings" hidden>
+      <h2>Selected section</h2>
+      <label class="stack">Type <select id="sec-kind"></select></label>
+      <label class="stack">Starts on
+        <select id="sec-start">
+          <option value="right">Right-hand page</option>
+          <option value="left">Left-hand page</option>
+          <option value="either">Either page (next page)</option>
+        </select>
+      </label>
+      <div id="sec-image" hidden>
+        <button class="small" id="sec-pick">Choose picture&hellip;</button>
+        <span class="muted" id="sec-pic-name"></span>
+        <label class="check"><input type="checkbox" id="sec-bleed" /> Full bleed (to the page edge)</label>
+        <label class="check"><input type="checkbox" id="sec-spread" /> Double-page spread</label>
+      </div>
+      <button class="small danger" id="sec-remove" hidden>Remove section</button>
     </section>
   </aside>
 

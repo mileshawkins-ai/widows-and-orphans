@@ -102,3 +102,13 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 /* ---------- status & toast ---------- */
 .statusbar { display: flex; justify-content: space-between; gap: 16px; padding: 5px 16px; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12px; }
 .toast { position: fixed; right: 18px; bottom: 38px; max-width: 420px; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0,0,0,0.15); line-height: 1.45; }
+
+/* ---------- section settings (stopgap until the three-panel navigator) ---------- */
+.add-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+button.small { padding: 4px 10px; font-size: 12px; }
+button.danger { color: #9b2c1f; margin-top: 8px; }
+.section-settings { border-top: 1px solid var(--line); border-bottom: 0; background: #f6f2ea; }
+.section-settings select { border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; background: #fff; color: var(--ink); }
+.check { display: flex; gap: 6px; align-items: center; margin-top: 7px; font-size: 12.5px; }
+.muted { color: var(--muted); font-size: 11.5px; margin-left: 6px; }
+.sec-start { color: var(--muted); font-size: 10.5px; margin-left: 4px; }

@@ -12,6 +12,21 @@ export interface SectionSummary {
   matter: "front" | "body" | "back";
   title: string;
   label: string;
+  /** Start page as set (or the type's default) and whether it was set explicitly. */
+  start: "right" | "left" | "either";
+  startIsDefault: boolean;
+  image?: { fileName: string; hasPicture: boolean; bleed: boolean; spread: boolean; alt: string };
+  /** Only sections without manuscript text can be removed. */
+  removable: boolean;
+}
+
+export interface SectionPatchRequest {
+  kind?: string;
+  start?: "right" | "left" | "either" | null;
+  title?: string;
+  bleed?: boolean;
+  spread?: boolean;
+  alt?: string;
 }
 
 export interface BookSummary {
@@ -31,6 +46,7 @@ export interface ExportResult {
 export interface AppOptions {
   styles: { id: string; name: string; description: string }[];
   trims: string[];
+  sectionKinds: { kind: string; name: string }[];
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -43,6 +59,10 @@ export interface WaoApi {
   exportPdf(req: PreviewRequest): Promise<Result<ExportResult>>;
   exportEpub(req: PreviewRequest): Promise<Result<ExportResult>>;
   showFile(path: string): Promise<Result<void>>;
+  updateSection(id: string, patch: SectionPatchRequest): Promise<Result<BookSummary | null>>;
+  addSection(afterId: string | null, kind: string): Promise<Result<BookSummary | null>>;
+  setSectionImage(id: string): Promise<Result<BookSummary | null>>;
+  removeSection(id: string): Promise<Result<BookSummary | null>>;
   pathForFile(file: File): string;
   onMenu(cb: (cmd: string) => void): void;
   onOpenPath(cb: (path: string) => void): void;
