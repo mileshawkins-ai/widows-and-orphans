@@ -52,7 +52,7 @@ const STYLE_MAP = [
 ];
 
 const CHAPTER_RE = /^(chapter|ch\.)\s+([0-9ivxlcdm]+|[a-z-]+(?:[\s-][a-z]+)?)\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
-const PART_RE = /^(part|book)\s+([0-9ivxlcdm]+|[a-z-]+)\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
+const PART_RE = /^(part|book|volume|vol\.)\s+([0-9ivxlcdm]+|[a-z-]+)\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
 const STANDALONE_RE = /^(prologue|epilogue|interlude|introduction|preface|foreword|afterword|postscript)\b\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
 const SCENE_BREAK_RE = /^[\s*#~•·⁂§◆◇❦❧✦+=_-]+$/u;
 const NUMBER_WORDS = /^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)([\s-](one|two|three|four|five|six|seven|eight|nine))?$/i;
@@ -67,6 +67,7 @@ const BACK_TITLES: Array<[RegExp, SectionKind]> = [
   [/^(also by|books by|other books by)\b/i, "also-by"],
   [/^index$/i, "index"],
 ];
+const TESTIMONIALS_RE = /^(praise( for\b.*)?|advance praise( for\b.*)?|testimonials|reviews|what (readers|people) are saying.*)$/i;
 const BODY_STANDALONE = /^(prologue|epilogue|interlude)$/i;
 
 export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): Promise<{ book: Book; report: ImportReport }> {
@@ -137,6 +138,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
   let pendingTitleFor: Section | null = null; // "Chapter 3" heading waiting for an optional title line
   let afterPageBreak = true;
   let prevWasTitle = false;
+  const implicitSections = new Set<Section>(); // front-matter sections started without a heading
   let sceneBreaks = 0;
   let tables = 0;
   let sectionCounter = 0;
@@ -170,13 +172,16 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
     // ----- section-level headings (styled H1, or manual "Chapter One" lines)
     const lowerText = text.toLowerCase().replace(/[:.]$/, "");
     const candidate = level === 1 || (looksEmphasised && (CHAPTER_RE.test(text) || PART_RE.test(text) || STANDALONE_RE.test(text)
-      || BODY_STANDALONE.test(text) || BACK_TITLES.some(([re]) => re.test(text)) || (!current && FRONT_TITLES[lowerText] !== undefined)));
+      || BODY_STANDALONE.test(text) || (!sections.some((x) => x.matter === "body") && TESTIMONIALS_RE.test(text)) || BACK_TITLES.some(([re]) => re.test(text)) || (!current && FRONT_TITLES[lowerText] !== undefined)));
     if (candidate) {
       const lower = text.toLowerCase().replace(/[:.]$/, "");
       const back = BACK_TITLES.find(([re]) => re.test(text));
       const bodyStarted = sections.some((s) => s.matter === "body");
       let m: RegExpMatchArray | null;
-      if (!bodyStarted && FRONT_TITLES[lower]) {
+      if (!bodyStarted && TESTIMONIALS_RE.test(text)) {
+        startSection("testimonials", "front", text).inToc = false;
+        pendingTitleFor = null;
+      } else if (!bodyStarted && FRONT_TITLES[lower]) {
         const kind = FRONT_TITLES[lower];
         startSection(kind, "front", kind === "toc" ? "Contents" : titleCase(text));
         pendingTitleFor = null;
@@ -184,7 +189,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
         startSection(back[1], "back", text);
         pendingTitleFor = null;
       } else if ((m = text.match(PART_RE))) {
-        const s = startSection("part", "body", m[3] ? tidy(m[3], smart) : undefined, normalizeLabel(m[2]));
+        const s = startSection(/^vol/i.test(m[1]) ? "volume" : "part", "body", m[3] ? tidy(m[3], smart) : undefined, normalizeLabel(m[2]));
         pendingTitleFor = m[3] ? null : s;
       } else if ((m = text.match(CHAPTER_RE))) {
         const s = startSection("chapter", "body", m[3] ? tidy(m[3], smart) : undefined, normalizeLabel(m[2]));
@@ -218,7 +223,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
 
     // ----- content before any heading: implicit front matter
     // Implicit (un-headed) front matter: a change of kind (e.g. dedication line, then a quote) starts a new section.
-    const implicit = current && (current as Section).matter === "front" && !(current as Section).inToc && !sections.some((s) => s.matter === "body");
+    const implicit = current && implicitSections.has(current as Section) && !sections.some((s) => s.matter === "body");
     if (implicit && text && wasAfterBreak) current = null; // a page break separates dedication / epigraph / copyright
     if (implicit && text && current) {
       const cur = current as unknown as Section;
@@ -237,7 +242,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
         if (meta.subtitle?.toLowerCase() === t || meta.author?.toLowerCase() === t) continue;
       }
       prevWasTitle = false;
-      const implicitSoFar = sections.filter((s) => s.matter === "front" && !s.inToc).length;
+      const implicitSoFar = implicitSections.size;
       // Copyright-looking text, otherwise dedication (short) or epigraph (quote).
       if (/©|copyright|all rights reserved/i.test(text)) startSection("copyright", "front", "Copyright");
       else if (tag === "blockquote" || cls.includes("lb-epigraph")) startSection("epigraph", "front", "Epigraph");
@@ -245,6 +250,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
       else if (text.length < 300 && implicitSoFar >= 1 && !sections.some((s) => s.kind === "epigraph")) startSection("epigraph", "front", "Epigraph");
       else startSection("uncategorized", "front");
       current!.inToc = false;
+      implicitSections.add(current!);
     }
     const sec = current!;
     if (sec.kind === "toc") continue; // we generate our own table of contents
@@ -398,9 +404,13 @@ function blocksFrom(nodes: any[], smart: boolean): Block[] {
       case "h1":
         out.push({ type: "heading", level: 2, content: inlinesFrom(Array.from(node.childNodes), smart) });
         break;
-      case "blockquote":
-        out.push({ type: "blockquote", blocks: blocksFrom(Array.from(node.childNodes), smart) });
+      case "blockquote": {
+        // Lines starting with a dash are attributions ("— Harbour saying").
+        const inner = blocksFrom(Array.from(node.childNodes), smart).map((b) =>
+          b.type === "paragraph" && !b.role && /^[\u2014\u2013-]/.test(plainText(b.content)) ? { ...b, role: "attribution" as const } : b);
+        out.push({ type: "blockquote", blocks: inner });
         break;
+      }
       case "ul": case "ol":
         out.push({
           type: "list", ordered: tag === "ol",

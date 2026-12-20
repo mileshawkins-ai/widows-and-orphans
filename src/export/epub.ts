@@ -20,7 +20,9 @@ export interface EpubOptions {
 }
 
 const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }>> = {
+  "half-title": { epub: "halftitlepage" },
   "title-page": { epub: "titlepage" },
+  volume: { epub: "volume", role: "doc-part" },
   copyright: { epub: "copyright-page" },
   dedication: { epub: "dedication", role: "doc-dedication" },
   epigraph: { epub: "epigraph", role: "doc-epigraph" },
@@ -153,7 +155,7 @@ ${body}
 
 function tocLabel(s: Section, theme: Theme): string {
   const label = theme.formatLabel(s);
-  if (s.kind === "part") return s.title ? `${label}: ${s.title}` : label;
+  if (s.kind === "part" || s.kind === "volume") return s.title ? `${label}: ${s.title}` : label;
   return s.title || label;
 }
 
@@ -163,11 +165,11 @@ function navDoc(book: Book, theme: Theme, items: Section[], firstBody: Section |
   let openPart = false;
   for (const s of items) {
     const a = `<a href="${s.id}.xhtml">${esc(tocLabel(s, theme))}</a>`;
-    if (s.kind === "part") {
+    if (s.kind === "part" || s.kind === "volume") {
       if (openPart) lis.push(`</ol></li>`);
       lis.push(`<li class="lb-toc-part">${a}<ol>`);
       openPart = true;
-    } else if (s.kind === "chapter" && openPart) {
+    } else if ((s.kind === "chapter" || s.kind === "uncategorized" || s.kind === "full-page-image") && openPart) {
       lis.push(`<li class="lb-toc-chapter">${a}</li>`);
     } else {
       if (openPart) { lis.push(`</ol></li>`); openPart = false; }

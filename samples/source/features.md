@@ -5,6 +5,16 @@ author: Imogen Thale
 lang: en-GB
 ---
 
+# Praise for Field Notes from Aldwick
+
+> "A small book that smells of salt and lamp oil. I read it in one sitting."
+>
+> --- A. Reader, *The Harbour Review*
+
+> "Exactly the right length for a feature test."
+>
+> --- The Test Suite
+
 # Chapter 1: Tables, Lists and Pictures
 
 This chapter exists to test the parts of a manuscript that are not plain prose. It has a subheading, a bulleted list, a numbered list, a table, a picture with a caption, a verse passage and a couple of footnotes.[^a]

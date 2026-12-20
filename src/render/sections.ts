@@ -2,27 +2,56 @@
  * Section-level rendering: chapter openers, part pages and generated front matter
  * (title page, copyright page, table of contents).
  */
-import type { Book, Section } from "../model/types.js";
+import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
 import { esc, renderBlocks, renderInlines, renderNoteAsides, sectionTocTitle, type RenderContext } from "./html.js";
 
-/** Insert generated front matter the manuscript didn't supply, in conventional order. */
+/**
+ * Make a book ready to render. The first time (book.prepared unset) this adds the
+ * title page, copyright page and contents the manuscript didn't supply, in the
+ * conventional order. After that the user's order and section types are kept as
+ * they are. Every time, chapters, parts and volumes are numbered in sequence.
+ */
 export function prepareBook(book: Book): Book {
-  const has = (k: Section["kind"]) => book.sections.some((s) => s.kind === k);
-  const front = book.sections.filter((s) => s.matter === "front");
-  const rest = book.sections.filter((s) => s.matter !== "front");
-  const gen = (kind: Section["kind"], title: string, inToc = false): Section => ({ id: `gen-${kind}`, kind, matter: "front", title, inToc, blocks: [] });
+  let sections = book.sections;
+  if (!book.prepared) {
+    const has = (k: Section["kind"]) => sections.some((s) => s.kind === k);
+    const front = sections.filter((s) => s.matter === "front");
+    const rest = sections.filter((s) => s.matter !== "front");
+    const gen = (kind: Section["kind"], title: string, inToc = false): Section => ({ id: `gen-${kind}`, kind, matter: "front", title, inToc, blocks: [] });
+    const ordered: Section[] = [];
+    for (const k of ["half-title"] as const) ordered.push(...front.filter((s) => s.kind === k));
+    ordered.push(...front.filter((s) => s.kind === "testimonials"));
+    ordered.push(has("title-page") ? front.find((s) => s.kind === "title-page")! : gen("title-page", "Title Page"));
+    ordered.push(has("copyright") ? front.find((s) => s.kind === "copyright")! : gen("copyright", "Copyright"));
+    for (const k of ["dedication", "epigraph"] as const) ordered.push(...front.filter((s) => s.kind === k));
+    ordered.push(gen("toc", "Contents"));
+    const placed = new Set(ordered);
+    ordered.push(...front.filter((s) => !placed.has(s) && s.kind !== "toc"));
+    sections = [...ordered, ...rest];
+  }
+  // Sequential numbering. Unlabelled prologue/epilogue/interlude chapters stay unnumbered.
+  let chapter = 0, part = 0, volume = 0;
+  sections = sections.map((s) => {
+    if (s.kind === "chapter") {
+      const standalone = !s.label && /^(prologue|epilogue|interlude)\b/i.test(s.title ?? "");
+      return standalone ? s : { ...s, label: String(++chapter) };
+    }
+    if (s.kind === "part") return { ...s, label: String(++part) };
+    if (s.kind === "volume") return { ...s, label: String(++volume) };
+    return s;
+  });
+  return { ...book, sections, prepared: true };
+}
 
-  const ordered: Section[] = [];
-  ordered.push(has("title-page") ? front.find((s) => s.kind === "title-page")! : gen("title-page", "Title Page"));
-  ordered.push(has("copyright") ? front.find((s) => s.kind === "copyright")! : gen("copyright", "Copyright"));
-  for (const k of ["dedication", "epigraph"] as const) ordered.push(...front.filter((s) => s.kind === k));
-  ordered.push(gen("toc", "Contents"));
-  ordered.push(...front.filter((s) => !["title-page", "copyright", "dedication", "epigraph", "toc"].includes(s.kind)));
-  return { ...book, sections: [...ordered, ...rest] };
+/** Where a section starts in print, after applying defaults (a double-page spread always starts on the left). */
+export function effectiveStart(s: Section): StartPage {
+  if (s.kind === "full-page-image" && s.image?.spread) return "left";
+  return s.start ?? defaultStart(s.kind);
 }
 
 export function sectionClasses(s: Section): string {
-  return `lb-section lb-${s.kind} lb-${s.matter}`;
+  const edge = s.kind === "full-page-image" && (s.image?.bleed || s.image?.spread) ? " lb-edge" : "";
+  return `lb-section lb-${s.kind} lb-${s.matter} lb-start-${effectiveStart(s)}${edge}`;
 }
 
 /** Inner HTML for one section (without the outer <section> element). */
@@ -53,14 +82,28 @@ ${isbn ? `<p>ISBN ${esc(isbn)}</p>` : ""}
       const li = items.map((x) => {
         const label = theme.formatLabel(x);
         // Chapters list their title (or their label when untitled); parts show both.
-        const text = x.kind === "part"
+        const text = x.kind === "part" || x.kind === "volume"
           ? `<span class="lb-toc-label">${esc(label)}</span>${x.title ? `<span class="lb-toc-sep">: </span><span class="lb-toc-title">${esc(x.title)}</span>` : ""}`
           : `<span class="lb-toc-title">${esc(x.title || label)}</span>`;
         const href = ctx.target === "epub" ? `${x.id}.xhtml` : `#${x.id}`;
-        return `<li class="lb-toc-${x.kind}"><a href="${href}">${text}</a></li>`;
+        return `<li class="lb-toc-${x.kind === "volume" ? "part" : x.kind}"><a href="${href}">${text}</a></li>`;
       });
       return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n<ol class="lb-toc">\n${li.join("\n")}\n</ol>`;
     }
+    case "half-title":
+      return `<h1 class="lb-half-title">${esc(book.meta.title)}</h1>`;
+    case "full-page-image": {
+      const img = s.image && book.assets[s.image.assetId];
+      if (!img || !s.image) return `<p class="lb-centered">[Full-page image: no picture chosen]</p>`;
+      const tag = `<img src="images/${esc(img.fileName)}" alt="${esc(s.image.alt)}"/>`;
+      if (ctx.target === "epub") return `<figure class="lb-fullpage">${tag}</figure>`;
+      if (s.image.spread) return `<div class="lb-spread-half lb-spread-left">${tag}</div><div class="lb-spread-half lb-spread-right">${tag}</div>`;
+      return `<div class="lb-fullpage${s.image.bleed ? " lb-bleed" : ""}">${tag}</div>`;
+    }
+    case "testimonials":
+      return `<h1 class="lb-section-title">${esc(s.title || `Praise for ${book.meta.title}`)}</h1>
+<div class="lb-testimonials-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, ' class="lb-first"').replace(/ class="lb-opening"/g, "")}</div>`;
+    case "volume":
     case "part":
       return `<header class="lb-part-head">
 <p class="lb-label">${esc(theme.formatLabel(s))}</p>
