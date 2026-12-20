@@ -291,7 +291,7 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .manuscript h2, .manuscript h3, .manuscript h4 { font-weight: normal; text-align: center; margin: 1.2em 0 0.6em; }
 .manuscript h2 { font-size: 1.3em; }
 .manuscript h3 { font-size: 1.1em; font-style: italic; }
-.manuscript h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; }
+.manuscript h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; text-align: left; }
 .manuscript blockquote { margin: 0.8em 2em; font-size: 0.95em; }
 .manuscript blockquote p { text-indent: 0; }
 .manuscript .verse { margin: 0.8em 0 0.8em 2.5em; border-left: 2px solid var(--line-soft); padding-left: 0.8em; }
@@ -442,3 +442,5 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .page-side { position: absolute; width: 4px; pointer-events: auto; cursor: help; }
 .page-side.left { left: 0; background: linear-gradient(to right, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 4px 0 0 4px; }
 .page-side.right { right: 0; background: linear-gradient(to left, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 0 4px 4px 0; }
+.smenu-icon { flex: none; display: inline-grid; place-items: center; color: #a39b8b; margin-left: 4px; }
+.smenu-item:hover .smenu-icon, .smenu-item.checked .smenu-icon { color: var(--accent); }

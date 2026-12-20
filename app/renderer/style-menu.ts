@@ -54,7 +54,7 @@ function textblocks(): { node: PmNode; pos: number }[] {
   return out;
 }
 
-function current(): { kind: Kind; textStyle: string | null; align: Align | null; indentL: boolean; indentR: boolean } {
+function current(): { kind: Kind; textStyle: string | null; align: Align | null; indentL: number; indentR: number } {
   const verse = ancestor("verse");
   const quote = ancestor("blockquote");
   const tb = textblocks()[0]?.node;
@@ -66,7 +66,7 @@ function current(): { kind: Kind; textStyle: string | null; align: Align | null;
   else if (tb?.type.name === "heading") kind = `h${a.level}` as Kind;
   else if (a.role === "signature" || a.role === "attribution") kind = a.role;
   const legacy = a.role === "centered" ? "center" : a.role === "right" ? "right" : null;
-  return { kind, textStyle, align: a.align ?? legacy, indentL: (a.indent ?? 0) > 0, indentR: (a.indentRight ?? 0) > 0 };
+  return { kind, textStyle, align: a.align ?? legacy, indentL: a.indent ?? 0, indentR: a.indentRight ?? 0 };
 }
 
 // ------------------------------------------------------------------ applying
@@ -139,27 +139,29 @@ function keepFormat(n: PmNode) {
 }
 
 /** Alignment: one of four (or the style's own when cleared); adds to the block's style. */
-export function applyAlign(align: Align | null) {
+export function applyAlign(align: Align | null, force = false) {
   const blocks = textblocks();
-  const same = align && blocks.every(({ node }) => (node.attrs.align ?? keepFormat(node).align) === align);
+  const same = !force && align && blocks.every(({ node }) => (node.attrs.align ?? keepFormat(node).align) === align);
   eachTextblock((n) => ({ attrs: { align: same ? null : align, role: n.attrs.role === "centered" || n.attrs.role === "right" ? null : n.attrs.role } }));
   editor.commands.focus();
 }
 
-/** Indents: left, right or both; each toggles, and they add to the block's style. */
-export function applyIndent(side: "left" | "right" | "both" | "none") {
+/**
+ * Indents: left and right are independent and add up (both = left + right).
+ * `steps` 1 is the standard indent (2 em), 2 the deep inset (4 em); choosing the
+ * one already set takes it off.
+ */
+export function applyIndent(side: "left" | "right" | "none", steps: 1 | 2 = 1) {
+  const key = side === "right" ? "indentRight" : "indent";
   const blocks = textblocks().map((b) => b.node);
-  const allL = blocks.every((n) => (n.attrs.indent ?? 0) > 0);
-  const allR = blocks.every((n) => (n.attrs.indentRight ?? 0) > 0);
-  eachTextblock((n) => {
-    const l = n.attrs.indent ?? 0, r = n.attrs.indentRight ?? 0;
-    if (side === "none") return { attrs: { indent: 0, indentRight: 0 } };
-    if (side === "left") return { attrs: { indent: allL ? 0 : Math.max(1, l) } };
-    if (side === "right") return { attrs: { indentRight: allR ? 0 : Math.max(1, r) } };
-    const on = !(allL && allR);
-    return { attrs: { indent: on ? Math.max(1, l) : 0, indentRight: on ? Math.max(1, r) : 0 } };
-  });
+  const isSet = blocks.every((n) => (side === "none" ? true : (n.attrs[key] ?? 0) === steps));
+  eachTextblock(() => (side === "none" ? { attrs: { indent: 0, indentRight: 0 } } : { attrs: { [key]: isSet ? 0 : steps } }));
   editor.commands.focus();
+}
+
+function indentNote(cur: { indentL: number; indentR: number }): string {
+  const one = (n: number, s: string) => (n >= 2 ? `Deep ${s}` : n ? s : "");
+  return [one(cur.indentL, "left"), one(cur.indentR, "right")].filter(Boolean).join(" + ").replace(/^./, (c) => c.toUpperCase()) || "None";
 }
 
 // ------------------------------------------------------------------ custom text styles
@@ -334,6 +336,27 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
 
 // ------------------------------------------------------------------ the menu
 
+/** Small line drawings: how text sits on the page (alignment, indents). */
+const svg = (body: string) => `<svg viewBox="0 0 16 14" width="16" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">${body}</svg>`;
+function alignIcon(a: Align): string {
+  const rows: [number, number][] = a === "left" ? [[1, 14], [1, 10], [1, 12], [1, 7]]
+    : a === "right" ? [[2, 15], [6, 15], [4, 15], [9, 15]]
+    : a === "center" ? [[1.5, 14.5], [4, 12], [2.5, 13.5], [5, 11]]
+    : [[1, 15], [1, 15], [1, 15], [1, 9]];
+  return svg(rows.map(([x1, x2], i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join(""));
+}
+/** Indent icon: the margin as a faint rule, the text block stepped in by one or two. */
+function indentIcon(side: "left" | "right" | "none", deep = false): string {
+  const step = side === "none" ? 0 : deep ? 7 : 4;
+  const x1 = side === "left" ? 2 + step : 2, x2 = side === "right" ? 14 - step : 14;
+  const lines = [0, 1, 2, 3].map((i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join("");
+  const rule = side === "left" ? `<path d="M0.6 0.5V13.5" stroke-width="0.8" opacity="0.6"/>` : side === "right" ? `<path d="M15.4 0.5V13.5" stroke-width="0.8" opacity="0.6"/>` : "";
+  const arrow = side === "left" ? `<path d="M${x1 - 3.2} 7h2.2M${x1 - 2} 5.6 ${x1 - 0.8} 7 ${x1 - 2} 8.4" stroke-width="1"/>` : side === "right" ? `<path d="M${x2 + 3.2} 7h-2.2M${x2 + 2} 5.6 ${x2 + 0.8} 7 ${x2 + 2} 8.4" stroke-width="1"/>` : "";
+  return svg(rule + arrow + lines);
+}
+/** How each built-in subheading is aligned in print (see base.ts). */
+const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "center", h4: "left" };
+
 interface Item {
   label: string;
   /** CSS for the label, so the entry previews the style. */
@@ -347,6 +370,8 @@ interface Item {
   sub?: () => Item[];
   edit?: () => void;
   add?: boolean;
+  /** A small drawing at the right, e.g. the style's alignment. */
+  icon?: string;
   sep?: boolean;
 }
 
@@ -354,6 +379,7 @@ const SEP: Item = { label: "", sep: true };
 
 function customItems(base: TextStyleBase, cur: ReturnType<typeof current>): Item[] {
   return stylesFor(base).map(({ style, inBook }) => ({
+    icon: base === "h2" || base === "h3" || base === "h4" ? alignIcon(style.align ?? BUILT_IN_ALIGN[base]) : undefined,
     label: style.name,
     css: previewCss(style),
     checked: cur.textStyle === style.id,
@@ -371,7 +397,7 @@ function menuItems(): Item[] {
   const cur = current();
   const is = (k: Kind) => cur.kind === k && !cur.textStyle;
   const baseOfCur: TextStyleBase = cur.kind === "signature" || cur.kind === "attribution" ? "body" : cur.kind;
-  const fmtPreset: Partial<TextStyle> = { ...(cur.align ? { align: cur.align } : {}), ...(cur.indentL ? { indentLeft: 2 } : {}), ...(cur.indentR ? { indentRight: 2 } : {}) };
+  const fmtPreset: Partial<TextStyle> = { ...(cur.align ? { align: cur.align } : {}), ...(cur.indentL ? { indentLeft: 2 * cur.indentL } : {}), ...(cur.indentR ? { indentRight: 2 * cur.indentR } : {}) };
   return [
     {
       label: "Body", css: BUILT_IN_PREVIEW.body, checked: ["body", "signature", "attribution"].includes(cur.kind), run: () => applyKind("body"),
@@ -385,9 +411,11 @@ function menuItems(): Item[] {
     {
       label: "Subheading", css: BUILT_IN_PREVIEW.h3, checked: cur.kind.startsWith("h"), run: () => applyKind("h2"),
       sub: () => [
-        { label: "Subheading 1", css: BUILT_IN_PREVIEW.h2, checked: is("h2"), run: () => applyKind("h2") }, ...customItems("h2", cur),
-        { label: "Subheading 2", css: BUILT_IN_PREVIEW.h3, checked: is("h3"), run: () => applyKind("h3") }, ...customItems("h3", cur),
-        { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, checked: is("h4"), run: () => applyKind("h4") }, ...customItems("h4", cur),
+        { label: "Subheading 1", css: BUILT_IN_PREVIEW.h2, icon: alignIcon("center"), checked: is("h2") && !cur.align, run: () => applyKind("h2") }, ...customItems("h2", cur),
+        { label: "Subheading 2", css: BUILT_IN_PREVIEW.h3, icon: alignIcon("center"), checked: is("h3") && !cur.align, run: () => applyKind("h3") }, ...customItems("h3", cur),
+        { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, icon: alignIcon("left"), checked: is("h4") && !cur.align, run: () => applyKind("h4") },
+        { label: "Subheading 3, centred", css: BUILT_IN_PREVIEW.h4, icon: alignIcon("center"), checked: is("h4") && cur.align === "center", run: () => { applyKind("h4"); applyAlign("center", true); } },
+        ...customItems("h4", cur),
         SEP, addItem(cur.kind.startsWith("h") ? baseOfCur : "h2", "New subheading style\u2026"),
       ],
     },
@@ -410,18 +438,19 @@ function menuItems(): Item[] {
       label: "Alignment", note: cur.align ? ALIGN_NAMES[cur.align] : "As style", run: () => applyAlign(null), keepOpen: true,
       sub: () => [
         { label: "As the book style", checked: !cur.align, run: () => applyAlign(null), keepOpen: true },
-        ...(Object.keys(ALIGN_NAMES) as Align[]).map((a) => ({ label: ALIGN_NAMES[a], checked: cur.align === a, run: () => applyAlign(a), keepOpen: true, css: `display:block; text-align:${a === "justify" ? "left" : a}` })),
+        ...(Object.keys(ALIGN_NAMES) as Align[]).map((a) => ({ label: ALIGN_NAMES[a], icon: alignIcon(a), checked: cur.align === a, run: () => applyAlign(a), keepOpen: true })),
         SEP, addItem(baseOfCur, "New style with this alignment\u2026", fmtPreset),
       ],
     },
     {
-      label: "Indent", note: cur.indentL && cur.indentR ? "Both" : cur.indentL ? "Left" : cur.indentR ? "Right" : "None", run: () => applyIndent("left"), keepOpen: true,
+      label: "Indent", note: indentNote(cur), run: () => applyIndent("left", 1), keepOpen: true,
       sub: () => [
-        { label: "Left", checked: cur.indentL, run: () => applyIndent("left"), keepOpen: true },
-        { label: "Right", checked: cur.indentR, run: () => applyIndent("right"), keepOpen: true },
-        { label: "Both sides", checked: cur.indentL && cur.indentR, run: () => applyIndent("both"), keepOpen: true },
-        { label: "No indent", checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
-        SEP, addItem(baseOfCur, "New indented style\u2026", { ...fmtPreset, indentLeft: fmtPreset.indentLeft ?? 2, indentRight: fmtPreset.indentRight ?? 2 }),
+        { label: "Left", icon: indentIcon("left"), checked: cur.indentL === 1, run: () => applyIndent("left", 1), keepOpen: true },
+        { label: "Right", icon: indentIcon("right"), checked: cur.indentR === 1, run: () => applyIndent("right", 1), keepOpen: true },
+        { label: "Deep inset left", icon: indentIcon("left", true), checked: cur.indentL >= 2, run: () => applyIndent("left", 2), keepOpen: true },
+        { label: "Deep inset right", icon: indentIcon("right", true), checked: cur.indentR >= 2, run: () => applyIndent("right", 2), keepOpen: true },
+        { label: "No indent", icon: indentIcon("none"), checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
+        SEP, addItem(baseOfCur, "New indentation style\u2026", { ...fmtPreset, indentLeft: fmtPreset.indentLeft ?? 2 }),
       ],
     },
     SEP,
@@ -456,6 +485,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
       h("span", { class: "smenu-check", "aria-hidden": "true" }, it.add ? "+" : it.checked ? "\u2713" : ""),
       h("span", { class: "smenu-label" }, h("span", { style: it.css ?? "" }, it.label)),
       it.note ? h("span", { class: "smenu-note" }, it.note) : "",
+      it.icon ? h("span", { class: "smenu-icon", html: it.icon }) : "",
     );
     if (it.edit) {
       const e = h("button", { class: "smenu-edit", title: "Edit this style", "aria-label": `Edit ${it.label}` }, "\u270E");
@@ -530,6 +560,6 @@ export function updatePicker() {
   const cur = current();
   const custom = cur.textStyle ? (S.book?.settings?.textStyles ?? []).find((t) => t.id === cur.textStyle) : undefined;
   $("sp-name").textContent = custom?.name ?? KIND_NAMES[cur.kind];
-  const extra = [cur.align ? ALIGN_NAMES[cur.align] : "", cur.indentL && cur.indentR ? "Indented both" : cur.indentL ? "Indented" : cur.indentR ? "Indented right" : ""].filter(Boolean);
+  const extra = [cur.align ? ALIGN_NAMES[cur.align] : "", cur.indentL || cur.indentR ? `Indent: ${indentNote(cur).toLowerCase()}` : ""].filter(Boolean);
   $("sp-extra").textContent = extra.join(" \u00B7 ");
 }

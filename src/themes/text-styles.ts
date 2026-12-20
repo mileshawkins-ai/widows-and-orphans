@@ -10,7 +10,7 @@ export const TEXT_STYLE_BASES: Record<TextStyleBase, { name: string; defaults: O
   body: { name: "Body", defaults: { font: "body", size: 1, bold: false, italic: false, smallCaps: false, caps: false, spaceAbove: 0, spaceBelow: 0 } },
   h2: { name: "Subheading 1", defaults: { font: "heading", size: 1.3, bold: false, italic: false, smallCaps: false, caps: false, align: "center", spaceAbove: 1.2, spaceBelow: 0.6 } },
   h3: { name: "Subheading 2", defaults: { font: "heading", size: 1.1, bold: false, italic: true, smallCaps: false, caps: false, align: "center", spaceAbove: 1.2, spaceBelow: 0.6 } },
-  h4: { name: "Subheading 3", defaults: { font: "heading", size: 1, bold: false, italic: false, smallCaps: true, caps: false, align: "center", spaceAbove: 1, spaceBelow: 0.5 } },
+  h4: { name: "Subheading 3", defaults: { font: "heading", size: 1, bold: false, italic: false, smallCaps: true, caps: false, align: "left", spaceAbove: 1, spaceBelow: 0.5 } },
   quote: { name: "Block quotation", defaults: { font: "body", size: 0.95, bold: false, italic: false, smallCaps: false, caps: false, spaceAbove: 0.8, spaceBelow: 0.8 } },
   verse: { name: "Verse", defaults: { font: "body", size: 1, bold: false, italic: true, smallCaps: false, caps: false, spaceAbove: 0.8, spaceBelow: 0.8 } },
 };

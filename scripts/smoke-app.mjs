@@ -76,8 +76,13 @@ try {
   const openMenu = async () => { if (!(await page.$(".smenu"))) await page.click("#tb-style"); await sleep(150); };
   await openMenu();
   await (await item(0, "Subheading")).hover(); await sleep(400);
-  check((await page.$$('.smenu[data-level="1"] .smenu-item')).length >= 4, "hovering Subheading opens its submenu with previews");
+  check((await page.$$('.smenu[data-level="1"] .smenu-item')).length >= 5, "hovering Subheading opens its submenu with previews");
+  check((await page.$$('.smenu[data-level="1"] .smenu-icon svg')).length >= 4, "each subheading shows an alignment icon");
   await shot("1b-style-menu-subheadings");
+  await (await item(1, "Subheading 3, centred")).click();
+  check(await page.$('#editor .manuscript h4[data-align="center"]'), "Subheading 3, centred applies a centred subheading");
+  await openMenu();
+  await (await item(0, "Subheading")).hover(); await sleep(400);
   await (await item(1, "Subheading 2")).click();
   check(await page.$("#editor .manuscript h3"), "Subheading 2 turns the paragraph into a subheading");
   await openMenu();
@@ -87,9 +92,11 @@ try {
   await (await item(0, "Alignment")).hover(); await sleep(400);
   await (await item(1, "Justify")).click(); await sleep(200);
   await (await item(0, "Indent")).hover(); await sleep(400);
-  await (await item(1, "Both sides")).click(); await sleep(200);
+  await (await item(1, "Left")).click(); await sleep(300);
+  await (await item(1, "Right")).click(); await sleep(300);
   check(await page.$('#editor .manuscript p[data-align="justify"][data-indent="1"][data-indent-r="1"]'), "alignment and indents combine on one paragraph");
   check(/Justify/.test(await page.$eval("#sp-extra", (e) => e.textContent)), "the picker shows what is added to the style");
+  check((await page.$$('.smenu[data-level="1"] .smenu-icon svg')).length >= 5, "indent options carry their own icons");
   await shot("1c-style-menu-combined");
   await page.keyboard.press("Escape");
   await openMenu();
