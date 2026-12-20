@@ -209,6 +209,11 @@ export interface TextStyle {
   /** Space above and below in lines (em). */
   spaceAbove: number;
   spaceBelow: number;
+  /** Indents from the left and right margins (em); missing = none. */
+  indentLeft?: number;
+  indentRight?: number;
+  /** First-line indent (em); missing = as the book style. */
+  firstLine?: number;
 }
 
 export interface SceneBreak {

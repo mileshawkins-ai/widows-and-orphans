@@ -96,6 +96,7 @@ try {
   await (await item(0, "New custom style\u2026")).click(); await sleep(200);
   await page.type("#popover .pop-input", "Letter");
   await page.evaluate(() => [...document.querySelectorAll("#popover .ts-toggle")].find((b) => b.textContent === "Italic").click());
+  await page.evaluate(() => { const i = document.querySelector("#popover .ts-indents input"); i.value = "3"; i.dispatchEvent(new Event("input")); });
   await shot("1d-new-custom-style");
   done = nextLayout();
   await page.click("#ts-save");
@@ -104,6 +105,7 @@ try {
   let tsInPreview = false;
   for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) tsInPreview ||= await fr.evaluate(() => !!document.querySelector("[class*='lb-ts-']")).catch(() => false);
   check(tsInPreview, "the custom style reaches the print preview");
+  check(await page.$eval("#editor .manuscript p[data-ts]", (p) => getComputedStyle(p).marginLeft) !== "0px", "the custom style's indent shows in the editor");
   await openMenu();
   await (await item(0, "Body")).hover(); await sleep(400);
   check(!!(await item(1, "Letter")), "the custom style is offered in the Body submenu");

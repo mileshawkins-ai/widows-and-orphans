@@ -29,6 +29,9 @@ export function textStyleDeclarations(t: TextStyle, fonts: { body: string; headi
     t.align && t.align !== "left" && t.align !== "justify" ? "text-indent: 0" : "",
     `margin-top: ${t.spaceAbove}em`,
     `margin-bottom: ${t.spaceBelow}em`,
+    t.indentLeft ? `margin-left: ${t.indentLeft}em` : "",
+    t.indentRight ? `margin-right: ${t.indentRight}em` : "",
+    t.firstLine !== undefined ? `text-indent: ${t.firstLine}em` : "",
   ].filter(Boolean).join("; ");
 }
 

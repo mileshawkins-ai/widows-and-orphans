@@ -426,3 +426,6 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
   .toolbar { grid-template-columns: 1fr; grid-template-areas: "centre" "left" "right"; }
   .toolbar .tb-left, .toolbar .tb-right { flex-wrap: wrap; justify-content: center; }
 }
+.ts-indents { display: flex; gap: 10px; grid-column: 2 / 4; }
+.ts-indents label { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.ts-sample p { margin: 0; }

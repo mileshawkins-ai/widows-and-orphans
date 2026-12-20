@@ -232,8 +232,12 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
   const pop = $("popover");
   pop.innerHTML = "";
   pop.removeAttribute("role");
-  const sample = h("div", { class: "ts-sample" }, "The tide came in over the salt road.");
-  const draw = () => { sample.style.cssText = previewCss(t) + (t.align ? `; text-align: ${t.align}` : ""); };
+  const sample = h("div", { class: "ts-sample" }, h("p", {}, "The tide came in over the salt road, and the lamps along the causeway went out one by one."));
+  const draw = () => {
+    const p = sample.firstElementChild as HTMLElement;
+    p.style.cssText = previewCss(t) + (t.align ? `; text-align: ${t.align}` : "") +
+      `; margin: 0 ${t.indentRight ?? 0}em 0 ${t.indentLeft ?? 0}em; text-indent: ${t.firstLine ?? 1.2}em`;
+  };
   const row = (label: string, ...kids: (Node | string)[]) => h("label", { class: "ts-row" }, h("span", {}, label), ...kids);
   const name = h("input", { class: "pop-input", placeholder: `e.g. ${base === "body" ? "Letter" : base === "quote" ? "Inscription" : base === "verse" ? "Song" : "Section break title"}`, value: t.name }) as HTMLInputElement;
   name.addEventListener("input", () => { t.name = name.value; });
@@ -258,6 +262,24 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
     i.addEventListener("change", () => { const v = Number(i.value); if (v >= 0 && v <= 6) t[key] = v; });
     return i;
   };
+  // Indents, in ems (about one "m" of the text): left, right and the first line.
+  const indent = (key: "indentLeft" | "indentRight") => {
+    const i = h("input", { type: "number", class: "ts-num", min: "0", max: "12", step: "0.5", value: String(t[key] ?? 0) }) as HTMLInputElement;
+    i.addEventListener("input", () => { const v = Number(i.value); if (v >= 0 && v <= 12) { t[key] = v || undefined; draw(); } });
+    return i;
+  };
+  const firstSel = h("select", {},
+    h("option", { value: "style", selected: t.firstLine === undefined }, "As the book style"),
+    h("option", { value: "0", selected: t.firstLine === 0 }, "None"),
+    h("option", { value: "custom", selected: !!t.firstLine }, "Indent by\u2026")) as HTMLSelectElement;
+  const firstNum = h("input", { type: "number", class: "ts-num", min: "-4", max: "8", step: "0.1", value: String(t.firstLine || 1.2), hidden: !t.firstLine }) as HTMLInputElement;
+  const setFirst = () => {
+    firstNum.hidden = firstSel.value !== "custom";
+    t.firstLine = firstSel.value === "style" ? undefined : firstSel.value === "0" ? 0 : Number(firstNum.value) || 0;
+    draw();
+  };
+  firstSel.addEventListener("change", setFirst);
+  firstNum.addEventListener("input", setFirst);
   const close = () => { pop.hidden = true; };
   const save = () => {
     t.name = t.name.trim() || `${TEXT_STYLE_BASES[t.base].name} (custom)`;
@@ -295,6 +317,9 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
     row("Alignment", alignSel),
     row("Space above", space("spaceAbove"), h("small", { class: "muted" }, "lines")),
     row("Space below", space("spaceBelow"), h("small", { class: "muted" }, "lines")),
+    h("div", { class: "ts-row" }, h("span", {}, "Indent", info("In ems: one em is about the width of a capital M in the text. 2 em matches one step of the indent button.")),
+      h("div", { class: "ts-indents" }, h("label", {}, "Left ", indent("indentLeft")), h("label", {}, "Right ", indent("indentRight")))),
+    row("First line", firstSel, firstNum),
     sample,
     h("div", { class: "pop-actions" },
       editing ? h("button", { class: "small danger", onclick: remove }, "Delete") : null,
@@ -346,7 +371,7 @@ function menuItems(): Item[] {
   const cur = current();
   const is = (k: Kind) => cur.kind === k && !cur.textStyle;
   const baseOfCur: TextStyleBase = cur.kind === "signature" || cur.kind === "attribution" ? "body" : cur.kind;
-  const fmtPreset = { ...(cur.align ? { align: cur.align } : {}) };
+  const fmtPreset: Partial<TextStyle> = { ...(cur.align ? { align: cur.align } : {}), ...(cur.indentL ? { indentLeft: 2 } : {}), ...(cur.indentR ? { indentRight: 2 } : {}) };
   return [
     {
       label: "Body", css: BUILT_IN_PREVIEW.body, checked: ["body", "signature", "attribution"].includes(cur.kind), run: () => applyKind("body"),
@@ -396,7 +421,7 @@ function menuItems(): Item[] {
         { label: "Right", checked: cur.indentR, run: () => applyIndent("right"), keepOpen: true },
         { label: "Both sides", checked: cur.indentL && cur.indentR, run: () => applyIndent("both"), keepOpen: true },
         { label: "No indent", checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
-        SEP, addItem(baseOfCur, "New indented style\u2026", fmtPreset),
+        SEP, addItem(baseOfCur, "New indented style\u2026", { ...fmtPreset, indentLeft: fmtPreset.indentLeft ?? 2, indentRight: fmtPreset.indentRight ?? 2 }),
       ],
     },
     SEP,
