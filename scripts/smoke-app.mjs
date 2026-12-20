@@ -46,6 +46,21 @@ try {
   await done; await sleep(600);
   await page.screenshot({ path: `${outDir}/4-ebook.png` });
 
+  // Section settings: add a half title, select the second chapter and start it on a left page.
+  done = waitLayout();
+  await page.evaluate(() => document.querySelectorAll("#mode button")[0].click());
+  await done;
+  done = waitLayout();
+  await page.click("#add-half-title");
+  await done;
+  const chapters = await page.$$(".section-list li.sec-chapter button");
+  await chapters[chapters.length - 1].click();
+  done = waitLayout();
+  await page.select("#sec-start", "left");
+  console.log("pages after left start:", await done);
+  await sleep(800);
+  await page.screenshot({ path: `${outDir}/5-section-settings.png` });
+
   const pdf = await page.evaluate(() => window.wao.exportPdf({ style: "harbour", trim: "6x9", mode: "print" }));
   const epub = await page.evaluate(() => window.wao.exportEpub({ style: "harbour", trim: "6x9", mode: "print" }));
   console.log("export pdf:", JSON.stringify(pdf), "\nexport epub:", JSON.stringify(epub));

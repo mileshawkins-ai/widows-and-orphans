@@ -27,8 +27,6 @@ export interface Theme {
   description: string;
   fonts: FontFile[];
   runningHeads: RunningHeads;
-  /** Chapters (and parts) always begin on a right-hand page. */
-  chaptersOnRecto: boolean;
   /** Body text size in pt for a given trim width (inches). */
   bodySize(trimWidthIn: number): number;
   /** e.g. "Chapter One" or "1". */

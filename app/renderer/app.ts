@@ -1,180 +1,129 @@
-/** Widows and Orphans: the window's UI. Talks to the main process through window.wao (see preload). */
-import type { AppOptions, BookSummary, PreviewRequest, Result, WaoApi } from "../shared.js";
-
-declare global {
-  interface Window { wao: WaoApi }
-}
-
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const wao = window.wao;
-
-const state = {
-  book: null as BookSummary | null,
-  options: null as AppOptions | null,
-  style: localStorage.getItem("style") || "harbour",
-  trim: localStorage.getItem("trim") || "5.5x8.5",
-  mode: "print" as PreviewRequest["mode"],
-  zoom: 1,
-  /** Until the user zooms by hand, fit a whole spread (or phone screen) to the window. */
-  autoZoom: true,
-  previewToken: 0,
-};
-
-// ------------------------------------------------------------------ helpers
-
-function unwrap<T>(r: Result<T>): T {
-  if (!r.ok) throw new Error(r.error);
-  return r.value;
-}
-
-function status(text: string) {
-  $("status").textContent = text;
-}
-
-let toastTimer = 0;
-function toast(html: string, ms = 6000) {
-  const t = $("toast");
-  t.innerHTML = html;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => { t.hidden = true; }, ms);
-}
-
-function busy(on: boolean, text = "Setting pages\u2026") {
-  $("busy").hidden = !on;
-  $("busy-text").textContent = text;
-}
-
-function esc(s: string) {
-  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-}
+/**
+ * Widows and Orphans: the window. Three panels, as authors expect from a book
+ * formatter: a sidebar (Book, Contents, Styles), the manuscript editor with its
+ * formatting toolbar, and a live preview of the printed book or the ebook.
+ * Talks to the main process through window.wao (see preload).
+ */
+import type { OpenResult } from "../shared.js";
+import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } from "./state.js";
+import { initEditor, openSection, flushEditor, onCaretMove } from "./editor.js";
+import { initNavigator } from "./navigator.js";
+import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
+import { initStylesTab } from "./styles-tab.js";
+import { initPreview, refresh, reveal, setView } from "./preview.js";
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-// ------------------------------------------------------------------ rendering the UI
+// ------------------------------------------------------------------ tabs and splitters
 
-function renderStyles() {
-  const box = $("styles");
-  box.innerHTML = "";
-  for (const s of state.options?.styles ?? []) {
-    const b = document.createElement("button");
-    b.className = "style-card" + (s.id === state.style ? " selected" : "");
-    b.setAttribute("aria-pressed", String(s.id === state.style));
-    b.innerHTML = `<span class="style-swatch style-${esc(s.id)}" aria-hidden="true">Aa</span><span><strong>${esc(s.name)}</strong><small>${esc(s.description)}</small></span>`;
-    b.onclick = () => { state.style = s.id; localStorage.setItem("style", s.id); renderStyles(); refreshPreview(); };
-    box.appendChild(b);
-  }
-}
-
-function renderBook() {
-  const b = state.book;
-  const loaded = !!b;
-  $("sidebar").hidden = !loaded;
-  $("controls").hidden = !loaded;
-  $("welcome").hidden = loaded;
-  $("preview").hidden = !loaded;
-  ($("export-pdf") as HTMLButtonElement).disabled = !loaded;
-  ($("export-epub") as HTMLButtonElement).disabled = !loaded;
-  if (!b) return;
-
-  ($("meta-title") as HTMLInputElement).value = b.meta.title;
-  ($("meta-subtitle") as HTMLInputElement).value = b.meta.subtitle;
-  ($("meta-author") as HTMLInputElement).value = b.meta.author;
-
-  const list = $("sections");
-  list.innerHTML = "";
-  const kindName: Record<string, string> = {
-    "title-page": "Title page", copyright: "Copyright", dedication: "Dedication", epigraph: "Epigraph", toc: "Contents",
-    acknowledgements: "Acknowledgements", "about-author": "About the author", "also-by": "Also by", part: "Part", chapter: "Chapter",
+function initTabs() {
+  const tabs = document.querySelectorAll<HTMLButtonElement>("#tabs button");
+  const show = (id: string) => {
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === id)));
+    document.querySelectorAll<HTMLElement>(".tab-panel").forEach((p) => { p.hidden = p.id !== id; });
+    localStorage.setItem("tab", id);
   };
-  for (const s of b.sections) {
-    const li = document.createElement("li");
-    li.className = `sec sec-${s.matter} sec-${s.kind}`;
-    const name = s.kind === "chapter"
-      ? (s.title || `Chapter ${s.label}`)
-      : s.kind === "part" ? `Part ${s.label}${s.title ? ": " + s.title : ""}`
-      : s.title || kindName[s.kind] || s.kind;
-    const tag = s.kind === "chapter" && s.label ? s.label : s.matter === "front" ? "front" : s.matter === "back" ? "back" : "";
-    li.innerHTML = `<button><span class="sec-name">${esc(name)}</span>${tag ? `<span class="sec-tag">${esc(tag)}</span>` : ""}</button>`;
-    li.querySelector("button")!.onclick = () => {
-      $<HTMLIFrameElement>("preview").contentWindow?.postMessage({ type: "wao-scroll", id: s.id }, "*");
-      list.querySelectorAll(".active").forEach((x) => x.classList.remove("active"));
-      li.classList.add("active");
-    };
-    list.appendChild(li);
-  }
-
-  const d = b.detected;
-  const bits = [plural(d.chapters, "chapter")];
-  if (d.parts) bits.push(plural(d.parts, "part"));
-  if (d.sceneBreaks) bits.push(plural(d.sceneBreaks, "scene break"));
-  if (d.footnotes) bits.push(plural(d.footnotes, "footnote"));
-  if (d.images) bits.push(plural(d.images, "picture"));
-  if (d.tables) bits.push(plural(d.tables, "table"));
-  status(`${b.fileName}: found ${bits.join(", ")}.`);
-  if (b.warnings.length) toast(`<strong>Check your manuscript</strong><br/>${b.warnings.map(esc).join("<br/>")}`, 10000);
+  tabs.forEach((t) => { t.onclick = () => show(t.dataset.tab!); });
+  show(localStorage.getItem("tab") ?? "contents-tab");
 }
 
-function renderModes() {
-  document.querySelectorAll<HTMLButtonElement>("#mode button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === state.mode)));
-  ($("trim") as HTMLSelectElement).disabled = state.mode === "ebook";
+function initSplitters() {
+  const root = document.documentElement;
+  const saved = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
+  root.style.setProperty("--sidebar-w", `${saved("sidebar-w", 320)}px`);
+  root.style.setProperty("--preview-w", `${saved("preview-w", Math.round(window.innerWidth * 0.36))}px`);
+  const drag = (id: string, prop: string, sign: 1 | -1, min: number, max: () => number) => {
+    const el = $(id);
+    el.addEventListener("pointerdown", (e) => {
+      el.setPointerCapture(e.pointerId);
+      const start = e.clientX;
+      const w0 = parseFloat(getComputedStyle(root).getPropertyValue(prop));
+      document.body.classList.add("resizing");
+      const move = (ev: PointerEvent) => {
+        const w = Math.min(max(), Math.max(min, w0 + sign * (ev.clientX - start)));
+        root.style.setProperty(prop, `${w}px`);
+      };
+      const up = () => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        document.body.classList.remove("resizing");
+        localStorage.setItem(prop.slice(2), String(parseFloat(getComputedStyle(root).getPropertyValue(prop))));
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    });
+  };
+  drag("split-left", "--sidebar-w", 1, 250, () => 520);
+  drag("split-right", "--preview-w", -1, 280, () => window.innerWidth - 700);
 }
 
-// ------------------------------------------------------------------ actions
+// ------------------------------------------------------------------ open, save, export
 
-async function openManuscript(path?: string) {
+function loaded(r: OpenResult) {
+  S.book = r.book;
+  S.fileName = r.fileName;
+  S.projectPath = r.projectPath ?? "";
+  S.dirty = false;
+  S.pages = 0;
+  document.body.classList.add("has-book");
+  $("welcome").hidden = true;
+  emit("book-opened");
+  const first = r.book.sections.find((s) => s.kind === "chapter") ?? r.book.sections[0];
+  emit("select", first.id);
+  refresh();
+  if (r.detected) {
+    const d = r.detected;
+    const bits = [plural(d.chapters, "chapter")];
+    if (d.parts) bits.push(plural(d.parts, "part"));
+    if (d.sceneBreaks) bits.push(plural(d.sceneBreaks, "scene break"));
+    if (d.footnotes) bits.push(plural(d.footnotes, "footnote"));
+    if (d.images) bits.push(plural(d.images, "picture"));
+    if (d.tables) bits.push(plural(d.tables, "table"));
+    status(`${r.fileName}: found ${bits.join(", ")}.`);
+  } else status(`Opened ${r.fileName}.`);
+  if (r.warnings.length) toast(`<strong>Check your manuscript</strong><br/>${r.warnings.map(esc).join("<br/>")}`, 10000);
+}
+
+async function open(kind: "docx" | "project", path?: string) {
+  flushEditor();
   try {
-    busy(true, "Reading manuscript\u2026");
-    const b = unwrap(await wao.openDocx(path));
-    if (!b) return;
-    state.book = b;
-    renderBook();
-    await refreshPreview();
+    $("preview-busy").hidden = false;
+    const r = unwrap(kind === "docx" ? await wao.openDocx(path) : await wao.openProject(path));
+    if (r) loaded(r);
   } catch (e) {
     toast(`<strong>Could not open that file</strong><br/>${esc((e as Error).message)}`);
   } finally {
-    busy(false);
+    if (!S.book) $("preview-busy").hidden = true;
   }
 }
 
-async function refreshPreview() {
-  if (!state.book) return;
-  const token = ++state.previewToken;
-  busy(true, state.mode === "print" ? "Setting pages\u2026" : "Flowing ebook\u2026");
+async function save(saveAs: boolean) {
+  if (!S.book) return;
+  flushEditor();
+  await wao.setBook(S.book);
   try {
-    const url = unwrap(await wao.preview({ style: state.style, trim: state.trim, mode: state.mode }));
-    if (token !== state.previewToken) return;
-    $<HTMLIFrameElement>("preview").src = url;
+    const r = unwrap(await wao.saveProject(saveAs));
+    if (r.saved && r.path) {
+      S.dirty = false;
+      S.projectPath = r.path;
+      status(`Saved ${r.path.split(/[\\/]/).pop()}.`);
+      renderBookTab(); // refresh the File box
+    }
   } catch (e) {
-    busy(false);
-    toast(`<strong>Preview failed</strong><br/>${esc((e as Error).message)}`);
+    toast(`<strong>Couldn't save</strong><br/>${esc((e as Error).message)}`);
   }
 }
-
-window.addEventListener("message", (e) => {
-  const frame = $<HTMLIFrameElement>("preview");
-  if (e.source !== frame.contentWindow || !e.data || e.data.type !== "wao-layout-done") return;
-  busy(false);
-  if (state.autoZoom) {
-    const stageW = $("stage").clientWidth - 56;
-    const contentW = state.mode === "print" ? 2 * Number(state.trim.split("x")[0]) * 96 : 420;
-    setZoom(Math.min(1.2, stageW / contentW), false);
-  } else {
-    frame.contentWindow?.postMessage({ type: "wao-zoom", zoom: state.zoom }, "*");
-  }
-  $("stats").textContent = state.mode === "print"
-    ? `${e.data.pages} pages \u00B7 ${state.trim.replace("x", " \u00D7 ")} in`
-    : "Ebook preview \u00B7 readers can change the font size";
-});
 
 async function doExport(kind: "pdf" | "epub") {
-  if (!state.book) return;
-  busy(true, kind === "pdf" ? "Making print PDF\u2026" : "Making EPUB\u2026");
+  if (!S.book) return;
+  flushEditor();
+  await wao.setBook(S.book);
+  $("preview-busy").hidden = false;
+  $("busy-text").textContent = kind === "pdf" ? "Making print PDF\u2026" : "Making EPUB\u2026";
   try {
-    const req = { style: state.style, trim: state.trim, mode: state.mode };
-    const r = unwrap(kind === "pdf" ? await wao.exportPdf(req) : await wao.exportEpub(req));
+    const r = unwrap(kind === "pdf" ? await wao.exportPdf() : await wao.exportEpub());
     if (r.saved && r.path) {
       const p = r.path;
       toast(`<strong>Saved</strong> ${esc(p.split(/[\\/]/).pop()!)}${r.detail ? ` (${esc(r.detail)})` : ""} <button class="link" id="reveal">Show in folder</button>`, 9000);
@@ -183,76 +132,67 @@ async function doExport(kind: "pdf" | "epub") {
   } catch (e) {
     toast(`<strong>Export failed</strong><br/>${esc((e as Error).message)}`);
   } finally {
-    busy(false);
+    $("preview-busy").hidden = true;
+    $("busy-text").textContent = "Updating preview\u2026";
   }
 }
 
-let metaTimer = 0;
-function onMetaInput() {
-  clearTimeout(metaTimer);
-  metaTimer = window.setTimeout(async () => {
-    const meta = {
-      title: ($("meta-title") as HTMLInputElement).value,
-      subtitle: ($("meta-subtitle") as HTMLInputElement).value,
-      author: ($("meta-author") as HTMLInputElement).value,
-    };
-    const b = unwrap(await wao.updateMeta(meta));
-    if (b) state.book = { ...b, warnings: [] };
-    refreshPreview();
-  }, 700);
-}
-
-function setZoom(z: number, manual = true) {
-  if (manual) state.autoZoom = false;
-  state.zoom = Math.min(2, Math.max(0.4, manual ? Math.round(z * 10) / 10 : Math.floor(z * 100) / 100));
-  $("zoom-label").textContent = `${Math.round(state.zoom * 100)}%`;
-  $<HTMLIFrameElement>("preview").contentWindow?.postMessage({ type: "wao-zoom", zoom: state.zoom }, "*");
+function command(cmd: string) {
+  if (cmd === "open") open("docx");
+  else if (cmd === "open-project") open("project");
+  else if (cmd === "save") save(false);
+  else if (cmd === "save-as") save(true);
+  else if (cmd === "export-pdf") doExport("pdf");
+  else if (cmd === "export-epub") doExport("epub");
+  else if (cmd.startsWith("view-")) setView(cmd.slice(5) as View);
 }
 
 // ------------------------------------------------------------------ wiring
 
 async function init() {
-  state.options = unwrap(await wao.options());
-  if (!state.options.styles.some((s) => s.id === state.style)) state.style = state.options.styles[0].id;
-  if (!state.options.trims.includes(state.trim)) state.trim = state.options.trims[0];
+  S.options = unwrap(await wao.options());
+  S.library = unwrap(await wao.getLibrary());
+  initTabs();
+  initSplitters();
+  initEditor();
+  initNavigator();
+  initBookTab();
+  initStylesTab();
+  initPreview();
 
-  const trim = $("trim") as HTMLSelectElement;
-  trim.innerHTML = state.options.trims.map((t) => `<option value="${t}">${t.replace("x", " \u00D7 ")} in</option>`).join("");
-  trim.value = state.trim;
-  trim.onchange = () => { state.trim = trim.value; localStorage.setItem("trim", trim.value); refreshPreview(); };
+  // The preview follows the section and caret; edits refresh it after a pause.
+  on("select", (id, block) => { if (S.book) reveal(id, block ?? -1, true); });
+  onCaretMove((block) => { if (S.book) reveal(S.current, block); });
+  onSynced(() => refresh());
 
-  document.querySelectorAll<HTMLButtonElement>("#mode button").forEach((b) => {
-    b.onclick = () => { state.mode = b.dataset.mode as PreviewRequest["mode"]; renderModes(); refreshPreview(); };
-  });
-  $("open").onclick = () => openManuscript();
-  $("open-big").onclick = () => openManuscript();
+  $("open").onclick = () => open("docx");
+  $("open-big").onclick = () => open("docx");
+  $("open-project-big").onclick = () => open("project");
+  $("save").onclick = () => save(false);
   $("export-pdf").onclick = () => doExport("pdf");
   $("export-epub").onclick = () => doExport("epub");
-  $("zoom-in").onclick = () => setZoom(state.zoom + 0.1);
-  $("zoom-out").onclick = () => setZoom(state.zoom - 0.1);
-  for (const id of ["meta-title", "meta-subtitle", "meta-author"]) $(id).addEventListener("input", onMetaInput);
+  onBookTabCommand(command);
+  wao.onMenu(command);
+  wao.onOpenPath((p) => open(/\.wao$/i.test(p) ? "project" : "docx", p));
 
-  // Drag and drop anywhere in the window.
-  const stage = document.body;
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
-  stage.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
-  stage.addEventListener("drop", (e) => {
+  // Close popovers when clicking elsewhere or pressing Escape.
+  document.addEventListener("pointerdown", (e) => {
+    const pop = $("popover");
+    if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest(".gear, .icon-btn, #toolbar")) pop.hidden = true;
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("popover").hidden = true; });
+
+  // Drag and drop a manuscript or project anywhere in the window.
+  document.body.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); document.body.classList.add("dragging"); } });
+  document.body.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+  document.body.addEventListener("drop", (e) => {
+    const f = e.dataTransfer?.files[0];
+    if (!f) return;
     e.preventDefault();
     document.body.classList.remove("dragging");
-    const f = e.dataTransfer?.files[0];
-    if (f) openManuscript(wao.pathForFile(f));
+    const p = wao.pathForFile(f);
+    open(/\.wao$/i.test(p) ? "project" : "docx", p);
   });
-
-  wao.onMenu((cmd) => {
-    if (cmd === "open") openManuscript();
-    if (cmd === "export-pdf") doExport("pdf");
-    if (cmd === "export-epub") doExport("epub");
-  });
-  wao.onOpenPath((p) => openManuscript(p));
-
-  renderStyles();
-  renderModes();
-  renderBook();
 }
 
 init();

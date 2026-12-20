@@ -2,31 +2,49 @@
  * Section-level rendering: chapter openers, part pages and generated front matter
  * (title page, copyright page, table of contents).
  */
-import type { Book, Section } from "../model/types.js";
-import { applyOutline, sectionDepths } from "../model/outline.js";
+import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
+import { renumber, sectionDepths } from "../model/outline.js";
 import { esc, renderBlocks, renderInlines, renderNoteAsides, sectionTocTitle, type RenderContext } from "./html.js";
 
-/** Insert generated front matter the manuscript didn't supply, in conventional order. */
-export function prepareBook(input: Book): Book {
-  const book = applyOutline(input);
-  // A book arranged in the app keeps the author's outline exactly as it is.
-  if (book.prepared) return book;
-  const has = (k: Section["kind"]) => book.sections.some((s) => s.kind === k);
-  const front = book.sections.filter((s) => s.matter === "front");
-  const rest = book.sections.filter((s) => s.matter !== "front");
-  const gen = (kind: Section["kind"], title: string, inToc = false): Section => ({ id: `gen-${kind}`, kind, matter: "front", title, inToc, blocks: [] });
-
-  const ordered: Section[] = [];
-  ordered.push(has("title-page") ? front.find((s) => s.kind === "title-page")! : gen("title-page", "Title Page"));
-  ordered.push(has("copyright") ? front.find((s) => s.kind === "copyright")! : gen("copyright", "Copyright"));
-  for (const k of ["dedication", "epigraph"] as const) ordered.push(...front.filter((s) => s.kind === k));
-  ordered.push(gen("toc", "Contents"));
-  ordered.push(...front.filter((s) => !["title-page", "copyright", "dedication", "epigraph", "toc"].includes(s.kind)));
-  return { ...book, sections: [...ordered, ...rest] };
+/**
+ * Make a book ready to render. The first time (book.prepared unset) this adds the
+ * title page, copyright page and contents the manuscript didn't supply, in the
+ * conventional order. After that the user's order and section types are kept as
+ * they are. Every time, chapters, parts and volumes are numbered in sequence.
+ */
+export function prepareBook(book: Book): Book {
+  let sections = book.sections;
+  if (!book.prepared) {
+    const has = (k: Section["kind"]) => sections.some((s) => s.kind === k);
+    const front = sections.filter((s) => s.matter === "front");
+    const rest = sections.filter((s) => s.matter !== "front");
+    const gen = (kind: Section["kind"], title: string, inToc = false): Section => ({ id: `gen-${kind}`, kind, matter: "front", title, inToc, blocks: [] });
+    const ordered: Section[] = [];
+    for (const k of ["half-title"] as const) ordered.push(...front.filter((s) => s.kind === k));
+    ordered.push(...front.filter((s) => s.kind === "testimonials"));
+    ordered.push(has("title-page") ? front.find((s) => s.kind === "title-page")! : gen("title-page", "Title Page"));
+    ordered.push(has("copyright") ? front.find((s) => s.kind === "copyright")! : gen("copyright", "Copyright"));
+    for (const k of ["dedication", "epigraph"] as const) ordered.push(...front.filter((s) => s.kind === k));
+    ordered.push(gen("toc", "Contents"));
+    const placed = new Set(ordered);
+    ordered.push(...front.filter((s) => !placed.has(s) && s.kind !== "toc"));
+    sections = [...ordered, ...rest];
+  }
+  // Sequential numbering (unless the author turned it off in the app).
+  // Unlabelled prologue/epilogue/interlude chapters stay unnumbered.
+  if (book.settings?.autoNumber !== false) sections = renumber(sections);
+  return { ...book, sections, prepared: true };
 }
 
-export function sectionClasses(s: Section): string {
-  return `lb-section lb-${s.kind} lb-${s.matter}`;
+/** Where a section starts in print, after applying defaults (a double-page spread always starts on the left). */
+export function effectiveStart(s: Section): StartPage {
+  if (s.kind === "full-page-image" && s.image?.spread) return "left";
+  return s.start ?? defaultStart(s.kind);
+}
+
+export function sectionClasses(s: Section, start: StartPage = effectiveStart(s)): string {
+  const edge = s.kind === "full-page-image" && (s.image?.bleed || s.image?.spread) ? " lb-edge" : "";
+  return `lb-section lb-${s.kind} lb-${s.matter} lb-start-${start}${edge}`;
 }
 
 /** Inner HTML for one section (without the outer <section> element). */
@@ -77,6 +95,20 @@ ${isbn ? `<p>ISBN ${esc(isbn)}</p>` : ""}
       if (level >= 0) { html += "</li>"; while (level > 0) { html += "</ol></li>"; level--; } html += "</ol>"; }
       return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n${html}`;
     }
+    case "half-title":
+      return `<h1 class="lb-half-title">${esc(book.meta.title)}</h1>`;
+    case "full-page-image": {
+      const img = s.image && book.assets[s.image.assetId];
+      if (!img || !s.image) return `<p class="lb-centered">[Full-page image: no picture chosen]</p>`;
+      const tag = `<img src="images/${esc(img.fileName)}" alt="${esc(s.image.alt)}"/>`;
+      if (ctx.target === "epub") return `<figure class="lb-fullpage">${tag}</figure>`;
+      if (s.image.spread) return `<div class="lb-spread-half lb-spread-left">${tag}</div><div class="lb-spread-half lb-spread-right">${tag}</div>`;
+      return `<div class="lb-fullpage${s.image.bleed ? " lb-bleed" : ""}">${tag}</div>`;
+    }
+    case "testimonials":
+      return `<h1 class="lb-section-title">${esc(s.title || `Praise for ${book.meta.title}`)}</h1>
+<div class="lb-testimonials-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, ' class="lb-first"').replace(/ class="lb-opening"/g, "")}</div>`;
+    case "volume":
     case "part":
       return `<header class="lb-part-head">
 <p class="lb-label">${esc(theme.formatLabel(s))}</p>

@@ -59,7 +59,8 @@ figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 .lb-dedication-text, .lb-epigraph-text { ${print ? "padding-top: 30%;" : "margin-top: 3em;"} text-align: center; font-style: italic; }
 .lb-dedication-text p, .lb-epigraph-text p { text-indent: 0; text-align: center; hyphens: none; }
 .lb-epigraph-text blockquote.lb-quote { margin: 0 1.5em; font-size: 1em; }
-.lb-epigraph-text blockquote.lb-quote p + p { text-indent: 0; margin-top: 0.6em; font-style: normal; font-variant: small-caps; letter-spacing: 0.04em; }
+.lb-epigraph-text blockquote.lb-quote p + p { text-indent: 0; }
+.lb-epigraph-text blockquote.lb-quote p.lb-attribution { margin-top: 0.6em; text-align: center; font-style: normal; font-variant: small-caps; letter-spacing: 0.04em; }
 
 h1.lb-section-title { text-align: center; font-size: 1.4em; ${print ? "margin: 18% 0 2em;" : "margin: 2em 0 1.5em;"} }
 ol.lb-toc { list-style: none; margin: 0; padding: 0; }
@@ -72,10 +73,18 @@ ol.lb-toc li.lb-toc-volume > a { text-transform: uppercase; letter-spacing: 0.12
 ol.lb-toc a { display: block; }
 ${print ? `ol.lb-toc a::after { content: target-counter(attr(href), page); float: right; }` : ""}
 
+/* --- half title, testimonials, full-page images --- */
+h1.lb-half-title { text-align: center; font-size: 1.5em; ${print ? "margin-top: 30%;" : "margin-top: 4em;"} }
+.lb-testimonials-text blockquote.lb-quote { margin: 0 0 1.3em; font-size: 0.95em; }
+.lb-testimonials-text blockquote.lb-quote p.lb-attribution { margin: 0.3em 0 1.1em; }
+figure.lb-fullpage { margin: 0; text-align: center; }
+figure.lb-fullpage img { max-width: 100%; ${print ? "" : "max-height: 95vh;"} }
+
 /* --- part pages --- */
-.lb-part-head { text-align: center; ${print ? "padding-top: 32%;" : "margin-top: 3em;"} }
+.lb-part-head, .lb-volume .lb-part-head { text-align: center; ${print ? "padding-top: 32%;" : "margin-top: 3em;"} }
 .lb-part-head .lb-label { text-indent: 0; text-align: center; font-variant: small-caps; letter-spacing: 0.2em; }
 .lb-part-head .lb-title { margin-top: 0.6em; font-size: 1.8em; }
+.lb-volume .lb-part-head .lb-label { font-size: 1.35em; }
 
 /* --- notes --- */
 .lb-noteref { font-size: 0.7em; vertical-align: super; line-height: 0; }

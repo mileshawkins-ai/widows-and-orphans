@@ -21,7 +21,9 @@ export interface EpubOptions {
 }
 
 const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }>> = {
+  "half-title": { epub: "halftitlepage" },
   "title-page": { epub: "titlepage" },
+  volume: { epub: "volume", role: "doc-part" },
   copyright: { epub: "copyright-page" },
   dedication: { epub: "dedication", role: "doc-dedication" },
   epigraph: { epub: "epigraph", role: "doc-epigraph" },
@@ -167,7 +169,7 @@ function navDoc(book: Book, theme: Theme, items: Section[], firstBody: Section |
     const target = Math.min(depths[book.sections.indexOf(s)], level + 1);
     if (target > level) { if (level >= 0) lis.push("<ol>"); level = target; }
     else { lis.push("</li>"); while (level > target) { lis.push("</ol></li>"); level--; } }
-    lis.push(`<li class="lb-toc-${s.kind}"><a href="${s.id}.xhtml">${esc(tocLabel(s, theme))}</a>`);
+    lis.push(`<li class="lb-toc-${s.kind === "volume" ? "part" : s.kind}"><a href="${s.id}.xhtml">${esc(tocLabel(s, theme))}</a>`);
   }
   if (level >= 0) { lis.push("</li>"); while (level > 0) { lis.push("</ol></li>"); level--; } }
   const titlePage = book.sections.find((s) => s.kind === "title-page");

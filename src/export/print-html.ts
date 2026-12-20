@@ -13,7 +13,7 @@ import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from 
 import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
-import { effectiveStart } from "../model/outline.js";
+import { bookStart } from "../model/outline.js";
 import { TRIM_SIZES, type TrimSize } from "./trims.js";
 
 const require = createRequire(import.meta.url);
@@ -46,8 +46,7 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
 
   let firstBody = true;
   const sectionsHtml = book.sections.map((s, i) => {
-    const classes = [sectionClasses(s)];
-    if (book.settings) classes.push(`lb-start-${effectiveStart(book, i)}`);
+    const classes = [sectionClasses(s, bookStart(book, i))];
     if (s.matter !== "front" && firstBody) { classes.push("lb-first-body"); firstBody = false; }
     const runhead = s.matter === "front" ? "" : `<span class="lb-runhead-src">${esc(runningTitle(s, ctx))}</span>`;
     return `<section id="${s.id}" class="${classes.join(" ")}">${runhead}\n${renderSectionContent(s, ctx)}\n</section>`;
@@ -225,7 +224,15 @@ function cssString(s: string) {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
-/** CSS Paged Media rules: page size, mirrored margins, running heads, folios, openers. */
+/** Standard print bleed (KDP, IngramSpark): 0.125 in on the top, bottom and outside edges. */
+export const BLEED_IN = 0.125;
+
+/** True when any full-page image bleeds; the whole PDF then carries bleed, as printers require. */
+export function bookHasBleed(book: Book): boolean {
+  return book.sections.some((s) => s.kind === "full-page-image" && s.image?.bleed);
+}
+
+/** CSS Paged Media rules: page size, mirrored margins, running heads, folios, openers, start pages, image pages. */
 function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
   const m = book.settings?.margins ?? trim.margins;
   const rh = theme.runningHeads;
@@ -233,43 +240,69 @@ function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
     what === "author" ? cssString(book.meta.author) : what === "title" ? cssString(book.meta.title) : what === "chapter" ? "string(chapter)" : "none";
   const marginBox = `font-family: inherit; font-size: 8.5pt;`;
   const folioBottom = rh.folio === "bottom-center";
+  // With bleed the page box grows by the bleed on the outside, top and bottom; text margins grow to match,
+  // so the text block stays exactly where it is on the trimmed page.
+  const b = bookHasBleed(book) ? BLEED_IN : 0;
+  const pageW = trim.widthIn + b, pageH = trim.heightIn + 2 * b;
+  const top = m.top + b, bottom = m.bottom + b, outside = m.outside + b, inside = m.inside;
+  const noBoxes = "@top-center { content: none; } @bottom-center { content: none; } @top-left { content: none; } @top-right { content: none; }";
+  const textAreaH = trim.heightIn - m.top - m.bottom;
 
   return `
 @page {
-  size: ${trim.widthIn}in ${trim.heightIn}in;
-  margin: ${m.top}in ${m.outside}in ${m.bottom}in ${m.inside}in;
+  size: ${pageW}in ${pageH}in;
+  margin: ${top}in ${outside}in ${bottom}in ${inside}in;
   @top-center { ${marginBox} vertical-align: bottom; padding-bottom: 0.18in; }
   @bottom-center { ${marginBox} vertical-align: top; padding-top: 0.2in; }
 }
 @page :left {
-  margin-left: ${m.outside}in; margin-right: ${m.inside}in;
+  margin-left: ${outside}in; margin-right: ${inside}in;
   @top-center { content: ${headContent(rh.verso)}; }
   ${folioBottom ? "@bottom-center { content: var(--lb-folio); }" : "@top-left { content: var(--lb-folio); " + marginBox + " vertical-align: bottom; padding-bottom: 0.18in; }"}
 }
 @page :right {
-  margin-left: ${m.inside}in; margin-right: ${m.outside}in;
+  margin-left: ${inside}in; margin-right: ${outside}in;
   @top-center { content: ${headContent(rh.recto)}; }
   ${folioBottom ? "@bottom-center { content: var(--lb-folio); }" : "@top-right { content: var(--lb-folio); " + marginBox + " vertical-align: bottom; padding-bottom: 0.18in; text-align: right; }"}
 }
 /* Front matter: no running heads or page numbers. */
-@page front { @top-center { content: none; } @bottom-center { content: none; } @top-left { content: none; } @top-right { content: none; } }
-/* Chapter and part openers: no running head; folio only at the foot (or none). */
+@page front { ${noBoxes} }
+/* Chapter openers: no running head; folio only at the foot (or none). */
 @page opener:first { @top-center { content: none; } @top-left { content: none; } @top-right { content: none; } @bottom-center { content: ${folioBottom ? "var(--lb-folio)" : "none"}; } }
-@page part { @top-center { content: none; } @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
-@page :blank { @top-center { content: none; } @bottom-center { content: none; } @top-left { content: none; } @top-right { content: none; } }
+@page part { ${noBoxes} }
+@page :blank { ${noBoxes} }
+/* Full-page images: within the margins, or edge to edge (bleed and spreads). */
+@page image { ${noBoxes} }
+@page edge { margin: 0; ${noBoxes} }
+@page edge:left { margin: 0; }
+@page edge:right { margin: 0; }
 
-.pagedjs_margin-top-center, .pagedjs_margin-top-left, .pagedjs_margin-top-right { }
 .pagedjs_margin-top-center .pagedjs_margin-content { ${runheadCss(theme)} }
 
 html { font-size: ${book.settings?.fontSize ?? theme.bodySize(trim.widthIn)}pt; }
 body { font-size: 1rem; }
-section.lb-section { break-before: page; }
 section.lb-front { page: front; }
-section.lb-chapter, section.lb-uncategorized.lb-body, section.lb-back { page: opener; ${theme.chaptersOnRecto ? "break-before: right;" : ""} }
-section.lb-part { page: part; break-before: right; }
-section.lb-toc, section.lb-title-page, section.lb-dedication, section.lb-epigraph { break-before: right; }
-section.lb-first-body { counter-reset: page 1; break-before: right; }
+section.lb-chapter, section.lb-uncategorized.lb-body, section.lb-back { page: opener; }
+section.lb-part, section.lb-volume { page: part; }
+section.lb-full-page-image { page: image; }
+section.lb-full-page-image.lb-edge { page: edge; }
+
+/* Where each section starts: right-hand (odd) page, left-hand (even) page, or the next page. */
+section.lb-start-right { break-before: right; }
+section.lb-start-left { break-before: left; }
+section.lb-start-either { break-before: page; }
+section.lb-first-body { counter-reset: page 1; } /* keeps contents page numbers in step with the folios */
 .lb-runhead-src { string-set: chapter content(text); display: block; height: 0; overflow: hidden; font-size: 0; }
+
+.lb-fullpage { height: ${(textAreaH - 0.02).toFixed(3)}in; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.lb-fullpage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lb-fullpage.lb-bleed { height: ${(pageH - 0.01).toFixed(3)}in; }
+.lb-fullpage.lb-bleed img { width: ${pageW}in; height: ${pageH}in; max-width: none; max-height: none; object-fit: cover; }
+.lb-spread-half { width: ${pageW}in; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; position: relative; }
+.lb-spread-half img { position: absolute; top: 0; width: ${2 * pageW}in; height: ${pageH}in; object-fit: cover; }
+.lb-spread-left img { left: 0; }
+.lb-spread-right img { left: -${pageW}in; }
+.lb-spread-left { break-after: page; }
 
 /* Footnotes (Paged.js): moved to the page foot, numbered automatically. */
 .lb-footnote { float: footnote; font-size: 0.8rem; line-height: 1.3; text-align: left; text-indent: 0; hyphens: manual; }
@@ -284,9 +317,6 @@ function settingsCss(book: Book): string {
   if (!book.settings) return "";
   return `
 ${book.settings.lineHeight ? `body { line-height: ${book.settings.lineHeight}; }` : ""}
-section.lb-section.lb-start-right { break-before: right; }
-section.lb-section.lb-start-left { break-before: left; }
-section.lb-section.lb-start-either { break-before: page; }
 `;
 }
 

@@ -1,7 +1,7 @@
 /**
  * Harbour: a classic literary style. Garamond text, "Chapter One" spelled out in
  * spaced small capitals, italic chapter titles, a three-line drop cap and a
- * small-caps opening line. Chapters start on right-hand pages.
+ * small-caps opening line.
  */
 import type { Section } from "../model/types.js";
 import { labelToNumber, numberToWords, type Target } from "../render/html.js";
@@ -20,11 +20,11 @@ export const harbour: Theme = {
     fontsource("eb-garamond", "EB Garamond", 600, "italic"),
   ],
   runningHeads: { verso: "author", recto: "title", folio: "bottom-center" },
-  chaptersOnRecto: true,
   bodySize: (w) => (w <= 5.25 ? 10.75 : w <= 5.5 ? 11 : 11.5),
   formatLabel(s: Section) {
     const n = labelToNumber(s.label);
     if (s.kind === "part") return `Part ${n ? numberToWords(n) : s.label ?? ""}`.trim();
+    if (s.kind === "volume") return `Volume ${n ? numberToWords(n) : s.label ?? ""}`.trim();
     if (s.kind !== "chapter" || !s.label) return "";
     return `Chapter ${n ? numberToWords(n) : s.label}`;
   },

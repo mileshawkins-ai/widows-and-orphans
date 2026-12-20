@@ -1,8 +1,7 @@
 /**
  * Meridian: a contemporary style. Crimson Pro text, a large light numeral over a
  * hairline rule, tracked capital chapter titles and a small-caps lead-in.
- * Page numbers sit in the outer top corner beside the running head. Chapters
- * start on the next page, left or right, which saves paper.
+ * Page numbers sit in the outer top corner beside the running head.
  */
 import type { Section } from "../model/types.js";
 import { labelToNumber, numberToWords, type Target } from "../render/html.js";
@@ -24,11 +23,11 @@ export const meridian: Theme = {
     fontsource("cormorant-garamond", "Cormorant Garamond", 500, "normal"),
   ],
   runningHeads: { verso: "title", recto: "chapter", folio: "top-outside" },
-  chaptersOnRecto: false,
   bodySize: (w) => (w <= 5.25 ? 11 : w <= 5.5 ? 11.5 : 12),
   formatLabel(s: Section) {
     const n = labelToNumber(s.label);
     if (s.kind === "part") return `Part ${n ? numberToWords(n) : s.label ?? ""}`.trim();
+    if (s.kind === "volume") return `Volume ${n ? numberToWords(n) : s.label ?? ""}`.trim();
     if (s.kind !== "chapter" || !s.label) return "";
     return n ? String(n) : s.label;
   },

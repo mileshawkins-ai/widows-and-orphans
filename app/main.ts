@@ -58,14 +58,12 @@ function updateTitle() {
 /** First time a book is opened in the app: add the generated pages, fix the outline and choose settings. */
 function adopt(b: Book): Book {
   const prepared = b.prepared ? b : { ...prepareBook(b), prepared: true };
-  const lib = readLibrary();
   const settings = prepared.settings ?? {
     style: "harbour",
     trim: "5.5x8.5",
     chapterStart: "right" as const,
     autoNumber: true,
   };
-  if (!prepared.settings) settings.chapterStart = themeForSettings(settings, lib).chaptersOnRecto ? "right" : "either";
   if (!TRIM_SIZES[settings.trim]) settings.trim = "5.5x8.5";
   return { ...prepared, sections: fixDepths(prepared.sections), settings };
 }

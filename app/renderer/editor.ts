@@ -1,0 +1,502 @@
+/**
+ * The manuscript editor (middle panel): one section at a time, like turning to a
+ * chapter. TipTap (ProseMirror) with book-specific blocks: scene breaks, page
+ * breaks, verse, figures, footnotes and index markers. Changes are written back to
+ * the book model a moment after typing stops.
+ */
+import { Editor, Mark, Node, mergeAttributes } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import Paragraph from "@tiptap/extension-paragraph";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
+import Typography from "@tiptap/extension-typography";
+import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
+import type { Block, Section } from "../../src/model/types.js";
+import { blocksToDoc, docToBlocks } from "./convert.js";
+import { $, KIND_NAMES, S, changed, emit, esc, h, on, section, sectionName, wao, toast, unwrap } from "./state.js";
+import { ICONS } from "./icons.js";
+
+// ------------------------------------------------------------------ book-specific nodes and marks
+
+const BookParagraph = Paragraph.extend({
+  addAttributes() {
+    return {
+      role: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-role"),
+        renderHTML: (a) => (a.role ? { "data-role": a.role } : {}),
+      },
+    };
+  },
+});
+
+const SmallCaps = Mark.create({
+  name: "smallCaps",
+  parseHTML: () => [{ tag: "span.sc" }],
+  renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { class: "sc" }), 0],
+  addKeyboardShortcuts() {
+    return { "Mod-Shift-k": () => this.editor.commands.toggleMark(this.name) };
+  },
+});
+
+const SceneBreak = Node.create({
+  name: "sceneBreak",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML: () => [{ tag: "div.scene-break" }],
+  renderHTML: () => ["div", { class: "scene-break", contenteditable: "false", title: "Scene break" }, ["span", {}, "\u2042"]],
+});
+
+const PageBreak = Node.create({
+  name: "pageBreak",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML: () => [{ tag: "div.page-break" }],
+  renderHTML: () => ["div", { class: "page-break", contenteditable: "false" }, ["span", {}, "Page break"]],
+});
+
+const Verse = Node.create({
+  name: "verse",
+  group: "block",
+  content: "verseLine+",
+  defining: true,
+  parseHTML: () => [{ tag: "div.verse" }],
+  renderHTML: () => ["div", { class: "verse" }, 0],
+});
+
+const VerseLine = Node.create({
+  name: "verseLine",
+  content: "inline*",
+  parseHTML: () => [{ tag: "p.verse-line" }],
+  renderHTML: () => ["p", { class: "verse-line" }, 0],
+});
+
+const Figure = Node.create({
+  name: "figure",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({ assetId: { default: "" }, alt: { default: "" }, caption: { default: null } }),
+  parseHTML: () => [{ tag: "figure[data-asset]" }],
+  renderHTML: ({ node }) => ["figure", { "data-asset": node.attrs.assetId }],
+  addNodeView() {
+    return ({ node, getPos, editor }) => {
+      const url = S.book?.assets[node.attrs.assetId]?.url ?? "";
+      let captionText = "";
+      try { captionText = node.attrs.caption ? (JSON.parse(node.attrs.caption) as { text?: string }[]).map((i) => i.text ?? "").join("") : ""; } catch { /* keep empty */ }
+      const input = h("input", { class: "fig-caption", placeholder: "Caption (optional)", value: captionText });
+      input.addEventListener("change", () => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (pos === undefined) return;
+        const caption = input.value.trim() ? JSON.stringify([{ type: "text", text: input.value.trim() }]) : null;
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, caption, alt: node.attrs.alt || input.value.trim() }));
+      });
+      const dom = h("figure", { class: "fig", contenteditable: "false" }, url ? h("img", { src: url, alt: node.attrs.alt }) : h("div", { class: "fig-missing" }, "Picture missing"), input);
+      return { dom, stopEvent: (e: Event) => e.target === input, ignoreMutation: () => true };
+    };
+  },
+});
+
+const FootnoteRef = Node.create({
+  name: "footnoteRef",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ id: { default: "" } }),
+  parseHTML: () => [{ tag: "sup[data-fn]" }],
+  renderHTML: ({ node }) => ["sup", { "data-fn": node.attrs.id, class: "fn-ref", title: "Footnote: click to edit" }],
+});
+
+const IndexTerm = Node.create({
+  name: "indexTerm",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ term: { default: "" }, subterm: { default: null } }),
+  parseHTML: () => [{ tag: "span[data-ix]" }],
+  renderHTML: ({ node }) => ["span", { "data-ix": node.attrs.term, class: "ix", title: `Index: ${node.attrs.term}${node.attrs.subterm ? " \u203A " + node.attrs.subterm : ""}` }, "\u25C6"],
+});
+
+// ------------------------------------------------------------------ the editor
+
+let editor: Editor;
+let loading = false;
+let writeTimer = 0;
+
+function writeBack() {
+  const s = section();
+  if (!s || loading) return;
+  s.blocks = docToBlocks(editor.getJSON());
+  numberFootnotes();
+  emit("content");
+  changed();
+}
+
+/** Show footnote numbers in the editor (they restart in every section, as in print). */
+function numberFootnotes() {
+  document.querySelectorAll<HTMLElement>("#editor .fn-ref").forEach((el, i) => { el.textContent = String(i + 1); });
+}
+
+/** Top-level block index of the caret, used by the preview to follow along. */
+export function caretBlock(): number {
+  return editor.state.selection.$from.index(0);
+}
+
+export function initEditor() {
+  editor = new Editor({
+    element: $("editor"),
+    extensions: [
+      StarterKit.configure({
+        paragraph: false,
+        code: false,
+        codeBlock: false,
+        horizontalRule: false,
+        trailingNode: false,
+        heading: { levels: [2, 3, 4] },
+        link: { openOnClick: false, autolink: true },
+      }),
+      BookParagraph, SmallCaps, Subscript, Superscript, Typography,
+      SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+    ],
+    editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
+    onUpdate: () => {
+      if (loading) return;
+      clearTimeout(writeTimer);
+      writeTimer = window.setTimeout(writeBack, 350);
+      numberFootnotes();
+    },
+    onSelectionUpdate: () => { updateToolbar(); followCaret(); },
+    onTransaction: () => updateToolbar(),
+  });
+  editor.view.dom.addEventListener("click", (e) => {
+    const ref = (e.target as HTMLElement).closest<HTMLElement>(".fn-ref");
+    if (ref) editFootnote(ref.dataset.fn!, ref);
+  });
+  buildToolbar();
+  for (const id of ["ed-title", "ed-subtitle"]) {
+    $(id).addEventListener("input", () => {
+      const s = section();
+      if (!s) return;
+      const v = ($(id) as HTMLInputElement).value;
+      if (id === "ed-title") s.title = v || undefined;
+      else s.subtitle = v || undefined;
+      emit("outline");
+      changed();
+    });
+  }
+  on("select", (id, block) => openSection(id, block));
+  on("outline", () => renderHead());
+}
+
+let caretListener: (block: number) => void = () => {};
+let followTimer = 0;
+/** The preview follows the caret: called (after a short pause) when the caret moves to another block. */
+export function onCaretMove(fn: (block: number) => void) {
+  caretListener = fn;
+}
+let lastBlock = -1;
+function followCaret() {
+  clearTimeout(followTimer);
+  followTimer = window.setTimeout(() => {
+    const b = caretBlock();
+    if (b !== lastBlock) { lastBlock = b; caretListener(b); }
+  }, 250);
+}
+
+export function flushEditor() {
+  if (writeTimer) { clearTimeout(writeTimer); writeTimer = 0; writeBack(); }
+}
+
+const GENERATED_NOTE: Record<string, string> = {
+  "title-page": "The title page is made from the book's title, subtitle, author and publisher. Change them under Book details.",
+  "half-title": "The half title page shows the book's title on its own. Change the title under Book details.",
+  toc: "The contents page is made from the navigator. Untick \u201CInclude in contents\u201D in an entry's settings to leave it out.",
+  "full-page-image": "This page shows a single picture. Choose it, and whether it bleeds or spans two pages, in the entry's settings in the navigator.",
+};
+
+function renderHead() {
+  const s = section();
+  if (!s) return;
+  const kindName = KIND_NAMES[s.kind] ?? s.kind;
+  $("ed-kind").textContent = s.kind === "chapter" && s.label ? `${kindName} ${s.label}` : (s.kind === "part" || s.kind === "volume") && s.label ? `${kindName} ${s.label}` : kindName;
+  const t = $("ed-title") as HTMLInputElement;
+  if (document.activeElement !== t) t.value = s.title ?? "";
+  const st = $("ed-subtitle") as HTMLInputElement;
+  if (document.activeElement !== st) st.value = s.subtitle ?? "";
+  $("ed-subtitle").hidden = !(s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || s.kind === "uncategorized");
+}
+
+/** Load a section into the editor, optionally putting the caret in one of its blocks. */
+export function openSection(id: string, block?: number) {
+  const s = section(id);
+  if (!s) return;
+  if (S.current !== id) flushEditor();
+  S.current = id;
+  renderHead();
+  const generated = GENERATED_NOTE[s.kind];
+  const hidden = (!!generated || s.kind === "copyright") && s.blocks.length === 0;
+  $("ed-note").hidden = !generated;
+  $("ed-note").innerHTML = generated ? esc(generated) : "";
+  if (s.kind === "copyright" && s.blocks.length === 0) {
+    $("ed-note").hidden = false;
+    $("ed-note").innerHTML = "This copyright page is written for you from the book details. ";
+    $("ed-note").append(h("button", { class: "link", onclick: () => customiseCopyright(s) }, "Write your own instead"));
+  }
+  $("editor").hidden = hidden;
+  lastBlock = -1;
+  $("toolbar").classList.toggle("disabled", hidden);
+  loading = true;
+  editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
+  loading = false;
+  numberFootnotes();
+  editor.setEditable(!hidden);
+  if (block !== undefined && block >= 0) placeCaret(block);
+  else $("editor-scroll").scrollTop = 0;
+}
+
+function placeCaret(block: number) {
+  const doc = editor.state.doc;
+  if (block >= doc.childCount) return;
+  let pos = 0;
+  for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
+  editor.chain().focus().setTextSelection(pos + 1).run();
+  const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
+  dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+}
+
+function customiseCopyright(s: Section) {
+  const b = S.book!;
+  const year = (b.meta.date ?? new Date().toISOString()).slice(0, 4);
+  const p = (text: string): Block => ({ type: "paragraph", content: [{ type: "text", text }] });
+  s.blocks = [
+    p(b.meta.rights ?? `Copyright \u00A9 ${year} ${b.meta.author}`),
+    p("All rights reserved. No part of this book may be reproduced in any form without written permission from the author, except for brief quotations in a review."),
+    p("This is a work of fiction. Names, characters, places and incidents are products of the author\u2019s imagination."),
+  ];
+  openSection(s.id);
+  changed();
+}
+
+// ------------------------------------------------------------------ footnotes
+
+function editFootnote(id: string, anchor: HTMLElement) {
+  const book = S.book!;
+  const note = book.footnotes[id];
+  const text = note ? note.blocks.map((b) => (b.type === "paragraph" ? b.content.map((i) => (i.type === "text" ? i.text : "")).join("") : "")).join("\n") : "";
+  const pop = $("popover");
+  pop.innerHTML = "";
+  const ta = h("textarea", { rows: 4, class: "fn-text" }) as HTMLTextAreaElement;
+  ta.value = text;
+  const save = () => {
+    const paras = ta.value.split(/\n+/).map((t) => t.trim()).filter(Boolean);
+    book.footnotes[id] = { id, blocks: paras.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })) };
+    pop.hidden = true;
+    changed();
+  };
+  const remove = () => {
+    const { state } = editor;
+    state.doc.descendants((n, pos) => {
+      if (n.type.name === "footnoteRef" && n.attrs.id === id) { editor.view.dispatch(state.tr.delete(pos, pos + n.nodeSize)); return false; }
+      return true;
+    });
+    delete book.footnotes[id];
+    pop.hidden = true;
+  };
+  pop.append(
+    h("div", { class: "pop-title" }, "Footnote"),
+    ta,
+    h("div", { class: "pop-actions" },
+      h("button", { class: "small danger", onclick: remove }, "Remove"),
+      h("span", { class: "spacer" }),
+      h("button", { class: "small", onclick: () => { pop.hidden = true; } }, "Cancel"),
+      h("button", { class: "small primary", onclick: save }, "Done")),
+  );
+  showPopover(anchor);
+  ta.focus();
+}
+
+export function showPopover(anchor: HTMLElement, width = 320) {
+  const pop = $("popover");
+  pop.hidden = false;
+  pop.style.width = `${width}px`;
+  const r = anchor.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - width - 12, Math.max(12, r.left - 20));
+  const top = r.bottom + 8 + pop.offsetHeight > window.innerHeight ? Math.max(12, r.top - pop.offsetHeight - 8) : r.bottom + 8;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function insertFootnote() {
+  const book = S.book!;
+  let n = Object.keys(book.footnotes).length + 1;
+  while (book.footnotes[`fn${n}`]) n++;
+  const id = `fn${n}`;
+  book.footnotes[id] = { id, blocks: [] };
+  editor.chain().focus().insertContent({ type: "footnoteRef", attrs: { id } }).run();
+  setTimeout(() => {
+    const el = document.querySelector<HTMLElement>(`#editor .fn-ref[data-fn="${id}"]`);
+    if (el) editFootnote(id, el);
+  }, 30);
+}
+
+// ------------------------------------------------------------------ toolbar
+
+type Tool = { id: string; title: string; icon: string; run: () => void; active?: () => boolean };
+
+const STYLES: { id: string; name: string; apply: () => void; is: () => boolean }[] = [
+  { id: "body", name: "Body text", apply: () => editor.chain().focus().setParagraph().updateAttributes("paragraph", { role: null }).run(), is: () => editor.isActive("paragraph") && !editor.getAttributes("paragraph").role && !editor.isActive("blockquote") },
+  { id: "h2", name: "Heading", apply: () => editor.chain().focus().setHeading({ level: 2 }).run(), is: () => editor.isActive("heading", { level: 2 }) },
+  { id: "h3", name: "Subheading", apply: () => editor.chain().focus().setHeading({ level: 3 }).run(), is: () => editor.isActive("heading", { level: 3 }) },
+  { id: "h4", name: "Minor heading", apply: () => editor.chain().focus().setHeading({ level: 4 }).run(), is: () => editor.isActive("heading", { level: 4 }) },
+  { id: "quote", name: "Block quotation", apply: () => editor.chain().focus().setParagraph().toggleBlockquote().run(), is: () => editor.isActive("blockquote") },
+  { id: "verse", name: "Verse", apply: () => toggleVerse(), is: () => editor.isActive("verse") },
+  { id: "signature", name: "Signature", apply: () => setRole("signature"), is: () => editor.getAttributes("paragraph").role === "signature" },
+  { id: "attribution", name: "Attribution", apply: () => setRole("attribution"), is: () => editor.getAttributes("paragraph").role === "attribution" },
+];
+
+function setRole(role: string | null) {
+  editor.chain().focus().setParagraph().updateAttributes("paragraph", { role }).run();
+}
+
+function toggleVerse() {
+  const { state } = editor;
+  const { $from, $to } = state.selection;
+  if (editor.isActive("verse")) {
+    // Back to paragraphs: one per line.
+    const depth = $from.depth - 1;
+    const start = $from.before(depth), end = $from.after(depth);
+    const node = state.doc.nodeAt(start)!;
+    const paras: object[] = [];
+    node.forEach((line) => paras.push({ type: "paragraph", content: line.content.toJSON() ?? undefined }));
+    editor.chain().focus().insertContentAt({ from: start, to: end }, paras).run();
+    return;
+  }
+  const start = $from.before(1), end = $to.after(1);
+  const lines: object[] = [];
+  state.doc.nodesBetween(start, end, (n) => {
+    if (n.isTextblock) { lines.push({ type: "verseLine", content: n.content.toJSON() ?? undefined }); return false; }
+    return true;
+  });
+  editor.chain().focus().insertContentAt({ from: start, to: end }, { type: "verse", content: lines.length ? lines : [{ type: "verseLine" }] }).run();
+}
+
+function align(role: "centered" | "right" | null) {
+  return () => setRole(editor.getAttributes("paragraph").role === role ? null : role);
+}
+
+async function insertPicture() {
+  try {
+    const a = unwrap(await wao.addImage());
+    if (!a) return;
+    S.book!.assets[a.id] = a;
+    editor.chain().focus().insertContent({ type: "figure", attrs: { assetId: a.id, alt: "", caption: null } }).run();
+  } catch (e) {
+    toast(`<strong>Couldn't add the picture</strong><br/>${esc((e as Error).message)}`);
+  }
+}
+
+function setLink() {
+  const prev = editor.getAttributes("link").href ?? "";
+  const pop = $("popover");
+  pop.innerHTML = "";
+  const input = h("input", { class: "pop-input", placeholder: "https://", value: prev }) as HTMLInputElement;
+  const apply = () => {
+    const v = input.value.trim();
+    if (v) editor.chain().focus().extendMarkRange("link").setLink({ href: v }).run();
+    else editor.chain().focus().extendMarkRange("link").unsetLink().run();
+    pop.hidden = true;
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); if (e.key === "Escape") pop.hidden = true; });
+  pop.append(h("div", { class: "pop-title" }, "Link"), input,
+    h("div", { class: "pop-actions" }, h("span", { class: "spacer" }), h("button", { class: "small", onclick: () => { pop.hidden = true; } }, "Cancel"), h("button", { class: "small primary", onclick: apply }, "Apply")));
+  showPopover($("tb-link"));
+  input.focus();
+}
+
+function tableMenu() {
+  const pop = $("popover");
+  pop.innerHTML = "";
+  const item = (label: string, fn: () => void) => h("button", { class: "menu-item", onclick: () => { fn(); pop.hidden = true; } }, label);
+  const inTable = editor.isActive("table");
+  pop.append(h("div", { class: "pop-title" }, "Table"),
+    ...(inTable
+      ? [
+        item("Add row below", () => editor.chain().focus().addRowAfter().run()),
+        item("Add column to the right", () => editor.chain().focus().addColumnAfter().run()),
+        item("Delete row", () => editor.chain().focus().deleteRow().run()),
+        item("Delete column", () => editor.chain().focus().deleteColumn().run()),
+        item("Header row on/off", () => editor.chain().focus().toggleHeaderRow().run()),
+        item("Delete table", () => editor.chain().focus().deleteTable().run()),
+      ]
+      : [item("Insert a 3 \u00D7 3 table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())]));
+  showPopover($("tb-table"), 220);
+}
+
+function buildToolbar() {
+  const tb = $("toolbar");
+  const groups: (Tool | "style" | "|")[] = [
+    { id: "undo", title: "Undo (Ctrl+Z)", icon: ICONS.undo, run: () => editor.chain().focus().undo().run() },
+    { id: "redo", title: "Redo (Ctrl+Y)", icon: ICONS.redo, run: () => editor.chain().focus().redo().run() },
+    "|", "style", "|",
+    { id: "bold", title: "Bold (Ctrl+B)", icon: "<b>B</b>", run: () => editor.chain().focus().toggleBold().run(), active: () => editor.isActive("bold") },
+    { id: "italic", title: "Italic (Ctrl+I)", icon: "<i>I</i>", run: () => editor.chain().focus().toggleItalic().run(), active: () => editor.isActive("italic") },
+    { id: "underline", title: "Underline (Ctrl+U)", icon: "<u>U</u>", run: () => editor.chain().focus().toggleUnderline().run(), active: () => editor.isActive("underline") },
+    { id: "strike", title: "Strikethrough", icon: "<s>S</s>", run: () => editor.chain().focus().toggleStrike().run(), active: () => editor.isActive("strike") },
+    { id: "smallcaps", title: "Small capitals (Ctrl+Shift+K)", icon: `<span class="tb-sc">Sc</span>`, run: () => editor.chain().focus().toggleMark("smallCaps").run(), active: () => editor.isActive("smallCaps") },
+    { id: "sup", title: "Superscript", icon: "x<sup>2</sup>", run: () => editor.chain().focus().toggleSuperscript().run(), active: () => editor.isActive("superscript") },
+    { id: "sub", title: "Subscript", icon: "x<sub>2</sub>", run: () => editor.chain().focus().toggleSubscript().run(), active: () => editor.isActive("subscript") },
+    "|",
+    { id: "center", title: "Centre", icon: ICONS.alignCenter, run: align("centered"), active: () => editor.getAttributes("paragraph").role === "centered" },
+    { id: "right", title: "Align right", icon: ICONS.alignRight, run: align("right"), active: () => editor.getAttributes("paragraph").role === "right" },
+    "|",
+    { id: "bullets", title: "Bulleted list", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList") },
+    { id: "numbers", title: "Numbered list", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList") },
+    "|",
+    { id: "scene", title: "Scene break", icon: ICONS.scene, run: () => editor.chain().focus().insertContent({ type: "sceneBreak" }).run() },
+    { id: "pagebreak", title: "Page break", icon: ICONS.pageBreak, run: () => editor.chain().focus().insertContent({ type: "pageBreak" }).run() },
+    { id: "footnote", title: "Footnote", icon: ICONS.footnote, run: insertFootnote },
+    { id: "picture", title: "Picture", icon: ICONS.picture, run: insertPicture },
+    { id: "table", title: "Table", icon: ICONS.table, run: tableMenu, active: () => editor.isActive("table") },
+    { id: "link", title: "Link", icon: ICONS.link, run: setLink, active: () => editor.isActive("link") },
+  ];
+  for (const g of groups) {
+    if (g === "|") { tb.append(h("span", { class: "tb-sep" })); continue; }
+    if (g === "style") {
+      const sel = h("select", { id: "tb-style", title: "Paragraph style" }, ...STYLES.map((s) => h("option", { value: s.id }, s.name)));
+      sel.addEventListener("change", () => STYLES.find((s) => s.id === sel.value)?.apply());
+      tb.append(sel);
+      continue;
+    }
+    const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: g.icon });
+    b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
+    b.addEventListener("click", () => g.run());
+    tb.append(b);
+  }
+}
+
+function updateToolbar() {
+  if (!editor) return;
+  const sel = $("tb-style") as HTMLSelectElement;
+  const cur = STYLES.find((s) => s.is());
+  sel.value = cur?.id ?? "body";
+  document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
+    const id = b.id.slice(3);
+    const active: Record<string, () => boolean> = {
+      bold: () => editor.isActive("bold"), italic: () => editor.isActive("italic"), underline: () => editor.isActive("underline"),
+      strike: () => editor.isActive("strike"), smallcaps: () => editor.isActive("smallCaps"), sup: () => editor.isActive("superscript"),
+      sub: () => editor.isActive("subscript"), center: () => editor.getAttributes("paragraph").role === "centered",
+      right: () => editor.getAttributes("paragraph").role === "right", bullets: () => editor.isActive("bulletList"),
+      numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
+    };
+    b.classList.toggle("on", !!active[id]?.());
+  });
+}
+
+export function getEditor() {
+  return editor;
+}
+
+export { sectionName };

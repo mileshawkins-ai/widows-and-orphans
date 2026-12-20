@@ -174,7 +174,7 @@ export function labelToNumber(label?: string): number | undefined {
 }
 
 export function sectionTocTitle(s: Section, theme: Theme): string {
-  if (s.kind === "chapter" || s.kind === "part") {
+  if (s.kind === "chapter" || s.kind === "part" || s.kind === "volume") {
     const label = theme.formatLabel(s);
     if (label && s.title) return `${label}: ${s.title}`;
     return label || s.title || "";

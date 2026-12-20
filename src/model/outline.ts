@@ -90,7 +90,9 @@ export function outdent(sections: Section[], index: number): Section[] | null {
 /** Whether a section is counted when numbering chapters or parts. */
 export function isNumbered(s: Section): boolean {
   if (s.kind !== "chapter" && s.kind !== "part" && s.kind !== "volume") return false;
-  return s.numbered ?? !!s.label;
+  if (s.numbered !== undefined) return s.numbered;
+  // Unlabelled prologue, epilogue and interlude chapters stay unnumbered.
+  return !(s.kind === "chapter" && !s.label && /^(prologue|epilogue|interlude)\b/i.test(s.title ?? ""));
 }
 
 /** Renumber chapters, parts and volumes in reading order (labels "1", "2", ...). */
@@ -102,18 +104,14 @@ export function renumber(sections: Section[]): Section[] {
   });
 }
 
-/** Book after the author's outline rules (numbering) are applied. */
-export function applyOutline(book: Book): Book {
-  if (!book.settings?.autoNumber) return book;
-  return { ...book, sections: renumber(book.sections) };
-}
 
 /**
  * Page a section opens on in print: its own choice, else the book's chapter rule
  * (for chapters), else the convention for its kind.
  */
-export function effectiveStart(book: Book, index: number): StartPage {
+export function bookStart(book: Book, index: number): StartPage {
   const s = book.sections[index];
+  if (s.kind === "full-page-image" && s.image?.spread) return "left";
   if (s.start) return s.start;
   const rule = book.settings?.chapterStart;
   if (s.kind !== "chapter" || !rule) return defaultStart(s.kind);

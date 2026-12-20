@@ -38,11 +38,14 @@ type Events = {
   select: [id: string, block?: number];
   /** Text in the open section changed (after the editor has written it to S.book). */
   content: [];
+  /** A print layout finished (S.pages is up to date). */
+  pages: [];
 };
 
-const handlers: { [K in keyof Events]?: ((...a: Events[K]) => void)[] } = {};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const handlers: Record<string, ((...a: any[]) => void)[]> = {};
 export function on<K extends keyof Events>(ev: K, fn: (...a: Events[K]) => void) {
-  (handlers[ev] ??= []).push(fn);
+  (handlers[ev] ??= []).push(fn as (...a: unknown[]) => void);
 }
 export function emit<K extends keyof Events>(ev: K, ...a: Events[K]) {
   for (const fn of handlers[ev] ?? []) fn(...a);

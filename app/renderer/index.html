@@ -9,56 +9,86 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="mark" aria-hidden="true"></span><span class="wordmark">Widows <i>&amp;</i> Orphans</span></div>
-  <div class="controls" id="controls" hidden>
-    <div class="segmented" id="mode" role="tablist" aria-label="Preview">
-      <button role="tab" data-mode="print" aria-selected="true">Print</button>
-      <button role="tab" data-mode="ebook" aria-selected="false">Ebook</button>
-    </div>
-    <label class="field">Trim <select id="trim"></select></label>
-    <div class="zoom" id="zoom-box">
-      <button id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
-      <span id="zoom-label">100%</span>
-      <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-    </div>
-  </div>
   <div class="actions">
     <button class="ghost" id="open">Open manuscript&hellip;</button>
-    <button class="primary" id="export-pdf" disabled>Export PDF</button>
-    <button class="primary" id="export-epub" disabled>Export EPUB</button>
+    <button class="ghost needs-book" id="save">Save</button>
+    <span class="tb-sep"></span>
+    <button class="primary needs-book" id="export-pdf">Export PDF</button>
+    <button class="primary needs-book" id="export-epub">Export EPUB</button>
   </div>
 </header>
 
 <main class="layout">
-  <aside class="sidebar" id="sidebar" hidden>
-    <section class="panel">
-      <h2>Book</h2>
-      <label class="stack">Title <input id="meta-title" /></label>
-      <label class="stack">Subtitle <input id="meta-subtitle" placeholder="Optional" /></label>
-      <label class="stack">Author <input id="meta-author" /></label>
-    </section>
-    <section class="panel">
-      <h2>Style</h2>
-      <div id="styles" class="style-list"></div>
-    </section>
-    <section class="panel grow">
-      <h2>Contents</h2>
-      <ol id="sections" class="section-list"></ol>
-    </section>
+  <!-- ============ left: sidebar ============ -->
+  <aside class="sidebar">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Sidebar">
+      <button role="tab" data-tab="book-tab">Book</button>
+      <button role="tab" data-tab="contents-tab">Contents</button>
+      <button role="tab" data-tab="styles-tab">Styles</button>
+    </nav>
+    <div class="tab-panel scroll" id="book-tab" role="tabpanel"></div>
+    <div class="tab-panel scroll" id="contents-tab" role="tabpanel"><div id="nav" class="nav"></div></div>
+    <div class="tab-panel scroll" id="styles-tab" role="tabpanel"></div>
   </aside>
+  <div class="splitter" id="split-left" aria-hidden="true"></div>
 
-  <section class="stage" id="stage">
-    <div class="welcome" id="welcome">
-      <div class="drop" id="drop">
-        <div class="drop-mark" aria-hidden="true"></div>
-        <h1>Turn a manuscript into a book</h1>
-        <p>Drop a Word document (.docx) here, or</p>
-        <button class="primary large" id="open-big">Open manuscript&hellip;</button>
-        <p class="hint">Chapters, parts, scene breaks, italics and footnotes are found automatically.<br/>Nothing is changed in your original file.</p>
+  <!-- ============ middle: manuscript editor ============ -->
+  <section class="editor-pane">
+    <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting"></div>
+    <div class="editor-scroll" id="editor-scroll">
+      <div class="sheet">
+        <div class="ed-head">
+          <div class="ed-kind" id="ed-kind"></div>
+          <input class="ed-title" id="ed-title" placeholder="Title" aria-label="Section title" />
+          <input class="ed-subtitle" id="ed-subtitle" placeholder="Subtitle (optional)" aria-label="Section subtitle" />
+        </div>
+        <p class="ed-note" id="ed-note" hidden></p>
+        <div id="editor"></div>
       </div>
     </div>
-    <iframe id="preview" title="Book preview" hidden></iframe>
-    <div class="busy" id="busy" hidden><div class="spinner"></div><span id="busy-text">Setting pages&hellip;</span></div>
   </section>
+  <div class="splitter" id="split-right" aria-hidden="true"></div>
+
+  <!-- ============ right: live preview ============ -->
+  <section class="preview-pane">
+    <div class="preview-bar">
+      <div class="segmented" id="view" role="tablist" aria-label="Preview">
+        <button role="tab" data-view="single" title="Single page (Ctrl+1)">Page</button>
+        <button role="tab" data-view="spread" title="Two-page spread (Ctrl+2)">Spread</button>
+        <button role="tab" data-view="ebook" title="Ebook (Ctrl+3)">Ebook</button>
+      </div>
+      <div class="pager" id="pager">
+        <button class="icon-btn" id="pg-prev" title="Previous page" aria-label="Previous page">&#8249;</button>
+        <span id="pg-label">&nbsp;</span>
+        <button class="icon-btn" id="pg-next" title="Next page" aria-label="Next page">&#8250;</button>
+        <span class="side" id="pg-side"></span>
+      </div>
+      <div class="zoom">
+        <button class="icon-btn" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <button class="icon-btn fit" id="zoom-fit" title="Fit to panel"><span id="zoom-label">Fit</span></button>
+        <button class="icon-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="stage">
+      <iframe id="preview-a" title="Book preview"></iframe>
+      <iframe id="preview-b" title="Book preview" hidden></iframe>
+      <div class="busy" id="preview-busy" hidden><div class="spinner"></div><span id="busy-text">Updating preview&hellip;</span></div>
+    </div>
+  </section>
+
+  <!-- ============ welcome ============ -->
+  <div class="welcome" id="welcome">
+    <div class="drop" id="drop">
+      <div class="drop-mark" aria-hidden="true"></div>
+      <h1>Turn a manuscript into a book</h1>
+      <p>Drop a Word document (.docx) or a saved project (.wao) here, or</p>
+      <div class="drop-actions">
+        <button class="primary large" id="open-big">Open manuscript&hellip;</button>
+        <button class="large" id="open-project-big">Open project&hellip;</button>
+      </div>
+      <p class="hint">Chapters, parts, scene breaks, italics and footnotes are found automatically.<br/>Nothing is changed in your original file.</p>
+    </div>
+  </div>
 </main>
 
 <footer class="statusbar">
@@ -66,6 +96,7 @@
   <span id="stats"></span>
 </footer>
 
+<div class="popover" id="popover" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <script src="app.js"></script>
 </body>
