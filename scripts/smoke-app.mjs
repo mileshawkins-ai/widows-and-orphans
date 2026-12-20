@@ -176,6 +176,28 @@ try {
   await sleep(300);
   const n2 = await names();
   check(n2[0] === n0[0] && n2[1] === n0[1], "Alt+Down moves it back");
+
+  // Right-click an entry: start page, contents, numbering, which part it sits in.
+  const rowNamed = async (name) => (await page.evaluateHandle((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n), name)).asElement();
+  const target = n0[2];
+  let r3 = await rowNamed(target);
+  const rb = await r3.boundingBox();
+  await page.mouse.click(rb.x + 60, rb.y + rb.height / 2, { button: "right" }); await sleep(300);
+  check(await page.$(".smenu .smenu-item"), "right-clicking an entry opens its menu");
+  await (await item(0, "Put inside")).hover(); await sleep(400);
+  await shot("2c-entry-right-click-menu");
+  const other = await page.evaluateHandle(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((r) => !r.classList.contains("checked") && !/Not inside/.test(r.textContent)));
+  const otherName = await other.evaluate((r) => r.querySelector(".smenu-label").textContent.trim());
+  await other.asElement().click(); await sleep(300);
+  const parentName = await page.evaluate((n) => { const rows = [...document.querySelectorAll("#nav .row[data-id]")]; const i = rows.findIndex((r) => r.querySelector(".name").textContent === n); const d = Number(rows[i].dataset.depth); for (let k = i - 1; k >= 0; k--) if (Number(rows[k].dataset.depth) < d) return rows[k].querySelector(".name").textContent; return null; }, target);
+  check(parentName === otherName, `"${target}" moved inside "${otherName}"`);
+  await (await item(0, "Starts on")).hover(); await sleep(400);
+  await (await item(1, "Left-hand page")).click(); await sleep(300);
+  check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), "the menu sets the start page");
+  await (await item(0, "Include in contents")).click(); await sleep(200);
+  check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).classList.contains("not-in-toc"), target), "the menu takes it out of the contents");
+  await page.keyboard.press("Escape");
+  await idle();
   await done; await idle();
 
   // Entry settings: start the second chapter on a left-hand page.

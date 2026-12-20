@@ -6,10 +6,11 @@
  * settings button for the entry's type, title, numbering, start page and so on.
  */
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
-import { fixDepths, indent, moveDown, moveTo, moveUp, outdent, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
+import { fixDepths, indent, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
 import { showPopover } from "./editor.js";
+import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
 
 const GROUPS: { matter: Matter; name: string; add: SectionKind[] }[] = [
@@ -131,7 +132,15 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   const li = h("li", {
     class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc"), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
     onclick: () => emit("select", s.id),
+    oncontextmenu: (e: MouseEvent) => { e.preventDefault(); entryMenu(s.id, { x: e.clientX, y: e.clientY }); },
     onkeydown: (e: KeyboardEvent) => {
+      // Menu key / Shift+F10: the same menu as a right-click.
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+        e.preventDefault();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        entryMenu(s.id, { x: r.left + 40, y: r.bottom });
+        return;
+      }
       // Keyboard alternative to dragging: Alt+Up / Alt+Down.
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
       e.preventDefault();
@@ -304,6 +313,91 @@ function moveToMatter(s: Section, matter: Matter) {
   book.sections = secs;
 }
 
+/** Change an entry's type, moving it to the group that type belongs in. */
+function setKind(sec: Section, k: SectionKind) {
+  sec.kind = k;
+  sec.inToc = !NOT_IN_TOC.includes(k);
+  if (k === "full-page-image" && !sec.image) sec.image = { assetId: "", alt: sec.title ?? "", bleed: false, spread: false };
+  if (FRONT_ONLY.includes(k) && sec.matter !== "front") moveToMatter(sec, "front");
+  if (BODY_ONLY.includes(k) && sec.matter !== "body") moveToMatter(sec, "body");
+}
+
+/** Parts and volumes an entry could be put inside (same group, not itself or its own children). */
+function containersFor(sec: Section): Section[] {
+  const book = S.book!;
+  const i = book.sections.findIndex((x) => x.id === sec.id);
+  const [a, b] = subtreeRange(book.sections, i);
+  return book.sections.filter((x, k) => (x.kind === "part" || x.kind === "volume") && x.matter === sec.matter && (k < a || k >= b));
+}
+
+function putInside(sec: Section, parentId: string | null): boolean {
+  const book = S.book!;
+  const next = moveInto(book.sections, book.sections.findIndex((x) => x.id === sec.id), parentId);
+  if (!next) return false;
+  book.sections = next;
+  return true;
+}
+
+/**
+ * Right-click menu for an entry: the everyday settings without opening the
+ * settings panel (start page, contents, numbering, which part it sits in, type,
+ * moving), plus "Settings…" for everything else.
+ */
+function entryMenu(id: string, at: { x: number; y: number }) {
+  const sec = () => S.book!.sections.find((x) => x.id === id)!;
+  const done = () => { emit("outline"); changed(); };
+  const startName: Record<StartPage, string> = { right: "Right-hand page", left: "Left-hand page", either: "Next page, left or right" };
+  const build = (): Item[] => {
+    const s = sec();
+    if (!s) return [];
+    const book = S.book!;
+    const idx = book.sections.indexOf(s);
+    const withoutOwn = { ...book, sections: book.sections.map((x) => (x === s ? { ...x, start: undefined } : x)) };
+    const dflt = bookStart(withoutOwn as never, idx);
+    const spreadLocked = s.kind === "full-page-image" && !!s.image?.spread;
+    const numberable = s.kind === "chapter" || s.kind === "part" || s.kind === "volume";
+    const parent = parentOf(book.sections, idx);
+    const containers = containersFor(s);
+    const move = (fn: (secs: Section[], i: number) => Section[] | null) => () => { const n = fn(book.sections, book.sections.indexOf(sec())); if (n) { book.sections = n; done(); } };
+    const startIcon = (side: StartPage) => `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "left" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/><rect x="9.5" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "right" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/></svg>`;
+    return [
+      { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, run: () => { const row = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"]`); if (row) entrySettings(sec(), row); } },
+      SEP,
+      {
+        label: "Starts on", note: s.start ? startName[s.start].split(",")[0].replace("Next page", "Next page") : "Book default", disabled: spreadLocked,
+        sub: () => [
+          { label: `Book default (${startName[dflt].toLowerCase()})`, checked: !sec().start, run: () => { sec().start = undefined; done(); }, keepOpen: true },
+          ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], icon: v === "either" ? undefined : startIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
+        ],
+      },
+      { label: "Include in contents", checked: s.inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
+      numberable ? { label: "Numbered", checked: s.numbered ?? !!s.label, run: () => { const x = sec(); x.numbered = !(x.numbered ?? !!x.label); done(); }, keepOpen: true } : null,
+      {
+        label: "Put inside", note: parent ? sectionName(parent) : "Not inside a part", disabled: !containers.length && !parent,
+        sub: () => [
+          { label: "Not inside a part or volume", checked: !parentOf(S.book!.sections, S.book!.sections.indexOf(sec())), run: () => { if (putInside(sec(), null)) done(); }, keepOpen: true },
+          ...containersFor(sec()).map((c) => ({
+            label: sectionName(c), note: KIND_NAMES[c.kind],
+            checked: parentOf(S.book!.sections, S.book!.sections.indexOf(sec()))?.id === c.id,
+            run: () => { if (putInside(sec(), c.id)) done(); }, keepOpen: true,
+          })),
+        ],
+      },
+      {
+        label: "Type", note: KIND_NAMES[s.kind],
+        sub: () => SECTION_KINDS.map((k) => ({ label: k.name, checked: sec().kind === k.kind, run: () => { setKind(sec(), k.kind); done(); }, keepOpen: true })),
+      },
+      SEP,
+      { label: "Move up", note: "Alt+\u2191", run: move(moveUp), keepOpen: true },
+      { label: "Move down", note: "Alt+\u2193", run: move(moveDown), keepOpen: true },
+      { label: "Nest inside the entry above", run: move(indent), keepOpen: true },
+      { label: "Move out a level", run: move(outdent), keepOpen: true },
+    ].filter(Boolean) as Item[];
+  };
+  emit("select", id);
+  popupMenu(build, at);
+}
+
 function entrySettings(sec: Section, anchor: HTMLElement) {
   const book = S.book!;
   const pop = $("popover");
@@ -313,12 +407,7 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
 
   const kind = h("select", {}, ...SECTION_KINDS.map((k) => h("option", { value: k.kind, selected: k.kind === sec.kind }, k.name))) as HTMLSelectElement;
   kind.onchange = () => {
-    const k = kind.value as SectionKind;
-    sec.kind = k;
-    sec.inToc = !NOT_IN_TOC.includes(k);
-    if (k === "full-page-image" && !sec.image) sec.image = { assetId: "", alt: sec.title ?? "", bleed: false, spread: false };
-    if (FRONT_ONLY.includes(k) && sec.matter !== "front") moveToMatter(sec, "front");
-    if (BODY_ONLY.includes(k) && sec.matter !== "body") moveToMatter(sec, "body");
+    setKind(sec, kind.value as SectionKind);
     done();
     entrySettings(book.sections.find((x) => x.id === sec.id)!, anchor);
   };
@@ -350,12 +439,22 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
   start.onchange = () => { sec.start = (start.value || undefined) as StartPage | undefined; done(); };
   if (sec.kind === "full-page-image" && sec.image?.spread) start.disabled = true;
 
+  const curParent = parentOf(book.sections, idx);
+  const containers = containersFor(sec);
+  const inside = h("select", {}, h("option", { value: "" }, "Not inside a part or volume"),
+    ...containers.map((c) => h("option", { value: c.id, selected: curParent?.id === c.id }, `${KIND_NAMES[c.kind]}: ${sectionName(c)}`))) as HTMLSelectElement;
+  inside.onchange = () => {
+    if (putInside(sec, inside.value || null)) { done(); entrySettings(book.sections.find((x) => x.id === sec.id)!, anchor); }
+  };
+  if (!containers.length && !curParent) inside.disabled = true;
+
   const parts: (HTMLElement | null)[] = [
     h("div", { class: "pop-title" }, `Settings: ${sectionName(sec)}`),
     field("Type", kind),
     sec.kind !== "toc" && sec.kind !== "title-page" && sec.kind !== "half-title" ? field("Title", title) : null,
     numberable || sec.kind === "uncategorized" ? field("Subtitle", subtitle) : null,
     field("Placement", matter),
+    field("Inside", inside, "Put this entry inside a part or volume, as its last entry. You can also drag it, or right-click it in the list."),
     numberable ? h("div", { class: "pf-row" }, h("label", { class: "check" }, numbered, " Numbered"), h("label", { class: "check" }, "Number ", label),
       settings().autoNumber ? info("Numbers follow the order of the book. Turn off automatic numbering under Book details to type your own.") : null) : null,
     h("label", { class: "check" }, inToc, " Include in contents"),

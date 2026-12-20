@@ -444,3 +444,5 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .page-side.right { right: 0; background: linear-gradient(to left, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 0 4px 4px 0; }
 .smenu-icon { flex: none; display: inline-grid; place-items: center; color: #a39b8b; margin-left: 4px; }
 .smenu-item:hover .smenu-icon, .smenu-item.checked .smenu-icon { color: var(--accent); }
+.smenu-item.disabled { opacity: 0.42; }
+.row.active .actions { display: inline-flex; }

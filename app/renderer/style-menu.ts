@@ -357,7 +357,7 @@ function indentIcon(side: "left" | "right" | "none", deep = false): string {
 /** How each built-in subheading is aligned in print (see base.ts). */
 const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "center", h4: "left" };
 
-interface Item {
+export interface Item {
   label: string;
   /** CSS for the label, so the entry previews the style. */
   css?: string;
@@ -372,10 +372,12 @@ interface Item {
   add?: boolean;
   /** A small drawing at the right, e.g. the style's alignment. */
   icon?: string;
+  /** Shown greyed out; does nothing. */
+  disabled?: boolean;
   sep?: boolean;
 }
 
-const SEP: Item = { label: "", sep: true };
+export const SEP: Item = { label: "", sep: true };
 
 function customItems(base: TextStyleBase, cur: ReturnType<typeof current>): Item[] {
   return stylesFor(base).map(({ style, inBook }) => ({
@@ -459,12 +461,16 @@ function menuItems(): Item[] {
 }
 
 let openTimer = 0;
+/** The open menu: how to build its items (rebuilt after a toggle) and where it sits. */
+let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void } | null = null;
 
-function closeMenu() {
+export function closeMenu() {
   document.querySelectorAll(".smenu").forEach((m) => m.remove());
-  $("tb-style").setAttribute("aria-expanded", "false");
+  const a = active;
+  active = null;
   document.removeEventListener("mousedown", outside, true);
   document.removeEventListener("keydown", keys, true);
+  a?.onClose?.();
 }
 
 function outside(e: MouseEvent) {
@@ -472,7 +478,16 @@ function outside(e: MouseEvent) {
 }
 
 function keys(e: KeyboardEvent) {
-  if (e.key === "Escape") { e.preventDefault(); closeMenu(); editor.commands.focus(); }
+  if (e.key === "Escape") { e.preventDefault(); closeMenu(); }
+}
+
+/** Open a menu (with hover submenus) at a point: the style menu, or a right-click menu. */
+export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void) {
+  closeMenu();
+  active = { build, at, onClose };
+  renderMenu(build(), 0, at);
+  document.addEventListener("mousedown", outside, true);
+  document.addEventListener("keydown", keys, true);
 }
 
 function renderMenu(items: Item[], level: number, at: { x: number; y: number; alignRight?: number }): HTMLElement {
@@ -494,6 +509,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     }
     if (it.sub) row.append(h("span", { class: "smenu-arrow", "aria-hidden": "true" }, "\u203A"));
     row.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
+    if (it.disabled) row.classList.add("disabled");
     row.addEventListener("mouseenter", () => {
       clearTimeout(openTimer);
       menu.querySelectorAll(".smenu-item.open").forEach((x) => x.classList.remove("open"));
@@ -504,6 +520,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
       }
     });
     row.addEventListener("click", () => {
+      if (it.disabled) return;
       it.run?.();
       if (it.keepOpen) { reopen(); return; }
       closeMenu();
@@ -528,10 +545,11 @@ function openSub(row: HTMLElement, it: Item, level: number) {
 
 /** Redraw the open menus after a toggle so the ticks follow (submenu stays open). */
 function reopen() {
+  if (!active) return;
   const openRows = [...document.querySelectorAll<HTMLElement>(".smenu[data-level='0'] .smenu-item")].findIndex((r) => r.classList.contains("open"));
-  showMenu();
+  renderMenu(active.build(), 0, active.at);
   if (openRows >= 0) {
-    const items = menuItems().filter((x) => !x.sep);
+    const items = active.build().filter((x) => !x.sep);
     const row = document.querySelectorAll<HTMLElement>(".smenu[data-level='0'] .smenu-item")[openRows];
     if (row && items[openRows]?.sub) openSub(row, items[openRows], 0);
   }
@@ -540,10 +558,8 @@ function reopen() {
 export function showMenu() {
   const btn = $("tb-style");
   const r = btn.getBoundingClientRect();
-  renderMenu(menuItems(), 0, { x: r.left, y: r.bottom + 4 });
+  popupMenu(menuItems, { x: r.left, y: r.bottom + 4 }, () => btn.setAttribute("aria-expanded", "false"));
   btn.setAttribute("aria-expanded", "true");
-  document.addEventListener("mousedown", outside, true);
-  document.addEventListener("keydown", keys, true);
 }
 
 /** The centred picker button: what the selection is, and what is added to it. */

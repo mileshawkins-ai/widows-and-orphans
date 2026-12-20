@@ -149,3 +149,42 @@ export function moveTo(sections: Section[], index: number, beforeId: string | nu
   if (out.every((x, i) => x.id === d[i].id && x.depth === d[i].depth)) return null;
   return fixDepths(out);
 }
+
+/**
+ * Put a section (with its children) inside a part or volume, as its last entry; or,
+ * with parentId null, take it out to the top level just after the part it was in.
+ */
+export function moveInto(sections: Section[], index: number, parentId: string | null): Section[] | null {
+  const d = fixDepths(sections);
+  const [s, e] = subtreeRange(d, index);
+  const moving = d.slice(s, e);
+  const rest = [...d.slice(0, s), ...d.slice(e)];
+  let at: number, depth: number;
+  if (parentId) {
+    if (moving.some((x) => x.id === parentId)) return null; // into itself
+    const p = rest.findIndex((x) => x.id === parentId);
+    if (p < 0 || rest[p].matter !== d[s].matter) return null;
+    const [, pe] = subtreeRange(rest, p);
+    at = pe;
+    depth = rest[p].depth! + 1;
+  } else {
+    if (d[s].depth === 0) return null;
+    // After the top-level entry that contained it.
+    let top = s - 1;
+    while (top > 0 && d[top].depth! > 0) top--;
+    const t = rest.findIndex((x) => x.id === d[top].id);
+    at = subtreeRange(rest, t)[1];
+    depth = 0;
+  }
+  const shift = depth - d[s].depth!;
+  const out = [...rest.slice(0, at), ...moving.map((x) => ({ ...x, depth: x.depth! + shift })), ...rest.slice(at)];
+  if (out.every((x, i) => x.id === d[i].id && x.depth === d[i].depth)) return null;
+  return fixDepths(out);
+}
+
+/** The part or volume a section sits inside, if any. */
+export function parentOf(sections: Section[], index: number): Section | undefined {
+  const d = fixDepths(sections);
+  for (let i = index - 1; i >= 0; i--) if (d[i].depth! < d[index].depth!) return sections[i];
+  return undefined;
+}
