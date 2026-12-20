@@ -34,6 +34,7 @@ let sourcePath = "";
 let dirty = false;
 let previewCounter = 0;
 let win: BrowserWindow | null = null;
+let pendingFile: string | undefined;
 
 // ------------------------------------------------------------------ book <-> window
 
@@ -317,6 +318,7 @@ handle("add-image", () => addImage());
 handle("preview", (mode: PreviewMode) => preview(mode));
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
+handle("ready", () => { const f = pendingFile; pendingFile = undefined; return f ?? null; });
 handle("show-file", (p: string) => shell.showItemInFolder(p));
 
 // ------------------------------------------------------------------ window and menu
@@ -382,8 +384,8 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
 app.whenReady().then(() => {
   createWindow();
   // Opening a file with the app (e.g. "Open with" on Windows) passes it as an argument.
-  const fileArg = process.argv.slice(1).find((a) => /\.(docx|wao)$/i.test(a) && fs.existsSync(a));
-  if (fileArg) win!.webContents.once("did-finish-load", () => win!.webContents.send("open-path", fileArg));
+  // The window asks for it once it is ready (see "ready" below).
+  pendingFile = process.argv.slice(1).find((a) => /\.(docx|wao)$/i.test(a) && fs.existsSync(a));
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("window-all-closed", () => {

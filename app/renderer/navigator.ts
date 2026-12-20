@@ -93,7 +93,8 @@ export function render() {
 
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
   const book = S.book!;
-  const tag = s.kind === "chapter" ? (s.label ?? "") : s.kind === "part" || s.kind === "volume" ? "" : KIND_NAMES[s.kind]?.toLowerCase() ?? "";
+  const kindName = KIND_NAMES[s.kind]?.toLowerCase() ?? "";
+  const tag = s.kind === "chapter" ? (s.label ?? "") : s.kind === "part" || s.kind === "volume" || sectionName(s).toLowerCase() === kindName ? "" : kindName;
   const startTag = s.start ? ({ right: "R", left: "L", either: "\u00B7" } as Record<StartPage, string>)[s.start] : "";
   const act = (title: string, ico: string, fn: () => Section[] | null) =>
     h("button", {

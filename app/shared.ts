@@ -60,6 +60,8 @@ export interface WaoApi {
   exportEpub(): Promise<Result<ExportResult>>;
   setDirty(dirty: boolean): Promise<Result<void>>;
   showFile(path: string): Promise<Result<void>>;
+  /** The window is ready; returns a file the app was opened with, if any. */
+  ready(): Promise<Result<string | null>>;
   pathForFile(file: File): string;
   onMenu(cb: (cmd: string) => void): void;
   onOpenPath(cb: (path: string) => void): void;

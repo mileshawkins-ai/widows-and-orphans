@@ -174,6 +174,8 @@ async function init() {
   onBookTabCommand(command);
   wao.onMenu(command);
   wao.onOpenPath((p) => open(/\.wao$/i.test(p) ? "project" : "docx", p));
+  const first = unwrap(await wao.ready());
+  if (first) open(/\.wao$/i.test(first) ? "project" : "docx", first);
 
   // Close popovers when clicking elsewhere or pressing Escape.
   document.addEventListener("pointerdown", (e) => {

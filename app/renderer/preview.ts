@@ -13,8 +13,8 @@ let rendering = false;
 let again = false;
 let zoom = 1;
 let page = 1;
-/** Where to bring the preview after the next layout: the caret's section and block. */
-let pending: { id: string; block: number } | null = null;
+/** Where the caret is (section and block): kept in view, also after each new layout. */
+let target: { id: string; block: number } | null = null;
 
 const mode = () => (S.view === "ebook" ? "ebook" : "print");
 
@@ -56,7 +56,8 @@ function renderViewButtons() {
 
 function setZoom(z: number) {
   zoom = Math.min(4, Math.max(0.3, z));
-  post({ type: "wao-zoom", zoom: S.view === "ebook" ? zoom : zoom });
+  post({ type: "wao-zoom", zoom });
+  if (S.view === "ebook") $("zoom-label").textContent = `${Math.round(zoom * 100)}%`;
 }
 
 /** Ask for a fresh layout. While one is being built, at most one more is queued. */
@@ -87,17 +88,18 @@ function onMessage(e: MessageEvent) {
   if (d.type === "wao-layout-done") {
     if (fromNext !== active) {
       // Swap the freshly built layout in.
-      frames[active].hidden = true;
-      frames[fromNext].hidden = false;
+      // The frame being built stays laid out (Paged.js needs real layout) but invisible.
+      frames[active].classList.add("back");
+      frames[fromNext].classList.remove("back");
       const old = frames[active];
       active = fromNext;
       setTimeout(() => { old.src = "about:blank"; }, 50);
     }
     rendering = false;
     $("preview-busy").hidden = true;
-    if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); $("pg-label").textContent = ""; }
-    else S.pages = d.pages;
-    if (pending) { post({ type: "wao-reveal", ...pending }); pending = null; }
+    if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); $("pg-label").textContent = ""; $("zoom-label").textContent = `${Math.round(zoom * 100)}%`; }
+    else { S.pages = d.pages; post({ type: "wao-view", view: S.view }); } // reports the page shown
+    if (target) post({ type: "wao-reveal", ...target });
     stats();
     if (again) refresh();
     return;
@@ -105,7 +107,7 @@ function onMessage(e: MessageEvent) {
   if (fromNext !== active) return;
   if (d.type === "wao-page") {
     page = d.page;
-    const side = d.side === "right" ? "Right-hand page" : "Left-hand page";
+    const side = d.side === "right" ? "Right page" : "Left page";
     $("pg-label").textContent = d.view === "spread"
       ? `Pages ${d.shown.join("\u2013")} of ${d.total}`
       : `Page ${d.page} of ${d.total}`;
@@ -122,8 +124,8 @@ function onMessage(e: MessageEvent) {
 
 /** Bring the preview to the caret (section and block). */
 export function reveal(id: string, block: number, force = false) {
-  pending = { id, block };
-  if (!rendering) { post({ type: "wao-reveal", id, block, force }); pending = null; }
+  target = { id, block };
+  post({ type: "wao-reveal", id, block, force });
 }
 
 /** Page count, trim and KDP gutter check in the status bar. */

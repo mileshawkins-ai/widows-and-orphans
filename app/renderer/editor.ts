@@ -254,7 +254,8 @@ export function openSection(id: string, block?: number) {
   numberFootnotes();
   editor.setEditable(!hidden);
   if (block !== undefined && block >= 0) placeCaret(block);
-  else $("editor-scroll").scrollTop = 0;
+  else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
+  lastBlock = caretBlock(); // the preview has already been sent to this spot
 }
 
 function placeCaret(block: number) {

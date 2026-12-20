@@ -15,6 +15,7 @@ const api: WaoApi = {
   exportEpub: () => ipcRenderer.invoke("export-epub"),
   setDirty: (d) => ipcRenderer.invoke("set-dirty", d),
   showFile: (p) => ipcRenderer.invoke("show-file", p),
+  ready: () => ipcRenderer.invoke("ready"),
   pathForFile: (f) => webUtils.getPathForFile(f),
   onMenu: (cb) => { ipcRenderer.on("menu", (_e, cmd) => cb(cmd)); },
   onOpenPath: (cb) => { ipcRenderer.on("open-path", (_e, p) => cb(p)); },

@@ -134,8 +134,8 @@ function render() {
 
   root.append(section("Print settings",
     h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)"), trim, h("small", {}, "Every paperback size KDP offers. Sizes marked \u201Chardcover too\u201D also work for KDP hardcovers.")),
-    h("div", { class: "pf" }, h("span", {}, "Type size"), h("div", { class: "pf-row" }, h("label", { class: "check" }, fontAuto, " As the style sets it"), font, h("span", { class: "muted" }, "pt"))),
-    h("div", { class: "pf" }, h("span", {}, "Line spacing"), h("div", { class: "pf-row" }, h("label", { class: "check" }, lhAuto, " As the style sets it"), lh, lhLabel)),
+    h("div", { class: "pf" }, h("span", {}, "Type size"), h("div", { class: "pf-row" }, h("label", { class: "check" }, fontAuto, " Style's size"), h("span", { class: "spacer" }), font, h("span", { class: "muted" }, "pt"))),
+    h("div", { class: "pf" }, h("span", {}, "Line spacing"), h("div", { class: "pf-row" }, h("label", { class: "check" }, lhAuto, " Style's spacing"), lh, lhLabel)),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
       h("label", { class: "check" }, mAuto, " Recommended for this trim size"),
       h("div", { class: "pf-row four" }, marginInput("top", "Top"), marginInput("bottom", "Bottom"), marginInput("inside", "Inside"), marginInput("outside", "Outside")),
