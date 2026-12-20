@@ -389,13 +389,19 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .ms-row input.narrow { width: 62px !important; }
 
 /* ---------- page-break markers in the editor (from the print layout) ---------- */
-.manuscript .pb-line { display: block; position: relative; height: 0; margin: 0.35em -24px 0.35em; border-top: 1px dashed rgba(164,72,47,0.28); pointer-events: auto; user-select: none; }
-.manuscript .pb-line::after { content: attr(data-label); position: absolute; right: 0; top: -0.75em; padding: 0 4px; background: #fff; font: 9.5px/1.4 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(164,72,47,0.6); }
-.manuscript .pb-tick { display: inline-block; position: relative; width: 0; height: 1.45em; vertical-align: -0.36em; border-left: 1px solid rgba(164,72,47,0.45); margin: 0 1px; user-select: none; pointer-events: none; }
+/* Print page breaks: one faint dashed line across the whole editor, with the page above
+   named at its top left and the page below at its bottom right. */
+.manuscript .pb-line { display: block; position: relative; height: 0; margin: 0.4em 0; border-top: 1px dashed rgba(150,140,125,0.45); pointer-events: none; user-select: none; }
+.manuscript .pb-line::before, .manuscript .pb-line::after, .manuscript .pb-z-bottom::before, .manuscript .pb-z-top::after {
+  position: absolute; font: 9px/1 "Segoe UI", system-ui, sans-serif; color: #aaa396; letter-spacing: 0.02em; white-space: nowrap; pointer-events: none; }
+.manuscript .pb-line::before { content: attr(data-prev); left: 8px; bottom: 3px; }
+.manuscript .pb-line::after { content: attr(data-next); right: 8px; top: 3px; }
+.manuscript .pb-tick { display: inline-block; position: relative; width: 0; height: 1.45em; vertical-align: -0.36em; border-left: 1px dashed rgba(150,140,125,0.55); margin: 0 1px; user-select: none; pointer-events: none; }
 .manuscript .pb-tick .pb-z-top, .manuscript .pb-tick .pb-z-bottom { position: absolute; height: 0; pointer-events: none; }
-.manuscript .pb-tick .pb-z-top { top: 0; left: -1px; width: var(--zr, 0); border-top: 1px dashed rgba(164,72,47,0.4); }
-.manuscript .pb-tick .pb-z-bottom { bottom: 0; right: 0; width: var(--zl, 0); border-bottom: 1px dashed rgba(164,72,47,0.4); }
-.manuscript .pb-tick .pb-z-top::after { content: attr(data-label); position: absolute; right: 0; top: -0.75em; padding: 0 4px; background: #fff; font: 9.5px/1.4 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(164,72,47,0.6); white-space: nowrap; }
+.manuscript .pb-tick .pb-z-top { top: 0; left: -1px; width: var(--zr, 0); border-top: 1px dashed rgba(150,140,125,0.45); }
+.manuscript .pb-tick .pb-z-bottom { bottom: 0; right: 0; width: var(--zl, 0); border-bottom: 1px dashed rgba(150,140,125,0.45); }
+.manuscript .pb-z-bottom::before { content: attr(data-label); left: 8px; bottom: 3px; }
+.manuscript .pb-z-top::after { content: attr(data-label); right: 8px; top: 3px; }
 .ed-kind[data-page]:not([data-page=""])::after { content: " \00B7  " attr(data-page); color: #b8ad9a; font-weight: 500; letter-spacing: 0.06em; }
 
 /* ---------- Export split button ---------- */

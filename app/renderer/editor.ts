@@ -92,27 +92,35 @@ const PageMarkers = Extension.create({
 });
 
 function markerDom(page: number, side: string, inline: boolean) {
-  const label = `${side === "right" ? "Right" : "Left"} page ${page}`;
   const el = document.createElement("span");
   el.className = inline ? "pb-tick" : "pb-line";
   el.contentEditable = "false";
-  el.title = `Page ${page} (${side}-hand) begins here in print`;
-  el.dataset.label = inline ? String(page) : label;
+  el.title = `Page ${page - 1} ends and page ${page} (${side}-hand) begins here in print`;
+  // Small page numbers: the page above the line at its left end, the page below at its right end.
+  el.dataset.prev = page > 1 ? `p. ${page - 1}` : "";
+  el.dataset.next = `p. ${page}`;
   // Inside a paragraph the marker is a Z: along the foot of the old page's last line
-  // from the left edge, up the tick, then along the top of the new page to the right edge.
-  if (inline) el.append(h("span", { class: "pb-z-top", "data-label": label }), h("span", { class: "pb-z-bottom" }));
+  // from the left edge, up at the break, then along the top of the new page to the right edge.
+  if (inline) el.append(h("span", { class: "pb-z-bottom", "data-label": el.dataset.prev }), h("span", { class: "pb-z-top", "data-label": el.dataset.next }));
   return el;
 }
 
-/** Stretch each Z marker's arms to the edges of the text column. */
+/** Stretch the markers to the edges of the editor (the visible scroll area). */
 export function placeTicks() {
   const ms = document.querySelector<HTMLElement>("#editor .manuscript");
-  if (!ms) return;
+  const sc = document.getElementById("editor-scroll");
+  if (!ms || !sc) return;
+  const sr = sc.getBoundingClientRect();
+  const left = sr.left, right = sr.left + sc.clientWidth - 1;
   const m = ms.getBoundingClientRect();
   ms.querySelectorAll<HTMLElement>(".pb-tick").forEach((t) => {
     const r = t.getBoundingClientRect();
-    t.style.setProperty("--zl", `${Math.max(0, r.left - m.left) + 24}px`);
-    t.style.setProperty("--zr", `${Math.max(0, m.right - r.left) + 24}px`);
+    t.style.setProperty("--zl", `${Math.max(0, r.left - left)}px`);
+    t.style.setProperty("--zr", `${Math.max(0, right - r.left)}px`);
+  });
+  ms.querySelectorAll<HTMLElement>(".pb-line").forEach((l) => {
+    l.style.marginLeft = `${-(m.left - left)}px`;
+    l.style.marginRight = `${-(right - m.right)}px`;
   });
 }
 
