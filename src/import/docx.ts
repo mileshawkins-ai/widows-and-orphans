@@ -191,7 +191,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
         pendingTitleFor = m[3] ? null : s;
       } else if ((m = text.match(STANDALONE_RE))) {
         const isBody = BODY_STANDALONE.test(m[1]);
-        const kind: SectionKind = isBody ? "chapter" : "generic";
+        const kind: SectionKind = isBody ? "chapter" : "uncategorized";
         startSection(kind, isBody || bodyStarted ? "body" : "front", titleCase(m[1]), undefined);
         if (m[2]) current!.subtitle = tidy(m[2], smart);
         pendingTitleFor = null;
@@ -243,7 +243,7 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
       else if (tag === "blockquote" || cls.includes("lb-epigraph")) startSection("epigraph", "front", "Epigraph");
       else if (cls.includes("lb-dedication") || (text.length < 120 && implicitSoFar === 0)) startSection("dedication", "front", "Dedication");
       else if (text.length < 300 && implicitSoFar >= 1 && !sections.some((s) => s.kind === "epigraph")) startSection("epigraph", "front", "Epigraph");
-      else startSection("generic", "front");
+      else startSection("uncategorized", "front");
       current!.inToc = false;
     }
     const sec = current!;

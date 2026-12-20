@@ -16,6 +16,8 @@ export interface Book {
   footnotes: Record<string, Footnote>;
   /** Binary assets (images, later cover art), referenced by id. */
   assets: Record<string, Asset>;
+  /** Set once generated front matter (title page, copyright, contents) has been added. */
+  prepared?: boolean;
 }
 
 export interface BookMeta {
@@ -34,21 +36,53 @@ export interface BookMeta {
 export type Matter = "front" | "body" | "back";
 
 export type SectionKind =
-  // generated or semi-generated front matter
+  // display pages
+  | "half-title"
   | "title-page"
-  | "copyright"
+  | "copyright" // copyright / imprint page
   | "dedication"
   | "epigraph"
+  | "testimonials" // praise / reviews
   | "toc"
-  // body
+  // body structure
+  | "volume"
   | "part"
   | "chapter"
+  | "uncategorized" // any other section: introduction, notes, a letter...
+  | "full-page-image"
   // back matter
   | "acknowledgements"
   | "about-author"
   | "also-by"
-  | "index"
-  | "generic";
+  | "index";
+
+/** Which page a section begins on in print. */
+export type StartPage = "right" | "left" | "either";
+
+/** Section kinds that users can pick from in the app, in display order. */
+export const SECTION_KINDS: { kind: SectionKind; name: string }[] = [
+  { kind: "chapter", name: "Chapter" },
+  { kind: "uncategorized", name: "Uncategorized" },
+  { kind: "part", name: "Part" },
+  { kind: "volume", name: "Volume" },
+  { kind: "epigraph", name: "Epigraph" },
+  { kind: "dedication", name: "Dedication" },
+  { kind: "testimonials", name: "Testimonials" },
+  { kind: "copyright", name: "Copyright / imprint" },
+  { kind: "title-page", name: "Title page" },
+  { kind: "half-title", name: "Half title page" },
+  { kind: "full-page-image", name: "Full-page image" },
+  { kind: "toc", name: "Contents" },
+  { kind: "acknowledgements", name: "Acknowledgements" },
+  { kind: "about-author", name: "About the author" },
+  { kind: "also-by", name: "Also by" },
+];
+
+/** Default start page: everything begins on a right-hand page, except the copyright page,
+ *  which conventionally sits on the back of the title page. */
+export function defaultStart(kind: SectionKind): StartPage {
+  return kind === "copyright" ? "left" : "right";
+}
 
 export interface Section {
   id: string;
@@ -61,7 +95,20 @@ export interface Section {
   subtitle?: string;
   /** Show in table of contents / EPUB nav. */
   inToc: boolean;
+  /** Which page the section starts on in print. Missing = defaultStart(kind). */
+  start?: StartPage;
+  /** For full-page-image sections. */
+  image?: SectionImage;
   blocks: Block[];
+}
+
+export interface SectionImage {
+  assetId: string;
+  alt: string;
+  /** Image runs to the trimmed edge of the page (adds 0.125 in bleed to the whole PDF). */
+  bleed: boolean;
+  /** Image spans a left and a right page (the section then starts on a left page). */
+  spread: boolean;
 }
 
 // ---------------------------------------------------------------- blocks

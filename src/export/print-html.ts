@@ -165,7 +165,7 @@ html { font-size: ${theme.bodySize(trim.widthIn)}pt; }
 body { font-size: 1rem; }
 section.lb-section { break-before: page; }
 section.lb-front { page: front; }
-section.lb-chapter, section.lb-generic.lb-body, section.lb-back { page: opener; ${theme.chaptersOnRecto ? "break-before: right;" : ""} }
+section.lb-chapter, section.lb-uncategorized.lb-body, section.lb-back { page: opener; ${theme.chaptersOnRecto ? "break-before: right;" : ""} }
 section.lb-part { page: part; break-before: right; }
 section.lb-toc, section.lb-title-page, section.lb-dedication, section.lb-epigraph { break-before: right; }
 section.lb-first-body { counter-reset: page 1; break-before: right; }
