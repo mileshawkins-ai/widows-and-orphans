@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  # Builds for open pull requests too, so a preview installer can be tried before merging.
+  pull_request:
   workflow_dispatch:
 
 permissions:
