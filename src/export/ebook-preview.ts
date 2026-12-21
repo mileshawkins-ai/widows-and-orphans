@@ -5,13 +5,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Book } from "../model/types.js";
+import { withBookFonts } from "../themes/extra-fonts.js";
 import { esc, type RenderContext } from "../render/html.js";
 import { prepareBook, renderSectionContent, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 
-export async function buildEbookPreviewHtml(input: Book, theme: Theme, dir: string): Promise<string> {
+export async function buildEbookPreviewHtml(input: Book, baseTheme: Theme, dir: string): Promise<string> {
   const book = prepareBook(input);
+  const theme = withBookFonts(baseTheme, book);
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });
   fs.mkdirSync(path.join(dir, "images"), { recursive: true });
   for (const f of theme.fonts) fs.copyFileSync(f.file, path.join(dir, "fonts", fontFileName(f)));

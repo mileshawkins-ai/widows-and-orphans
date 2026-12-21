@@ -12,6 +12,9 @@ body { margin: 0; padding: 0; font-kerning: normal; font-variant-ligatures: comm
 p { margin: 0; text-indent: 1.2em; text-align: justify; ${print ? "orphans: 2; widows: 2; hyphens: manual;" : "hyphens: auto; -webkit-hyphens: auto; adobe-hyphenate: auto;"} }
 p.lb-first { text-indent: 0; }
 p.lb-indent-1 { margin-left: 2em; } p.lb-indent-2 { margin-left: 4em; } p.lb-indent-3 { margin-left: 6em; } p.lb-indent-4 { margin-left: 8em; }
+/* Sans-serif and monospaced text from the editor's font buttons (sizes matched to the serif). */
+.lb-sans { font-family: "Source Sans 3", "Segoe UI", Arial, sans-serif; font-size: 0.92em; }
+.lb-mono { font-family: "IBM Plex Mono", Consolas, "Courier New", monospace; font-size: 0.84em; }
 /* Direct formatting from the editor's style menu wins over the style's defaults. */
 .lb-indent-1 { margin-left: 2em !important; } .lb-indent-2 { margin-left: 4em !important; } .lb-indent-3 { margin-left: 6em !important; } .lb-indent-4 { margin-left: 8em !important; }
 .lb-indent-r-1 { margin-right: 2em !important; } .lb-indent-r-2 { margin-right: 4em !important; } .lb-indent-r-3 { margin-right: 6em !important; } .lb-indent-r-4 { margin-right: 8em !important; }

@@ -338,7 +338,7 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
 
 /** Small line drawings: how text sits on the page (alignment, indents). */
 const svg = (body: string) => `<svg viewBox="0 0 16 14" width="16" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">${body}</svg>`;
-function alignIcon(a: Align): string {
+export function alignIcon(a: Align): string {
   const rows: [number, number][] = a === "left" ? [[1, 14], [1, 10], [1, 12], [1, 7]]
     : a === "right" ? [[2, 15], [6, 15], [4, 15], [9, 15]]
     : a === "center" ? [[1.5, 14.5], [4, 12], [2.5, 13.5], [5, 11]]

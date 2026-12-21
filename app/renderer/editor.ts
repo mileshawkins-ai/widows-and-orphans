@@ -17,7 +17,7 @@ import type { Block, Section } from "../../src/model/types.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
-import { applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
+import { alignIcon, applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -205,6 +205,27 @@ const SmallCaps = Mark.create({
   },
 });
 
+/** Sans-serif or monospaced text (serif is the book's own type: no mark). One at a time. */
+const FontSans = Mark.create({
+  name: "fontSans",
+  excludes: "fontMono",
+  parseHTML: () => [{ tag: "span.ff-sans" }],
+  renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { class: "ff-sans" }), 0],
+});
+const FontMono = Mark.create({
+  name: "fontMono",
+  excludes: "fontSans",
+  parseHTML: () => [{ tag: "span.ff-mono" }],
+  renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { class: "ff-mono" }), 0],
+});
+
+function setFont(f: "serif" | "sans" | "mono") {
+  const c = editor.chain().focus().unsetMark("fontSans").unsetMark("fontMono");
+  if (f === "sans") c.setMark("fontSans");
+  if (f === "mono") c.setMark("fontMono");
+  c.run();
+}
+
 const SceneBreak = Node.create({
   name: "sceneBreak",
   group: "block",
@@ -323,7 +344,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, IndentKeys, PageMarkers, SmallCaps, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, IndentKeys, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -600,9 +621,15 @@ function buildToolbar() {
     { id: "smallcaps", title: "Small capitals (Ctrl+Shift+K)", icon: `<span class="tb-sc">Sc</span>`, run: () => editor.chain().focus().toggleMark("smallCaps").run(), active: () => editor.isActive("smallCaps") },
     { id: "sup", title: "Superscript", icon: "x<sup>2</sup>", run: () => editor.chain().focus().toggleSuperscript().run(), active: () => editor.isActive("superscript") },
     { id: "sub", title: "Subscript", icon: "x<sub>2</sub>", run: () => editor.chain().focus().toggleSubscript().run(), active: () => editor.isActive("subscript") },
+    "|",
+    { id: "serif", title: "Serif (the book's typeface)", icon: `<span class="tb-ff serif">Ag</span>`, run: () => setFont("serif"), active: () => !editor.isActive("fontSans") && !editor.isActive("fontMono") },
+    { id: "sans", title: "Sans serif", icon: `<span class="tb-ff sans">Ag</span>`, run: () => setFont("sans"), active: () => editor.isActive("fontSans") },
+    { id: "mono", title: "Monospaced", icon: `<span class="tb-ff mono">Ag</span>`, run: () => setFont("mono"), active: () => editor.isActive("fontMono") },
     "style", "right",
-    { id: "center", title: "Centre", icon: ICONS.alignCenter, run: () => applyAlign("center"), active: () => alignIs("center") },
-    { id: "right", title: "Align right", icon: ICONS.alignRight, run: () => applyAlign("right"), active: () => alignIs("right") },
+    { id: "left", title: "Align left (click again for the style's own)", icon: alignIcon("left"), run: () => applyAlign("left"), active: () => alignIs("left") },
+    { id: "center", title: "Centre", icon: alignIcon("center"), run: () => applyAlign("center"), active: () => alignIs("center") },
+    { id: "right", title: "Align right", icon: alignIcon("right"), run: () => applyAlign("right"), active: () => alignIs("right") },
+    { id: "justify", title: "Justify", icon: alignIcon("justify"), run: () => applyAlign("justify"), active: () => alignIs("justify") },
     { id: "outdent", title: "Decrease indent (Shift+Tab)", icon: ICONS.outdent, run: () => indentBy(-1) },
     { id: "indent", title: "Increase indent (Tab)", icon: ICONS.indent, run: () => indentBy(1) },
     "|",
@@ -625,7 +652,7 @@ function buildToolbar() {
     if (g === "|") { area.append(h("span", { class: "tb-sep" })); continue; }
     if (g === "style") continue;
     if (g === "right") { area = right; continue; }
-    const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: g.icon });
+    const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: `<span class="tb-i">${g.icon}</span>` });
     b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     b.addEventListener("click", () => g.run());
     area.append(b);
@@ -641,7 +668,8 @@ function updateToolbar() {
       bold: () => editor.isActive("bold"), italic: () => editor.isActive("italic"), underline: () => editor.isActive("underline"),
       strike: () => editor.isActive("strike"), smallcaps: () => editor.isActive("smallCaps"), sup: () => editor.isActive("superscript"),
       sub: () => editor.isActive("subscript"), center: () => alignIs("center"),
-      right: () => alignIs("right"), bullets: () => editor.isActive("bulletList"),
+      right: () => alignIs("right"), left: () => alignIs("left"), justify: () => alignIs("justify"),
+      serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());

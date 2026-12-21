@@ -19,6 +19,7 @@ const uiFonts = {
   lora: ["400-normal", "400-italic", "600-normal"],
   "libre-baskerville": ["400-normal", "400-italic", "600-normal"],
   "source-sans-3": ["300-normal", "400-normal", "400-italic", "600-normal"],
+  "ibm-plex-mono": ["400-normal", "400-italic"],
 };
 for (const [pkg, files] of Object.entries(uiFonts))
   for (const f of files) fs.copyFileSync(path.join(`node_modules/@fontsource/${pkg}/files`, `${pkg}-latin-${f}.woff2`), `${out}/renderer/fonts/${pkg}-latin-${f}.woff2`);

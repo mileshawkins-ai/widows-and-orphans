@@ -46,6 +46,8 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
         else if (m === "superscript") t = `<sup>${t}</sup>`;
         else if (m === "subscript") t = `<sub>${t}</sub>`;
         else if (m === "strike") t = `<s>${t}</s>`;
+        else if (m === "sans") t = `<span class="lb-sans">${t}</span>`;
+        else if (m === "mono") t = `<span class="lb-mono">${t}</span>`;
       }
       if (i.href) t = `<a href="${esc(i.href)}">${t}</a>`;
       html += t;

@@ -12,6 +12,7 @@ import { esc, type RenderContext } from "../render/html.js";
 import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
+import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 import { bookStart } from "../model/outline.js";
 import { TRIM_SIZES, type TrimSize } from "./trims.js";
@@ -32,7 +33,8 @@ export interface PrintHtmlOptions {
 /** Write the paged HTML for `input` into opts.dir; returns the path of book.html. */
 export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promise<string> {
   const book = prepareBook(input);
-  const { theme, trim } = opts;
+  const { trim } = opts;
+  const theme = withBookFonts(opts.theme, book);
   const dir = opts.dir;
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });

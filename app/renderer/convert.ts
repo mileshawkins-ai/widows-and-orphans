@@ -8,7 +8,7 @@ import type { Block, BlockFormat, Inline, Mark, TableCell } from "../../src/mode
 
 const MARK_TO_PM: Record<Mark, string> = {
   italic: "italic", bold: "bold", "small-caps": "smallCaps", underline: "underline",
-  superscript: "superscript", subscript: "subscript", strike: "strike",
+  superscript: "superscript", subscript: "subscript", strike: "strike", sans: "fontSans", mono: "fontMono",
 };
 const PM_TO_MARK: Record<string, Mark> = Object.fromEntries(Object.entries(MARK_TO_PM).map(([k, v]) => [v, k as Mark]));
 

@@ -10,6 +10,7 @@ import { esc, type RenderContext } from "../render/html.js";
 import { sectionDepths } from "../model/outline.js";
 import { prepareBook, renderSectionContent, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
+import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 
 export interface EpubOptions {
@@ -37,7 +38,7 @@ const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }
 
 export async function exportEpub(input: Book, opts: EpubOptions): Promise<Uint8Array> {
   const book = prepareBook(input);
-  const { theme } = opts;
+  const theme = withBookFonts(opts.theme, book);
   const embed = opts.embedFonts !== false;
   const lang = book.meta.language;
   const ctx: RenderContext = { book, theme, target: "epub", notes: [] };

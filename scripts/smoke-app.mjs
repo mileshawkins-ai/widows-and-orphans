@@ -62,6 +62,15 @@ try {
   await page.keyboard.down("Shift"); for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft"); await page.keyboard.up("Shift");
   await page.click("#tb-italic");
   check(await page.$("#editor .manuscript em"), "toolbar italic applies");
+  await page.click("#tb-sans");
+  check(await page.$("#editor .manuscript .ff-sans"), "toolbar sans serif applies");
+  await page.click("#tb-mono");
+  check(await page.$("#editor .manuscript .ff-mono") && !(await page.$("#editor .manuscript .ff-sans")), "monospaced replaces sans serif");
+  await page.click("#tb-justify");
+  check(await page.$('#editor .manuscript p[data-align="justify"]'), "toolbar justify applies");
+  await page.click("#tb-left");
+  check(await page.$('#editor .manuscript p[data-align="left"]'), "toolbar align left applies");
+  await page.click("#tb-left");
   await page.click("#tb-indent");
   check(await page.$('#editor .manuscript p[data-indent="1"]'), "toolbar indent indents the paragraph");
   await page.click("#tb-outdent");
@@ -112,6 +121,9 @@ try {
   let tsInPreview = false;
   for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) tsInPreview ||= await fr.evaluate(() => !!document.querySelector("[class*='lb-ts-']")).catch(() => false);
   check(tsInPreview, "the custom style reaches the print preview");
+  let monoInPreview = false;
+  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) monoInPreview ||= await fr.evaluate(() => { const el = document.querySelector(".lb-mono"); return !!el && document.fonts.check("12px 'IBM Plex Mono'"); }).catch(() => false);
+  check(monoInPreview, "monospaced text reaches the print preview with its font");
   check(await page.$eval("#editor .manuscript p[data-ts]", (p) => getComputedStyle(p).marginLeft) !== "0px", "the custom style's indent shows in the editor");
   await openMenu();
   await (await item(0, "Body")).hover(); await sleep(400);

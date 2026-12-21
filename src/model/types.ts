@@ -265,7 +265,7 @@ export interface PageBreak {
 
 export type Inline = Text | FootnoteRef | LineBreak | IndexTerm;
 
-export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike";
+export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike" | "sans" | "mono";
 
 export interface Text {
   type: "text";

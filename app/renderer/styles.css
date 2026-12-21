@@ -18,6 +18,8 @@
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-400-normal.woff2") format("woff2"); font-weight: 300 400; }
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
 @font-face { font-family: "Source Sans 3"; src: url("fonts/source-sans-3-latin-300-normal.woff2") format("woff2"); font-weight: 300; }
 @font-face { font-family: "Source Sans 3"; src: url("fonts/source-sans-3-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "Source Sans 3"; src: url("fonts/source-sans-3-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
@@ -299,6 +301,8 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .manuscript ul, .manuscript ol { margin: 0.5em 0 0.5em 1.4em; padding-left: 1em; }
 .manuscript li p { text-indent: 0; }
 .manuscript .sc { font-variant: small-caps; letter-spacing: 0.03em; }
+.manuscript .ff-sans { font-family: "Source Sans 3", "Segoe UI", Arial, sans-serif; font-size: 0.92em; }
+.manuscript .ff-mono { font-family: "IBM Plex Mono", Consolas, "Courier New", monospace; font-size: 0.84em; }
 .manuscript a { color: var(--accent); }
 .manuscript .scene-break { text-align: center; color: #888; margin: 0.6em 0; font-size: 1.2em; letter-spacing: 0.5em; user-select: none; }
 .manuscript .page-break { text-align: center; border-top: 1px dashed #c9c1b0; margin: 1.2em 0; height: 0; user-select: none; }
@@ -446,3 +450,9 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .smenu-item:hover .smenu-icon, .smenu-item.checked .smenu-icon { color: var(--accent); }
 .smenu-item.disabled { opacity: 0.42; }
 .row.active .actions { display: inline-flex; }
+.toolbar .tb-ff { font-size: 13.5px; line-height: 1; }
+.toolbar .tb-ff.serif { font-family: "WAO Garamond", Georgia, serif; font-size: 15px; }
+.toolbar .tb-ff.sans { font-family: "Source Sans 3", "Segoe UI", sans-serif; }
+.toolbar .tb-ff.mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12.5px; }
+.toolbar .tb-i { display: inline-block; line-height: 1; }
+.toolbar .tb-i > svg { display: block; }
