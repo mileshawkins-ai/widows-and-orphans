@@ -44,6 +44,19 @@ try {
   console.log("status bar:", await page.$eval("#sb-book", (e) => e.textContent), "|", await page.$eval("#sb-section", (e) => e.textContent));
   check(/\d words/.test(await page.$eval("#sb-book", (e) => e.textContent)) && /\d words/.test(await page.$eval("#sb-section", (e) => e.textContent)), "status bar shows book and section word counts");
   check(await page.$("#editor-scroll .page-tag:not([hidden]) svg"), "a left/right page icon sits beside the editor sheet");
+  {
+    const tag = () => page.$eval("#editor-scroll .page-tag", (e) => { const r = e.getBoundingClientRect(); return { cls: e.className, x: Math.round(r.x), y: Math.round(r.y) }; });
+    const before = await tag();
+    await page.click("#editor-scroll .page-tag");
+    await page.waitForFunction((c) => document.querySelector("#editor-scroll .page-tag").className !== c, { timeout: 60000 }, before.cls).catch(() => {});
+    await idle(); await sleep(400);
+    const after = await tag();
+    console.log("page tag:", before, "->", after);
+    check(after.cls !== before.cls && after.x === before.x && after.y === before.y, "clicking the editor page icon switches left/right start without moving the icon");
+    await page.click("#editor-scroll .page-tag");
+    await page.waitForFunction((c) => document.querySelector("#editor-scroll .page-tag").className === c, { timeout: 60000 }, before.cls).catch(() => {});
+    await idle(); await sleep(400);
+  }
   const pframe0 = async () => (await page.$("#stage iframe:not(.back)")).contentFrame();
   {
     await idle(); await sleep(800);
@@ -277,6 +290,7 @@ try {
   await idle();
 
   // Preview: spread, then ebook.
+  check(await page.$('#print-pill.active [data-view="single"]') && await page.$('#view .ebook-ico[data-view="ebook"] svg'), "preview bar has a Print pill (icon, Page, Spread) and an ebook icon");
   await page.click('#view [data-view="spread"]');
   await sleep(800);
   check(/Pages/.test(await pageInfo()), "spread view shows two pages");
@@ -297,6 +311,7 @@ try {
   check(await page.$("#book-tab .trim-pick .tp-icons svg"), "the trim picker shows paperback/hardcover icons");
   await page.click("#book-tab .trim-pick"); await sleep(200);
   check((await page.$$(".smenu .smenu-item")).length === 17, "the trim picker lists every size");
+  check(await page.$$eval(".smenu .smenu-icon", (els) => els.every((e) => e.children.length === 2)), "every trim row has a Pb icon and a Hc icon or an empty slot, so they line up");
   await shot("6b-trim-picker");
   await page.keyboard.press("Escape");
   check(await page.$("#margin-check .kdp-ico svg"), "the KDP margin check carries a tick or warning icon");

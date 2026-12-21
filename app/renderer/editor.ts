@@ -185,20 +185,43 @@ function drawPageSides() {
 }
 
 /**
- * A small split-square page icon beside the sheet's top corner, in the empty work area:
- * on the left for a section that opens on a left-hand page, on the right for a right-hand one.
+ * A small split-square page icon at a fixed spot beside the sheet's top-right corner:
+ * the half for the page the section opens on is white and lettered, the page number sits
+ * under it, aligned to that side. Clicking it switches the section between a left and a
+ * right start, and the icon itself stays put.
  */
 function drawPageTag(first: { page: number; side: string } | undefined) {
   const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
   if (!sheet) return;
-  let tag = sheet.querySelector<HTMLElement>(".page-tag");
-  if (!tag) { tag = h("div", { class: "page-tag", "aria-hidden": "true" }); sheet.append(tag); }
+  let tag = sheet.querySelector<HTMLButtonElement>(".page-tag");
+  if (!tag) {
+    tag = h("button", { class: "page-tag", type: "button" }) as HTMLButtonElement;
+    tag.onmousedown = (e) => e.preventDefault();
+    tag.onclick = () => {
+      const s = section();
+      const now = S.sectionPages[S.current];
+      if (!s || !now || tag!.disabled) return;
+      s.start = now.side === "right" ? "left" : "right";
+      emit("outline");
+      changed();
+    };
+    sheet.append(tag);
+  }
   tag.hidden = !first;
   if (!first) return;
   const right = first.side === "right";
-  tag.className = `page-tag ${right ? "right" : "left"}`;
-  tag.title = `Starts on ${right ? "a right" : "a left"}-hand page (page ${first.page})`;
-  tag.innerHTML = `<svg viewBox="0 0 26 18" width="26" height="18" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="17" rx="2" fill="#efe9dd" stroke="#cfc6b6"/><rect x="${right ? 13 : 0.5}" y="0.5" width="12.5" height="17" rx="2" fill="#fff" stroke="#cfc6b6"/><path d="M13 0.5v17" stroke="#cfc6b6"/><text x="${right ? 19.25 : 6.75}" y="12.6" text-anchor="middle" font-size="9" font-family="Segoe UI, system-ui, sans-serif" fill="#8d8371">${right ? "R" : "L"}</text></svg><span>${first.page}</span>`;
+  const s = section();
+  const locked = s?.kind === "full-page-image" && !!s.image?.spread;
+  tag.disabled = locked;
+  tag.className = `page-tag ${right ? "on-right" : "on-left"}`;
+  tag.title = locked
+    ? `Starts on a left-hand page (page ${first.page}): a double-page image always does`
+    : `Starts on ${right ? "a right" : "a left"}-hand page (page ${first.page}). Click to start on ${right ? "a left" : "a right"}-hand page.`;
+  tag.setAttribute("aria-label", tag.title);
+  const half = (x: number, on: boolean, letter: string) =>
+    `<rect x="${x}" y="0.5" width="12.5" height="17" rx="2" fill="${on ? "#fff" : "#efe9dd"}" stroke="#cfc6b6"/>` +
+    (on ? `<text x="${x + 6.25}" y="12.6" text-anchor="middle" font-size="9" font-family="Segoe UI, system-ui, sans-serif" fill="#8d8371">${letter}</text>` : "");
+  tag.innerHTML = `<svg viewBox="0 0 26 18" width="26" height="18" aria-hidden="true">${half(0.5, !right, "L")}${half(13, right, "R")}</svg><span class="pg">${first.page}</span>`;
 }
 
 /** Redraw the markers for the open section from S.pageBreaks. */

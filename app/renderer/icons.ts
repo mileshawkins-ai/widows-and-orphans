@@ -3,9 +3,11 @@ const svg = (d: string, extra = "") => `<svg viewBox="0 0 16 16" width="16" heig
 
 export const ICONS = {
   search: svg(`<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.6 3.6"/>`),
-  /** A thin paperback, and a hardcover with boards and a rounded spine (trim sizes). */
-  paperback: svg(`<path d="M4 2.5h7.5v11H4z"/><path d="M5.6 2.5v11"/>`, ' class="ico-pb"'),
-  hardcover: svg(`<path d="M3.5 2h8.5a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-.5.5H3.5z" stroke-width="1.6"/><path d="M5.5 2v12"/><path d="M7.5 5h3"/>`, ' class="ico-hc"'),
+  /** Small book shapes lettered "Pb" (paperback) and "Hc" (hardcover, with heavier boards), for trim sizes. */
+  paperback: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-pb" aria-hidden="true"><rect x="2.5" y="2" width="11" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="0.9"/><text x="8" y="10.6" text-anchor="middle" font-size="6.4" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor">Pb</text></svg>`,
+  hardcover: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-hc" aria-hidden="true"><rect x="2.2" y="1.7" width="11.6" height="12.6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="8" y="10.6" text-anchor="middle" font-size="6.4" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor">Hc</text></svg>`,
+  /** An empty 16 px slot, so icon columns line up. */
+  blank: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-blank" aria-hidden="true"></svg>`,
   tick: svg(`<circle cx="8" cy="8" r="6"/><path d="M5.3 8.2 7.2 10l3.5-4"/>`),
   warning: svg(`<path d="M8 2.2 14.3 13.3H1.7z"/><path d="M8 6.5v3.2M8 11.6v.1"/>`),
   undo: svg(`<path d="M5.5 4.5 2.5 7.5l3 3"/><path d="M2.5 7.5h7a4 4 0 0 1 0 8h-2"/>`),

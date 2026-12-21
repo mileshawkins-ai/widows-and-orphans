@@ -85,17 +85,19 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
   const frame = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="1"/>`;
   const lines = (x: number, y0: number, n: number, op = 0.55) => Array.from({ length: n }, (_, i) => `<path d="M${x + 1.8} ${y0 + i * 1.7}h${i === n - 1 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.8" opacity="${op}"/>`).join("");
-  const cross = (x: number) => `<path d="M${x + 1.5} ${T + 1.5}l${W - 3} ${H - 3}M${x + W - 1.5} ${T + 1.5}l${-(W - 3)} ${H - 3}" stroke="currentColor" stroke-width="0.8" opacity="0.6"/>`;
+  /** A page the book doesn't have: an outline with no fill, crossed through. */
+  const missing = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" opacity="0.6"/>`;
+  const cross = (x: number) => missing(x) + `<path d="M${x + 1.5} ${T + 1.5}l${W - 3} ${H - 3}M${x + W - 1.5} ${T + 1.5}l${-(W - 3)} ${H - 3}" stroke="currentColor" stroke-width="0.8" opacity="0.6"/>`;
   const shade = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1"/>`;
   const detail = (x: number) => pageDetail(s.kind, x);
   const realSide = side === "either" ? "right" : side;
   let body: string;
   if (spread) body = frame(L) + detail(L) + frame(R) + detail(R);
   else if (realSide === "right") {
-    const left = at?.page === 1 ? frame(L) + cross(L) : at?.blankBefore ? frame(L) : shade(L) + lines(L, 4.5, 4, 0.45);
+    const left = at?.page === 1 ? cross(L) : at?.blankBefore ? frame(L) : shade(L) + lines(L, 4.5, 4, 0.45);
     body = left + frame(R) + detail(R);
   } else {
-    const right = at?.last && single ? frame(R) + cross(R) : single ? shade(R) + lines(R, 4.5, 6, 0.45) : frame(R) + lines(R, 3.5, 7, 0.45);
+    const right = at?.last && single ? cross(R) : single ? shade(R) + lines(R, 4.5, 6, 0.45) : frame(R) + lines(R, 3.5, 7, 0.45);
     body = frame(L) + detail(L) + right;
   }
   const where = side === "either" ? "the next page" : `a ${side}-hand page`;

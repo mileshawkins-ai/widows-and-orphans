@@ -48,7 +48,7 @@ export function initPreview() {
   on("content", () => stats());
   on("layout", sectionStats);
   document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => {
-    b.onclick = () => setView(b.dataset.view as View);
+    b.onclick = () => setView(b.dataset.view === "print" ? lastPrint() : (b.dataset.view as View));
   });
   $("pg-prev").onclick = () => post({ type: "wao-go", delta: -1 });
   $("pg-next").onclick = () => post({ type: "wao-go", delta: 1 });
@@ -94,7 +94,11 @@ function initStripSplitter() {
   el.addEventListener("dblclick", () => { stripOpen = false; localStorage.setItem("strip-open", "false"); applyStrip(); });
 }
 
+/** The print view (page or spread) to return to from the ebook. */
+const lastPrint = (): View => (localStorage.getItem("print-view") === "spread" ? "spread" : "single");
+
 export function setView(v: View) {
+  if (v !== "ebook") localStorage.setItem("print-view", v);
   const wasEbook = S.view === "ebook";
   S.view = v;
   localStorage.setItem("view", v);
@@ -104,7 +108,8 @@ export function setView(v: View) {
 }
 
 function renderViewButtons() {
-  document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
+  document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view || (b.dataset.view === "print" && S.view !== "ebook"))));
+  $("print-pill").classList.toggle("active", S.view !== "ebook");
   $("pager").hidden = S.view === "ebook";
   $("strip-toggle").hidden = S.view === "ebook";
   applyStrip();

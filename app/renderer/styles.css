@@ -328,6 +328,20 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .segmented button { border: 0; border-radius: 0; padding: 4px 11px; background: transparent; font-size: 12.5px; }
 .segmented button + button { border-left: 1px solid var(--line-soft); }
 .segmented button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.view-modes { display: inline-flex; align-items: center; gap: 6px; }
+.view-modes button { border: 0; background: transparent; }
+.mode-ico { display: inline-grid; place-items: center; width: 30px; height: 26px; padding: 0; border-radius: 13px; color: var(--muted, #8d8371); }
+.mode-ico:hover { color: var(--accent); }
+.ebook-ico { border: 1px solid var(--line) !important; background: #fff !important; }
+.ebook-ico[aria-selected="true"] { background: var(--accent-soft) !important; color: var(--accent); border-color: var(--accent) !important; }
+.mode-pill { display: inline-flex; align-items: center; gap: 2px; padding: 2px 3px 2px 2px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
+.mode-pill.active { border-color: var(--accent); background: var(--accent-soft); }
+.mode-pill .mode-ico { height: 22px; width: 26px; }
+.mode-pill.active .mode-ico { color: var(--accent); }
+.pill-seg { display: inline-flex; border-radius: 11px; overflow: hidden; }
+.pill-seg button { padding: 3px 10px; font-size: 12px; border-radius: 11px; color: var(--muted, #8d8371); }
+.mode-pill:not(.active) .pill-seg button { opacity: 0.75; }
+.pill-seg button[aria-selected="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
 .pager { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .pager .icon-btn { font-size: 18px; width: 24px; height: 24px; }
 .pager .side { color: var(--muted); font-size: 11px; display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
@@ -409,9 +423,14 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .manuscript .pb-z-top::after { content: attr(data-label); right: 8px; top: 3px; }
 /* The section's kind and page are not repeated above its title: a page icon sits beside the sheet instead. */
 .ed-kind { display: none; }
-.page-tag { position: absolute; top: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #a39b8b; cursor: help; z-index: 1; }
-.page-tag.left { left: -40px; }
-.page-tag.right { right: -40px; }
+.page-tag { position: absolute; top: 10px; right: -42px; width: 28px; display: flex; flex-direction: column; gap: 1px; padding: 0; border: 0; background: none; font: 9px/1 "Segoe UI", system-ui, sans-serif; color: #a39b8b; cursor: pointer; z-index: 1; }
+.page-tag svg { display: block; }
+.page-tag .pg { padding: 0 2px; }
+.page-tag.on-left .pg { text-align: left; }
+.page-tag.on-right .pg { text-align: right; }
+.page-tag:hover svg rect { stroke: #a39b8b; }
+.page-tag:disabled { cursor: default; }
+.page-tag:focus-visible { outline: 2px solid var(--accent, #7a6a4f); outline-offset: 2px; }
 .page-tag[hidden] { display: none; }
 .editor-scroll { padding-left: 48px; padding-right: 48px; }
 
@@ -529,7 +548,8 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .radio strong { overflow-wrap: anywhere; }
 .trim-pick { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 9px; }
 .trim-pick .tp-size { flex: 1; color: var(--ink); }
-.trim-pick .tp-icons, .smenu-icon:has(.ico-pb) { display: inline-flex; gap: 1px; color: #8d8371; }
+.trim-pick .tp-icons, .smenu-icon:has(.ico-pb) { display: inline-flex; gap: 2px; color: #b4ab9a; }
+.smenu-item:hover .smenu-icon:has(.ico-pb), .smenu-item.checked .smenu-icon:has(.ico-pb) { color: #8d8371; }
 .trim-pick .tp-caret { color: var(--muted); font-size: 10px; }
 .kdp-check { display: flex; gap: 6px; align-items: flex-start; }
 .kdp-check .kdp-ico { flex: none; display: inline-grid; }

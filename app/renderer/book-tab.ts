@@ -138,7 +138,7 @@ function render() {
       ...(gi ? [{ label: "", sep: true }] : []),
       ...S.options.trims.filter((x) => x.group === g).map((t) => ({
         label: t.label, checked: t.id === st.trim,
-        icon: t.hardcover ? ICONS.paperback + ICONS.hardcover : ICONS.paperback,
+        icon: ICONS.paperback + (t.hardcover ? ICONS.hardcover : ICONS.blank),
         run: () => { trim.value = t.id; trim.dispatchEvent(new Event("change")); },
       })),
     ]), { x: r.left, y: r.bottom + 2 });
@@ -172,7 +172,7 @@ function render() {
   };
 
   root.append(section("Print settings",
-    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. One book icon: paperback only. Two book icons: paperback and hardcover.")), trimBtn, trim),
+    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. Pb: paperback. Hc: hardcover is offered in this size too.")), trimBtn, trim),
     h("div", { class: "pf" }, h("span", {}, "Type size", info("Most novels use 10.5\u201312 pt; large print starts at 14 pt.")), fontSlider),
     h("div", { class: "pf" }, h("span", {}, "Line spacing", info("Multiple of the type size. Books usually sit between 1.3 and 1.45.")), lhSlider),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
