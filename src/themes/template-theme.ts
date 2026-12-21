@@ -124,6 +124,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       if (im.caption === "plain-left") parts.push(`figure.lb-figure figcaption { font-style: normal; text-align: left; }`);
       if (im.width !== 100) parts.push(`figure.lb-figure img { max-width: ${im.width}%; }`);
     }
+    if (spec.layout) parts.push(`body { line-height: ${spec.layout.lineHeight}; }`);
     if (sceneChanged) parts.push(`.lb-glyph-break { letter-spacing: 0.3em; } .lb-blank-break { display: inline-block; height: 0.6em; }`);
     return parts.join("\n");
   };
@@ -135,6 +136,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     description: spec.description,
     fonts,
     runningHeads: { ...spec.runningHeads },
+    bodySize: (w: number) => (spec.layout ? Math.round(base.bodySize(w) * spec.layout.typeScale * 4) / 4 : base.bodySize(w)),
     formatLabel(s: Section) {
       if (s.kind === "volume") {
         const n = labelToNumber(s.label);

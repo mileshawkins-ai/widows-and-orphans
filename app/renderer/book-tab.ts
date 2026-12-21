@@ -128,7 +128,7 @@ function render() {
     for (const t of S.options.trims.filter((x) => x.group === group)) og.append(h("option", { value: t.id, selected: t.id === st.trim }, `${t.label}${t.hardcover ? " \u00B7 hardcover too" : ""}`));
     trim.append(og);
   }
-  trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; changed(); };
+  trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; changed(); drawMargins(); };
   trim.hidden = true;
   const trimBtn = h("button", { class: "trim-pick", type: "button", "aria-haspopup": "menu", title: "Choose a trim size" }, ...trimLabel(TRIM_SIZES[st.trim]));
   trimBtn.addEventListener("click", () => {
@@ -164,8 +164,11 @@ function render() {
   mAuto.onchange = () => { st.margins = mAuto.checked ? undefined : { ...t.margins }; render(); changed(); };
   const marginInput = (k: keyof typeof m, label: string) => {
     const el = h("input", { type: "number", min: 0.25, max: 2, step: 0.025, value: m[k], disabled: !st.margins, class: "narrow" }) as HTMLInputElement;
-    el.onchange = () => { const v = Number(el.value); if (st.margins && v > 0 && v < 3) { st.margins[k] = v; marginCheck(); changed(); } };
-    return h("label", { class: "pf mini" }, h("span", {}, label), el);
+    el.onchange = () => { const v = Number(el.value); if (st.margins && v > 0 && v < 3) { st.margins[k] = v; marginCheck(); drawMargins(); changed(); } };
+    const lbl = h("label", { class: "pf mini" }, h("span", {}, label), el);
+    for (const ev of ["mouseenter", "focusin"]) lbl.addEventListener(ev, () => markMargin(k));
+    for (const ev of ["mouseleave", "focusout"]) lbl.addEventListener(ev, () => markMargin(null));
+    return lbl;
   };
 
   root.append(section("Print settings",
@@ -174,6 +177,7 @@ function render() {
     h("div", { class: "pf" }, h("span", {}, "Line spacing", info("Multiple of the type size. Books usually sit between 1.3 and 1.45.")), lhSlider),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
       h("label", { class: "check" }, mAuto, " Recommended for this trim size"),
+      h("div", { class: "margin-diagram", id: "margin-diagram", title: "The margins on a two-page spread. Point at a margin box to see which edge it sets." }),
       h("div", { class: "pf-row four" }, marginInput("top", "Top"), marginInput("bottom", "Bottom"), marginInput("inside", "Inside"), marginInput("outside", "Outside")),
       h("small", { id: "margin-check" })),
   ));
@@ -191,6 +195,34 @@ function render() {
     h("label", { class: "check" }, auto, " Number chapters and parts automatically, in order"),
   ));
   marginCheck();
+  drawMargins();
+}
+
+/** A two-page spread with its text blocks, drawn to scale; each margin can be lit up. */
+function drawMargins() {
+  const el = document.getElementById("margin-diagram");
+  if (!el || !S.book) return;
+  const st = settings();
+  const t = TRIM_SIZES[st.trim];
+  const m = st.margins ?? t.margins;
+  const H = 74, k = H / t.heightIn, W = t.widthIn * k, pad = 6;
+  const page = (x: number, left: boolean) => {
+    const ins = m.inside * k, out = m.outside * k, top = m.top * k, bot = m.bottom * k;
+    const tx = left ? x + out : x + ins, tw = W - ins - out;
+    const lines = Array.from({ length: 7 }, (_, i) => `<path d="M${tx + 2} ${pad + top + 3 + i * ((H - top - bot - 6) / 6)}h${tw - 4}" class="md-line"/>`).join("");
+    return `<rect x="${x}" y="${pad}" width="${W}" height="${H}" class="md-page"/>
+      <rect x="${x}" y="${pad}" width="${W}" height="${top}" class="md-m" data-m="top"/>
+      <rect x="${x}" y="${pad + H - bot}" width="${W}" height="${bot}" class="md-m" data-m="bottom"/>
+      <rect x="${left ? x + W - ins : x}" y="${pad}" width="${ins}" height="${H}" class="md-m" data-m="inside"/>
+      <rect x="${left ? x : x + W - out}" y="${pad}" width="${out}" height="${H}" class="md-m" data-m="outside"/>
+      <rect x="${tx}" y="${pad + top}" width="${tw}" height="${H - top - bot}" class="md-text"/>${lines}`;
+  };
+  const x0 = 4;
+  el.innerHTML = `<svg viewBox="0 0 ${2 * W + 8} ${H + 2 * pad}" width="${2 * W + 8}" height="${H + 2 * pad}" aria-hidden="true">${page(x0, true)}${page(x0 + W, false)}<path d="M${x0 + W} ${pad - 2}v${H + 4}" class="md-fold"/></svg>`;
+}
+
+function markMargin(k: string | null) {
+  document.querySelectorAll<SVGElement>("#margin-diagram .md-m").forEach((r) => r.classList.toggle("on", r.dataset.m === k));
 }
 
 // ------------------------------------------------------------------ marked slider

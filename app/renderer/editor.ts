@@ -17,6 +17,7 @@ import type { Block, Section } from "../../src/model/types.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
+import { FindHighlight } from "./find.js";
 import { alignIcon, applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -391,7 +392,7 @@ export function initEditor() {
         link: { openOnClick: false, autolink: true },
       }),
       BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      FindHighlight, SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },

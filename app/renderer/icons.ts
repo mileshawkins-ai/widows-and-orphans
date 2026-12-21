@@ -2,6 +2,7 @@
 const svg = (d: string, extra = "") => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 
 export const ICONS = {
+  search: svg(`<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.6 3.6"/>`),
   /** A thin paperback, and a hardcover with boards and a rounded spine (trim sizes). */
   paperback: svg(`<path d="M4 2.5h7.5v11H4z"/><path d="M5.6 2.5v11"/>`, ' class="ico-pb"'),
   hardcover: svg(`<path d="M3.5 2h8.5a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-.5.5H3.5z" stroke-width="1.6"/><path d="M5.5 2v12"/><path d="M7.5 5h3"/>`, ' class="ico-hc"'),

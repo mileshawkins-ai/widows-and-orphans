@@ -5,6 +5,7 @@
  */
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import type { Block, Inline } from "../../src/model/types.js";
+import { popupMenu } from "./style-menu.js";
 import { $, S, emit, on, settings, toast, unwrap, wao, esc, type View } from "./state.js";
 
 let frames: HTMLIFrameElement[] = [];
@@ -34,6 +35,15 @@ function post(msg: unknown) {
 export function initPreview() {
   frames = [$("preview-a") as HTMLIFrameElement, $("preview-b") as HTMLIFrameElement];
   on("select", () => setTimeout(sectionStats));
+  $("paper-swatch").style.background = paper().color;
+  $("paper-btn").onclick = () => {
+    const r = $("paper-btn").getBoundingClientRect();
+    popupMenu(() => PAPERS.map((p) => ({
+      label: p.name, note: p.note, checked: p.id === paper().id,
+      icon: `<span class="paper-swatch" style="background:${p.color}"></span>`,
+      run: () => { localStorage.setItem("paper", p.id); $("paper-swatch").style.background = p.color; post({ type: "wao-paper", color: p.color }); },
+    })), { x: r.left - 120, y: r.bottom + 2 });
+  };
   on("content", () => stats());
   on("layout", sectionStats);
   document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => {
@@ -116,7 +126,7 @@ export async function refresh() {
   try {
     const url = unwrap(await wao.preview(mode()));
     const next = frames[1 - active];
-    const q = mode() === "print" ? `?view=${S.view}&page=${page}&zoom=${zoom}&strip=${stripHeight()}` : "";
+    const q = mode() === "print" ? `?view=${S.view}&page=${page}&zoom=${zoom}&strip=${stripHeight()}&paper=${encodeURIComponent(paper().color)}` : "";
     next.dataset.token = String(my);
     next.src = url + q;
   } catch (e) {
@@ -231,4 +241,14 @@ function wordsIn(blocks: Block[]): number {
   };
   walk(blocks);
   return n;
+}
+
+/** Preview paper tints (the PDF itself stays white: the printer's paper gives the colour). */
+const PAPERS = [
+  { id: "white", name: "White paper", note: "Non-fiction, pictures", color: "#ffffff" },
+  { id: "cream", name: "Cream paper", note: "Novels", color: "#f7f0de" },
+  { id: "groundwood", name: "Groundwood", note: "Mass-market paperback", color: "#ebe4d2" },
+];
+function paper() {
+  return PAPERS.find((p) => p.id === localStorage.getItem("paper")) ?? PAPERS[0];
 }

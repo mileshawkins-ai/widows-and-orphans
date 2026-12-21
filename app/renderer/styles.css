@@ -541,3 +541,40 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 #stats { text-align: right; }
 .kdp-check.ok .kdp-ico { color: var(--ok); }
 .kdp-check.warn .kdp-ico { color: var(--warn); }
+
+.paper-swatch { display: inline-block; width: 13px; height: 13px; border-radius: 3px; border: 1px solid #b9b2a4; vertical-align: middle; }
+
+/* Find and replace bar, above the manuscript. */
+.find-bar { border-bottom: 1px solid var(--line); background: var(--panel); padding: 5px 10px; display: grid; gap: 5px; }
+.find-bar[hidden] { display: none; }
+.find-row { display: flex; align-items: center; gap: 6px; }
+.find-row input { flex: 1; min-width: 80px; padding: 4px 8px; }
+.find-ico { display: inline-grid; place-items: center; width: 18px; color: var(--muted); flex: none; }
+.find-scope { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); white-space: nowrap; }
+.find-scope:hover { border-color: var(--accent); }
+.find-count { font-size: 11.5px; color: var(--muted); white-space: nowrap; min-width: 60px; }
+.find-bar:not(.with-replace) .find-replace { display: none; }
+.find-bar.with-replace .find-toggle { color: var(--accent); }
+.manuscript .find-hit { background: rgba(240, 196, 80, 0.38); border-radius: 2px; }
+.manuscript .find-current { background: rgba(232, 140, 40, 0.6); }
+
+/* Zen mode: just the manuscript. */
+body.zen .layout { grid-template-columns: 0 0 minmax(360px, 1fr) 0 0; }
+body.zen .sidebar, body.zen .preview-pane, body.zen .splitter { display: none; }
+body.zen .statusbar { visibility: hidden; }
+body.zen .topbar .actions > :not(#zen) { display: none; }
+body.zen .toolbar { opacity: 0.25; transition: opacity 0.2s; }
+body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
+body.zen .editor-scroll { background: var(--paper); }
+#zen[aria-pressed="true"] { color: var(--accent); }
+.icon-only { padding: 7px 9px; display: inline-grid; place-items: center; }
+
+/* Margin diagram: a spread with its text blocks; the margin being edited lights up. */
+.margin-diagram { display: flex; justify-content: center; margin: 4px 0 8px; }
+.margin-diagram .md-page { fill: #fff; stroke: #cfc6b6; }
+.margin-diagram .md-m { fill: transparent; transition: fill 0.12s; }
+.margin-diagram .md-m.on { fill: rgba(164, 72, 47, 0.28); }
+.margin-diagram .md-text { fill: #f6f3ec; stroke: #e2dbcd; stroke-dasharray: 2 2; }
+.margin-diagram .md-line { stroke: #d6cfc1; stroke-width: 1.2; }
+.margin-diagram .md-fold { stroke: #b9b2a4; }
+body.zen .editor-pane { grid-column: 1 / -1; }

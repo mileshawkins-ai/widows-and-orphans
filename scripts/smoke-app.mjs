@@ -43,6 +43,31 @@ try {
   console.log("status bar:", await page.$eval("#sb-book", (e) => e.textContent), "|", await page.$eval("#sb-section", (e) => e.textContent));
   check(/\d words/.test(await page.$eval("#sb-book", (e) => e.textContent)) && /\d words/.test(await page.$eval("#sb-section", (e) => e.textContent)), "status bar shows book and section word counts");
   check(await page.$("#editor-scroll .page-tag:not([hidden]) svg"), "a left/right page icon sits beside the editor sheet");
+  const pframe = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
+  check(await (await pframe()).evaluate(() => { const t = document.getElementById("wao-side"); return t && t.style.display === "block" && /[LR]/.test(t.textContent); }), "single-page preview shows an L/R icon beside the page");
+  await page.click("#paper-btn"); await sleep(200);
+  await (await page.evaluateHandle(() => [...document.querySelectorAll(".smenu .smenu-item")].find((r) => r.textContent.includes("Cream")))).click(); await sleep(300);
+  check(await (await pframe()).evaluate(() => getComputedStyle(document.querySelector(".pagedjs_page.wao-on")).backgroundColor) === "rgb(247, 240, 222)", "cream paper tints the preview page");
+  await shot("1a-cream-paper");
+  // Find and replace: whole book by default, highlights in the editor.
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "h", ctrlKey: true })));
+  await page.type("#find-input", "Mara"); await sleep(300);
+  const fc = await page.$eval("#find-count", (e) => e.textContent);
+  console.log("find:", fc);
+  check(/in the book/.test(fc) && (await page.$$("#editor .find-hit")).length > 0, "find counts matches in the whole book and highlights them");
+  check(await page.$eval("#find-scope", (e) => e.textContent) === "Whole book", "the find bar says it searches the whole book");
+  await shot("1d-find-replace");
+  await page.click("#find-scope");
+  check(await page.$eval("#find-scope", (e) => e.textContent) === "This section" && !/in the book/.test(await page.$eval("#find-count", (e) => e.textContent)), "the scope chip switches to this section");
+  await page.click("#find-scope");
+  await page.focus("#find-input"); await page.keyboard.press("Escape");
+  check(await page.$eval("#find-bar", (e) => e.hidden) && !(await page.$("#editor .find-hit")), "Esc closes the find bar and clears highlights");
+  // Zen mode.
+  await page.click("#zen"); await sleep(300);
+  check(await page.$eval(".sidebar", (e) => e.offsetWidth === 0) && await page.$eval(".preview-pane", (e) => e.offsetWidth === 0), "Zen mode hides the sidebar and preview");
+  await shot("1e-zen-mode");
+  await page.keyboard.press("F9"); await sleep(300);
+  check(await page.$eval(".preview-pane", (e) => e.offsetWidth > 0), "F9 leaves Zen mode");
   console.log("page:", await pageInfo());
   check((await page.$$("#nav .row")).length > 5, "navigator lists the sections");
   check(/Page \d+ of \d+/.test(await pageInfo()), "single-page preview is the default");
@@ -272,11 +297,19 @@ try {
   const inf = (await page.$$("#book-tab .info"))[6];
   await inf.hover(); await sleep(200);
   check(await page.$eval(".tip", (t) => !t.hidden && t.textContent.length > 10), "hovering an (i) icon shows its explanation");
+  check(await page.$("#margin-diagram svg .md-text"), "a margin diagram shows the spread");
+  await page.hover("#book-tab .pf-row.four label:nth-child(3)"); await sleep(150);
+  check(await page.$('#margin-diagram .md-m.on[data-m="inside"]'), "pointing at the inside margin lights it up on the diagram");
   await shot("6-book-tab");
 
   // Styles tab: the middle panel becomes the style designer; the preview stays on the right.
   await page.click('#tabs [data-tab="styles-tab"]');
   check(await page.$eval("#style-designer", (e) => !e.hidden && e.offsetHeight > 200) && await page.$eval("#editor-scroll", (e) => e.offsetHeight === 0), "Styles opens the designer in the middle panel");
+  const pickTpl = async (name) => { const d = nextLayout(); await page.evaluate((n) => [...document.querySelectorAll("#style-designer .tpl-card")].find((c) => c.textContent.includes(n)).click(), name); const n = await d; await idle(); return n; };
+  const loose = await pickTpl("Light & Loose");
+  const compact = await pickTpl("Compact");
+  console.log("pages: Light & Loose", loose, "Compact", compact);
+  check(loose > compact, `Light & Loose makes more pages than Compact (${loose} vs ${compact})`);
   done = nextLayout();
   await page.evaluate(() => [...document.querySelectorAll("#style-designer .tpl-card")].find((c) => c.textContent.includes("Linden")).click());
   console.log("pages in Linden:", await done);

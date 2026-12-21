@@ -16,7 +16,8 @@ import {
   formatChapterLabel, newId,
   type Component, type FontId, type HeadingComponent, type SceneBreakComponent, type TemplateSpec,
 } from "../../src/themes/templates.js";
-import { $, S, changed, esc, h, info, on, settings, wao } from "./state.js";
+import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js";
+import { TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
 
 let editingComponent: string | null = null;
@@ -61,6 +62,17 @@ function saveLibrary() {
 /** Use a template for this book (and carry it in the book when it's a custom one). */
 function apply(spec: TemplateSpec) {
   const st = settings();
+  const before = [...S.options.library, ...S.library.templates].find((t) => t.id === st.style);
+  // Leaving a template that set its own page economy: back to the trim's recommended layout.
+  if (before?.layout && !spec.layout) { st.margins = undefined; st.lineHeight = undefined; }
+  if (spec.layout) {
+    const m = TRIM_SIZES[st.trim].margins;
+    const k = spec.layout.marginScale, r = (v: number) => Math.round(v * k * 40) / 40;
+    st.margins = { top: r(m.top), bottom: r(m.bottom), inside: Math.max(r(m.inside), m.inside), outside: r(m.outside) };
+    st.lineHeight = undefined;
+    st.fontSize = undefined;
+    if (spec.layout.chapterStart) { st.chapterStart = spec.layout.chapterStart; emit("outline"); }
+  }
   st.style = spec.id;
   if (spec.builtIn) st.template = undefined;
   else {

@@ -11,6 +11,7 @@ import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
 import { initStylesTab } from "./styles-tab.js";
 import { initPreview, refresh, reveal, setView } from "./preview.js";
+import { initFind, openFind } from "./find.js";
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -176,6 +177,9 @@ function command(cmd: string) {
   else if (cmd === "export-epub") doExport("epub");
   else if (cmd === "export-all") doExport("all");
   else if (cmd.startsWith("view-")) setView(cmd.slice(5) as View);
+  else if (cmd === "find") openFind(false);
+  else if (cmd === "replace") openFind(true);
+  else if (cmd === "zen") toggleZen();
 }
 
 // ------------------------------------------------------------------ wiring
@@ -190,6 +194,8 @@ async function init() {
   initBookTab();
   initStylesTab();
   initPreview();
+  initFind();
+  $("zen").onclick = () => toggleZen();
 
   // The preview follows the section and caret; edits refresh it after a pause.
   on("select", (id, block) => { if (S.book) reveal(id, block ?? -1, true); });
@@ -213,7 +219,10 @@ async function init() {
     const pop = $("popover");
     if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest(".gear, .icon-btn, #toolbar")) pop.hidden = true;
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("popover").hidden = true; });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { $("popover").hidden = true; if (document.body.classList.contains("zen") && $("find-bar").hidden) toggleZen(false); }
+    if (e.key === "F9") { e.preventDefault(); toggleZen(); }
+  });
 
   // Drag and drop a manuscript or project anywhere in the window.
   document.body.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); document.body.classList.add("dragging"); } });
@@ -229,3 +238,11 @@ async function init() {
 }
 
 init();
+
+/** Zen mode: only the manuscript; sidebar, preview and status bar step away (F9 or Esc to leave). */
+function toggleZen(on = !document.body.classList.contains("zen")) {
+  if (!S.book) return;
+  document.body.classList.toggle("zen", on);
+  $("zen").setAttribute("aria-pressed", String(on));
+  $("zen").title = on ? "Leave Zen mode (F9 or Esc)" : "Zen mode: hide everything but the manuscript (F9)";
+}

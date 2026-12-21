@@ -389,13 +389,23 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: process.platform === "darwin" ? "close" : "quit" },
     ],
   },
-  { role: "editMenu" },
+  {
+    label: "Edit",
+    submenu: [
+      { role: "undo" }, { role: "redo" }, { type: "separator" },
+      { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }, { type: "separator" },
+      { label: "Find\u2026", accelerator: "CmdOrCtrl+F", click: send("find") },
+      { label: "Find and Replace\u2026", accelerator: "CmdOrCtrl+H", click: send("replace") },
+    ],
+  },
   {
     label: "View",
     submenu: [
       { label: "Single Page", accelerator: "CmdOrCtrl+1", click: send("view-single") },
       { label: "Two-Page Spread", accelerator: "CmdOrCtrl+2", click: send("view-spread") },
       { label: "Ebook", accelerator: "CmdOrCtrl+3", click: send("view-ebook") },
+      { type: "separator" },
+      { label: "Zen Mode", accelerator: "F9", click: send("zen") },
       { type: "separator" },
       { role: "reload" },
       { role: "toggleDevTools" },

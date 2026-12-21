@@ -80,6 +80,7 @@ window.PagedConfig = { auto: true, after: () => {
     const st = document.createElement("style"); st.textContent = previewCss.innerHTML; document.head.appendChild(st);
     const sizer = document.createElement("div"); sizer.id = "wao-sizer"; document.body.appendChild(sizer);
     const q = new URLSearchParams(location.search);
+    if (q.get("paper")) document.documentElement.style.setProperty("--wao-paper", q.get("paper"));
     window.__waoPreviewSetup(q.get("view"), Number(q.get("page")) || 1, Number(q.get("zoom")) || 1, Number(q.get("strip")) || 0);
   }
   window.__lbDone = true;
@@ -306,7 +307,22 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     const sizer = document.getElementById("wao-sizer");
     sizer.style.width = (cw * s + 2 * GAP) + "px";
     sizer.style.height = (H * s + 2 * GAP + st.strip) + "px";
+    sideTag(s);
     post({ type: "wao-scale", scale: s, fit });
+  }
+  /** Single-page view: a small split-square L/R icon beside the page's top outer corner. */
+  function sideTag(s) {
+    let tag = document.getElementById("wao-side");
+    if (!tag) { tag = document.createElement("div"); tag.id = "wao-side"; tag.setAttribute("aria-hidden", "true"); document.body.appendChild(tag); }
+    const box = document.querySelector(".pagedjs_pages");
+    if (st.view !== "single" || !box) { tag.style.display = "none"; return; }
+    const right = isRight(st.index);
+    tag.title = right ? "Right-hand page" : "Left-hand page";
+    tag.innerHTML = '<svg viewBox="0 0 26 18" width="26" height="18"><rect x="0.5" y="0.5" width="25" height="17" rx="2" fill="#e9e5dc" stroke="#b9b2a4"/><rect x="' + (right ? 13 : 0.5) + '" y="0.5" width="12.5" height="17" rx="2" fill="#fff" stroke="#b9b2a4"/><path d="M13 0.5v17" stroke="#b9b2a4"/><text x="' + (right ? 19.25 : 6.75) + '" y="12.6" text-anchor="middle" font-size="9" font-family="Segoe UI, system-ui, sans-serif" fill="#7d7464">' + (right ? "R" : "L") + '</text></svg>';
+    const left = parseFloat(box.style.left), top = parseFloat(box.style.top);
+    tag.style.display = "block";
+    tag.style.top = top + "px";
+    tag.style.left = (right ? left + W * s + 8 : left - 34) + "px";
   }
   function go(delta) {
     if (!st.ready) return;
@@ -324,6 +340,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     if (d.type === "wao-zoom") { st.zoom = d.zoom; layout(); }
     else if (d.type === "wao-strip") { st.strip = d.height; sizeStrip(); layout(); }
     else if (d.type === "wao-view") { st.view = d.view; show(); }
+    else if (d.type === "wao-paper") document.documentElement.style.setProperty("--wao-paper", d.color);
     else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
     else if (d.type === "wao-reveal" || d.type === "wao-scroll") {
       let el = d.block >= 0 ? document.querySelector('[data-wb="' + d.id + ':' + d.block + '"]') : null;
@@ -344,7 +361,8 @@ const PREVIEW_CSS = `
   body { position: relative; overflow: auto; }
   #wao-sizer { position: absolute; left: 0; top: 0; pointer-events: none; }
   .pagedjs_pages { position: absolute; display: flex; align-items: flex-start; transform-origin: 0 0; }
-  .pagedjs_page { display: none; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.22), 0 8px 24px rgba(0,0,0,0.08); position: relative; margin: 0 !important; cursor: text; }
+  #wao-side { position: absolute; z-index: 5; pointer-events: auto; cursor: help; }
+  .pagedjs_page { display: none; background: var(--wao-paper, #fff); box-shadow: 0 1px 4px rgba(0,0,0,0.22), 0 8px 24px rgba(0,0,0,0.08); position: relative; margin: 0 !important; cursor: text; }
   .pagedjs_page.wao-on { display: block; }
   .wao-placeholder { display: none; width: var(--pagedjs-width); height: var(--pagedjs-height); }
   .wao-placeholder.wao-on { display: block; }
@@ -361,7 +379,7 @@ const PREVIEW_CSS = `
   #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 12px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
   .wao-th-spread { display: grid; grid-auto-flow: column; position: relative; padding-bottom: 18px; flex: none; }
   .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
-  .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+  .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: var(--wao-paper, #fff); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
   .wao-th .pagedjs_page { transform: scale(var(--th-s)); transform-origin: 0 0; pointer-events: none; box-shadow: none; display: block !important; }
   .wao-th.wao-th-on { outline: 2px solid #a4482f; outline-offset: 1px; z-index: 1; }
   .wao-th.wao-th-current::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #a4482f; }
