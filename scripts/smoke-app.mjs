@@ -251,6 +251,7 @@ try {
   check(await page.$("#book-tab .trim-pick .tp-icons svg"), "the trim picker shows paperback/hardcover icons");
   await page.click("#book-tab .trim-pick"); await sleep(200);
   check((await page.$$(".smenu .smenu-item")).length === 17, "the trim picker lists every size");
+  await shot("6b-trim-picker");
   await page.keyboard.press("Escape");
   check(await page.$("#margin-check .kdp-ico svg"), "the KDP margin check carries a tick or warning icon");
   const bookTabOrder = await page.$$eval("#book-tab details.fs > summary", (s) => s.map((x) => x.textContent.trim()));

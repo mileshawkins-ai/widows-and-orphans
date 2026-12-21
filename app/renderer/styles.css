@@ -539,3 +539,5 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sb-mid { display: flex; justify-content: space-between; gap: 12px; }
 .sb-mid #status { overflow: hidden; text-overflow: ellipsis; }
 #stats { text-align: right; }
+.kdp-check.ok .kdp-ico { color: var(--ok); }
+.kdp-check.warn .kdp-ico { color: var(--warn); }
