@@ -31,6 +31,8 @@ sup, sub { font-size: 0.7em; line-height: 0; }
 a { color: inherit; text-decoration: none; }
 
 h1, h2, h3, h4 { font-weight: normal; margin: 0; page-break-after: avoid; break-after: avoid; hyphens: none; }
+/* A drop cap never reaches into the block after a short opening paragraph. */
+h2, h3, h4, .lb-scene-break, .lb-figure, figure, blockquote, .lb-verse, table, ul, ol { clear: both; }
 h2.lb-h2 { font-size: 1.15em; text-align: center; margin: 1.4em 0 0.8em; }
 h3.lb-h3 { font-size: 1em; font-style: italic; text-align: center; margin: 1.2em 0 0.6em; }
 h4.lb-h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; margin: 1em 0 0.4em; }

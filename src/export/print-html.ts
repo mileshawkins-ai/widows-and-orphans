@@ -238,14 +238,12 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     };
     make("wao-nav-prev", "wao-nav", -1, "Previous page or spread (Left arrow)");
     make("wao-nav-next", "wao-nav", 1, "Next page or spread (Right arrow)");
-    make("wao-sp-prev", "wao-sp", -1, "Previous page or spread");
-    make("wao-sp-next", "wao-sp", 1, "Next page or spread");
     sizeStrip();
   }
   function navState(vis) {
     const first = vis[0] <= 0, last = vis[vis.length - 1] >= st.pages.length - 1;
-    for (const id of ["wao-nav-prev", "wao-sp-prev"]) { const b = document.getElementById(id); if (b) b.disabled = first; }
-    for (const id of ["wao-nav-next", "wao-sp-next"]) { const b = document.getElementById(id); if (b) b.disabled = last; }
+    for (const id of ["wao-nav-prev"]) { const b = document.getElementById(id); if (b) b.disabled = first; }
+    for (const id of ["wao-nav-next"]) { const b = document.getElementById(id); if (b) b.disabled = last; }
   }
   function sizeStrip() {
     const strip = document.getElementById("wao-strip");
@@ -253,7 +251,6 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     strip.style.height = st.strip + "px";
     strip.style.display = st.strip > 0 ? "flex" : "none";
     document.documentElement.style.setProperty("--wao-strip", st.strip + "px");
-    for (const id of ["wao-sp-prev", "wao-sp-next"]) { const b = document.getElementById(id); if (b) b.style.display = st.strip > 0 ? "" : "none"; }
     // Room for the top padding, the page-number label and a horizontal scrollbar.
     const s = Math.max(0.02, (st.strip - 8 - 20 - 16) / H);
     strip.style.setProperty("--th-w", W * s + "px");
@@ -361,11 +358,7 @@ const PREVIEW_CSS = `
   .wao-nav.wao-prev { left: 0; } .wao-nav.wao-next { right: 0; }
   .wao-nav:hover:not(:disabled) { background: rgba(60,56,48,0.07); color: #a4482f; }
   .wao-nav:disabled { color: rgba(60,56,48,0.12); cursor: default; }
-  .wao-sp { position: fixed; bottom: 0; height: var(--wao-strip, 0px); width: 28px; z-index: 25; border: 0; padding: 0 0 16px; margin: 0; background: #c6c1b6; color: #5d5a52; cursor: pointer; display: grid; place-items: center; box-sizing: border-box; border-top: 1px solid #bdb7aa; }
-  .wao-sp.wao-prev { left: 0; border-right: 1px solid #b4ad9f; } .wao-sp.wao-next { right: 0; border-left: 1px solid #b4ad9f; }
-  .wao-sp:hover:not(:disabled) { background: #b9b3a6; color: #a4482f; }
-  .wao-sp:disabled { color: #a9a396; cursor: default; }
-  #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 40px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
+  #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 12px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
   .wao-th-spread { display: grid; grid-auto-flow: column; position: relative; padding-bottom: 18px; flex: none; }
   .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
   .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
@@ -375,8 +368,8 @@ const PREVIEW_CSS = `
   .wao-th-spread:has(.wao-th-on) .wao-th-label { color: #a4482f; font-weight: 600; }
 }`;
 
-function cssString(s: string) {
-  return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+function cssString(s: string | undefined) {
+  return `"${String(s ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 /** Standard print bleed (KDP, IngramSpark): 0.125 in on the top, bottom and outside edges. */

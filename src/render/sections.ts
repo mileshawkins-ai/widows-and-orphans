@@ -66,7 +66,8 @@ export function renderSectionContent(s: Section, ctx: RenderContext): string {
     case "copyright": {
       if (s.blocks.length) return `<div class="lb-copyright-text">${renderBlocks(s.blocks, ctx)}</div>`;
       const year = (book.meta.date ?? new Date().toISOString()).slice(0, 4);
-      const isbn = /^(97[89])?\d{9}[\dX]$/i.test(book.meta.identifier.replace(/[-\s]|^urn:isbn:/gi, "")) ? book.meta.identifier.replace(/^urn:isbn:/i, "") : "";
+      const id = book.meta.identifier ?? "";
+      const isbn = /^(97[89])?\d{9}[\dX]$/i.test(id.replace(/[-\s]|^urn:isbn:/gi, "")) ? id.replace(/^urn:isbn:/i, "") : "";
       return `<div class="lb-copyright-text">
 <p>${esc(book.meta.rights ?? `Copyright \u00A9 ${year} ${book.meta.author}`)}</p>
 <p>All rights reserved. No part of this book may be reproduced in any form without written permission from the author, except for brief quotations in a review.</p>

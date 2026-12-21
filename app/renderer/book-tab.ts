@@ -5,6 +5,8 @@
  */
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
+import { ICONS } from "./icons.js";
+import { popupMenu } from "./style-menu.js";
 import { $, S, changed, emit, esc, h, info, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
 
 const LANGUAGES: [string, string][] = [
@@ -98,6 +100,15 @@ function render() {
   };
   drawLogo();
 
+  // ---------------- file
+  root.append(section(["File", "Projects (.wao) keep your edits, pictures and settings. Your Word file is never changed."],
+    h("div", { class: "file-line" }, h("span", { class: "muted" }, S.projectPath ? "Project" : "Not saved yet"), h("span", { class: "path", title: S.projectPath }, S.projectPath ? S.projectPath.split(/[\\/]/).pop()! : S.fileName)),
+    h("div", { class: "pf-row" },
+      h("button", { class: "small", onclick: () => emitMenu("save") }, "Save"),
+      h("button", { class: "small", onclick: () => emitMenu("save-as") }, "Save as\u2026"),
+      h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open project\u2026")),
+  ));
+
   root.append(section("Book details",
     text("Title", "title"),
     text("Subtitle", "subtitle", { placeholder: "Optional" }),
@@ -110,15 +121,6 @@ function render() {
     text("Description", "description", { multiline: true, hint: "Used in the ebook's catalogue details." }),
   ));
 
-  // ---------------- file
-  root.append(section(["File", "Projects (.wao) keep your edits, pictures and settings. Your Word file is never changed."],
-    h("div", { class: "file-line" }, h("span", { class: "muted" }, S.projectPath ? "Project" : "Not saved yet"), h("span", { class: "path", title: S.projectPath }, S.projectPath ? S.projectPath.split(/[\\/]/).pop()! : S.fileName)),
-    h("div", { class: "pf-row" },
-      h("button", { class: "small", onclick: () => emitMenu("save") }, "Save"),
-      h("button", { class: "small", onclick: () => emitMenu("save-as") }, "Save as\u2026"),
-      h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open project\u2026")),
-  ));
-
   // ---------------- print
   const trim = h("select", {}) as HTMLSelectElement;
   for (const group of ["Novels and memoir", "Non-fiction and textbooks", "Large, square and landscape"]) {
@@ -127,6 +129,20 @@ function render() {
     trim.append(og);
   }
   trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; changed(); };
+  trim.hidden = true;
+  const trimBtn = h("button", { class: "trim-pick", type: "button", "aria-haspopup": "menu", title: "Choose a trim size" }, ...trimLabel(TRIM_SIZES[st.trim]));
+  trimBtn.addEventListener("click", () => {
+    const r = trimBtn.getBoundingClientRect();
+    const groups = ["Novels and memoir", "Non-fiction and textbooks", "Large, square and landscape"] as const;
+    popupMenu(() => groups.flatMap((g, gi) => [
+      ...(gi ? [{ label: "", sep: true }] : []),
+      ...S.options.trims.filter((x) => x.group === g).map((t) => ({
+        label: t.label, checked: t.id === st.trim,
+        icon: t.hardcover ? ICONS.paperback + ICONS.hardcover : ICONS.paperback,
+        run: () => { trim.value = t.id; trim.dispatchEvent(new Event("change")); },
+      })),
+    ]), { x: r.left, y: r.bottom + 2 });
+  });
 
   const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
   const fontSlider = markedSlider({
@@ -153,7 +169,7 @@ function render() {
   };
 
   root.append(section("Print settings",
-    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. Sizes marked \u201Chardcover too\u201D also work for KDP hardcovers.")), trim),
+    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. One book icon: paperback only. Two book icons: paperback and hardcover.")), trimBtn, trim),
     h("div", { class: "pf" }, h("span", {}, "Type size", info("Most novels use 10.5\u201312 pt; large print starts at 14 pt.")), fontSlider),
     h("div", { class: "pf" }, h("span", {}, "Line spacing", info("Multiple of the type size. Books usually sit between 1.3 and 1.45.")), lhSlider),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
@@ -248,8 +264,10 @@ function marginCheck() {
   const problems: string[] = [];
   if (m.inside < min) problems.push(`inside margin should be at least ${min} in for ${S.pages} pages`);
   for (const k of ["top", "bottom", "outside"] as const) if (m[k] < KDP_MIN_OUTSIDE) problems.push(`${k} margin should be at least ${KDP_MIN_OUTSIDE} in`);
-  el.className = problems.length ? "warn" : "ok";
-  el.textContent = problems.length ? `KDP: ${problems.join("; ")}.` : `Meets KDP's minimum margins for ${S.pages} pages (inside at least ${min} in).`;
+  el.className = `kdp-check ${problems.length ? "warn" : "ok"}`;
+  el.replaceChildren(
+    h("span", { class: "kdp-ico", html: problems.length ? ICONS.warning : ICONS.tick }),
+    h("span", {}, problems.length ? `KDP: ${problems.join("; ")}.` : `Meets KDP's minimum margins for ${S.pages} pages (inside at least ${min} in).`));
 }
 
 let menuHandler: (cmd: string) => void = () => {};
@@ -261,3 +279,13 @@ function emitMenu(cmd: string) {
 }
 
 export { render as renderBookTab };
+
+/** The trim button's content: size, then a paperback (and hardcover) icon. */
+function trimLabel(t: { widthIn: number; heightIn: number; hardcover: boolean } | undefined): Node[] {
+  if (!t) return [document.createTextNode("Choose\u2026")];
+  return [
+    h("span", { class: "tp-size" }, `${t.widthIn} \u00D7 ${t.heightIn} in`),
+    h("span", { class: "tp-icons", title: t.hardcover ? "Paperback and hardcover" : "Paperback only", html: t.hardcover ? ICONS.paperback + ICONS.hardcover : ICONS.paperback }),
+    h("span", { class: "tp-caret", "aria-hidden": "true" }, "\u25BE"),
+  ];
+}

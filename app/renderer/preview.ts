@@ -4,7 +4,8 @@
  * typing, in a hidden frame, and swapped in when ready so the page never flickers.
  */
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
-import { $, S, emit, settings, toast, unwrap, wao, esc, type View } from "./state.js";
+import type { Block, Inline } from "../../src/model/types.js";
+import { $, S, emit, on, settings, toast, unwrap, wao, esc, type View } from "./state.js";
 
 let frames: HTMLIFrameElement[] = [];
 let active = 0;
@@ -32,6 +33,9 @@ function post(msg: unknown) {
 
 export function initPreview() {
   frames = [$("preview-a") as HTMLIFrameElement, $("preview-b") as HTMLIFrameElement];
+  on("select", () => setTimeout(sectionStats));
+  on("content", () => stats());
+  on("layout", sectionStats);
   document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => {
     b.onclick = () => setView(b.dataset.view as View);
   });
@@ -176,15 +180,55 @@ export function reveal(id: string, block: number, force = false) {
   post({ type: "wao-reveal", id, block, force });
 }
 
-/** Page count, trim and KDP gutter check in the status bar. */
+/**
+ * Status bar, in three parts: under the sidebar the whole book (words, pages); under the
+ * editor the open section (words, pages, reading time); under the preview the trim size,
+ * margins and the KDP gutter check.
+ */
 export function stats() {
   if (!S.book) return;
   const st = settings();
   const trim = TRIM_SIZES[st.trim];
-  if (mode() === "ebook") { $("stats").textContent = "Ebook preview \u00B7 readers can change the type size"; return; }
-  const inside = (st.margins ?? trim.margins).inside;
+  const words = S.book.sections.reduce((n, s) => n + wordsIn(s.blocks), 0);
+  $("sb-book").textContent = `${fmt(words)} words${mode() === "print" && S.pages ? ` \u00B7 ${S.pages} pages` : ""}`;
+  sectionStats();
+  if (mode() === "ebook") { $("stats").textContent = "Ebook preview \u00B7 readers can change the type size"; emit("pages"); return; }
+  const m = st.margins ?? trim.margins;
   const min = kdpMinGutter(S.pages);
-  const ok = inside >= min;
-  $("stats").innerHTML = `${S.pages} pages \u00B7 ${trim.widthIn} \u00D7 ${trim.heightIn} in \u00B7 <span class="${ok ? "ok" : "warn"}" title="Amazon KDP asks for an inside margin of at least ${min} in for a book of ${S.pages} pages">gutter ${inside} in ${ok ? "\u2713 KDP" : `\u2717 KDP needs ${min} in`}</span>`;
+  const ok = m.inside >= min;
+  $("stats").innerHTML = `${trim.widthIn} \u00D7 ${trim.heightIn} in \u00B7 outside ${m.outside} in \u00B7 <span class="${ok ? "ok" : "warn"}" title="Amazon KDP asks for an inside margin (gutter) of at least ${min} in for a book of ${S.pages} pages">gutter ${m.inside} in ${ok ? "\u2713 KDP" : `\u2717 KDP needs ${min} in`}</span>`;
   emit("pages");
+}
+
+/** Words, printed pages and reading time of the section open in the editor. */
+export function sectionStats() {
+  const el = document.getElementById("sb-section");
+  const sec = S.book?.sections.find((s) => s.id === S.current);
+  if (!el) return;
+  if (!sec) { el.textContent = ""; return; }
+  const w = wordsIn(sec.blocks);
+  const pg = S.sectionPages[sec.id]?.pages;
+  const mins = Math.max(1, Math.round(w / 250));
+  el.textContent = [`${fmt(w)} words`, mode() === "print" && pg ? `${pg} page${pg === 1 ? "" : "s"}` : "", w ? `${mins} min read` : ""].filter(Boolean).join(" \u00B7 ");
+}
+
+const fmt = (n: number) => n.toLocaleString("en-GB");
+
+function wordsIn(blocks: Block[]): number {
+  let n = 0;
+  const count = (inl: Inline[] | undefined) => { for (const i of inl ?? []) if (i.type === "text") n += (i.text.match(/[\p{L}\p{N}][\p{L}\p{N}'\u2019-]*/gu) ?? []).length; };
+  const walk = (bs: Block[]) => {
+    for (const b of bs) {
+      switch (b.type) {
+        case "paragraph": case "heading": count(b.content); break;
+        case "blockquote": walk(b.blocks); break;
+        case "verse": b.lines.forEach(count); break;
+        case "list": b.items.forEach(walk); break;
+        case "table": b.rows.forEach((r) => r.forEach((c) => walk(c.blocks))); break;
+        case "figure": count(b.caption); break;
+      }
+    }
+  };
+  walk(blocks);
+  return n;
 }

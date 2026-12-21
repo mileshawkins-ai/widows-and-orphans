@@ -67,6 +67,34 @@ const IndentKeys = Extension.create({
   },
 });
 
+/**
+ * Enter at the end of a subheading, or of a paragraph with its own alignment, indent or
+ * style, starts a plain body paragraph: the formatting stays with the block it was set on.
+ */
+const PlainAfterEnter = Extension.create({
+  name: "plainAfterEnter",
+  priority: 200,
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { state } = this.editor;
+        const { $from, empty } = state.selection;
+        if (!empty || this.editor.isActive("table") || this.editor.isActive("listItem")) return false;
+        const node = $from.parent;
+        if (node.type.name !== "heading" && node.type.name !== "paragraph") return false;
+        if ($from.parentOffset !== node.content.size || node.content.size === 0) return false;
+        const a = node.attrs;
+        const formatted = node.type.name === "heading" || a.align || a.indent || a.indentRight || a.textStyle || (a.role && a.role !== "body");
+        if (!formatted) return false;
+        // Inside a quotation or verse, Enter keeps to the usual behaviour (new line of the same block).
+        for (let d = $from.depth - 1; d > 0; d--) if (["blockquote", "verse"].includes($from.node(d).type.name)) return false;
+        return this.editor.chain().splitBlock({ keepMarks: false })
+          .setNode("paragraph", { role: null, align: null, indent: 0, indentRight: 0, textStyle: null }).run();
+      },
+    };
+  },
+});
+
 // ------------------------------------------------------------------ page-break markers
 
 const pageKey = new PluginKey<DecorationSet>("pageBreaks");
@@ -155,6 +183,23 @@ function drawPageSides() {
   band(y, sheet.offsetHeight, side);
 }
 
+/**
+ * A small split-square page icon beside the sheet's top corner, in the empty work area:
+ * on the left for a section that opens on a left-hand page, on the right for a right-hand one.
+ */
+function drawPageTag(first: { page: number; side: string } | undefined) {
+  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+  if (!sheet) return;
+  let tag = sheet.querySelector<HTMLElement>(".page-tag");
+  if (!tag) { tag = h("div", { class: "page-tag", "aria-hidden": "true" }); sheet.append(tag); }
+  tag.hidden = !first;
+  if (!first) return;
+  const right = first.side === "right";
+  tag.className = `page-tag ${right ? "right" : "left"}`;
+  tag.title = `Starts on ${right ? "a right" : "a left"}-hand page (page ${first.page})`;
+  tag.innerHTML = `<svg viewBox="0 0 26 18" width="26" height="18" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="17" rx="2" fill="#efe9dd" stroke="#cfc6b6"/><rect x="${right ? 13 : 0.5}" y="0.5" width="12.5" height="17" rx="2" fill="#fff" stroke="#cfc6b6"/><path d="M13 0.5v17" stroke="#cfc6b6"/><text x="${right ? 19.25 : 6.75}" y="12.6" text-anchor="middle" font-size="9" font-family="Segoe UI, system-ui, sans-serif" fill="#8d8371">${right ? "R" : "L"}</text></svg><span>${first.page}</span>`;
+}
+
 /** Redraw the markers for the open section from S.pageBreaks. */
 export function drawPageMarkers() {
   if (!editor) return;
@@ -192,6 +237,7 @@ export function drawPageMarkers() {
   }
   const first = S.sectionPages[S.current];
   $("ed-kind").dataset.page = first ? `${first.side === "right" ? "Right" : "Left"} page ${first.page}` : "";
+  drawPageTag(first);
   editor.view.dispatch(editor.state.tr.setMeta(pageKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
   requestAnimationFrame(placeTicks);
 }
@@ -344,7 +390,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, IndentKeys, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],

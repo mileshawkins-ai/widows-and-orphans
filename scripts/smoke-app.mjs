@@ -40,6 +40,9 @@ try {
   await idle();
   await sleep(800);
   console.log("stats:", await page.$eval("#stats", (e) => e.textContent));
+  console.log("status bar:", await page.$eval("#sb-book", (e) => e.textContent), "|", await page.$eval("#sb-section", (e) => e.textContent));
+  check(/\d words/.test(await page.$eval("#sb-book", (e) => e.textContent)) && /\d words/.test(await page.$eval("#sb-section", (e) => e.textContent)), "status bar shows book and section word counts");
+  check(await page.$("#editor-scroll .page-tag:not([hidden]) svg"), "a left/right page icon sits beside the editor sheet");
   console.log("page:", await pageInfo());
   check((await page.$$("#nav .row")).length > 5, "navigator lists the sections");
   check(/Page \d+ of \d+/.test(await pageInfo()), "single-page preview is the default");
@@ -90,6 +93,10 @@ try {
   await shot("1b-style-menu-subheadings");
   await (await item(1, "Subheading 3, centred")).click();
   check(await page.$('#editor .manuscript h4[data-align="center"]'), "Subheading 3, centred applies a centred subheading");
+  await page.evaluate(() => { const h4 = document.querySelector('#editor .manuscript h4[data-align="center"]'); const r = document.createRange(); r.selectNodeContents(h4); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+  await sleep(150); await page.keyboard.press("Enter"); await page.keyboard.type("x");
+  check(await page.evaluate(() => { const p = window.getSelection().anchorNode.parentElement.closest("p, h2, h3, h4"); return p && p.tagName === "P" && !p.dataset.align; }), "Enter after a centred subheading starts a plain body paragraph");
+  await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
   await openMenu();
   await (await item(0, "Subheading")).hover(); await sleep(400);
   await (await item(1, "Subheading 2")).click();
@@ -137,8 +144,9 @@ try {
   let nf = await navFrame();
   await (await nf.$("#wao-nav-next")).click(); await sleep(300);
   check(await pageNo() === p0 + 1, "the right-hand bar on the preview goes to the next page");
-  await (await nf.$("#wao-sp-prev")).click(); await sleep(300);
-  check(await pageNo() === p0, "the strip's left arrow goes back a page");
+  await nf.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }))); await sleep(300);
+  check(await pageNo() === p0, "the Left arrow key goes back a page");
+  check(!(await nf.$("#wao-sp-prev")) && !(await nf.$("#wao-sp-next")), "the page strip has no arrow buttons (it scrolls instead)");
 
   // Page strip under the preview: a thumbnail per page, the shown page marked.
   const strip = async () => {
@@ -240,6 +248,13 @@ try {
   await page.click('#tabs [data-tab="book-tab"]');
   const trims = await page.$$eval("#book-tab select optgroup option", (o) => o.length);
   check(trims === 17, `trim list has all ${trims} KDP sizes`);
+  check(await page.$("#book-tab .trim-pick .tp-icons svg"), "the trim picker shows paperback/hardcover icons");
+  await page.click("#book-tab .trim-pick"); await sleep(200);
+  check((await page.$$(".smenu .smenu-item")).length === 17, "the trim picker lists every size");
+  await page.keyboard.press("Escape");
+  check(await page.$("#margin-check .kdp-ico svg"), "the KDP margin check carries a tick or warning icon");
+  const bookTabOrder = await page.$$eval("#book-tab details.fs > summary", (s) => s.map((x) => x.textContent.trim()));
+  check(bookTabOrder[0].startsWith("File"), `File comes first in the Book tab (${bookTabOrder.slice(0, 2).join(", ")})`);
   done = nextLayout();
   await page.evaluate(() => { const sel = [...document.querySelectorAll("#book-tab select")].find((s) => [...s.options].some((o) => o.value === "6x9")); sel.value = "6x9"; sel.dispatchEvent(new Event("change")); });
   console.log("pages at 6x9:", await done);

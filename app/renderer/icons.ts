@@ -2,6 +2,11 @@
 const svg = (d: string, extra = "") => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 
 export const ICONS = {
+  /** A thin paperback, and a hardcover with boards and a rounded spine (trim sizes). */
+  paperback: svg(`<path d="M4 2.5h7.5v11H4z"/><path d="M5.6 2.5v11"/>`, ' class="ico-pb"'),
+  hardcover: svg(`<path d="M3.5 2h8.5a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-.5.5H3.5z" stroke-width="1.6"/><path d="M5.5 2v12"/><path d="M7.5 5h3"/>`, ' class="ico-hc"'),
+  tick: svg(`<circle cx="8" cy="8" r="6"/><path d="M5.3 8.2 7.2 10l3.5-4"/>`),
+  warning: svg(`<path d="M8 2.2 14.3 13.3H1.7z"/><path d="M8 6.5v3.2M8 11.6v.1"/>`),
   undo: svg(`<path d="M5.5 4.5 2.5 7.5l3 3"/><path d="M2.5 7.5h7a4 4 0 0 1 0 8h-2"/>`),
   redo: svg(`<path d="M10.5 4.5l3 3-3 3"/><path d="M13.5 7.5h-7a4 4 0 0 0 0 8h2"/>`),
   alignCenter: svg(`<path d="M3 4h10M5 7h6M3 10h10M5 13h6"/>`),

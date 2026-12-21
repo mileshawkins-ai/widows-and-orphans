@@ -300,6 +300,7 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Pro
     try {
       return { ok: true, value: await fn(...(args as T)) };
     } catch (err) {
+      console.error(`[${channel}]`, err);
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });

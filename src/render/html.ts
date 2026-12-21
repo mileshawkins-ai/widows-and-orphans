@@ -23,8 +23,8 @@ export interface RenderContext {
   trace?: string;
 }
 
-export function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export function esc(s: string | undefined | null): string {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // ------------------------------------------------------------------ inlines
@@ -96,8 +96,8 @@ export function formatClasses(b: BlockFormat): string[] {
 }
 
 /** A text-style id made safe for a class name. */
-export function cssId(id: string): string {
-  return id.replace(/[^A-Za-z0-9_-]/g, "_");
+export function cssId(id: string | undefined): string {
+  return String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
