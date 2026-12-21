@@ -23,6 +23,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(`FAILED: ${msg}`); con
 let browser;
 for (let i = 0; i < 40 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9333", defaultViewport: null }).catch(() => undefined); }
 if (!browser) throw new Error("could not connect to Electron");
+
 try {
   let page;
   for (let i = 0; i < 20 && !page; i++) { page = (await browser.pages()).find((p) => p.url().endsWith("renderer/index.html")); if (!page) await sleep(300); }
@@ -43,6 +44,18 @@ try {
   console.log("status bar:", await page.$eval("#sb-book", (e) => e.textContent), "|", await page.$eval("#sb-section", (e) => e.textContent));
   check(/\d words/.test(await page.$eval("#sb-book", (e) => e.textContent)) && /\d words/.test(await page.$eval("#sb-section", (e) => e.textContent)), "status bar shows book and section word counts");
   check(await page.$("#editor-scroll .page-tag:not([hidden]) svg"), "a left/right page icon sits beside the editor sheet");
+  const pframe0 = async () => (await page.$("#stage iframe:not(.back)")).contentFrame();
+  {
+    await idle(); await sleep(800);
+    const para = await page.$("#editor .manuscript > p:nth-child(3)");
+    const bb = await para.boundingBox();
+    await page.keyboard.down("Control"); await page.mouse.click(bb.x + 40, bb.y + 8); await page.keyboard.up("Control");
+    await sleep(350);
+    check(await (await pframe0()).evaluate(() => document.querySelector(".wao-flash") !== null), "Ctrl+click in the editor flashes that spot in the preview");
+    await (await pframe0()).evaluate(() => { const el = [...document.querySelectorAll(".wao-on [data-wb]")].find((e) => e.tagName === "P"); el.click(); });
+    await sleep(400);
+    check(await page.$("#editor-scroll .flash-box"), "clicking text in the preview flashes it in the editor");
+  }
   const pframe = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
   check(await (await pframe()).evaluate(() => { const t = document.getElementById("wao-side"); return t && t.style.display === "block" && /[LR]/.test(t.textContent); }), "single-page preview shows an L/R icon beside the page");
   await page.click("#paper-btn"); await sleep(200);
@@ -183,8 +196,8 @@ try {
   };
   const st1 = await strip();
   check(st1 && st1.thumbs > 10 && st1.on >= 1 && st1.shown !== "none", `page strip shows ${st1?.thumbs} thumbnails with the current page marked`);
-  const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelectorAll(".start-ico rect").length));
-  check(icons.includes(1) && icons.includes(2), "navigator shows one-page and two-page start icons");
+  const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelector(".start-ico").getAttribute("title")));
+  check(icons.length > 5 && icons.some((t) => /no page before/.test(t)) && icons.some((t) => /blank page faces|previous text ends/.test(t)), "navigator page icons show what faces each opening page");
 
   // Navigator: hover shows the arrows; nest a chapter inside a part, then move it.
   const rows = await page.$$("#nav .row.kind-chapter");
@@ -239,6 +252,13 @@ try {
   await (await item(0, "Starts on")).hover(); await sleep(400);
   await (await item(1, "Left-hand page")).click(); await sleep(300);
   check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), "the menu sets the start page");
+  await (await item(0, "Type")).hover(); await sleep(400);
+  const typeTop = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
+  check(["Chapter", "Front matter", "Back matter"].every((x) => typeTop.includes(x)) && (await page.$$('.smenu[data-level="1"] .smenu-sep')).length >= 2, `the type menu is grouped (${typeTop.join(", ")})`);
+  await (await item(1, "Chapter")).hover(); await sleep(400);
+  check((await page.$$('.smenu[data-level="2"] .smenu-icon svg')).length >= 3, "Chapter opens numbered / unnumbered / uncategorised, each with a page icon");
+  await shot("2d-type-menu");
+  await (await item(0, "Include in contents")).hover(); await sleep(300);
   await (await item(0, "Include in contents")).click(); await sleep(200);
   check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).classList.contains("not-in-toc"), target), "the menu takes it out of the contents");
   await page.keyboard.press("Escape");
@@ -248,6 +268,7 @@ try {
   // Entry settings: start the second chapter on a left-hand page.
   await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector(".gear").click());
   await page.waitForSelector("#popover:not([hidden])");
+  check(await page.$("#popover .type-pick .tp-ico svg"), "entry settings show the type as a button with its page icon");
   await shot("3-entry-settings");
   done = nextLayout();
   await page.evaluate(() => { const sel = [...document.querySelectorAll("#popover select")].find((s) => [...s.options].some((o) => o.value === "left")); sel.value = "left"; sel.dispatchEvent(new Event("change")); });

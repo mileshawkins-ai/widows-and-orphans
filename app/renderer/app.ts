@@ -6,7 +6,7 @@
  */
 import type { OpenResult } from "../shared.js";
 import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } from "./state.js";
-import { initEditor, openSection, flushEditor, onCaretMove } from "./editor.js";
+import { initEditor, openSection, flushEditor, onCaretMove, caretBlock } from "./editor.js";
 import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
 import { initStylesTab } from "./styles-tab.js";
@@ -200,6 +200,8 @@ async function init() {
   // The preview follows the section and caret; edits refresh it after a pause.
   on("select", (id, block) => { if (S.book) reveal(id, block ?? -1, true); });
   onCaretMove((block) => { if (S.book) reveal(S.current, block); });
+  // Ctrl+click in the manuscript: show that spot in the preview, and flash it there.
+  $("editor").addEventListener("click", (e) => { if ((e.ctrlKey || e.metaKey) && S.book && S.current) setTimeout(() => reveal(S.current!, caretBlock(), true, true), 30); });
   onSynced(() => refresh());
 
   $("open").onclick = () => open("docx");

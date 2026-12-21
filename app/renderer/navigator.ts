@@ -44,23 +44,66 @@ const ONE_PAGE: SectionKind[] = ["half-title", "title-page", "copyright", "dedic
  * run over several pages (the half it starts on is filled), or a single half for a
  * one-page section (on the left or the right). Uses the last print layout when known.
  */
+const PG = { T: 1.5, H: 13, W: 9.5 };
+const pgLines = (x: number, y0: number, n: number, op = 0.55) => Array.from({ length: n }, (_, i) => `<path d="M${x + 1.8} ${y0 + i * 1.7}h${i === n - 1 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.8" opacity="${op}"/>`).join("");
+
+/** A hint of a page's layout, by kind, drawn in a 9.5 x 13 page at x. */
+function pageDetail(kind: SectionKind, x: number): string {
+  const { T, H, W } = PG;
+  const lines = pgLines;
+  const cx = x + W / 2;
+  switch (kind) {
+    case "title-page": return `<path d="M${cx - 3} 6h6M${cx - 2} 8h4" stroke="currentColor" stroke-width="1"/><path d="M${cx - 1.5} 12h3" stroke="currentColor" stroke-width="0.7" opacity="0.6"/>`;
+    case "half-title": return `<path d="M${cx - 2.8} 6.5h5.6" stroke="currentColor" stroke-width="1"/>`;
+    case "copyright": return [9.5, 11, 12.5].map((y, i) => `<path d="M${cx - (i === 1 ? 3 : 2.5)} ${y}h${i === 1 ? 6 : 5}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
+    case "part": case "volume": return `<path d="M${cx - 1.5} 6.5h3M${cx - 3} 8.5h6" stroke="currentColor" stroke-width="1"/>`;
+    case "epigraph": case "dedication": return `<path d="M${cx - 2.5} 5h5M${cx - 2} 6.6h4" stroke="currentColor" stroke-width="0.7" opacity="0.75"/>`;
+    case "toc": return [4.5, 6.5, 8.5, 10.5].map((y) => `<path d="M${x + 1.8} ${y}h4M${x + 7} ${y}h.8" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
+    case "full-page-image": return `<rect x="${x + 1.5}" y="${T + 1.5}" width="${W - 3}" height="${H - 3}" fill="currentColor" fill-opacity="0.35"/>`;
+    case "chapter": case "uncategorized": return `<path d="M${cx - 2} 5.5h4" stroke="currentColor" stroke-width="1.1"/>` + lines(x, 8.5, 4);
+    default: return lines(x, 4.5, 6);
+  }
+}
+
+/** A one-page icon for a section type (type menus). */
+export function kindIcon(kind: SectionKind): string {
+  return `<svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true"><rect x="1" y="1.5" width="9.5" height="13" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="1"/>${pageDetail(kind, 1)}</svg>`;
+}
+
+/**
+ * The entry's page icon: a small split square (left and right page). The page the entry
+ * starts on is white with a hint of its layout; the facing page shows what is really
+ * there: a blank page, the end of the previous entry's text, or a cross where the book
+ * has no page (before page 1, after the last page).
+ */
 function startIcon(s: Section, index: number): { svg: string; title: string } {
   const at = S.sectionPages[s.id];
   const rule = bookStart(S.book! as never, index);
   const side: "left" | "right" | "either" = at ? at.side : rule;
   const spread = s.kind === "full-page-image" && !!s.image?.spread;
   const single = !spread && (at ? at.pages === 1 : ONE_PAGE.includes(s.kind));
-  const fillL = spread || side === "left", fillR = spread || side === "right";
-  const half = (x: number, filled: boolean) =>
-    `<rect x="${x}" y="1.5" width="7.5" height="11" rx="0.8" fill="${filled ? "currentColor" : "none"}" fill-opacity="${filled ? 0.35 : 0}" stroke="currentColor" stroke-width="1.1"/>`;
+  const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
+  const frame = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="1"/>`;
+  const lines = (x: number, y0: number, n: number, op = 0.55) => Array.from({ length: n }, (_, i) => `<path d="M${x + 1.8} ${y0 + i * 1.7}h${i === n - 1 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.8" opacity="${op}"/>`).join("");
+  const cross = (x: number) => `<path d="M${x + 1.5} ${T + 1.5}l${W - 3} ${H - 3}M${x + W - 1.5} ${T + 1.5}l${-(W - 3)} ${H - 3}" stroke="currentColor" stroke-width="0.8" opacity="0.6"/>`;
+  const shade = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1"/>`;
+  const detail = (x: number) => pageDetail(s.kind, x);
+  const realSide = side === "either" ? "right" : side;
   let body: string;
-  if (single) body = half(side === "left" ? 1.5 : 9, true);
-  else body = half(1.5, fillL) + half(9, fillR);
+  if (spread) body = frame(L) + detail(L) + frame(R) + detail(R);
+  else if (realSide === "right") {
+    const left = at?.page === 1 ? frame(L) + cross(L) : at?.blankBefore ? frame(L) : shade(L) + lines(L, 4.5, 4, 0.45);
+    body = left + frame(R) + detail(R);
+  } else {
+    const right = at?.last && single ? frame(R) + cross(R) : single ? shade(R) + lines(R, 4.5, 6, 0.45) : frame(R) + lines(R, 3.5, 7, 0.45);
+    body = frame(L) + detail(L) + right;
+  }
   const where = side === "either" ? "the next page" : `a ${side}-hand page`;
   const page = at ? ` (page ${at.page})` : "";
+  const before = realSide === "right" && at ? (at.page === 1 ? "; no page before it" : at.blankBefore ? "; a blank page faces it" : "; the previous text ends opposite") : "";
   const rulePart = s.start ? " \u2014 set in this entry's settings" : "";
-  const title = spread ? `Double-page spread${page}` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${rulePart}` : `Starts on ${where}${page}${rulePart}`;
-  return { svg: `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true">${body}</svg>`, title };
+  const title = spread ? `Double-page spread${page}` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${before}${rulePart}` : `Starts on ${where}${page}${before}${rulePart}`;
+  return { svg: `<svg viewBox="0 0 22 16" width="22" height="16" aria-hidden="true">${body}</svg>`, title };
 }
 
 function headingsOf(s: Section) {
@@ -313,6 +356,37 @@ function moveToMatter(s: Section, matter: Matter) {
   book.sections = secs;
 }
 
+/**
+ * The type menu: chapters (numbered, unnumbered, or an uncategorised section) and the
+ * body's parts and volumes, then front and back matter in their own submenus, each with
+ * a small page icon.
+ */
+function typeItems(sec: () => Section, done: () => void): Item[] {
+  const name = (k: SectionKind) => SECTION_KINDS.find((x) => x.kind === k)?.name ?? KIND_NAMES[k] ?? k;
+  const kindItem = (k: SectionKind): Item => ({ label: name(k), icon: kindIcon(k), checked: sec().kind === k, run: () => { setKind(sec(), k); done(); } });
+  const isChapter = () => sec().kind === "chapter" || sec().kind === "uncategorized";
+  const numberedNow = () => sec().kind === "chapter" && (sec().numbered ?? !!sec().label);
+  return [
+    {
+      label: "Chapter", icon: kindIcon("chapter"), checked: isChapter(),
+      sub: () => [
+        { label: "Numbered chapter", icon: kindIcon("chapter"), checked: numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = true; done(); } },
+        { label: "Unnumbered chapter", icon: kindIcon("chapter"), checked: sec().kind === "chapter" && !numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = false; done(); } },
+        { label: "Uncategorised section", note: "No number, not a chapter", icon: kindIcon("uncategorized"), checked: sec().kind === "uncategorized", run: () => { setKind(sec(), "uncategorized"); done(); } },
+      ],
+    },
+    kindItem("part"),
+    kindItem("volume"),
+    SEP,
+    { label: "Front matter", checked: FRONT_KINDS.includes(sec().kind), sub: () => FRONT_KINDS.map(kindItem) },
+    { label: "Back matter", checked: BACK_KINDS.includes(sec().kind), sub: () => BACK_KINDS.map(kindItem) },
+    SEP,
+    kindItem("full-page-image"),
+  ];
+}
+const FRONT_KINDS: SectionKind[] = ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc"];
+const BACK_KINDS: SectionKind[] = ["acknowledgements", "about-author", "also-by"];
+
 /** Change an entry's type, moving it to the group that type belongs in. */
 function setKind(sec: Section, k: SectionKind) {
   sec.kind = k;
@@ -385,7 +459,7 @@ function entryMenu(id: string, at: { x: number; y: number }) {
       },
       {
         label: "Type", note: KIND_NAMES[s.kind],
-        sub: () => SECTION_KINDS.map((k) => ({ label: k.name, checked: sec().kind === k.kind, run: () => { setKind(sec(), k.kind); done(); }, keepOpen: true })),
+        sub: () => typeItems(sec, done),
       },
       SEP,
       { label: "Move up", note: "Alt+\u2191", run: move(moveUp), keepOpen: true },
@@ -405,12 +479,15 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
   const done = () => { emit("outline"); changed(); };
   const field = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label, hint ? info(hint) : null), el);
 
-  const kind = h("select", {}, ...SECTION_KINDS.map((k) => h("option", { value: k.kind, selected: k.kind === sec.kind }, k.name))) as HTMLSelectElement;
-  kind.onchange = () => {
-    setKind(sec, kind.value as SectionKind);
-    done();
-    entrySettings(book.sections.find((x) => x.id === sec.id)!, anchor);
-  };
+  const kindName = SECTION_KINDS.find((k) => k.kind === sec.kind)?.name ?? KIND_NAMES[sec.kind];
+  const kind = h("button", { class: "type-pick", type: "button", "aria-haspopup": "menu" },
+    h("span", { class: "tp-ico", html: kindIcon(sec.kind) }), h("span", { class: "tp-name" }, kindName), h("span", { class: "tp-caret", "aria-hidden": "true" }, "\u25BE"));
+  kind.addEventListener("click", (e) => {
+    e.preventDefault();
+    const r = kind.getBoundingClientRect();
+    const self = () => book.sections.find((x) => x.id === sec.id)!;
+    popupMenu(() => typeItems(self, () => { done(); entrySettings(self(), anchor); }), { x: r.left, y: r.bottom + 2 });
+  });
 
   const title = h("input", { value: sec.title ?? "", placeholder: sec.kind === "chapter" ? "Untitled (number only)" : "" }) as HTMLInputElement;
   title.oninput = () => { sec.title = title.value || undefined; done(); };

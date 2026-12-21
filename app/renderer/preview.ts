@@ -6,7 +6,8 @@
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import type { Block, Inline } from "../../src/model/types.js";
 import { popupMenu } from "./style-menu.js";
-import { $, S, emit, on, settings, toast, unwrap, wao, esc, type View } from "./state.js";
+import { getEditor } from "./editor.js";
+import { $, S, emit, h, on, settings, toast, unwrap, wao, esc, type View } from "./state.js";
 
 let frames: HTMLIFrameElement[] = [];
 let active = 0;
@@ -180,14 +181,14 @@ function onMessage(e: MessageEvent) {
   } else if (d.type === "wao-scale") {
     $("zoom-label").textContent = `${Math.round(d.scale * 100)}%`;
   } else if (d.type === "wao-pick") {
-    if (d.id) emit("select", d.id, d.block);
+    if (d.id) { emit("select", d.id, d.block); if (d.block >= 0) flashEditorBlock(d.block); }
   }
 }
 
 /** Bring the preview to the caret (section and block). */
-export function reveal(id: string, block: number, force = false) {
+export function reveal(id: string, block: number, force = false, flash = false) {
   target = { id, block };
-  post({ type: "wao-reveal", id, block, force });
+  post({ type: "wao-reveal", id, block, force, flash });
 }
 
 /**
@@ -251,4 +252,22 @@ const PAPERS = [
 ];
 function paper() {
   return PAPERS.find((p) => p.id === localStorage.getItem("paper")) ?? PAPERS[0];
+}
+
+/** Briefly mark a block in the editor (after clicking it in the preview). */
+function flashEditorBlock(block: number) {
+  setTimeout(() => {
+    const ed = getEditor();
+    if (!ed || block >= ed.state.doc.childCount) return;
+    let pos = 0;
+    for (let i = 0; i < block; i++) pos += ed.state.doc.child(i).nodeSize;
+    const el = ed.view.nodeDOM(pos) as HTMLElement | null;
+    const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+    if (!el?.getBoundingClientRect || !sheet) return;
+    // An overlay, so redrawing the paragraph (page markers, caret) can't cut the flash short.
+    const r = el.getBoundingClientRect(), sr = sheet.getBoundingClientRect();
+    const box = h("div", { class: "flash-box", style: `top:${r.top - sr.top - 2}px;left:${r.left - sr.left - 4}px;width:${r.width + 8}px;height:${r.height + 4}px` });
+    sheet.append(box);
+    setTimeout(() => box.remove(), 1300);
+  }, 120);
 }

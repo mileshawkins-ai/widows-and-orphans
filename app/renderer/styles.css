@@ -578,3 +578,17 @@ body.zen .editor-scroll { background: var(--paper); }
 .margin-diagram .md-line { stroke: #d6cfc1; stroke-width: 1.2; }
 .margin-diagram .md-fold { stroke: #b9b2a4; }
 body.zen .editor-pane { grid-column: 1 / -1; }
+
+/* Entry settings: labels on the left, fields to their right. */
+.popover .pf { grid-template-columns: 88px minmax(0, 1fr); align-items: center; column-gap: 10px; }
+.popover .pf > span:first-child { text-align: right; }
+.popover .pf.wide, .popover .pf:has(textarea) { grid-template-columns: 1fr; }
+.popover .pf > span:first-child { text-align: left; }
+.type-pick { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 5px 8px; }
+.type-pick .tp-ico { display: inline-grid; color: #8a8273; }
+.type-pick .tp-name { flex: 1; color: var(--ink); }
+.type-pick .tp-caret { color: var(--muted); font-size: 10px; }
+
+/* A block picked in the preview flashes in the manuscript. */
+.flash-box { position: absolute; pointer-events: none; border-radius: 3px; animation: ed-flash 1.3s ease-out forwards; z-index: 0; mix-blend-mode: multiply; }
+@keyframes ed-flash { 0%, 40% { background: rgba(240, 190, 70, 0.45); } 100% { background: transparent; } }

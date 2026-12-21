@@ -175,10 +175,12 @@ const previewScript = (pageW: number, pageH: number) => `<script>
   /** Each section's first page and side, and how many pages it fills (for the navigator's icons). */
   function reportSections() {
     const out = {};
+    const blank = (p) => { const a = p && (p.querySelector(".pagedjs_page_content") || p); return !!a && !a.textContent.trim() && !a.querySelector("img, svg"); };
     st.sectionOfPage.forEach((id, i) => {
       if (!id) return;
-      if (!out[id]) out[id] = { page: i + 1, side: isRight(i) ? "right" : "left", pages: 0 };
+      if (!out[id]) out[id] = { page: i + 1, side: isRight(i) ? "right" : "left", pages: 0, blankBefore: i > 0 && blank(st.pages[i - 1]), last: false };
       out[id].pages++;
+      if (i === st.pages.length - 1) out[id].last = true;
     });
     post({ type: "wao-sections", sections: out });
   }
@@ -348,6 +350,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       const i = pageOf(el);
       if (i >= 0 && !visible().includes(i)) { st.index = i; show(); }
       else if (i >= 0 && d.force) { st.index = i; show(); }
+      if (el && d.flash) { el.classList.remove("wao-flash"); void el.offsetWidth; el.classList.add("wao-flash"); setTimeout(() => el.classList.remove("wao-flash"), 1300); }
     }
   });
   window.__waoPreviewSetup = (view, page, zoom, strip) => { st.view = view || "single"; st.zoom = zoom || 1; st.strip = strip || 0; st.index = Math.max(0, (page || 1) - 1); setup(); if (st.index >= st.pages.length) { st.index = st.pages.length - 1; show(); } };
@@ -361,6 +364,8 @@ const PREVIEW_CSS = `
   body { position: relative; overflow: auto; }
   #wao-sizer { position: absolute; left: 0; top: 0; pointer-events: none; }
   .pagedjs_pages { position: absolute; display: flex; align-items: flex-start; transform-origin: 0 0; }
+  .wao-flash { animation: wao-flash 1.3s ease-out; }
+  @keyframes wao-flash { 0%, 40% { background: rgba(240, 190, 70, 0.5); } 100% { background: transparent; } }
   #wao-side { position: absolute; z-index: 5; pointer-events: auto; cursor: help; }
   .pagedjs_page { display: none; background: var(--wao-paper, #fff); box-shadow: 0 1px 4px rgba(0,0,0,0.22), 0 8px 24px rgba(0,0,0,0.08); position: relative; margin: 0 !important; cursor: text; }
   .pagedjs_page.wao-on { display: block; }
