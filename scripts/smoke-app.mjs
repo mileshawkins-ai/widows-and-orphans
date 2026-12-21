@@ -1,5 +1,7 @@
 // Smoke test for the desktop app: launches Electron with remote debugging, opens a
-// manuscript, waits for the preview, takes screenshots, switches style/mode, exports.
+// manuscript, and drives the three panels: navigator (move, nest, settings),
+// editor (typing, formatting, caret-following preview), preview views, Book and
+// Styles tabs, project save, and both exports. Takes screenshots along the way.
 // Usage (Linux CI/dev): xvfb-run node scripts/smoke-app.mjs <docx> <outDir>
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -11,60 +13,312 @@ fs.mkdirSync(outDir, { recursive: true });
 // WAO_APP_BIN tests a packaged build instead of the development copy.
 const packaged = process.env.WAO_APP_BIN;
 const electron = packaged ?? path.resolve("node_modules/electron/dist/electron" + (process.platform === "win32" ? ".exe" : ""));
-const args = [...(packaged ? [] : ["."]), "--no-sandbox", "--remote-debugging-port=9333", docx];
-const proc = spawn(electron, args, { env: { ...process.env, WAO_TEST_SAVE_DIR: outDir }, stdio: "inherit" });
+const args = [...(packaged ? [] : ["."]), "--no-sandbox", "--remote-debugging-port=9333", `--user-data-dir=${path.join(outDir, "profile")}`, docx];
+const proc = spawn(electron, args, {
+  env: { ...process.env, WAO_TEST_SAVE_DIR: outDir, WAO_TEST_IMAGE: path.resolve("build/icon.png") },
+  stdio: ["ignore", "inherit", "inherit"],
+});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (cond, msg) => { if (!cond) throw new Error(`FAILED: ${msg}`); console.log(`ok - ${msg}`); };
 let browser;
 for (let i = 0; i < 40 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9333", defaultViewport: null }).catch(() => undefined); }
 if (!browser) throw new Error("could not connect to Electron");
 try {
   let page;
   for (let i = 0; i < 20 && !page; i++) { page = (await browser.pages()).find((p) => p.url().endsWith("renderer/index.html")); if (!page) await sleep(300); }
-  await page.waitForSelector("#open-big");
-  const waitLayout = () => page.evaluate(() => new Promise((res) => {
+  await page.setViewport({ width: 1600, height: 960, deviceScaleFactor: Number(process.env.WAO_SHOT_SCALE ?? 1) });
+  const shot = async (name) => { await sleep(500); await page.screenshot({ path: `${outDir}/${name}.png` }); console.log("screenshot", name); };
+  const idle = () => page.waitForFunction(() => document.getElementById("preview-busy").hidden, { timeout: 90000 });
+  const nextLayout = () => page.evaluate(() => new Promise((res) => {
     const h = (e) => { if (e.data?.type === "wao-layout-done") { removeEventListener("message", h); res(e.data.pages); } };
     addEventListener("message", h);
   }));
+  const pageInfo = () => page.$eval("#pg-label", (e) => e.textContent + " | " + document.getElementById("pg-side").textContent);
+
   // The manuscript was passed on the command line ("Open with"), so it loads by itself.
-  await page.waitForFunction(() => !document.getElementById("preview").hidden, { timeout: 60000 });
-  await page.waitForFunction(() => document.getElementById("busy").hidden, { timeout: 60000 });
+  await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
+  await idle();
+  await sleep(800);
   console.log("stats:", await page.$eval("#stats", (e) => e.textContent));
-  let done;
-  await sleep(800);
-  await page.screenshot({ path: `${outDir}/2-print-harbour.png` });
+  console.log("page:", await pageInfo());
+  check((await page.$$("#nav .row")).length > 5, "navigator lists the sections");
+  check(/Page \d+ of \d+/.test(await pageInfo()), "single-page preview is the default");
+  await shot("1-three-panels-single-page");
+  const marks = await page.evaluate(() => ({ lines: document.querySelectorAll("#editor .pb-line").length, ticks: document.querySelectorAll("#editor .pb-tick").length }));
+  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
+    console.log("split fragments:", await fr.evaluate(() => [...document.querySelectorAll(".pagedjs_page_content")].map((a) => { const el = a.querySelector("[data-wb]"); return el ? el.dataset.wb + (el.hasAttribute("data-split-from") ? "*" : "") : "-"; }).join(" ")).catch((e) => String(e)));
+  }
+  check(marks.lines + marks.ticks > 0, `editor marks print page breaks (${marks.ticks} mid-paragraph, ${marks.lines} between paragraphs)`);
 
-  done = waitLayout();
-  await page.evaluate(() => document.querySelectorAll(".style-card")[1].click());
-  console.log("meridian pages:", await done);
-  await sleep(600);
-  await page.evaluate(() => document.querySelectorAll(".section-list button")[6]?.click());
-  await sleep(1200);
-  await page.screenshot({ path: `${outDir}/3-print-meridian.png` });
+  // Editor: type into the open chapter; the preview follows.
+  let done = nextLayout();
+  await page.click("#editor .manuscript p");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" The tide was \"turning\" -- slowly.");
+  await done; await idle();
+  const blocks = await page.evaluate(() => document.querySelector("#editor .manuscript").innerText);
+  check(blocks.includes("\u201Cturning\u201D"), "typing gets typographic quotes");
+  // Formatting: italic via toolbar on a selection.
+  await page.keyboard.down("Shift"); for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft"); await page.keyboard.up("Shift");
+  await page.click("#tb-italic");
+  check(await page.$("#editor .manuscript em"), "toolbar italic applies");
+  await page.click("#tb-sans");
+  check(await page.$("#editor .manuscript .ff-sans"), "toolbar sans serif applies");
+  await page.click("#tb-mono");
+  check(await page.$("#editor .manuscript .ff-mono") && !(await page.$("#editor .manuscript .ff-sans")), "monospaced replaces sans serif");
+  await page.click("#tb-justify");
+  check(await page.$('#editor .manuscript p[data-align="justify"]'), "toolbar justify applies");
+  await page.click("#tb-left");
+  check(await page.$('#editor .manuscript p[data-align="left"]'), "toolbar align left applies");
+  await page.click("#tb-left");
+  await page.click("#tb-indent");
+  check(await page.$('#editor .manuscript p[data-indent="1"]'), "toolbar indent indents the paragraph");
+  await page.click("#tb-outdent");
+  check(!(await page.$('#editor .manuscript p[data-indent]')), "toolbar unindent takes it back");
 
-  done = waitLayout();
-  await page.evaluate(() => document.querySelectorAll("#mode button")[1].click());
-  await done; await sleep(600);
-  await page.screenshot({ path: `${outDir}/4-ebook.png` });
+  // Style menu (centre of the formatting bar): kinds replace each other, alignment and indents add up.
+  const item = async (level, label) => {
+    const el = await page.evaluateHandle((lv, lb) => [...document.querySelectorAll(`.smenu[data-level="${lv}"] .smenu-item`)].find((r) => r.querySelector(".smenu-label").textContent.trim() === lb), level, label);
+    if (!el.asElement()) throw new Error(`menu item not found: ${label}`);
+    return el.asElement();
+  };
+  const openMenu = async () => { if (!(await page.$(".smenu"))) await page.click("#tb-style"); await sleep(150); };
+  await openMenu();
+  await (await item(0, "Subheading")).hover(); await sleep(400);
+  check((await page.$$('.smenu[data-level="1"] .smenu-item')).length >= 5, "hovering Subheading opens its submenu with previews");
+  check((await page.$$('.smenu[data-level="1"] .smenu-icon svg')).length >= 4, "each subheading shows an alignment icon");
+  await shot("1b-style-menu-subheadings");
+  await (await item(1, "Subheading 3, centred")).click();
+  check(await page.$('#editor .manuscript h4[data-align="center"]'), "Subheading 3, centred applies a centred subheading");
+  await openMenu();
+  await (await item(0, "Subheading")).hover(); await sleep(400);
+  await (await item(1, "Subheading 2")).click();
+  check(await page.$("#editor .manuscript h3"), "Subheading 2 turns the paragraph into a subheading");
+  await openMenu();
+  await (await item(0, "Body")).click();
+  check(!(await page.$("#editor .manuscript h3")), "clicking Body applies the default body style");
+  await openMenu();
+  await (await item(0, "Alignment")).hover(); await sleep(400);
+  await (await item(1, "Justify")).click(); await sleep(200);
+  await (await item(0, "Indent")).hover(); await sleep(400);
+  await (await item(1, "Left")).click(); await sleep(300);
+  await (await item(1, "Right")).click(); await sleep(300);
+  check(await page.$('#editor .manuscript p[data-align="justify"][data-indent="1"][data-indent-r="1"]'), "alignment and indents combine on one paragraph");
+  check(/Justify/.test(await page.$eval("#sp-extra", (e) => e.textContent)), "the picker shows what is added to the style");
+  check((await page.$$('.smenu[data-level="1"] .smenu-icon svg')).length >= 5, "indent options carry their own icons");
+  await shot("1c-style-menu-combined");
+  await page.keyboard.press("Escape");
+  await openMenu();
+  await (await item(0, "New custom style\u2026")).click(); await sleep(200);
+  await page.type("#popover .pop-input", "Letter");
+  await page.evaluate(() => [...document.querySelectorAll("#popover .ts-toggle")].find((b) => b.textContent === "Italic").click());
+  await page.evaluate(() => { const i = document.querySelector("#popover .ts-indents input"); i.value = "3"; i.dispatchEvent(new Event("input")); });
+  await shot("1d-new-custom-style");
+  done = nextLayout();
+  await page.click("#ts-save");
+  check(await page.$("#editor .manuscript p[data-ts]"), "a new custom style is created and applied");
+  await done; await idle();
+  let tsInPreview = false;
+  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) tsInPreview ||= await fr.evaluate(() => !!document.querySelector("[class*='lb-ts-']")).catch(() => false);
+  check(tsInPreview, "the custom style reaches the print preview");
+  let monoInPreview = false;
+  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) monoInPreview ||= await fr.evaluate(() => { const el = document.querySelector(".lb-mono"); return !!el && document.fonts.check("12px 'IBM Plex Mono'"); }).catch(() => false);
+  check(monoInPreview, "monospaced text reaches the print preview with its font");
+  check(await page.$eval("#editor .manuscript p[data-ts]", (p) => getComputedStyle(p).marginLeft) !== "0px", "the custom style's indent shows in the editor");
+  await openMenu();
+  await (await item(0, "Body")).hover(); await sleep(400);
+  check(!!(await item(1, "Letter")), "the custom style is offered in the Body submenu");
+  await page.keyboard.press("Escape");
 
-  // Section settings: add a half title, select the second chapter and start it on a left page.
-  done = waitLayout();
-  await page.evaluate(() => document.querySelectorAll("#mode button")[0].click());
-  await done;
-  done = waitLayout();
-  await page.click("#add-half-title");
-  await done;
-  const chapters = await page.$$(".section-list li.sec-chapter button");
-  await chapters[chapters.length - 1].click();
-  done = waitLayout();
-  await page.select("#sec-start", "left");
+  // Previous/next bars on the preview and the page strip.
+  const pageNo = async () => Number((await page.$eval("#pg-label", (e) => e.textContent)).match(/\d+/)[0]);
+  const p0 = await pageNo();
+  const navFrame = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.$("#wao-nav-next").catch(() => null) && await fr.evaluate(() => document.querySelector(".wao-on") !== null)) return fr; };
+  let nf = await navFrame();
+  await (await nf.$("#wao-nav-next")).click(); await sleep(300);
+  check(await pageNo() === p0 + 1, "the right-hand bar on the preview goes to the next page");
+  await (await nf.$("#wao-sp-prev")).click(); await sleep(300);
+  check(await pageNo() === p0, "the strip's left arrow goes back a page");
+
+  // Page strip under the preview: a thumbnail per page, the shown page marked.
+  const strip = async () => {
+    for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
+      const r = await fr.evaluate(() => { const s = document.getElementById("wao-strip"); return s ? { thumbs: s.querySelectorAll(".wao-th").length, on: s.querySelectorAll(".wao-th-on").length, shown: s.style.display } : null; }).catch(() => null);
+      if (r && r.thumbs) return r;
+    }
+    return null;
+  };
+  const st1 = await strip();
+  check(st1 && st1.thumbs > 10 && st1.on >= 1 && st1.shown !== "none", `page strip shows ${st1?.thumbs} thumbnails with the current page marked`);
+  const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelectorAll(".start-ico rect").length));
+  check(icons.includes(1) && icons.includes(2), "navigator shows one-page and two-page start icons");
+
+  // Navigator: hover shows the arrows; nest a chapter inside a part, then move it.
+  const rows = await page.$$("#nav .row.kind-chapter");
+  await rows[1].hover();
+  await shot("2-navigator-hover-arrows");
+  const depthOf = (i) => page.evaluate((i) => getComputedStyle(document.querySelectorAll("#nav .row.kind-chapter")[i]).getPropertyValue("--d").trim(), i);
+  const before = await depthOf(1);
+  done = nextLayout();
+  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector('[aria-label^="Nest inside"]').click());
+  await sleep(300);
+  const after = await depthOf(1);
+  check(Number(after) === Number(before) + 1, `indent nests the chapter (depth ${before} -> ${after})`);
+  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector('[aria-label^="Move out"]').click());
+  await sleep(300);
+  check(Number(await depthOf(1)) === Number(before), "outdent takes it out again");
+  const names = () => page.$$eval("#nav .row.kind-chapter .name", (els) => els.map((e) => e.textContent));
+  const n0 = await names();
+  // Drag the second chapter by its handle above the first.
+  const grip = await page.$$("#nav .row.kind-chapter");
+  await grip[1].hover();
+  const gb = await (await grip[1].$(".grip")).boundingBox();
+  const tb = await grip[0].boundingBox();
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(gb.x + 40, tb.y + 6, { steps: 8 });
+  await shot("2b-navigator-dragging");
+  await page.mouse.up();
+  await sleep(300);
+  const n1 = await names();
+  check(n1[0] === n0[1] && n1[1] === n0[0], "dragging the handle moves a chapter up");
+  // Keyboard alternative: Alt+Down moves it back.
+  await page.focus("#nav .row.kind-chapter");
+  await page.keyboard.down("Alt"); await page.keyboard.press("ArrowDown"); await page.keyboard.up("Alt");
+  await sleep(300);
+  const n2 = await names();
+  check(n2[0] === n0[0] && n2[1] === n0[1], "Alt+Down moves it back");
+
+  // Right-click an entry: start page, contents, numbering, which part it sits in.
+  const rowNamed = async (name) => (await page.evaluateHandle((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n), name)).asElement();
+  const target = n0[2];
+  let r3 = await rowNamed(target);
+  const rb = await r3.boundingBox();
+  await page.mouse.click(rb.x + 60, rb.y + rb.height / 2, { button: "right" }); await sleep(300);
+  check(await page.$(".smenu .smenu-item"), "right-clicking an entry opens its menu");
+  await (await item(0, "Put inside")).hover(); await sleep(400);
+  await shot("2c-entry-right-click-menu");
+  const other = await page.evaluateHandle(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((r) => !r.classList.contains("checked") && !/Not inside/.test(r.textContent)));
+  const otherName = await other.evaluate((r) => r.querySelector(".smenu-label").textContent.trim());
+  await other.asElement().click(); await sleep(300);
+  const parentName = await page.evaluate((n) => { const rows = [...document.querySelectorAll("#nav .row[data-id]")]; const i = rows.findIndex((r) => r.querySelector(".name").textContent === n); const d = Number(rows[i].dataset.depth); for (let k = i - 1; k >= 0; k--) if (Number(rows[k].dataset.depth) < d) return rows[k].querySelector(".name").textContent; return null; }, target);
+  check(parentName === otherName, `"${target}" moved inside "${otherName}"`);
+  await (await item(0, "Starts on")).hover(); await sleep(400);
+  await (await item(1, "Left-hand page")).click(); await sleep(300);
+  check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), "the menu sets the start page");
+  await (await item(0, "Include in contents")).click(); await sleep(200);
+  check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).classList.contains("not-in-toc"), target), "the menu takes it out of the contents");
+  await page.keyboard.press("Escape");
+  await idle();
+  await done; await idle();
+
+  // Entry settings: start the second chapter on a left-hand page.
+  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector(".gear").click());
+  await page.waitForSelector("#popover:not([hidden])");
+  await shot("3-entry-settings");
+  done = nextLayout();
+  await page.evaluate(() => { const sel = [...document.querySelectorAll("#popover select")].find((s) => [...s.options].some((o) => o.value === "left")); sel.value = "left"; sel.dispatchEvent(new Event("change")); });
   console.log("pages after left start:", await done);
-  await sleep(800);
-  await page.screenshot({ path: `${outDir}/5-section-settings.png` });
+  await page.keyboard.press("Escape");
+  await idle();
 
-  const pdf = await page.evaluate(() => window.wao.exportPdf({ style: "harbour", trim: "6x9", mode: "print" }));
-  const epub = await page.evaluate(() => window.wao.exportEpub({ style: "harbour", trim: "6x9", mode: "print" }));
+  // Preview: spread, then ebook.
+  await page.click('#view [data-view="spread"]');
+  await sleep(800);
+  check(/Pages/.test(await pageInfo()), "spread view shows two pages");
+  await page.click("#pg-next"); await sleep(300); await page.click("#pg-next"); await sleep(300);
+  await shot("4-spread-view");
+  done = nextLayout();
+  await page.click('#view [data-view="ebook"]');
+  await done; await idle();
+  await shot("5-ebook-view");
+  done = nextLayout();
+  await page.click('#view [data-view="single"]');
+  await done; await idle();
+
+  // Book tab: trim size from the KDP list, type size.
+  await page.click('#tabs [data-tab="book-tab"]');
+  const trims = await page.$$eval("#book-tab select optgroup option", (o) => o.length);
+  check(trims === 17, `trim list has all ${trims} KDP sizes`);
+  done = nextLayout();
+  await page.evaluate(() => { const sel = [...document.querySelectorAll("#book-tab select")].find((s) => [...s.options].some((o) => o.value === "6x9")); sel.value = "6x9"; sel.dispatchEvent(new Event("change")); });
+  console.log("pages at 6x9:", await done);
+  await idle();
+  await sleep(500);
+  done = nextLayout();
+  await page.evaluate(() => { const n = document.querySelector("#book-tab .mslider input[type=number]"); n.value = "11.5"; n.dispatchEvent(new Event("change")); });
+  console.log("pages at 11.5 pt:", await done);
+  await idle();
+  check(await page.$eval("#book-tab .mslider input[type=range]", (r) => r.value) === "11.5", "type size slider follows the typed size");
+  await page.evaluate(() => document.querySelector("#book-tab details:nth-of-type(3)")?.scrollIntoView());
+  await page.evaluate(() => document.getElementById("book-tab").scrollBy(0, -40));
+  check((await page.$$("#book-tab .info")).length >= 8, "Book tab explanations sit behind (i) icons");
+  const inf = (await page.$$("#book-tab .info"))[6];
+  await inf.hover(); await sleep(200);
+  check(await page.$eval(".tip", (t) => !t.hidden && t.textContent.length > 10), "hovering an (i) icon shows its explanation");
+  await shot("6-book-tab");
+
+  // Styles tab: the middle panel becomes the style designer; the preview stays on the right.
+  await page.click('#tabs [data-tab="styles-tab"]');
+  check(await page.$eval("#style-designer", (e) => !e.hidden && e.offsetHeight > 200) && await page.$eval("#editor-scroll", (e) => e.offsetHeight === 0), "Styles opens the designer in the middle panel");
+  done = nextLayout();
+  await page.evaluate(() => [...document.querySelectorAll("#style-designer .tpl-card")].find((c) => c.textContent.includes("Linden")).click());
+  console.log("pages in Linden:", await done);
+  await idle();
+  const tile = (secId, label) => page.evaluate((s, l) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((t) => t.querySelector(".sd-tile-label").textContent.trim() === l).click(), secId, label);
+  done = nextLayout();
+  await tile("opening", "3 lines");
+  await done; await idle();
+  check(/my version/.test(await page.$eval("#style-designer .tpl-card.selected", (c) => c.textContent)), "changing a built-in template makes the user's own copy");
+  done = nextLayout();
+  await tile("headings", "Flush left, modern");
+  await done; await idle();
+  done = nextLayout();
+  await tile("images", "Frame");
+  await done; await idle();
+  check(await page.$eval('#sd-images .sd-tile.on .sd-tile-label', (e) => e.textContent) === "Frame", "picture border option applies");
+  check((await page.$$("#styles-tab .so-item")).length >= 7, "the sidebar shows an outline of the design");
+  await page.evaluate(() => document.querySelector("#styles-tab .so-item:nth-child(1)")); 
+  await page.evaluate(() => document.getElementById("style-designer").scrollTo(0, 0));
+  await shot("7-style-designer");
+  await page.evaluate(() => document.getElementById("sd-headings").scrollIntoView());
+  await shot("7b-style-designer-headings");
+  await page.click('#tabs [data-tab="contents-tab"]');
+  check(await page.$eval("#editor-scroll", (e) => e.offsetHeight > 200), "leaving Styles brings the manuscript back");
+
+  // Save the project, then export.
+  const saved = await page.evaluate(() => window.wao.saveProject(false));
+  check(saved.ok && saved.value.saved && fs_exists(saved.value.path), "project saves");
+  await page.click("#export-menu");
+  check((await page.$$('[role="menu"] [role="menuitem"]')).length === 3, "Export caret opens a three-item menu");
+  await shot("8a-export-menu");
+  await page.keyboard.press("Escape");
+  const all = await page.evaluate(() => window.wao.exportAll());
+  console.log("export all:", JSON.stringify(all));
+  check(all.ok && all.value.length === 2 && all.value.every((r) => r.saved && true), "Export all writes the PDF and the EPUB");
+  for (const r of all.value) check(fs_exists(r.path), `exported ${path.basename(r.path)}`);
+  const pdf = await page.evaluate(() => window.wao.exportPdf());
+  const epub = await page.evaluate(() => window.wao.exportEpub());
   console.log("export pdf:", JSON.stringify(pdf), "\nexport epub:", JSON.stringify(epub));
+  check(pdf.ok && pdf.value.saved, "PDF exports");
+  check(epub.ok && epub.value.saved, "EPUB exports");
+  await shot("8-final");
+  // A paragraph that runs over a page break gets a small inline tick at the break.
+  let ticked = false;
+  for (const row of await page.$$("#nav .row.kind-chapter")) {
+    await row.click(); await sleep(700);
+    const t = await page.$("#editor .pb-tick");
+    if (t) { await t.evaluate((e) => e.scrollIntoView({ block: "center" })); ticked = true; break; }
+  }
+  check(ticked, "a page break inside a paragraph is marked in the text");
+  const sides = await page.$$eval(".page-side", (els) => els.map((e) => e.classList.contains("left") ? "L" : "R").join(""));
+  check(/LR|RL/.test(sides), `editor shows left/right page bands (${sides})`);
+  await shot("9-page-break-markers");
 } finally {
   await browser.disconnect();
   proc.kill();
+}
+
+function fs_exists(p) {
+  return !!p && fs.existsSync(p);
 }

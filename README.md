@@ -14,14 +14,42 @@ repository's **Actions** tab, pick the latest green "Windows app" run, and downl
 
 ## The desktop app (`app/`)
 
-- Open a Word manuscript (button, Ctrl+O, drag and drop, or "Open with").
-- Sidebar: edit title, subtitle and author; pick a style; jump to any chapter.
-- Live preview of the printed book as facing pages, or of the ebook on a phone-sized screen.
-- Trim size picker, zoom, Export PDF (Ctrl+P) and Export EPUB (Ctrl+E).
-- PDF export uses the app's own Chromium, so no browser needs to be installed.
+Three panels, left to right:
+
+- **Sidebar** with three tabs.
+  - *Book*: title, subtitle, author, publisher and logo, language, ISBNs, copyright line;
+    the project file (Save, Save as, Open project); print settings: every Amazon KDP trim
+    size (17, grouped, with cm and hardcover availability), type size, line spacing,
+    margins with a KDP minimum-margin check; chapter openings (all right, next page,
+    first right then next, all left, alternate) and automatic numbering.
+  - *Contents*: the navigator. Front matter, body and back matter as collapsible
+    groups; volumes, parts and chapters nested; subheadings under chapters. Hover an
+    entry for up/down (reorder) and left/right (outdent/indent: nest a chapter inside
+    the part above it) arrows, and a settings button: type, title, subtitle, placement,
+    numbering, include in contents, start page, picture/bleed/spread for image pages,
+    delete. "+" adds pages to each group.
+  - *Styles*: a template library (Harbour, Meridian, Linden, Ashby, Fieldbook);
+    "Customise" makes your own copy (fonts, chapter heading, scene break, drop cap,
+    small-caps lead-in, paragraph style, running heads, page numbers). Components
+    (chapter headings and scene breaks) can be duplicated and edited and are reusable
+    across templates. Custom templates are saved in the user's library and inside the
+    book's project file.
+- **Manuscript editor** (one section at a time) with a formatting toolbar: paragraph
+  styles (body, headings, block quotation, verse, signature, attribution), bold, italic,
+  underline, strikethrough, small caps, superscript, subscript, centre/right, lists,
+  scene break, page break, footnotes, pictures with captions, tables, links, undo/redo.
+  Typing gets typographic quotes and dashes.
+- **Live preview**: one print page at a time by default, with a soft spine shadow on
+  the inside edge and a "Left page / Right page" label; two-page spreads; or the ebook.
+  It follows the caret, refreshes after a pause in typing, and clicking a paragraph in
+  the preview jumps the editor there.
+
+Projects are saved as `.wao` files (book, pictures and settings in one file); the Word
+manuscript is never changed. Export PDF (Ctrl+P) and EPUB (Ctrl+E) as before.
 
 Develop: `npm run app` (build and launch). Package: `npm run dist:win` (or `dist:mac`,
-`dist:linux`). Smoke test: `xvfb-run node scripts/smoke-app.mjs samples/features.docx out/smoke`.
+`dist:linux`). Smoke test (drives all three panels and both exports):
+`xvfb-run node scripts/smoke-app.mjs samples/the-salt-road-styled.docx out/smoke`.
 
 ## The engine
 
@@ -43,7 +71,7 @@ DOCX ──► book model ──► HTML renderer ──┬─► print PDF  (Pa
   ellipses.
 - **Book model** (`src/model/types.ts`): format-independent; already has places for
   footnotes, tables, images, index terms and front/back matter.
-- **Print PDF** (`src/export/pdf.ts`): trim sizes 5×8, 5.25×8, 5.5×8.5, 6×9 in;
+- **Print PDF** (`src/export/pdf.ts`): all 17 Amazon KDP trim sizes (`src/export/trims.ts`);
   mirrored margins with gutter; running heads (author / title / chapter); page
   numbers starting at 1 with the first body page; chapter openers without heads;
   chapters on right-hand pages (per style); footnotes at the page foot; fonts
@@ -79,8 +107,8 @@ in both styles and several trim sizes.
 ## Roadmap
 
 1. ~~Desktop shell with live preview~~ (done in 0.2).
-2. WYSIWYG editor (TipTap/ProseMirror) on the same book model; style picker;
-   chapter list with drag-and-drop; front/back matter templates.
+2. ~~Three-panel editor: navigator, manuscript editor, live preview; templates~~ (done in 0.4).
+   Next: drag-and-drop in the navigator, per-section undo history, picture scene breaks.
 3. Print polish: facing-page balancing, baseline grid, bleed and images, roman
    folios for long front matter, KDP/IngramSpark presets, PDF/X output.
 4. More: endnotes, index generation (model already has index terms), more styles,

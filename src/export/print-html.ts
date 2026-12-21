@@ -12,24 +12,14 @@ import { esc, type RenderContext } from "../render/html.js";
 import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
+import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
+import { bookStart } from "../model/outline.js";
+import { TRIM_SIZES, type TrimSize } from "./trims.js";
 
 const require = createRequire(import.meta.url);
 
-export interface TrimSize {
-  id: string;
-  widthIn: number;
-  heightIn: number;
-  /** Margins in inches: top, bottom, inside (gutter), outside. */
-  margins: { top: number; bottom: number; inside: number; outside: number };
-}
-
-export const TRIM_SIZES: Record<string, TrimSize> = {
-  "5x8": { id: "5x8", widthIn: 5, heightIn: 8, margins: { top: 0.6, bottom: 0.7, inside: 0.75, outside: 0.55 } },
-  "5.25x8": { id: "5.25x8", widthIn: 5.25, heightIn: 8, margins: { top: 0.6, bottom: 0.7, inside: 0.75, outside: 0.55 } },
-  "5.5x8.5": { id: "5.5x8.5", widthIn: 5.5, heightIn: 8.5, margins: { top: 0.65, bottom: 0.75, inside: 0.8, outside: 0.6 } },
-  "6x9": { id: "6x9", widthIn: 6, heightIn: 9, margins: { top: 0.7, bottom: 0.8, inside: 0.85, outside: 0.65 } },
-};
+export { TRIM_SIZES, type TrimSize };
 
 export interface PrintHtmlOptions {
   theme: Theme;
@@ -43,7 +33,8 @@ export interface PrintHtmlOptions {
 /** Write the paged HTML for `input` into opts.dir; returns the path of book.html. */
 export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promise<string> {
   const book = prepareBook(input);
-  const { theme, trim } = opts;
+  const { trim } = opts;
+  const theme = withBookFonts(opts.theme, book);
   const dir = opts.dir;
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });
@@ -53,11 +44,11 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
   fs.copyFileSync(path.join(packageDir("pagedjs"), "dist", "paged.polyfill.js"), path.join(dir, "paged.polyfill.js"));
 
   const hyphenate = await loadHyphenator(book.meta.language);
-  const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [] };
+  const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [], traceBlocks: opts.preview };
 
   let firstBody = true;
-  const sectionsHtml = book.sections.map((s) => {
-    const classes = [sectionClasses(s)];
+  const sectionsHtml = book.sections.map((s, i) => {
+    const classes = [sectionClasses(s, bookStart(book, i))];
     if (s.matter !== "front" && firstBody) { classes.push("lb-first-body"); firstBody = false; }
     const runhead = s.matter === "front" ? "" : `<span class="lb-runhead-src">${esc(runningTitle(s, ctx))}</span>`;
     return `<section id="${s.id}" class="${classes.join(" ")}">${runhead}\n${renderSectionContent(s, ctx)}\n</section>`;
@@ -73,6 +64,7 @@ ${fontFaceCss(theme.fonts, (f) => `fonts/${fontFileName(f)}`)}
 ${baseCss("print")}
 ${theme.css("print")}
 ${pageCss(book, theme, trim)}
+${settingsCss(book)}
 </style>
 ${opts.preview ? `<template id="wao-preview-css">${PREVIEW_CSS}</template>` : ""}
 <script>
@@ -84,12 +76,17 @@ window.PagedConfig = { auto: true, after: () => {
   pages.forEach((p, i) => p.style.setProperty("--lb-folio", i >= start ? '"' + (i - start + 1) + '"' : '""'));
   // On-screen preview styling is added after layout so Paged.js leaves it alone.
   const previewCss = document.getElementById("wao-preview-css");
-  if (previewCss) { const st = document.createElement("style"); st.textContent = previewCss.innerHTML; document.head.appendChild(st); }
+  if (previewCss) {
+    const st = document.createElement("style"); st.textContent = previewCss.innerHTML; document.head.appendChild(st);
+    const sizer = document.createElement("div"); sizer.id = "wao-sizer"; document.body.appendChild(sizer);
+    const q = new URLSearchParams(location.search);
+    window.__waoPreviewSetup(q.get("view"), Number(q.get("page")) || 1, Number(q.get("zoom")) || 1, Number(q.get("strip")) || 0);
+  }
   window.__lbDone = true;
   if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-done", pages: pages.length }, "*");
 } };
 </script>
-${opts.preview ? PREVIEW_SCRIPT : ""}
+${opts.preview ? previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96)) : ""}
 <script src="paged.polyfill.js"></script>
 </head>
 <body>
@@ -101,24 +98,281 @@ ${sectionsHtml}
   return htmlPath;
 }
 
-const PREVIEW_SCRIPT = `<script>
-window.addEventListener("message", (e) => {
-  if (e.data && e.data.type === "wao-zoom") { document.documentElement.style.zoom = String(e.data.zoom); return; }
-  if (!e.data || e.data.type !== "wao-scroll") return;
-  const el = document.getElementById(e.data.id) || document.querySelector('[data-id="' + e.data.id + '"]');
-  (el && el.closest(".pagedjs_page") || el)?.scrollIntoView({ behavior: "smooth", block: "start" });
-});
+/**
+ * On-screen preview (the app's right-hand panel). After Paged.js has laid out every
+ * page, this shows one page at a time (default) or a two-page spread, scaled to fit,
+ * with a soft shadow on the spine side so it is clear whether a page is a left or a
+ * right page. The app drives it with postMessage; it reports the page shown.
+ */
+const previewScript = (pageW: number, pageH: number) => `<script>
+(() => {
+  const W = ${pageW}, H = ${pageH}, GAP = 28, NAV_W = 30;
+  const st = { view: "single", index: 0, zoom: 1, ready: false, pages: [], sectionOfPage: [], strip: 0, thumbs: [] };
+  const post = (m) => { if (window.parent !== window) window.parent.postMessage(m, "*"); };
+  function setup() {
+    st.pages = Array.from(document.querySelectorAll(".pagedjs_page"));
+    const box = document.querySelector(".pagedjs_pages");
+    let cur = "";
+    st.pages.forEach((p) => {
+      const g = document.createElement("div");
+      g.className = "wao-gutter";
+      p.appendChild(g);
+      const starts = p.querySelectorAll("section[id]:not([data-split-from]), section[data-id]:not([data-split-from])");
+      if (starts.length) cur = starts[0].id || starts[0].dataset.id;
+      st.sectionOfPage.push(cur);
+    });
+    for (const where of ["start", "end"]) {
+      const ph = document.createElement("div");
+      ph.className = "wao-placeholder";
+      ph.id = "wao-ph-" + where;
+      where === "start" ? box.prepend(ph) : box.append(ph);
+    }
+    document.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-wb]");
+      if (el) { const [id, i] = el.dataset.wb.split(":"); post({ type: "wao-pick", id, block: Number(i) }); return; }
+      const pg = e.target.closest(".pagedjs_page");
+      if (pg) post({ type: "wao-pick", id: st.sectionOfPage[st.pages.indexOf(pg)], block: -1 });
+    });
+    addEventListener("resize", layout);
+    addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "PageDown") go(1);
+      if (e.key === "ArrowLeft" || e.key === "PageUp") go(-1);
+    });
+    st.ready = true;
+    reportBreaks();
+    buildStrip();
+    buildNav();
+    reportSections();
+    show();
+  }
+  /**
+   * Where every page begins in the manuscript: the section, the top-level block, and
+   * (when a paragraph runs over from the page before) how many characters into it.
+   * The editor draws a faint line there.
+   */
+  function reportBreaks() {
+    const len = (el) => {
+      const c = el.cloneNode(true);
+      c.querySelectorAll(".lb-footnote, .footnote-call, [data-footnote-call], .pagedjs_footnote").forEach((x) => x.remove());
+      return (c.textContent || "").replace(/\u00AD/g, "").length;
+    };
+    const breaks = [];
+    st.pages.forEach((p, i) => {
+      const area = p.querySelector(".pagedjs_page_content") || p;
+      const el = area.querySelector("[data-wb]");
+      if (!el) return;
+      const [id, b] = el.dataset.wb.split(":");
+      let offset = -1;
+      if (el.hasAttribute("data-split-from")) {
+        offset = 0;
+        for (const f of document.querySelectorAll('[data-wb="' + el.dataset.wb + '"]')) { if (f === el) break; offset += len(f); }
+      }
+      breaks.push({ page: i + 1, side: isRight(i) ? "right" : "left", id, block: Number(b), offset });
+    });
+    post({ type: "wao-breaks", breaks });
+  }
+  /** Each section's first page and side, and how many pages it fills (for the navigator's icons). */
+  function reportSections() {
+    const out = {};
+    st.sectionOfPage.forEach((id, i) => {
+      if (!id) return;
+      if (!out[id]) out[id] = { page: i + 1, side: isRight(i) ? "right" : "left", pages: 0 };
+      out[id].pages++;
+    });
+    post({ type: "wao-sections", sections: out });
+  }
+  /**
+   * The page strip along the bottom: a thumbnail of every page, grouped as the book
+   * opens (first page alone on the right, then left/right spreads, a last left page alone).
+   */
+  function buildStrip() {
+    const strip = document.createElement("div");
+    strip.id = "wao-strip";
+    let group = null;
+    st.pages.forEach((p, i) => {
+      const right = isRight(i);
+      // A left page starts a spread; a right page joins it if the spread has only its left page.
+      const ths = group ? group.querySelectorAll(".wao-th") : [];
+      if (!group || !right || ths.length !== 1 || ths[0].classList.contains("wao-th-r")) {
+        group = document.createElement("div");
+        group.className = "wao-th-spread";
+        const label = document.createElement("div");
+        label.className = "wao-th-label";
+        group.appendChild(label);
+        strip.appendChild(group);
+      }
+      const th = document.createElement("div");
+      th.className = "wao-th " + (right ? "wao-th-r" : "wao-th-l");
+      th.title = "Page " + (i + 1) + (right ? " (right)" : " (left)");
+      const clone = p.cloneNode(true);
+      clone.classList.add("wao-on");
+      clone.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+      clone.querySelectorAll("[data-wb]").forEach((x) => x.removeAttribute("data-wb"));
+      th.appendChild(clone);
+      th.addEventListener("click", (e) => { e.stopPropagation(); st.index = i; show(); });
+      group.insertBefore(th, group.lastChild);
+      st.thumbs[i] = th;
+    });
+    strip.querySelectorAll(".wao-th-spread").forEach((g) => {
+      const n = Array.from(g.querySelectorAll(".wao-th")).map((t) => st.thumbs.indexOf(t) + 1);
+      g.lastChild.textContent = n.length > 1 ? n[0] + "\u2013" + n[1] : String(n[0]);
+    });
+    document.body.appendChild(strip);
+    sizeStrip();
+  }
+  /**
+   * Previous/next controls: slim bars down both sides of the page view, and arrows at
+   * both ends of the page strip. Each moves one page (single view) or one spread.
+   */
+  function buildNav() {
+    const chevron = (dir) => '<svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><path d="' + (dir < 0 ? "M9 2 2 10l7 8" : "M3 2l7 8-7 8") + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const make = (id, cls, dir, label) => {
+      const b = document.createElement("button");
+      b.id = id;
+      b.className = cls + (dir < 0 ? " wao-prev" : " wao-next");
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.innerHTML = chevron(dir);
+      b.addEventListener("click", (e) => { e.stopPropagation(); go(dir); });
+      document.body.appendChild(b);
+    };
+    make("wao-nav-prev", "wao-nav", -1, "Previous page or spread (Left arrow)");
+    make("wao-nav-next", "wao-nav", 1, "Next page or spread (Right arrow)");
+    make("wao-sp-prev", "wao-sp", -1, "Previous page or spread");
+    make("wao-sp-next", "wao-sp", 1, "Next page or spread");
+    sizeStrip();
+  }
+  function navState(vis) {
+    const first = vis[0] <= 0, last = vis[vis.length - 1] >= st.pages.length - 1;
+    for (const id of ["wao-nav-prev", "wao-sp-prev"]) { const b = document.getElementById(id); if (b) b.disabled = first; }
+    for (const id of ["wao-nav-next", "wao-sp-next"]) { const b = document.getElementById(id); if (b) b.disabled = last; }
+  }
+  function sizeStrip() {
+    const strip = document.getElementById("wao-strip");
+    if (!strip) return;
+    strip.style.height = st.strip + "px";
+    strip.style.display = st.strip > 0 ? "flex" : "none";
+    document.documentElement.style.setProperty("--wao-strip", st.strip + "px");
+    for (const id of ["wao-sp-prev", "wao-sp-next"]) { const b = document.getElementById(id); if (b) b.style.display = st.strip > 0 ? "" : "none"; }
+    // Room for the top padding, the page-number label and a horizontal scrollbar.
+    const s = Math.max(0.02, (st.strip - 8 - 20 - 16) / H);
+    strip.style.setProperty("--th-w", W * s + "px");
+    strip.style.setProperty("--th-h", H * s + "px");
+    strip.style.setProperty("--th-s", String(s));
+  }
+  function markStrip(vis) {
+    st.thumbs.forEach((t, i) => {
+      t.classList.toggle("wao-th-on", vis.includes(i));
+      t.classList.toggle("wao-th-current", i === st.index && st.view === "single");
+    });
+    const cur = st.thumbs[vis[0]];
+    if (cur && st.strip > 0) {
+      const strip = document.getElementById("wao-strip");
+      const g = cur.parentElement;
+      if (g.offsetLeft < strip.scrollLeft || g.offsetLeft + g.offsetWidth > strip.scrollLeft + strip.clientWidth)
+        strip.scrollTo({ left: g.offsetLeft - strip.clientWidth / 2 + g.offsetWidth / 2, behavior: "smooth" });
+    }
+  }
+  const isRight = (i) => st.pages[i] && st.pages[i].classList.contains("pagedjs_right_page");
+  /** Pages visible for the current index: a spread pairs each left page with the right page after it. */
+  function visible() {
+    const i = st.index;
+    if (st.view === "single") return [i];
+    if (isRight(i)) return i > 0 && !isRight(i - 1) ? [i - 1, i] : [i];
+    return i + 1 < st.pages.length && isRight(i + 1) ? [i, i + 1] : [i];
+  }
+  function show() {
+    if (!st.ready) return;
+    const vis = visible();
+    st.pages.forEach((p, i) => p.classList.toggle("wao-on", vis.includes(i)));
+    const lone = st.view === "spread" && vis.length === 1;
+    document.getElementById("wao-ph-start").classList.toggle("wao-on", lone && isRight(vis[0]));
+    document.getElementById("wao-ph-end").classList.toggle("wao-on", lone && !isRight(vis[0]));
+    document.body.dataset.view = st.view;
+    markStrip(vis);
+    navState(vis);
+    layout();
+    const i = st.index;
+    post({ type: "wao-page", page: i + 1, total: st.pages.length, side: isRight(i) ? "right" : "left",
+      shown: vis.map((v) => v + 1), view: st.view, section: st.sectionOfPage[i] });
+  }
+  function layout() {
+    const box = document.querySelector(".pagedjs_pages");
+    if (!box) return;
+    const cw = st.view === "spread" ? 2 * W : W;
+    const vh = innerHeight - st.strip;
+    const fit = Math.min((innerWidth - 2 * GAP - 2 * NAV_W) / cw, (vh - 2 * GAP) / H);
+    const s = Math.max(0.1, fit * st.zoom);
+    box.style.transform = "scale(" + s + ")";
+    box.style.left = Math.max(GAP, (innerWidth - cw * s) / 2) + "px";
+    box.style.top = Math.max(GAP, (vh - H * s) / 2) + "px";
+    const sizer = document.getElementById("wao-sizer");
+    sizer.style.width = (cw * s + 2 * GAP) + "px";
+    sizer.style.height = (H * s + 2 * GAP + st.strip) + "px";
+    post({ type: "wao-scale", scale: s, fit });
+  }
+  function go(delta) {
+    if (!st.ready) return;
+    if (st.view === "spread") {
+      const vis = visible();
+      const next = delta > 0 ? vis[vis.length - 1] + 1 : vis[0] - 1;
+      if (next < 0 || next >= st.pages.length) return;
+      st.index = next;
+    } else st.index = Math.max(0, Math.min(st.pages.length - 1, st.index + delta));
+    show();
+  }
+  function pageOf(el) { const p = el && el.closest(".pagedjs_page"); return p ? st.pages.indexOf(p) : -1; }
+  window.addEventListener("message", (e) => {
+    const d = e.data || {};
+    if (d.type === "wao-zoom") { st.zoom = d.zoom; layout(); }
+    else if (d.type === "wao-strip") { st.strip = d.height; sizeStrip(); layout(); }
+    else if (d.type === "wao-view") { st.view = d.view; show(); }
+    else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
+    else if (d.type === "wao-reveal" || d.type === "wao-scroll") {
+      let el = d.block >= 0 ? document.querySelector('[data-wb="' + d.id + ':' + d.block + '"]') : null;
+      if (!el) el = document.getElementById(d.id) || document.querySelector('[data-id="' + d.id + '"]');
+      const i = pageOf(el);
+      if (i >= 0 && !visible().includes(i)) { st.index = i; show(); }
+      else if (i >= 0 && d.force) { st.index = i; show(); }
+    }
+  });
+  window.__waoPreviewSetup = (view, page, zoom, strip) => { st.view = view || "single"; st.zoom = zoom || 1; st.strip = strip || 0; st.index = Math.max(0, (page || 1) - 1); setup(); if (st.index >= st.pages.length) { st.index = st.pages.length - 1; show(); } };
+})();
 </script>`;
 
-/** On-screen preview: pages on a grey desk, laid out as facing spreads (first page on the right). */
+/** On-screen preview styling, added after layout so Paged.js leaves it alone. */
 const PREVIEW_CSS = `
 @media screen {
-  html, body { background: #d9d6cf; }
-  body { margin: 0; }
-  .pagedjs_pages { display: flex; flex-wrap: wrap; justify-content: center; width: calc(var(--pagedjs-width) * 2 + 2px); margin: 24px auto; }
-  .pagedjs_page { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.25); margin-bottom: 24px; }
-  .pagedjs_first_page { margin-left: calc(var(--pagedjs-width) + 2px); }
-  .pagedjs_left_page { margin-right: 2px; }
+  html, body { background: #d9d6cf; margin: 0; }
+  body { position: relative; overflow: auto; }
+  #wao-sizer { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .pagedjs_pages { position: absolute; display: flex; align-items: flex-start; transform-origin: 0 0; }
+  .pagedjs_page { display: none; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.22), 0 8px 24px rgba(0,0,0,0.08); position: relative; margin: 0 !important; cursor: text; }
+  .pagedjs_page.wao-on { display: block; }
+  .wao-placeholder { display: none; width: var(--pagedjs-width); height: var(--pagedjs-height); }
+  .wao-placeholder.wao-on { display: block; }
+  /* The spine: a soft shadow on the inside edge, and a faint fold line. */
+  .wao-gutter { position: absolute; top: 0; bottom: 0; width: 9%; pointer-events: none; z-index: 10; }
+  .pagedjs_right_page .wao-gutter { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-left: 1px solid rgba(60,45,20,0.14); }
+  .pagedjs_left_page .wao-gutter { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-right: 1px solid rgba(60,45,20,0.14); }
+  [data-wb].wao-hl { background: rgba(164,72,47,0.10); }
+  /* Page strip (thumbnails of every spread) */
+  .wao-nav { position: fixed; top: 0; bottom: var(--wao-strip, 0px); width: 34px; z-index: 15; border: 0; padding: 0; margin: 0; background: transparent; color: rgba(60,56,48,0.38); cursor: pointer; display: grid; place-items: center; transition: background 0.15s, color 0.15s; }
+  .wao-nav.wao-prev { left: 0; } .wao-nav.wao-next { right: 0; }
+  .wao-nav:hover:not(:disabled) { background: rgba(60,56,48,0.07); color: #a4482f; }
+  .wao-nav:disabled { color: rgba(60,56,48,0.12); cursor: default; }
+  .wao-sp { position: fixed; bottom: 0; height: var(--wao-strip, 0px); width: 28px; z-index: 25; border: 0; padding: 0 0 16px; margin: 0; background: #c6c1b6; color: #5d5a52; cursor: pointer; display: grid; place-items: center; box-sizing: border-box; border-top: 1px solid #bdb7aa; }
+  .wao-sp.wao-prev { left: 0; border-right: 1px solid #b4ad9f; } .wao-sp.wao-next { right: 0; border-left: 1px solid #b4ad9f; }
+  .wao-sp:hover:not(:disabled) { background: #b9b3a6; color: #a4482f; }
+  .wao-sp:disabled { color: #a9a396; cursor: default; }
+  #wao-strip { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 8px 40px 0; overflow-x: auto; overflow-y: hidden; background: #cfcbc2; border-top: 1px solid #bdb7aa; box-sizing: border-box; z-index: 20; }
+  .wao-th-spread { display: grid; grid-auto-flow: column; position: relative; padding-bottom: 18px; flex: none; }
+  .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
+  .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+  .wao-th .pagedjs_page { transform: scale(var(--th-s)); transform-origin: 0 0; pointer-events: none; box-shadow: none; display: block !important; }
+  .wao-th.wao-th-on { outline: 2px solid #a4482f; outline-offset: 1px; z-index: 1; }
+  .wao-th.wao-th-current::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #a4482f; }
+  .wao-th-spread:has(.wao-th-on) .wao-th-label { color: #a4482f; font-weight: 600; }
 }`;
 
 function cssString(s: string) {
@@ -135,7 +389,7 @@ export function bookHasBleed(book: Book): boolean {
 
 /** CSS Paged Media rules: page size, mirrored margins, running heads, folios, openers, start pages, image pages. */
 function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
-  const m = trim.margins;
+  const m = book.settings?.margins ?? trim.margins;
   const rh = theme.runningHeads;
   const headContent = (what: string) =>
     what === "author" ? cssString(book.meta.author) : what === "title" ? cssString(book.meta.title) : what === "chapter" ? "string(chapter)" : "none";
@@ -180,7 +434,7 @@ function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
 
 .pagedjs_margin-top-center .pagedjs_margin-content { ${runheadCss(theme)} }
 
-html { font-size: ${theme.bodySize(trim.widthIn)}pt; }
+html { font-size: ${book.settings?.fontSize ?? theme.bodySize(trim.widthIn)}pt; }
 body { font-size: 1rem; }
 section.lb-front { page: front; }
 section.lb-chapter, section.lb-uncategorized.lb-body, section.lb-back { page: opener; }
@@ -210,6 +464,14 @@ section.lb-first-body { counter-reset: page 1; } /* keeps contents page numbers 
 .lb-footnote::footnote-call { content: counter(footnote); font-size: 0.65em; vertical-align: super; line-height: 0; }
 .lb-footnote::footnote-marker { content: counter(footnote) ". "; }
 @page { @footnote { border-top: 0.4pt solid; padding-top: 0.5em; margin-top: 0.8em; } }
+`;
+}
+
+/** The author's choices in the app: line spacing and which page each section opens on. */
+function settingsCss(book: Book): string {
+  if (!book.settings) return "";
+  return `
+${book.settings.lineHeight ? `body { line-height: ${book.settings.lineHeight}; }` : ""}
 `;
 }
 

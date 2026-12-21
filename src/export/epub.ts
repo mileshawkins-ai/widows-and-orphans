@@ -7,8 +7,10 @@ import fs from "node:fs";
 import JSZip from "jszip";
 import type { Book, Section } from "../model/types.js";
 import { esc, type RenderContext } from "../render/html.js";
+import { sectionDepths } from "../model/outline.js";
 import { prepareBook, renderSectionContent, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
+import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 
 export interface EpubOptions {
@@ -36,7 +38,7 @@ const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }
 
 export async function exportEpub(input: Book, opts: EpubOptions): Promise<Uint8Array> {
   const book = prepareBook(input);
-  const { theme } = opts;
+  const theme = withBookFonts(opts.theme, book);
   const embed = opts.embedFonts !== false;
   const lang = book.meta.language;
   const ctx: RenderContext = { book, theme, target: "epub", notes: [] };
@@ -160,23 +162,17 @@ function tocLabel(s: Section, theme: Theme): string {
 }
 
 function navDoc(book: Book, theme: Theme, items: Section[], firstBody: Section | undefined, heading: string): string {
-  // Nest chapters under their part, as readers show it.
+  // Nest sections as the outline does (chapters inside parts, parts inside volumes), as readers show it.
+  const depths = sectionDepths(book.sections);
   const lis: string[] = [];
-  let openPart = false;
+  let level = -1;
   for (const s of items) {
-    const a = `<a href="${s.id}.xhtml">${esc(tocLabel(s, theme))}</a>`;
-    if (s.kind === "part" || s.kind === "volume") {
-      if (openPart) lis.push(`</ol></li>`);
-      lis.push(`<li class="lb-toc-part">${a}<ol>`);
-      openPart = true;
-    } else if ((s.kind === "chapter" || s.kind === "uncategorized" || s.kind === "full-page-image") && openPart) {
-      lis.push(`<li class="lb-toc-chapter">${a}</li>`);
-    } else {
-      if (openPart) { lis.push(`</ol></li>`); openPart = false; }
-      lis.push(`<li class="lb-toc-${s.kind}">${a}</li>`);
-    }
+    const target = Math.min(depths[book.sections.indexOf(s)], level + 1);
+    if (target > level) { if (level >= 0) lis.push("<ol>"); level = target; }
+    else { lis.push("</li>"); while (level > target) { lis.push("</ol></li>"); level--; } }
+    lis.push(`<li class="lb-toc-${s.kind === "volume" ? "part" : s.kind}"><a href="${s.id}.xhtml">${esc(tocLabel(s, theme))}</a>`);
   }
-  if (openPart) lis.push(`</ol></li>`);
+  if (level >= 0) { lis.push("</li>"); while (level > 0) { lis.push("</ol></li>"); level--; } }
   const titlePage = book.sections.find((s) => s.kind === "title-page");
   return xhtml(book.meta.language, heading, `<body class="lb-front" epub:type="frontmatter">
 <section class="lb-section lb-toc lb-front">

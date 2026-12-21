@@ -18,6 +18,8 @@ export interface Book {
   assets: Record<string, Asset>;
   /** Set once generated front matter (title page, copyright, contents) has been added. */
   prepared?: boolean;
+  /** Layout choices made in the app (style, trim, type size, chapter openings...). */
+  settings?: BookSettings;
 }
 
 export interface BookMeta {
@@ -30,6 +32,10 @@ export interface BookMeta {
   rights?: string;
   description?: string;
   date?: string; // ISO date
+  /** Asset id of the publisher's logo, shown on the title page. */
+  publisherLogo?: string;
+  /** ISBN of the ebook edition, when it differs from the print identifier. */
+  ebookIsbn?: string;
 }
 
 /** Where a section lives in the book; drives page numbering, running heads and EPUB landmarks. */
@@ -95,11 +101,42 @@ export interface Section {
   subtitle?: string;
   /** Show in table of contents / EPUB nav. */
   inToc: boolean;
-  /** Which page the section starts on in print. Missing = defaultStart(kind). */
+  /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
+  /**
+   * Nesting level in the outline (0 = top). A section at depth n belongs to the
+   * nearest earlier section at depth n-1, e.g. a chapter inside a part.
+   * When absent it is inferred (see src/model/outline.ts).
+   */
+  depth?: number;
+  /** Counted in chapter (or part) numbering. Default: true when the section has a label. */
+  numbered?: boolean;
   /** For full-page-image sections. */
   image?: SectionImage;
   blocks: Block[];
+}
+
+/** Book-wide rule for which page chapters open on. */
+export type ChapterStartRule = "right" | "left" | "either" | "first-right" | "alternate";
+
+export interface BookSettings {
+  /** Book style (template) id. */
+  style: string;
+  /** Trim size id, e.g. "6x9" (see src/export/trims.ts). */
+  trim: string;
+  /** Body type size in pt; undefined = the style's size for this trim. */
+  fontSize?: number;
+  /** Line spacing as a multiple of the type size; undefined = the style's. */
+  lineHeight?: number;
+  chapterStart: ChapterStartRule;
+  /** Margins in inches; undefined = the trim size's defaults. */
+  margins?: { top: number; bottom: number; inside: number; outside: number };
+  /** Renumber chapters, parts and volumes in reading order. */
+  autoNumber: boolean;
+  /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */
+  template?: unknown;
+  /** Custom text styles used in this book (made in the editor's style menu). */
+  textStyles?: TextStyle[];
 }
 
 export interface SectionImage {
@@ -124,18 +161,59 @@ export type Block =
   | Figure
   | PageBreak;
 
-export interface Paragraph {
+/**
+ * Formatting that adds to a block's style rather than replacing it: a paragraph can
+ * be body text, justified, indented both sides and in a custom style all at once.
+ */
+export interface BlockFormat {
+  align?: "left" | "center" | "right" | "justify";
+  /** Left indent in steps (about 2em each). */
+  indent?: 1 | 2 | 3 | 4;
+  /** Right indent in steps. */
+  indentRight?: 1 | 2 | 3 | 4;
+  /** A custom text style (see TextStyle), by id. */
+  textStyle?: string;
+}
+
+export interface Paragraph extends BlockFormat {
   type: "paragraph";
   content: Inline[];
-  /** Semantic role; styles decide the look. */
+  /** Semantic role; styles decide the look. ("centered"/"right" are older files' alignment.) */
   role?: "body" | "first" | "centered" | "right" | "signature" | "attribution";
 }
 
-export interface Heading {
+export interface Heading extends BlockFormat {
   type: "heading";
-  /** 2..4: level 1 is reserved for section (chapter) titles. */
+  /** 2..4: level 1 is reserved for section (chapter) titles. Shown as Subheading 1..3. */
   level: 2 | 3 | 4;
   content: Inline[];
+}
+
+/** What a custom text style builds on. */
+export type TextStyleBase = "body" | "h2" | "h3" | "h4" | "quote" | "verse";
+
+/** A custom text style ("component") made in the editor's style menu; travels with the book. */
+export interface TextStyle {
+  id: string;
+  name: string;
+  base: TextStyleBase;
+  font: "body" | "heading";
+  /** Size relative to body text. */
+  size: number;
+  bold: boolean;
+  italic: boolean;
+  smallCaps: boolean;
+  /** Spaced capitals. */
+  caps: boolean;
+  align?: "left" | "center" | "right" | "justify";
+  /** Space above and below in lines (em). */
+  spaceAbove: number;
+  spaceBelow: number;
+  /** Indents from the left and right margins (em); missing = none. */
+  indentLeft?: number;
+  indentRight?: number;
+  /** First-line indent (em); missing = as the book style. */
+  firstLine?: number;
 }
 
 export interface SceneBreak {
@@ -144,11 +222,13 @@ export interface SceneBreak {
 
 export interface BlockQuote {
   type: "blockquote";
+  textStyle?: string;
   blocks: Block[];
 }
 
 export interface Verse {
   type: "verse";
+  textStyle?: string;
   lines: Inline[][];
 }
 
@@ -185,7 +265,7 @@ export interface PageBreak {
 
 export type Inline = Text | FootnoteRef | LineBreak | IndexTerm;
 
-export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike";
+export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike" | "sans" | "mono";
 
 export interface Text {
   type: "text";

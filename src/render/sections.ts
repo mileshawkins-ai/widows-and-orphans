@@ -3,6 +3,7 @@
  * (title page, copyright page, table of contents).
  */
 import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
+import { renumber, sectionDepths } from "../model/outline.js";
 import { esc, renderBlocks, renderInlines, renderNoteAsides, sectionTocTitle, type RenderContext } from "./html.js";
 
 /**
@@ -29,17 +30,9 @@ export function prepareBook(book: Book): Book {
     ordered.push(...front.filter((s) => !placed.has(s) && s.kind !== "toc"));
     sections = [...ordered, ...rest];
   }
-  // Sequential numbering. Unlabelled prologue/epilogue/interlude chapters stay unnumbered.
-  let chapter = 0, part = 0, volume = 0;
-  sections = sections.map((s) => {
-    if (s.kind === "chapter") {
-      const standalone = !s.label && /^(prologue|epilogue|interlude)\b/i.test(s.title ?? "");
-      return standalone ? s : { ...s, label: String(++chapter) };
-    }
-    if (s.kind === "part") return { ...s, label: String(++part) };
-    if (s.kind === "volume") return { ...s, label: String(++volume) };
-    return s;
-  });
+  // Sequential numbering (unless the author turned it off in the app).
+  // Unlabelled prologue/epilogue/interlude chapters stay unnumbered.
+  if (book.settings?.autoNumber !== false) sections = renumber(sections);
   return { ...book, sections, prepared: true };
 }
 
@@ -49,14 +42,15 @@ export function effectiveStart(s: Section): StartPage {
   return s.start ?? defaultStart(s.kind);
 }
 
-export function sectionClasses(s: Section): string {
+export function sectionClasses(s: Section, start: StartPage = effectiveStart(s)): string {
   const edge = s.kind === "full-page-image" && (s.image?.bleed || s.image?.spread) ? " lb-edge" : "";
-  return `lb-section lb-${s.kind} lb-${s.matter} lb-start-${effectiveStart(s)}${edge}`;
+  return `lb-section lb-${s.kind} lb-${s.matter} lb-start-${start}${edge}`;
 }
 
 /** Inner HTML for one section (without the outer <section> element). */
 export function renderSectionContent(s: Section, ctx: RenderContext): string {
   ctx.notes = [];
+  ctx.trace = ctx.traceBlocks ? s.id : undefined;
   const { book, theme } = ctx;
   switch (s.kind) {
     case "title-page":
@@ -64,6 +58,9 @@ export function renderSectionContent(s: Section, ctx: RenderContext): string {
         `<h1 class="lb-book-title">${esc(book.meta.title)}</h1>`,
         book.meta.subtitle ? `<p class="lb-book-subtitle">${esc(book.meta.subtitle)}</p>` : "",
         `<p class="lb-book-author">${esc(book.meta.author)}</p>`,
+        book.meta.publisherLogo && book.assets[book.meta.publisherLogo]
+          ? `<p class="lb-book-logo"><img src="images/${esc(book.assets[book.meta.publisherLogo].fileName)}" alt="${esc(book.meta.publisher ?? "Publisher")}"/></p>`
+          : "",
         book.meta.publisher ? `<p class="lb-book-publisher">${esc(book.meta.publisher)}</p>` : "",
       ].join("\n");
     case "copyright": {
@@ -78,17 +75,25 @@ ${isbn ? `<p>ISBN ${esc(isbn)}</p>` : ""}
 </div>`;
     }
     case "toc": {
-      const items = book.sections.filter((x) => x.inToc && x.kind !== "title-page");
-      const li = items.map((x) => {
+      const depths = sectionDepths(book.sections);
+      const items = book.sections.map((x, i) => ({ x, d: depths[i] })).filter(({ x }) => x.inToc && x.kind !== "title-page" && x.kind !== "toc");
+      // Nested lists follow the outline: chapters inside parts, parts inside volumes.
+      let html = "";
+      let level = -1;
+      for (const { x, d } of items) {
+        const target = Math.min(d, level + 1);
+        if (target > level) { html += "<ol" + (level < 0 ? ' class="lb-toc"' : "") + ">"; level = target; }
+        else { html += "</li>"; while (level > target) { html += "</ol></li>"; level--; } }
         const label = theme.formatLabel(x);
         // Chapters list their title (or their label when untitled); parts show both.
         const text = x.kind === "part" || x.kind === "volume"
           ? `<span class="lb-toc-label">${esc(label)}</span>${x.title ? `<span class="lb-toc-sep">: </span><span class="lb-toc-title">${esc(x.title)}</span>` : ""}`
           : `<span class="lb-toc-title">${esc(x.title || label)}</span>`;
         const href = ctx.target === "epub" ? `${x.id}.xhtml` : `#${x.id}`;
-        return `<li class="lb-toc-${x.kind === "volume" ? "part" : x.kind}"><a href="${href}">${text}</a></li>`;
-      });
-      return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n<ol class="lb-toc">\n${li.join("\n")}\n</ol>`;
+        html += `\n<li class="lb-toc-${x.kind}"><a href="${href}">${text}</a>`;
+      }
+      if (level >= 0) { html += "</li>"; while (level > 0) { html += "</ol></li>"; level--; } html += "</ol>"; }
+      return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n${html}`;
     }
     case "half-title":
       return `<h1 class="lb-half-title">${esc(book.meta.title)}</h1>`;
