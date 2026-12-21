@@ -72,6 +72,13 @@ export interface TemplateSpec {
   /** Indented paragraphs (fiction) or spaced block paragraphs (non-fiction). */
   paragraphs: "indented" | "spaced";
   runningHeads: { verso: RunningHeadContent; recto: RunningHeadContent; folio: "bottom-center" | "top-outside" };
+  /** Pictures in the text; missing = the base style's look (no border, italic centred caption, full width). */
+  images?: {
+    border: "none" | "hairline" | "frame";
+    caption: "italic" | "small-caps" | "plain-left";
+    /** Largest width, as a percentage of the text block. */
+    width: 100 | 75 | 50;
+  };
 }
 
 // ---------------------------------------------------------------- built-in components

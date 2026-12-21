@@ -24,6 +24,7 @@ function initTabs() {
     tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === id)));
     document.querySelectorAll<HTMLElement>(".tab-panel").forEach((p) => { p.hidden = p.id !== id; });
     localStorage.setItem("tab", id);
+    emit("tab", id);
   };
   tabs.forEach((t) => { t.onclick = () => show(t.dataset.tab!); });
   show(localStorage.getItem("tab") ?? "contents-tab");

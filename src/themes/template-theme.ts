@@ -116,6 +116,14 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     if (spec.paragraphs !== def.paragraphs && spec.paragraphs === "spaced") {
       parts.push(`.lb-body p { text-indent: 0; } .lb-body p + p { margin-top: 0.55em; }`);
     }
+    if (spec.images) {
+      const im = spec.images;
+      if (im.border === "hairline") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; }`);
+      if (im.border === "frame") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; padding: 0.35em; background: #fff; }`);
+      if (im.caption === "small-caps") parts.push(`figure.lb-figure figcaption { font-style: normal; font-variant: small-caps; letter-spacing: 0.05em; text-align: center; }`);
+      if (im.caption === "plain-left") parts.push(`figure.lb-figure figcaption { font-style: normal; text-align: left; }`);
+      if (im.width !== 100) parts.push(`figure.lb-figure img { max-width: ${im.width}%; }`);
+    }
     if (sceneChanged) parts.push(`.lb-glyph-break { letter-spacing: 0.3em; } .lb-blank-break { display: inline-block; height: 0.6em; }`);
     return parts.join("\n");
   };

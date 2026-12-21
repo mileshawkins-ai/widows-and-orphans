@@ -258,23 +258,35 @@ try {
   check(await page.$eval(".tip", (t) => !t.hidden && t.textContent.length > 10), "hovering an (i) icon shows its explanation");
   await shot("6-book-tab");
 
-  // Styles tab: customise a template and change its heading component.
+  // Styles tab: the middle panel becomes the style designer; the preview stays on the right.
   await page.click('#tabs [data-tab="styles-tab"]');
+  check(await page.$eval("#style-designer", (e) => !e.hidden && e.offsetHeight > 200) && await page.$eval("#editor-scroll", (e) => e.offsetHeight === 0), "Styles opens the designer in the middle panel");
   done = nextLayout();
-  await page.evaluate(() => [...document.querySelectorAll(".tpl-card")].find((c) => c.textContent.includes("Linden")).click());
+  await page.evaluate(() => [...document.querySelectorAll("#style-designer .tpl-card")].find((c) => c.textContent.includes("Linden")).click());
   console.log("pages in Linden:", await done);
   await idle();
+  const tile = (secId, label) => page.evaluate((s, l) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((t) => t.querySelector(".sd-tile-label").textContent.trim() === l).click(), secId, label);
   done = nextLayout();
-  await page.evaluate(() => [...document.querySelectorAll(".tpl-card")].find((c) => c.textContent.includes("Meridian")).querySelector("button").click());
+  await tile("opening", "3 lines");
   await done; await idle();
-  check(await page.$(".editor-fs"), "Customise opens the template editor");
+  check(/my version/.test(await page.$eval("#style-designer .tpl-card.selected", (c) => c.textContent)), "changing a built-in template makes the user's own copy");
   done = nextLayout();
-  await page.evaluate(() => { const sel = [...document.querySelectorAll(".editor-fs select")].find((s) => [...s.options].some((o) => o.value === "left-modern")); sel.value = "left-modern"; sel.dispatchEvent(new Event("change")); });
+  await tile("headings", "Flush left, modern");
   await done; await idle();
-  await shot("7-styles-tab-custom-template");
+  done = nextLayout();
+  await tile("images", "Frame");
+  await done; await idle();
+  check(await page.$eval('#sd-images .sd-tile.on .sd-tile-label', (e) => e.textContent) === "Frame", "picture border option applies");
+  check((await page.$$("#styles-tab .so-item")).length >= 7, "the sidebar shows an outline of the design");
+  await page.evaluate(() => document.querySelector("#styles-tab .so-item:nth-child(1)")); 
+  await page.evaluate(() => document.getElementById("style-designer").scrollTo(0, 0));
+  await shot("7-style-designer");
+  await page.evaluate(() => document.getElementById("sd-headings").scrollIntoView());
+  await shot("7b-style-designer-headings");
+  await page.click('#tabs [data-tab="contents-tab"]');
+  check(await page.$eval("#editor-scroll", (e) => e.offsetHeight > 200), "leaving Styles brings the manuscript back");
 
   // Save the project, then export.
-  await page.click('#tabs [data-tab="contents-tab"]');
   const saved = await page.evaluate(() => window.wao.saveProject(false));
   check(saved.ok && saved.value.saved && fs_exists(saved.value.path), "project saves");
   await page.click("#export-menu");

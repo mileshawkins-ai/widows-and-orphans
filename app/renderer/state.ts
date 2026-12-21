@@ -46,6 +46,8 @@ type Events = {
   pages: [];
   /** A print layout reported where each section falls. */
   layout: [];
+  /** A sidebar tab was opened (its panel id). */
+  tab: [id: string];
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
