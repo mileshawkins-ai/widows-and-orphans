@@ -195,7 +195,11 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
     case "heading":
       return `<h${b.level} class="${[`lb-h${b.level}`, ...formatClasses(b)].join(" ")}">${renderInlines(b.content, ctx)}</h${b.level}>`;
     case "scene-break":
-      return `<div class="lb-scene-break" role="separator" aria-label="Scene break">${ctx.theme.sceneBreak(ctx.target)}</div>`;
+      return b.plain
+        ? `<div class="lb-scene-break lb-scene-plain" role="separator" aria-label="Scene break"></div>`
+        : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${ctx.theme.sceneBreak(ctx.target)}</div>`;
+    case "divider":
+      return `<hr class="lb-divider" />`;
     case "blockquote":
       return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
     case "verse":

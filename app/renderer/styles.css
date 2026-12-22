@@ -812,3 +812,25 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .manuscript .tblock .tb-spacer-grip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 20px; height: 16px; display: grid; place-items: center; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px #4c9bff; color: #4c9bff; cursor: ns-resize; opacity: 0; }
 .manuscript .tblock .tb-spacer:hover .tb-spacer-grip, .manuscript .tblock.tb-resizing .tb-spacer-grip { opacity: 1; }
 .manuscript .tblock .tb-spacer-grip[data-v]::after { content: attr(data-v); position: absolute; left: calc(100% + 6px); font: 10px "Segoe UI", system-ui, sans-serif; color: #4c9bff; white-space: nowrap; }
+
+/* Line divider in the editor, and a blank scene break. */
+.manuscript .ed-divider { padding: 8px 0; cursor: default; }
+.manuscript .ed-divider hr { margin: 0; border: 0; border-top: 1px solid #b9b2a4; }
+.manuscript .ed-divider.ProseMirror-selectednode hr { border-top-color: #4c9bff; }
+.manuscript .scene-break.plain span { font: 10px "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #b0a796; }
+
+/* The active block's spacer gets the blue brackets; + and - step its size. */
+.manuscript .tblock.tb-active .tb-spacer { --c: #4c9bff; border-left: 1px solid var(--c); border-right: 1px solid var(--c); }
+.manuscript .tblock .tb-step { position: absolute; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #e3efff; color: #4c9bff; opacity: 0; cursor: pointer; }
+.manuscript .tblock .tb-step.minus { left: calc(50% - 32px); }
+.manuscript .tblock .tb-step.plus { left: calc(50% + 16px); }
+.manuscript .tblock .tb-spacer:hover .tb-step, .manuscript .tblock.tb-active .tb-spacer .tb-step { opacity: 1; }
+.manuscript .tblock .tb-step:hover { background: #4c9bff; color: #fff; }
+/* Light blue plus at the bracket's top and bottom corners of the selected block. */
+.manuscript .tblock .tb-add { position: absolute; left: -19px; width: 16px; height: 16px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #e3efff; color: #4c9bff; opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 0.12s; }
+.manuscript .tblock .tb-add[hidden] { display: none; }
+.manuscript .tblock .tb-add.above { top: -18px; }
+.manuscript .tblock .tb-add.below { bottom: -18px; }
+.manuscript .tblock.tb-active:hover .tb-add { opacity: 0.45; pointer-events: auto; }
+.manuscript .tblock.tb-active .tb-add:hover { opacity: 1; background: #4c9bff; color: #fff; }
+.manuscript .ed-divider.ProseMirror-selectednode, .manuscript .scene-break.ProseMirror-selectednode { outline: none; background: rgba(76, 155, 255, 0.07); border-radius: 3px; }

@@ -565,14 +565,38 @@ try {
       await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await page.mouse.down();
       await page.mouse.move(g.x + g.width / 2, g.y - 30, { steps: 4 }); await page.mouse.up(); await sleep(250);
       check(await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop) > 1), "dragging the spacer's grip makes the space taller");
+      const m0 = await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop));
       await sp.hover(); await sleep(150);
+      await page.click("#editor .manuscript > .tblock .tb-spacer.above .tb-step.minus"); await sleep(200);
+      const m1 = await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop));
+      check(m1 < m0, `the spacer's minus makes it one step smaller (${m0} -> ${m1})`);
+      await page.hover("#editor .manuscript > .tblock .tb-body"); await sleep(150);
+      await page.click("#editor .manuscript > .tblock .tb-add.below"); await sleep(200);
+      check(await page.$eval("#editor .manuscript > .tblock", (e) => e.style.marginBottom === "0.35em"), "the plus at the bracket's bottom corner adds a slight space below");
+      await page.hover("#editor .manuscript > .tblock .tb-spacer.below"); await sleep(150);
       await shot("10e0-spacer-and-toolbar");
     }
     await bbs[6].click(); await sleep(250);
     check(await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-label")].some((l) => l.textContent.trim() === "Strikethrough")), "the Text menu holds bold, italic, strikethrough, small caps and typefaces");
     await shot("10e-selection-toolbar-text-menu");
     await page.keyboard.press("Escape");
-    await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    await page.keyboard.down("Control"); for (let i = 0; i < 6; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    // A line divider between paragraphs, which right-click turns into an ornamental break.
+    {
+      const p2 = await (await page.$$("#editor .manuscript > p"))[1].boundingBox();
+      await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
+      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert line divider")).click()); await sleep(250);
+      check(await page.$("#editor .manuscript > .ed-divider"), "right-click can insert a line divider between paragraphs");
+      const scenes = (await page.$$("#editor .manuscript > .scene-break")).length;
+      const dv = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
+      await page.mouse.click(dv.x + dv.width / 2, dv.y + dv.height / 2, { button: "right" }); await sleep(250);
+      const labels = await page.$$eval(".smenu .smenu-label", (els) => els.map((e) => e.textContent.trim()));
+      check(["Line break", "Paragraph break", "Scene break", "Ornamental break", "Chapter break", "Spacer above the next block"].every((l) => labels.includes(l)), "right-clicking the divider offers line, paragraph, scene, ornamental and chapter breaks and spacers");
+      await shot("10e1-divider-menu");
+      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Ornamental break")).click()); await sleep(250);
+      check(!(await page.$("#editor .manuscript > .ed-divider")) && (await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the divider becomes an ornamental break");
+      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    }
     // The chapter heading block's asterisk opens the heading styles.
     await page.hover("#ed-head"); await sleep(150);
     check(await page.$eval("#ed-head-star", (e) => getComputedStyle(e).opacity === "1"), "the chapter heading block shows its asterisk on hover");

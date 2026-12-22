@@ -8,7 +8,7 @@
  */
 import { Editor, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { h, toast } from "./state.js";
 import { alignIcon, indentIcon, popupMenu, SEP, type Item } from "./style-menu.js";
@@ -24,6 +24,11 @@ const LEAD = {
   begins: ico(`<path d="M2.5 3h4.5v5H2.5z"/><path d="M9 4h4.5M9 7h4.5M2.5 10.5h11M2.5 13.5h8"/>`),
   above: ico(`<path d="M3 2.5h10"/><path d="M8 4.5v4M6.2 6.3 8 4.5l1.8 1.8"/><path d="M3 11h10M3 13.5h7"/>`),
   below: ico(`<path d="M3 2.5h10M3 5h7"/><path d="M8 7.5v4M6.2 9.7 8 11.5l1.8-1.8"/><path d="M3 13.5h10"/>`),
+  divider: ico(`<path d="M2 8h12"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
+  lineBreak: ico(`<path d="M3 3.5h10M3 12.5h10" opacity="0.6"/><path d="M8 5.5v5M6.5 7 8 5.5 9.5 7M6.5 9 8 10.5 9.5 9"/>`),
+  paraBreak: ico(`<path d="M3 2.5h10M3 4.5h7M5 11.5h8M3 13.5h10" opacity="0.6"/><path d="M8 6.2v3.6"/>`),
+  chapter: ico(`<path d="M4 2h6l2.5 2.5V14H4Z"/><path d="M6 7h4.5M6 9.5h4.5"/>`),
+  trash: ico(`<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/>`),
   each: ico(`<path d="M2 2.5v4M14 2.5v4M2 9.5v4M14 9.5v4"/><path d="M4.5 4.5h7M4.5 11.5h7"/>`),
 };
 
@@ -105,7 +110,17 @@ export const TextBlockNode = Node.create({
       // The space above and below, when set: light corner marks, and a grip to drag it taller or shorter.
       const spacer = (k: "spaceAbove" | "spaceBelow") => {
         const grip = h("span", { class: "tb-spacer-grip", title: `Drag to change the space ${k === "spaceAbove" ? "above" : "below"}`, html: `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M3.8 3.7 6 1.5l2.2 2.2M3.8 8.3 6 10.5l2.2-2.2"/></svg>` });
-        const el = h("div", { class: `tb-spacer ${k === "spaceAbove" ? "above" : "below"}`, contenteditable: "false" }, grip);
+        const step = (dir: 1 | -1) => (e: MouseEvent) => {
+          e.preventDefault(); e.stopPropagation();
+          const p = pos();
+          if (p === undefined) return;
+          setBlockAttrs(editor, p, { [k]: stepSpace(Number(editor.state.doc.nodeAt(p)?.attrs[k]) || 0, dir) });
+        };
+        const minus = h("button", { class: "tb-step minus", type: "button", title: "Less space (one step)", "aria-label": "Less space", html: `<svg viewBox="0 0 10 10" width="10" height="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 5h6"/></svg>` });
+        const plus = h("button", { class: "tb-step plus", type: "button", title: "More space (one step)", "aria-label": "More space", html: `<svg viewBox="0 0 10 10" width="10" height="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 5h6M5 2v6"/></svg>` });
+        for (const b of [minus, plus]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+        minus.addEventListener("click", step(-1)); plus.addEventListener("click", step(1));
+        const el = h("div", { class: `tb-spacer ${k === "spaceAbove" ? "above" : "below"}`, contenteditable: "false" }, minus, grip, plus);
         grip.addEventListener("mousedown", (e) => {
           e.preventDefault(); e.stopPropagation();
           const p = pos();
@@ -133,7 +148,21 @@ export const TextBlockNode = Node.create({
         return el;
       };
       const above = spacer("spaceAbove"), below = spacer("spaceBelow");
-      const dom = h("div", { class: "tblock" }, label, star, eye, above, below, body);
+      // Near the bracket's top or bottom corners: a light blue plus that adds space there.
+      const adder = (k: "spaceAbove" | "spaceBelow") => {
+        const b = h("button", { class: `tb-add ${k === "spaceAbove" ? "above" : "below"}`, type: "button", contenteditable: "false",
+          title: `Add space ${k === "spaceAbove" ? "above" : "below"} the block`, "aria-label": `Add space ${k === "spaceAbove" ? "above" : "below"}`,
+          html: `<svg viewBox="0 0 10 10" width="10" height="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 5h6M5 2v6"/></svg>` });
+        b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const p = pos();
+          if (p !== undefined) setBlockAttrs(editor, p, { [k]: stepSpace(Number(editor.state.doc.nodeAt(p)?.attrs[k]) || 0, 1) });
+        });
+        return b;
+      };
+      const addAbove = adder("spaceAbove"), addBelow = adder("spaceBelow");
+      const dom = h("div", { class: "tblock" }, label, star, eye, above, below, addAbove, addBelow, body);
       const pos = () => (typeof getPos === "function" ? getPos() : undefined);
       for (const b of [star, eye]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
       star.addEventListener("click", (e) => {
@@ -155,6 +184,7 @@ export const TextBlockNode = Node.create({
         if (a.indentRight) dom.dataset.indentR = String(a.indentRight); else delete dom.dataset.indentR;
         dom.style.marginTop = a.spaceAbove ? `${a.spaceAbove}em` : "";
         dom.style.marginBottom = a.spaceBelow ? `${a.spaceBelow}em` : "";
+        addAbove.hidden = !!a.spaceAbove; addBelow.hidden = !!a.spaceBelow;
         above.hidden = !a.spaceAbove; above.style.top = `-${a.spaceAbove || 0}em`; above.style.height = `${a.spaceAbove || 0}em`;
         below.hidden = !a.spaceBelow; below.style.bottom = `-${a.spaceBelow || 0}em`; below.style.height = `${a.spaceBelow || 0}em`;
         dom.classList.toggle("tb-hidden", !!a.hidden);
@@ -171,7 +201,7 @@ export const TextBlockNode = Node.create({
         dom,
         contentDOM: body,
         update: (n: PMNode) => { if (n.type.name !== TB) return false; apply(n); return true; },
-        stopEvent: (e: Event) => [star, eye, above, below].some((x) => x.contains(e.target as globalThis.Node)),
+        stopEvent: (e: Event) => [star, eye, above, below, addAbove, addBelow].some((x) => x.contains(e.target as globalThis.Node)),
         ignoreMutation: (m: MutationRecord | { type: "selection"; target: globalThis.Node }) => m.type !== "selection" && !body.contains(m.target),
       };
     };
@@ -194,6 +224,15 @@ export const TextBlockNode = Node.create({
 });
 
 /** Depth of the text block around a position, or 0. */
+/** One step more or less space: none, slight, line, paragraph, scene break, then a line at a time. */
+export function stepSpace(v: number, dir: 1 | -1): number {
+  const steps = [0, ...SPACES.slice(1).map((s) => s.v)];
+  const top = steps[steps.length - 1];
+  if (dir > 0) return steps.find((s) => s > v + 1e-6) ?? Math.min(12, Math.floor(v - top + 1e-6) + top + 1);
+  if (v > top + 1e-6) return Math.max(top, Math.ceil(v - top - 1e-6) + top - 1);
+  return [...steps].reverse().find((s) => s < v - 1e-6) ?? 0;
+}
+
 function tbDepth($p: ResolvedPos): number {
   for (let d = $p.depth; d > 0; d--) if ($p.node(d).type.name === TB) return d;
   return 0;
@@ -389,6 +428,17 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
   editor.view.dom.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     // A right-click outside the selection moves the caret there first.
+    // On a divider or a break: select it and offer what it can become.
+    const brk = (e.target as HTMLElement).closest?.(".ed-divider, .scene-break");
+    if (brk) {
+      const p = editor.view.posAtDOM(brk, 0);
+      const n = editor.state.doc.nodeAt(p);
+      if (n && (n.type.name === "divider" || n.type.name === "sceneBreak")) {
+        editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, p)));
+        popupMenu(() => breakItems(editor, p, hooks), { x: e.clientX, y: e.clientY });
+        return;
+      }
+    }
     const at = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
     const { from, to } = editor.state.selection;
     if (at && (at.pos < from || at.pos > to)) editor.commands.setTextSelection(at.pos);
@@ -407,6 +457,7 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
     items.push({ label: "Convert to text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
   }
+  items.push({ label: "Insert line divider", lead: LEAD.divider, run: () => insertDivider(editor) });
   items.push(
     SEP,
     { label: "Cut", lead: LEAD.cut, note: "Ctrl+X", disabled: empty, run: () => document.execCommand("cut") },
@@ -421,6 +472,54 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
     ] : [{ label: "Split the chapter here", lead: LEAD.split, run: () => hooks.splitSection() }]),
   );
   return items;
+}
+
+/** A line divider goes between paragraphs: after the block that holds the caret. */
+function insertDivider(editor: Editor) {
+  const { $from } = editor.state.selection;
+  const at = $from.depth >= 1 ? $from.after(1) : $from.pos;
+  editor.chain().focus().insertContentAt(at, { type: "divider" }).run();
+}
+
+/** Turn a divider or break at pos into another kind of break, or into space on a neighbour. */
+function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[] {
+  const n = editor.state.doc.nodeAt(pos)!;
+  const kind = n.type.name === "divider" ? "divider" : n.attrs.plain ? "plain" : "ornament";
+  const replace = (json: Record<string, unknown>) => editor.chain().focus().insertContentAt({ from: pos, to: pos + n.nodeSize }, json).run();
+  const index = editor.state.doc.resolve(pos).index(0);
+  // What it is now shows as a highlighted icon, not a tick.
+  const on = (icon: string, yes: boolean) => (yes ? `<span class="lead-on">${icon}</span>` : icon);
+  /** Remove the break and give the next (or previous) block that much space instead. */
+  const toSpace = (size: number, where: "next" | "prev") => {
+    editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run();
+    const doc = editor.state.doc;
+    const i = where === "next" ? index : index - 1;
+    if (i < 0 || i >= doc.childCount) return;
+    let start = 0;
+    for (let j = 0; j < i; j++) start += doc.child(j).nodeSize;
+    const k = where === "next" ? "spaceAbove" : "spaceBelow";
+    if (doc.child(i).type.name !== TB) {
+      editor.commands.setTextSelection(start + 1);
+      toggleTextBlock(editor);
+    }
+    const now = editor.state.doc;
+    let s2 = 0;
+    for (let j = 0; j < i; j++) s2 += now.child(j).nodeSize;
+    if (now.child(i)?.type.name === TB) setBlockAttrs(editor, s2, { [k]: Math.max(size, Number(now.child(i).attrs[k]) || 0) });
+  };
+  return [
+    { label: "Line divider", lead: on(LEAD.divider, kind === "divider"), run: () => replace({ type: "divider" }) },
+    { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
+    { label: "Paragraph break", note: "1\u00BD lines", lead: LEAD.paraBreak, run: () => toSpace(1.5, "next") },
+    { label: "Scene break", note: "blank space", lead: on(LEAD.scene, kind === "plain"), run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
+    { label: "Ornamental break", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament"), run: () => replace({ type: "sceneBreak", attrs: { plain: false } }) },
+    { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run(); hooks.splitSection(index); } },
+    SEP,
+    { label: "Spacer above the next block", lead: LEAD.above, run: () => toSpace(1, "next") },
+    { label: "Spacer below the previous block", lead: LEAD.below, run: () => toSpace(1, "prev") },
+    SEP,
+    { label: "Delete", lead: LEAD.trash, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() },
+  ];
 }
 
 // ------------------------------------------------------------------ selection toolbar
@@ -461,7 +560,7 @@ function initBubble(editor: Editor) {
   };
   const refresh = () => {
     const { empty, from, to } = editor.state.selection;
-    if (empty || !editor.isFocused || !editor.isEditable) { bubble!.hidden = true; return; }
+    if (empty || !editor.isFocused || !editor.isEditable || editor.state.selection instanceof NodeSelection) { bubble!.hidden = true; return; }
     for (const t of tools) t.b.classList.toggle("on", t.active());
     spaceTitles();
     const a = editor.view.coordsAtPos(from), b = editor.view.coordsAtPos(to);

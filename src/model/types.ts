@@ -168,6 +168,7 @@ export type Block =
   | Table
   | Figure
   | PageBreak
+  | Divider
   | TextBlock;
 
 /**
@@ -248,6 +249,13 @@ export interface TextBlock extends BlockFormat {
 
 export interface SceneBreak {
   type: "scene-break";
+  /** Blank space only, no ornament. */
+  plain?: boolean;
+}
+
+/** A thin rule across the text measure. */
+export interface Divider {
+  type: "divider";
 }
 
 export interface BlockQuote {

@@ -303,8 +303,21 @@ const SceneBreak = Node.create({
   group: "block",
   atom: true,
   selectable: true,
+  addAttributes: () => ({ plain: { default: false, rendered: false } }),
   parseHTML: () => [{ tag: "div.scene-break" }],
-  renderHTML: () => ["div", { class: "scene-break", contenteditable: "false", title: "Scene break" }, ["span", {}, "\u2042"]],
+  renderHTML: ({ node }) => node.attrs.plain
+    ? ["div", { class: "scene-break plain", contenteditable: "false", title: "Scene break (blank space)" }, ["span", {}, "Scene break"]]
+    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, "\u2042"]],
+});
+
+/** A line divider: a thin rule. Right-click converts it into a break or a spacer. */
+const Divider = Node.create({
+  name: "divider",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML: () => [{ tag: "div.ed-divider" }],
+  renderHTML: () => ["div", { class: "ed-divider", contenteditable: "false", title: "Line divider: right-click to change it" }, ["hr"]],
 });
 
 const PageBreak = Node.create({
@@ -477,7 +490,7 @@ export function initEditor() {
         link: { openOnClick: false, autolink: true },
       }),
       BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      FindHighlight, TextBlockNode, FieldNode, SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
