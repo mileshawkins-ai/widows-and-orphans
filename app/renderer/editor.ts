@@ -318,18 +318,13 @@ function drawPageTag(first: { page: number; side: string } | undefined) {
     ? `Starts on a left-hand page (page ${first.page}): ${s?.kind === "part" ? "a two-page part opening" : "a double-page image"} always does`
     : `Starts on ${right ? "a right" : "a left"}-hand page (page ${first.page}). Click to start on ${right ? "a left" : "a right"}-hand page.`;
   tag.setAttribute("aria-label", tag.title);
-  const half = (x: number, on: boolean, letter: string) =>
-    `<rect x="${x}" y="0.5" width="12.5" height="17" rx="2" fill="${on ? "#fff" : "#efe9dd"}" stroke="#cfc6b6"/>` +
-    (on ? `<text x="${x + 6.25}" y="12.6" text-anchor="middle" font-size="9" font-family="Segoe UI, system-ui, sans-serif" fill="#8d8371">${letter}</text>` : "");
-  // Above the pages, a curved arrow from a dot over the start page to the other page: click to swap.
-  const from = right ? 19.25 : 6.75, to = right ? 6.75 : 19.25;
-  const dir = right ? -1 : 1;
-  const arrow = locked ? "" :
-    `<g class="swap" fill="none" stroke="#8d8371" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">` +
-    `<circle cx="${from}" cy="-1.6" r="1.3" fill="#8d8371" stroke="none"/>` +
-    `<path d="M${from} -2.8 C${from} -9.5 ${to} -9.5 ${to} -3"/>` +
-    `<path d="M${to - 2.1 * dir} -4.9 L${to} -2.6 L${to + 1.9 * dir} -5.2"/></g>`;
-  tag.innerHTML = `<svg viewBox="0 -10 26 28" width="26" height="28" aria-hidden="true">${arrow}${half(0.5, !right, "L")}${half(13, right, "R")}</svg><span class="pg">${first.page}</span>`;
+  // Drawn as in the Navigator: the start page white with a darker border, the facing page shaded.
+  const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
+  const st = right ? R : L, fc = right ? L : R;
+  const lines = [5.5, 7.5, 9.5, 11.5].map((y, i) => `<path d="M${st + 1.8} ${y}h${i === 3 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
+  tag.innerHTML = `<svg viewBox="0 0 22 16" width="26" height="19" aria-hidden="true">` +
+    `<rect x="${fc}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#e2dbcd" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.3"/>` +
+    `<rect x="${st}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="0.8"/>${lines}</svg><span class="pg">${first.page}</span>`;
 }
 
 /** Redraw the markers for the open section from S.pageBreaks. */
