@@ -47,6 +47,7 @@ h4.lb-h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; mar
 .lb-scene-break { text-align: center; margin: 0.9em 0; line-height: 1; text-indent: 0; page-break-after: avoid; break-after: avoid; }
 .lb-scene-break svg { display: inline-block; vertical-align: middle; }
 .lb-scene-break.lb-scene-plain { height: 1.4em; margin: 0; }
+.lb-spacer { margin: 0; clear: both; }
 .lb-divider { border: 0; border-top: 0.5pt solid currentColor; opacity: 0.55; margin: 0.9em 0; clear: both; }
 
 blockquote.lb-quote { margin: 0.9em 1.6em; font-size: 0.94em; }

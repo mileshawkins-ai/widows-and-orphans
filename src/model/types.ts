@@ -169,6 +169,7 @@ export type Block =
   | Figure
   | PageBreak
   | Divider
+  | Spacer
   | TextBlock;
 
 /**
@@ -251,6 +252,14 @@ export interface SceneBreak {
   type: "scene-break";
   /** Blank space only, no ornament. */
   plain?: boolean;
+  /** A particular ornament (a scene-break component id); missing = the template's. */
+  ornament?: string;
+}
+
+/** Empty vertical space, in lines (em). */
+export interface Spacer {
+  type: "spacer";
+  size: number;
 }
 
 /** A thin rule across the text measure. */

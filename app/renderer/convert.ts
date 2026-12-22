@@ -67,9 +67,10 @@ export function blockToPm(b: Block): JSONContent {
       const c = inlinesToPm(b.content);
       return { type: "heading", attrs: { level: b.level, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
     }
-    case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain } };
+    case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain, ornament: b.ornament ?? null } };
     case "page-break": return { type: "pageBreak" };
     case "divider": return { type: "divider" };
+    case "spacer": return { type: "spacer", attrs: { size: b.size } };
     case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
     case "verse": return {
       type: "verse",
@@ -156,8 +157,9 @@ export function pmToBlock(n: JSONContent): Block | null {
       readFmt(n.attrs, hd);
       return hd;
     }
-    case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : { type: "scene-break" };
+    case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : n.attrs?.ornament ? { type: "scene-break", ornament: n.attrs.ornament } : { type: "scene-break" };
     case "pageBreak": return { type: "page-break" };
+    case "spacer": return { type: "spacer", size: Number(n.attrs?.size) || 0.35 };
     case "divider": return { type: "divider" };
     case "blockquote": return { type: "blockquote", blocks: pmToBlocks(n.content), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
     case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };

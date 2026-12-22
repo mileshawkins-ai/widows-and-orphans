@@ -834,3 +834,26 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .manuscript .tblock.tb-active:hover .tb-add { opacity: 0.45; pointer-events: auto; }
 .manuscript .tblock.tb-active .tb-add:hover { opacity: 1; background: #4c9bff; color: #fff; }
 .manuscript .ed-divider.ProseMirror-selectednode, .manuscript .scene-break.ProseMirror-selectednode { outline: none; background: rgba(76, 155, 255, 0.07); border-radius: 3px; }
+
+/* A divider is also marked by faint ruler ticks in the page margins. */
+.manuscript .ed-divider { position: relative; }
+.manuscript .ed-divider::before, .manuscript .ed-divider::after { content: ""; position: absolute; top: 50%; width: 16px; border-top: 1px solid #d9d3c7; }
+.manuscript .ed-divider::before { left: -44px; }
+.manuscript .ed-divider::after { right: -44px; }
+.manuscript .ed-divider.ProseMirror-selectednode::before, .manuscript .ed-divider.ProseMirror-selectednode::after { border-top-color: #9cc6ff; }
+/* A spacer block: blue brackets like a text block, size icons inside, an asterisk on hover. */
+.manuscript .ed-spacer { position: relative; min-height: 26px; margin: 2px 0; --sp-line: #d9d3c7; }
+.manuscript .ed-spacer::before, .manuscript .ed-spacer::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; border: 1px solid var(--sp-line); pointer-events: none; }
+.manuscript .ed-spacer::before { left: -11px; border-right: 0; }
+.manuscript .ed-spacer::after { right: -11px; border-left: 0; }
+.manuscript .ed-spacer:hover, .manuscript .ed-spacer.ProseMirror-selectednode { --sp-line: #4c9bff; background: rgba(76, 155, 255, 0.04); outline: none; }
+.manuscript .ed-spacer .sp-sizes { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; opacity: 0.55; }
+.manuscript .ed-spacer:hover .sp-sizes, .manuscript .ed-spacer.ProseMirror-selectednode .sp-sizes { opacity: 1; }
+.manuscript .ed-spacer .sp-size { width: 22px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: #a39b8b; cursor: pointer; }
+.manuscript .ed-spacer .sp-size:hover { background: #eaf3ff; color: #4c9bff; }
+.manuscript .ed-spacer .sp-size.on { background: #e3efff; color: #4c9bff; }
+.manuscript .ed-spacer .sp-val { margin-left: 6px; font: 10.5px "Segoe UI", system-ui, sans-serif; color: #a39b8b; text-indent: 0; }
+.manuscript .ed-spacer .sp-custom { width: 54px; margin-left: 4px; padding: 1px 4px; border: 1px solid #4c9bff; border-radius: 4px; font: 11px "Segoe UI", system-ui, sans-serif; }
+.manuscript .ed-spacer .sp-custom[hidden] { display: none; }
+.manuscript .ed-spacer .sp-star { position: absolute; right: -30px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #4c9bff; font: 13px/18px "Segoe UI", system-ui, sans-serif; opacity: 0; cursor: pointer; }
+.manuscript .ed-spacer:hover .sp-star, .manuscript .ed-spacer.ProseMirror-selectednode .sp-star { opacity: 1; }

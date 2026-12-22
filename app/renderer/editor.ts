@@ -5,7 +5,7 @@
  * the book model a moment after typing stops.
  */
 import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Paragraph from "@tiptap/extension-paragraph";
@@ -19,7 +19,7 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
-import { ICON_TEXT_BLOCK, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -303,12 +303,13 @@ const SceneBreak = Node.create({
   group: "block",
   atom: true,
   selectable: true,
-  addAttributes: () => ({ plain: { default: false, rendered: false } }),
+  addAttributes: () => ({ plain: { default: false, rendered: false }, ornament: { default: null, rendered: false } }),
   parseHTML: () => [{ tag: "div.scene-break" }],
   renderHTML: ({ node }) => node.attrs.plain
     ? ["div", { class: "scene-break plain", contenteditable: "false", title: "Scene break (blank space)" }, ["span", {}, "Scene break"]]
-    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, "\u2042"]],
+    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, ORNAMENT_GLYPH[node.attrs.ornament as string] ?? "\u2042"]],
 });
+const ORNAMENT_GLYPH: Record<string, string> = { "diamond-rule": "\u2014\u25C6\u2014", "three-dots": "\u00B7 \u00B7 \u00B7", sprig: "\u2767", "short-rule": "\u2014", asterisks: "* * *", "blank-line": "\u00A0" };
 
 /** A line divider: a thin rule. Right-click converts it into a break or a spacer. */
 const Divider = Node.create({
@@ -318,6 +319,35 @@ const Divider = Node.create({
   selectable: true,
   parseHTML: () => [{ tag: "div.ed-divider" }],
   renderHTML: () => ["div", { class: "ed-divider", contenteditable: "false", title: "Line divider: right-click to change it" }, ["hr"]],
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey("dividerPaste"),
+      props: {
+        // A copied divider or break pasted at the end of a paragraph goes below it; at the start, above it.
+        handlePaste: (view, _e, slice) => {
+          const n = slice.content.childCount === 1 ? slice.content.firstChild : null;
+          if (!n || !["divider", "sceneBreak", "pageBreak", "spacer"].includes(n.type.name)) return false;
+          // With a divider or spacer selected, the copy goes right after it, so pasting stacks them.
+          const sel = view.state.selection as NodeSelection;
+          if (sel.node && ["divider", "sceneBreak", "pageBreak", "spacer"].includes(sel.node.type.name)) {
+            const tr = view.state.tr.insert(sel.to, n.type.create(n.attrs));
+            view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, sel.to)).scrollIntoView());
+            return true;
+          }
+          const { $from, empty } = view.state.selection;
+          if (!empty || !$from.parent.isTextblock) return false;
+          const d = $from.depth;
+          let at: number;
+          if ($from.parentOffset === $from.parent.content.size) at = $from.after(1);
+          else if ($from.parentOffset === 0) at = $from.before(1);
+          else return false;
+          view.dispatch(view.state.tr.insert(at, n.type.create(n.attrs)).scrollIntoView());
+          void d;
+          return true;
+        },
+      },
+    })];
+  },
 });
 
 const PageBreak = Node.create({
@@ -490,7 +520,7 @@ export function initEditor() {
         link: { openOnClick: false, autolink: true },
       }),
       BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },

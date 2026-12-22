@@ -7,6 +7,7 @@ import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../mo
 import { plainText } from "../model/types.js";
 import { fieldValue } from "../model/copyright.js";
 import type { Theme } from "../themes/theme.js";
+import { BUILT_IN_COMPONENTS, type SceneBreakComponent } from "../themes/templates.js";
 
 export type Target = "print" | "epub";
 
@@ -197,9 +198,11 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
     case "scene-break":
       return b.plain
         ? `<div class="lb-scene-break lb-scene-plain" role="separator" aria-label="Scene break"></div>`
-        : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${ctx.theme.sceneBreak(ctx.target)}</div>`;
+        : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${b.ornament ? ornamentMarkup(b.ornament) ?? ctx.theme.sceneBreak(ctx.target) : ctx.theme.sceneBreak(ctx.target)}</div>`;
     case "divider":
       return `<hr class="lb-divider" />`;
+    case "spacer":
+      return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":
       return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
     case "verse":
@@ -269,3 +272,12 @@ export function sectionTocTitle(s: Section, theme: Theme): string {
 }
 
 export { plainText };
+
+/** A chosen ornament for one scene break, from the built-in scene-break components. */
+function ornamentMarkup(id: string): string | undefined {
+  const c = BUILT_IN_COMPONENTS.find((x) => x.kind === "scene-break" && x.id === id) as SceneBreakComponent | undefined;
+  if (!c) return undefined;
+  if (c.svg) return c.svg;
+  if (!c.glyph.trim()) return `<span class="lb-blank-break">\u00A0</span>`;
+  return `<span class="lb-glyph-break" style="font-size: ${c.size}em">${c.glyph.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`;
+}

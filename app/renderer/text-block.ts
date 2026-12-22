@@ -224,6 +224,72 @@ export const TextBlockNode = Node.create({
 });
 
 /** Depth of the text block around a position, or 0. */
+/** Icons for the spacer sizes: a gap between two lines, taller each time. */
+const SIZE_ICON = (gap: number) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 ${8 - gap / 2 - 1}h10M3 ${8 + gap / 2 + 1}h10"/><path d="M8 ${8 - gap / 2 + 0.6}v${Math.max(0.1, gap - 1.2)}" stroke="#4c9bff" stroke-width="1" opacity="${gap > 1.5 ? 1 : 0}"/></svg>`;
+const SPACER_SIZES: { v: number; label: string; icon: string }[] = [
+  { v: 0.35, label: "Slight space", icon: SIZE_ICON(1) }, { v: 1, label: "Line space", icon: SIZE_ICON(4) },
+  { v: 1.5, label: "Paragraph space", icon: SIZE_ICON(7) }, { v: 2.5, label: "Scene space", icon: SIZE_ICON(10) },
+];
+const GEAR = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>`;
+
+/** A spacer: a block of empty space. Like a text block it has brackets and an asterisk;
+ *  inside, icons switch between the main sizes, and the gear takes an exact height. */
+export const SpacerNode = Node.create({
+  name: "spacer",
+  group: "block",
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({ size: { default: 0.35, rendered: false } }),
+  parseHTML: () => [{ tag: "div.ed-spacer", getAttrs: (el) => ({ size: Number((el as HTMLElement).dataset.size) || 0.35 }) }],
+  renderHTML: ({ node }) => ["div", { class: "ed-spacer", "data-size": String(node.attrs.size) }],
+  addNodeView() {
+    return ({ node, getPos, editor }) => {
+      const pos = () => (typeof getPos === "function" ? getPos() : undefined);
+      const set = (size: number) => { const p = pos(); if (p !== undefined) editor.view.dispatch(editor.state.tr.setNodeMarkup(p, undefined, { size })); };
+      const btns = SPACER_SIZES.map((sz) => {
+        const b = h("button", { class: "sp-size", type: "button", title: `${sz.label} (${sz.v} line${sz.v === 1 ? "" : "s"})`, "aria-label": sz.label, html: sz.icon });
+        b.addEventListener("click", (e) => { e.stopPropagation(); set(sz.v); });
+        return b;
+      });
+      const custom = h("input", { class: "sp-custom", type: "number", min: "0", max: "12", step: "0.05", title: "Exact height in lines; Enter to apply" }) as HTMLInputElement;
+      custom.hidden = true;
+      const gear = h("button", { class: "sp-size gear", type: "button", title: "Exact height\u2026", "aria-label": "Exact height", html: GEAR });
+      gear.addEventListener("click", (e) => { e.stopPropagation(); custom.hidden = !custom.hidden; if (!custom.hidden) { custom.value = String(node.attrs.size); custom.focus(); custom.select(); } });
+      custom.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") { const v = parseFloat(custom.value); if (isFinite(v) && v >= 0) set(Math.min(12, Math.round(v * 100) / 100)); custom.hidden = true; editor.commands.focus(); }
+        if (e.key === "Escape") { custom.hidden = true; editor.commands.focus(); }
+      });
+      const val = h("span", { class: "sp-val" });
+      const star = h("button", { class: "sp-star", type: "button", title: "Spacer settings", "aria-label": "Spacer settings" }, "\u2731");
+      star.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const p = pos(); if (p === undefined) return;
+        const r = star.getBoundingClientRect();
+        popupMenu(() => breakItems(editor, p, menuHooks), { x: r.right + 4, y: r.top });
+      });
+      const dom = h("div", { class: "ed-spacer", contenteditable: "false" }, h("span", { class: "sp-sizes" }, ...btns, gear, custom, val), star);
+      for (const b of [...btns, gear, star]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      const apply = (n: PMNode) => {
+        node = n;
+        const v = Number(n.attrs.size) || 0;
+        dom.style.height = `max(26px, ${v}em)`;
+        dom.dataset.size = String(v);
+        btns.forEach((b, i) => b.classList.toggle("on", Math.abs(SPACER_SIZES[i].v - v) < 1e-6));
+        gear.classList.toggle("on", !SPACER_SIZES.some((s) => Math.abs(s.v - v) < 1e-6));
+        val.textContent = `${v} line${v === 1 ? "" : "s"}`;
+      };
+      apply(node);
+      return {
+        dom,
+        update: (n: PMNode) => { if (n.type.name !== "spacer") return false; apply(n); return true; },
+        stopEvent: (e: Event) => dom.contains(e.target as globalThis.Node) && (e.target as HTMLElement).closest("button, input") !== null,
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
 /** One step more or less space: none, slight, line, paragraph, scene break, then a line at a time. */
 export function stepSpace(v: number, dir: 1 | -1): number {
   const steps = [0, ...SPACES.slice(1).map((s) => s.v)];
@@ -424,16 +490,27 @@ export interface EditorMenuHooks {
   splitSection: (atBlock?: number) => void;
 }
 
+let menuHooks: EditorMenuHooks = { splitSection: () => {} };
+
 export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
+  menuHooks = hooks;
   editor.view.dom.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     // A right-click outside the selection moves the caret there first.
+    // Several blocks selected (Shift+click): merge spacers or text blocks, or un-block them all.
+    const multi = multiItems(editor);
+    const at0 = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
+    const sel = editor.state.selection;
+    if (multi.length && at0 && at0.pos >= sel.from - 1 && at0.pos <= sel.to + 1) {
+      popupMenu(() => [...multiItems(editor), SEP, ...contextItems(editor, hooks).filter((it) => !it.sep && ["Cut", "Copy", "Paste"].includes(it.label))], { x: e.clientX, y: e.clientY });
+      return;
+    }
     // On a divider or a break: select it and offer what it can become.
-    const brk = (e.target as HTMLElement).closest?.(".ed-divider, .scene-break");
+    const brk = (e.target as HTMLElement).closest?.(".ed-divider, .scene-break, .ed-spacer, .page-break");
     if (brk) {
       const p = editor.view.posAtDOM(brk, 0);
       const n = editor.state.doc.nodeAt(p);
-      if (n && (n.type.name === "divider" || n.type.name === "sceneBreak")) {
+      if (n && ["divider", "sceneBreak", "spacer", "pageBreak"].includes(n.type.name)) {
         editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, p)));
         popupMenu(() => breakItems(editor, p, hooks), { x: e.clientX, y: e.clientY });
         return;
@@ -457,7 +534,8 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
     items.push({ label: "Convert to text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
   }
-  items.push({ label: "Insert line divider", lead: LEAD.divider, run: () => insertDivider(editor) });
+  items.push({ label: "Insert line divider", lead: LEAD.divider, run: () => insertDivider(editor) },
+    { label: "Insert spacer", lead: LEAD.above, run: () => insertDivider(editor, { type: "spacer", attrs: { size: 0.35 } }) });
   items.push(
     SEP,
     { label: "Cut", lead: LEAD.cut, note: "Ctrl+X", disabled: empty, run: () => document.execCommand("cut") },
@@ -474,17 +552,68 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
   return items;
 }
 
+/** The top-level blocks the selection touches, with their positions. */
+function selectedTop(editor: Editor): { node: PMNode; pos: number }[] {
+  const { from, to } = editor.state.selection;
+  const out: { node: PMNode; pos: number }[] = [];
+  editor.state.doc.forEach((node, pos) => { if (pos + node.nodeSize > from && pos < to) out.push({ node, pos }); });
+  return out;
+}
+
+function multiItems(editor: Editor): Item[] {
+  const top = selectedTop(editor);
+  if (top.length < 2) return [];
+  const spacers = top.filter((t) => t.node.type.name === "spacer");
+  const blocks = top.filter((t) => t.node.type.name === TB);
+  const items: Item[] = [];
+  if (spacers.length >= 2) {
+    const total = Math.round(spacers.reduce((s, t) => s + (Number(t.node.attrs.size) || 0), 0) * 100) / 100;
+    items.push({ label: `Merge ${spacers.length} spacers into one`, note: `${total} lines`, lead: LEAD.above, run: () => {
+      let tr = editor.state.tr;
+      for (const t of [...spacers].reverse()) tr = tr.delete(tr.mapping.map(t.pos), tr.mapping.map(t.pos + t.node.nodeSize));
+      tr = tr.insert(tr.mapping.map(spacers[0].pos, -1), editor.state.schema.nodes.spacer.create({ size: total }));
+      editor.view.dispatch(tr);
+    } });
+  }
+  if (blocks.length >= 2) {
+    const first = blocks[0], last = blocks[blocks.length - 1];
+    items.push({ label: `Merge ${blocks.length} text blocks into one`, lead: ICON_TEXT_BLOCK, run: () => {
+      // Everything from the first block to the last becomes one block, with the first one's settings.
+      const kids: PMNode[] = [];
+      editor.state.doc.nodesBetween(first.pos, last.pos + last.node.nodeSize, (n, pos) => {
+        if (pos < first.pos) return false;
+        if (n.type.name === TB) { n.forEach((c) => kids.push(c)); return false; }
+        if (n.type.name === "paragraph" || n.type.name === "heading") kids.push(n);
+        return false;
+      });
+      const merged = editor.state.schema.nodes[TB].create(first.node.attrs, kids);
+      editor.view.dispatch(editor.state.tr.replaceWith(first.pos, last.pos + last.node.nodeSize, merged));
+    } });
+    items.push({ label: `Un-Block Text (all ${blocks.length})`, lead: ICON_TEXT_BLOCK, run: () => {
+      const para = editor.state.schema.nodes.paragraph;
+      let tr = editor.state.tr;
+      for (const t of [...blocks].reverse()) {
+        const plain: PMNode[] = [];
+        t.node.forEach((c) => plain.push(para.create({ role: null, align: null, indent: 0, indentRight: 0, textStyle: null }, c.content)));
+        tr = tr.replaceWith(t.pos, t.pos + t.node.nodeSize, plain);
+      }
+      editor.view.dispatch(tr);
+    } });
+  }
+  return items;
+}
+
 /** A line divider goes between paragraphs: after the block that holds the caret. */
-function insertDivider(editor: Editor) {
+function insertDivider(editor: Editor, json: Record<string, unknown> = { type: "divider" }) {
   const { $from } = editor.state.selection;
   const at = $from.depth >= 1 ? $from.after(1) : $from.pos;
-  editor.chain().focus().insertContentAt(at, { type: "divider" }).run();
+  editor.chain().focus().insertContentAt(at, json).run();
 }
 
 /** Turn a divider or break at pos into another kind of break, or into space on a neighbour. */
 function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[] {
   const n = editor.state.doc.nodeAt(pos)!;
-  const kind = n.type.name === "divider" ? "divider" : n.attrs.plain ? "plain" : "ornament";
+  const kind = n.type.name === "divider" ? "divider" : n.type.name === "spacer" ? "spacer" : n.type.name === "pageBreak" ? "page" : n.attrs.plain ? "plain" : "ornament";
   const replace = (json: Record<string, unknown>) => editor.chain().focus().insertContentAt({ from: pos, to: pos + n.nodeSize }, json).run();
   const index = editor.state.doc.resolve(pos).index(0);
   // What it is now shows as a highlighted icon, not a tick.
@@ -507,18 +636,31 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
     for (let j = 0; j < i; j++) s2 += now.child(j).nodeSize;
     if (now.child(i)?.type.name === TB) setBlockAttrs(editor, s2, { [k]: Math.max(size, Number(now.child(i).attrs[k]) || 0) });
   };
+  const del = () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run();
+  const sizes = SPACES.slice(1);
+  const ORN: [string, string][] = [["", "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks * * *"]];
   return [
     { label: "Line divider", lead: on(LEAD.divider, kind === "divider"), run: () => replace({ type: "divider" }) },
-    { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
-    { label: "Paragraph break", note: "1\u00BD lines", lead: LEAD.paraBreak, run: () => toSpace(1.5, "next") },
-    { label: "Scene break", note: "blank space", lead: on(LEAD.scene, kind === "plain"), run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
-    { label: "Ornamental break", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament"), run: () => replace({ type: "sceneBreak", attrs: { plain: false } }) },
-    { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run(); hooks.splitSection(index); } },
     SEP,
-    { label: "Spacer above the next block", lead: LEAD.above, run: () => toSpace(1, "next") },
-    { label: "Spacer below the previous block", lead: LEAD.below, run: () => toSpace(1, "prev") },
+    // Each conversion does its default on click; its arrow holds the other choices.
+    { label: "Convert to spacer", note: "slight", lead: on(LEAD.above, kind === "spacer"), run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
+      ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: on(sp.icon, kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6), run: () => replace({ type: "spacer", attrs: { size: sp.v } }) })),
+      SEP,
+      ...sizes.map((sp) => ({ label: `${sp.label} above the next block`, run: () => toSpace(sp.v, "next") })),
+      ...sizes.map((sp) => ({ label: `${sp.label} below the previous block`, run: () => toSpace(sp.v, "prev") })),
+    ] },
+    { label: "Convert to break", note: "scene", lead: on(LEAD.scene, kind === "plain"), run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
+      { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
+      { label: "Paragraph break", note: "1\u00BD lines", lead: LEAD.paraBreak, run: () => toSpace(1.5, "next") },
+      { label: "Scene break", note: "blank space", lead: on(LEAD.scene, kind === "plain"), run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
+      { label: "Page break", lead: on(LEAD.pageBreak, kind === "page"), run: () => replace({ type: "pageBreak" }) },
+      { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { del(); hooks.splitSection(index); } },
+    ] },
+    { label: "Convert to ornamental break", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament"), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
+      ORN.map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && (n.attrs.ornament ?? "") === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
     SEP,
-    { label: "Delete", lead: LEAD.trash, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() },
+    { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", run: () => document.execCommand("copy") },
+    { label: "Delete", lead: LEAD.trash, note: "Del", run: del },
   ];
 }
 

@@ -587,15 +587,69 @@ try {
       await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
       await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert line divider")).click()); await sleep(250);
       check(await page.$("#editor .manuscript > .ed-divider"), "right-click can insert a line divider between paragraphs");
+      // A copied divider pasted at the end of a later paragraph goes below it.
+      const pasted = await page.evaluate(() => {
+        const p = document.querySelectorAll("#editor .manuscript > p")[4];
+        const r = document.createRange(); r.selectNodeContents(p); r.collapse(false);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        return new Promise((res) => setTimeout(() => {
+          const dt = new DataTransfer();
+          dt.setData("text/html", '<div class="ed-divider" contenteditable="false"><hr></div>');
+          dt.setData("text/plain", "");
+          document.querySelector("#editor .ProseMirror").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+          setTimeout(() => { const d = document.querySelectorAll("#editor .manuscript > .ed-divider"); const prevReal = (x) => { let y = x.previousElementSibling; while (y && y.classList.contains("ProseMirror-widget")) y = y.previousElementSibling; return y; };
+          const ok = d.length === 2 && [...d].some((x) => prevReal(x) === p); res(ok ? true : `${d.length}: ${[...document.querySelectorAll("#editor .manuscript > *")].slice(0, 9).map((x) => x.className || x.tagName).join(",")}`); }, 200);
+        }, 150));
+      });
+      check(pasted === true, `a divider pasted at the end of a paragraph goes below it (${pasted})`);
+      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
       const scenes = (await page.$$("#editor .manuscript > .scene-break")).length;
       const dv = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
       await page.mouse.click(dv.x + dv.width / 2, dv.y + dv.height / 2, { button: "right" }); await sleep(250);
       const labels = await page.$$eval(".smenu .smenu-label", (els) => els.map((e) => e.textContent.trim()));
-      check(["Line break", "Paragraph break", "Scene break", "Ornamental break", "Chapter break", "Spacer above the next block"].every((l) => labels.includes(l)), "right-clicking the divider offers line, paragraph, scene, ornamental and chapter breaks and spacers");
+      check(["Convert to spacer", "Convert to break", "Convert to ornamental break"].every((l) => labels.includes(l)), "right-clicking the divider offers spacer, break and ornamental break conversions");
+      await page.evaluate(() => { const r = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Convert to break")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+      await sleep(400);
+      const subLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
+      check(["Line break", "Paragraph break", "Scene break", "Page break", "Chapter break"].every((l) => subLabels.includes(l)), "Convert to break holds line, paragraph, scene, page and chapter breaks");
       await shot("10e1-divider-menu");
-      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Ornamental break")).click()); await sleep(250);
+      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to ornamental break")).click()); await sleep(250);
       check(!(await page.$("#editor .manuscript > .ed-divider")) && (await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the divider becomes an ornamental break");
       await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      // A divider converted to a spacer: a block with size icons inside.
+      await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
+      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert line divider")).click()); await sleep(250);
+      const dv2 = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
+      await page.mouse.click(dv2.x + dv2.width / 2, dv2.y + dv2.height / 2, { button: "right" }); await sleep(250);
+      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to spacer")).click()); await sleep(250);
+      check(await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "0.35"), "a divider converts to a spacer block, a slight space by default");
+      await page.click("#editor .manuscript > .ed-spacer .sp-size:nth-child(2)"); await sleep(250);
+      check(await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "1" && e.querySelectorAll(".sp-size").length === 5), "the spacer's icons switch sizes (slight, line, paragraph, scene, exact)");
+      await page.hover("#editor .manuscript > .ed-spacer"); await sleep(150);
+      await shot("10e2-spacer-block");
+      // Paste with the spacer selected stacks a second one under it; select both and merge them.
+      await page.click("#editor .manuscript > .ed-spacer .sp-val"); await sleep(150);
+      await page.evaluate(() => {
+        const dt = new DataTransfer(); dt.setData("text/html", '<div class="ed-spacer" data-size="1"></div>'); dt.setData("text/plain", "");
+        document.querySelector("#editor .ProseMirror").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      });
+      await sleep(250);
+      check((await page.$$("#editor .manuscript > .ed-spacer")).length === 2, "pasting onto a selected spacer stacks a copy under it");
+      await page.evaluate(() => {
+        const sp = document.querySelectorAll("#editor .manuscript > .ed-spacer");
+        let a = sp[0].previousElementSibling; while (a && a.tagName !== "P") a = a.previousElementSibling;
+        let b = sp[1].nextElementSibling; while (b && b.tagName !== "P") b = b.nextElementSibling;
+        const r = document.createRange(); r.setStart(a.firstChild, Math.max(0, a.firstChild.length - 3)); r.setEnd(b.firstChild, 3);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      });
+      await sleep(250);
+      const sb = await (await page.$$("#editor .manuscript > .ed-spacer"))[0].boundingBox();
+      await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2, { button: "right" }); await sleep(250);
+      await shot("10e3-merge-spacers");
+      const merged = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Merge 2 spacers")); if (!it) return false; it.click(); return true; });
+      await sleep(250);
+      check(merged && (await page.$$("#editor .manuscript > .ed-spacer")).length === 1 && await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "2"), "two selected spacers merge into one of their combined height");
+      await page.keyboard.down("Control"); for (let i = 0; i < 5; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
     }
     // The chapter heading block's asterisk opens the heading styles.
     await page.hover("#ed-head"); await sleep(150);
