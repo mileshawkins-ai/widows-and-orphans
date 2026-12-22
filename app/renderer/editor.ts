@@ -887,6 +887,23 @@ function selectBlock(from: number, to: number) {
   editor.chain().focus().setTextSelection({ from: from + 1, to: to - 1 }).run();
 }
 
+/** Custom spacer height: a small box under the spacer tool, in lines. */
+function customSpacer() {
+  document.querySelector(".sp-custom")?.remove();
+  const r = $("tb-spacer").getBoundingClientRect();
+  const input = h("input", { type: "number", min: "0.05", max: "40", step: "0.05", value: String(spacerSize), "aria-label": "Spacer height in lines" }) as HTMLInputElement;
+  const box = h("div", { class: "tb-custom-size", style: `left:${r.left - 40}px;top:${r.bottom + 4}px` }, h("span", {}, "Height"), input, h("span", {}, "lines"));
+  const done = (ok: boolean) => {
+    const v = Math.round(Number(input.value) * 100) / 100;
+    if (ok && v > 0 && v <= 40) { spacerSize = v; setSpacerBadge(); }
+    box.remove();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+  input.addEventListener("blur", () => done(true));
+  document.body.append(box);
+  input.focus(); input.select();
+}
+
 function setSpacerBadge() {
   const b = document.getElementById("tb-spacer");
   if (!b) return;
@@ -991,7 +1008,11 @@ function buildToolbar() {
     { id: "divider", title: "Line divider: click to add after this paragraph, or drag it between blocks", icon: LEAD.divider, run: () => insertAfterBlock({ type: "divider" }), drag: { kind: "insert", json: () => ({ type: "divider" }) } },
     { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: () => insertAfterBlock({ type: "spacer", attrs: { size: spacerSize } }),
       drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
-        options: () => SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerBadge(); } })) } },
+        options: () => [
+          ...SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerBadge(); } })),
+          { label: "", sep: true },
+          { label: "Custom\u2026", note: SPACES.some((sp) => sp.v === spacerSize) ? "" : `${spacerSize} lines`, checked: !SPACES.some((sp) => sp.v === spacerSize), run: customSpacer },
+        ] } },
     { id: "scene", title: "Scene break: click to insert, drag between blocks, hold to choose the ornament", icon: ICONS.scene, run: () => editor.chain().focus().insertContent({ type: "sceneBreak", attrs: sceneAttrs }).run(),
       drag: { kind: "insert", json: () => ({ type: "sceneBreak", attrs: sceneAttrs }), options: () => [
         { label: "Blank space", note: "plain", checked: sceneAttrs.plain, run: () => { sceneAttrs = { plain: true, ornament: null }; } },

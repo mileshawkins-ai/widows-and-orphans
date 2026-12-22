@@ -838,8 +838,9 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 /* A divider is also marked by faint ruler ticks in the page margins. */
 .manuscript .ed-divider { position: relative; }
 .manuscript .ed-divider::before, .manuscript .ed-divider::after { content: ""; position: absolute; top: 50%; width: 16px; border-top: 1px solid #d9d3c7; }
-.manuscript .ed-divider::before { left: -44px; }
-.manuscript .ed-divider::after { right: -44px; }
+/* The ticks sit outside the white page, in the grey work area beside it. */
+.manuscript .ed-divider::before { left: -80px; }
+.manuscript .ed-divider::after { right: -80px; }
 .manuscript .ed-divider.ProseMirror-selectednode::before, .manuscript .ed-divider.ProseMirror-selectednode::after { border-top-color: #9cc6ff; }
 /* A spacer block: blue brackets like a text block, size icons inside, an asterisk on hover. */
 .manuscript .ed-spacer { position: relative; min-height: 26px; margin: 2px 0; --sp-line: #d9d3c7; }
@@ -875,3 +876,17 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .wo-flag { text-decoration: underline wavy; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
 .wo-widow, .wo-orphan { text-decoration-color: #d9822b; }
 .wo-short { text-decoration-color: #8aa4d6; }
+
+/* Page / spread: one button; the pages shown are drawn in blue */
+#view .layout-btn { width: 34px; }
+#view .layout-btn svg rect { fill: none; stroke: #b9bec6; }
+#view .layout-btn svg path { stroke: #b9bec6; opacity: 0.8; }
+#view .layout-btn[aria-selected="true"] svg .pg-a, #view .layout-btn[aria-selected="true"][data-mode="spread"] svg .pg-b { fill: #e3eefc; stroke: #3b82f6; }
+#view .layout-btn[aria-selected="true"] svg .pg-a-l, #view .layout-btn[aria-selected="true"][data-mode="spread"] svg .pg-b-l { stroke: #3b82f6; }
+#view .layout-btn[aria-selected="false"][data-mode="spread"] svg .pg-b, #view .layout-btn[aria-selected="false"] svg .pg-a { stroke: #8d8371; }
+#view .layout-btn[aria-selected="false"][data-mode="single"] svg .pg-b { stroke-dasharray: 1.5 1.5; }
+#view .layout-btn[data-mode="single"] svg .pg-b { stroke-dasharray: 1.5 1.5; }
+
+.tb-custom-size { position: fixed; z-index: 9999; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.14); font: 12px "Segoe UI", system-ui, sans-serif; color: var(--muted, #8d8371); }
+.tb-custom-size input { width: 5ch; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; font: inherit; color: var(--ink); text-align: right; }
+.tb-custom-size input:focus { border-color: var(--accent); outline: none; }

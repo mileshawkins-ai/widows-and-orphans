@@ -322,8 +322,8 @@ try {
   await idle();
 
   // Preview: spread, then ebook.
-  check(await page.$('#print-pill.active [data-view="single"]') && await page.$('#view .ebook-ico[data-view="ebook"] svg'), "preview bar has a Print pill (icon, Page, Spread) and an ebook icon");
-  await page.click('#view [data-view="spread"]');
+  check(await page.$('#print-pill.active #layout-btn[data-mode="single"]') && await page.$('#view .ebook-ico[data-view="ebook"] svg'), "preview bar has a Print pill (icon, one page/spread button) and an ebook icon");
+  await page.click('#layout-btn'); check(await page.$('#layout-btn[data-mode="spread"][aria-selected="true"]'), "the page/spread button switches to spread and shows two blue pages");
   await sleep(800);
   check(/Pages/.test(await pageInfo()), "spread view shows two pages");
   {
@@ -338,11 +338,15 @@ try {
   await done; await idle();
   await shot("5-ebook-view");
   done = nextLayout();
-  await page.click('#view [data-view="single"]');
+  await page.click('#layout-btn');
   await done; await idle();
+  check(await page.$('#layout-btn[data-mode="spread"][aria-selected="true"]'), "from the ebook, the page/spread button returns to the last print view");
+  await page.click('#layout-btn'); await sleep(500);
+  check(await page.$('#layout-btn[data-mode="single"][aria-selected="true"]'), "clicking it again shows one page");
+  await shot("4b-page-button-single");
   await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("4-5"); await sleep(100); await page.keyboard.press("Enter"); await sleep(700);
-  check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#view [data-view="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
-  await page.click('#view [data-view="single"]'); await sleep(500);
+  check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#layout-btn[data-mode="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
+  await page.click('#layout-btn'); await sleep(500);
   await page.click("#zoom-label"); await page.keyboard.type("150"); await page.keyboard.press("Enter"); await sleep(1200);
   const zl = await page.$eval("#zoom-label", (e) => e.value);
   check(Math.abs(parseInt(zl) - 150) <= 3, `the zoom box takes a typed percentage (${zl})`);
@@ -676,12 +680,20 @@ try {
       await sleep(150);
       check(picked && (await page.$eval("#tb-spacer .tb-badge", (e) => e.textContent)) === "1\u00BD", "a long press on the spacer tool picks its size");
       await dragTo("#tb-spacer", await gapBelow(3), "10i-drag-spacer");
+      // Custom size from the same menu: type a height in lines.
+      await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(750); await page.mouse.up(); await sleep(150);
+      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Custom"))?.click());
+      await sleep(150);
+      await shot("10i2-custom-spacer");
+      await page.keyboard.type("3.25"); await page.keyboard.press("Enter"); await sleep(150);
+      check((await page.$eval("#tb-spacer .tb-badge", (e) => e.textContent)) === "3.25", "Custom… in the spacer tool's menu sets an exact height");
       check((await count('#editor .manuscript > .ed-spacer[data-size="1.5"]')) === 1, "the spacer dragged in has the size picked");
       const t0 = await count("#editor .manuscript > .tblock");
       const p5 = await page.evaluate(() => { const r = document.querySelectorAll("#editor .manuscript > p")[5].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
       await dragTo("#tb-textblock", p5, "10j-drag-text-block");
       check((await count("#editor .manuscript > .tblock")) === t0 + 1, "the text block tool dropped on a paragraph makes it a text block");
       await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; });
       // Widows, orphans and short last lines are underlined like a spell check; right-click ignores one.
       let nf = 0;
       for (let i = 0; i < 40 && !nf; i++) { await sleep(300); nf = await count("#editor .wo-flag"); }

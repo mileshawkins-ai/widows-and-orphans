@@ -224,13 +224,13 @@ export const TextBlockNode = Node.create({
 });
 
 /** Depth of the text block around a position, or 0. */
-/** Icons for the spacer sizes: a gap between two lines, taller each time. */
-const SIZE_ICON = (gap: number) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 ${8 - gap / 2 - 1}h10M3 ${8 + gap / 2 + 1}h10"/><path d="M8 ${8 - gap / 2 + 0.6}v${Math.max(0.1, gap - 1.2)}" stroke="#4c9bff" stroke-width="1" opacity="${gap > 1.5 ? 1 : 0}"/></svg>`;
+/** Icons for the spacer sizes: a long square bracket, taller each time. */
+const SIZE_ICON = (gap: number) => { const t = 8 - gap / 2 - 1, u = 8 + gap / 2 + 1; return `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 ${t}H3V${u}H13"/></svg>`; };
 const SPACER_SIZES: { v: number; label: string; icon: string }[] = [
   { v: 0.35, label: "Slight space", icon: SIZE_ICON(1) }, { v: 1, label: "Line space", icon: SIZE_ICON(4) },
   { v: 1.5, label: "Paragraph space", icon: SIZE_ICON(7) }, { v: 2.5, label: "Scene space", icon: SIZE_ICON(10) },
 ];
-const GEAR = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>`;
+const GEAR = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M6.9 1.5h2.2l.35 1.75a5 5 0 0 1 1.3.75l1.7-.57 1.1 1.9-1.35 1.18a5 5 0 0 1 0 1.5l1.35 1.18-1.1 1.9-1.7-.57a5 5 0 0 1-1.3.75l-.35 1.75H6.9l-.35-1.75a5 5 0 0 1-1.3-.75l-1.7.57-1.1-1.9 1.35-1.18a5 5 0 0 1 0-1.5L2.45 5.33l1.1-1.9 1.7.57a5 5 0 0 1 1.3-.75Z"/><circle cx="8" cy="8" r="2"/></svg>`;
 
 /** A spacer: a block of empty space. Like a text block it has brackets and an asterisk;
  *  inside, icons switch between the main sizes, and the gear takes an exact height. */

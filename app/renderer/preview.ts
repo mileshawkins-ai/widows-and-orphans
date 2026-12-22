@@ -53,6 +53,8 @@ export function initPreview() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => {
     b.onclick = () => setView(b.dataset.view === "print" ? lastPrint() : (b.dataset.view as View));
   });
+  // One button for page and spread: its icon shows which, in blue; a click switches.
+  $("layout-btn").onclick = () => setView(S.view === "ebook" ? lastPrint() : S.view === "spread" ? "single" : "spread");
   initPageInput();
   $("pg-prev-ch").onclick = () => goChapter(-1);
   $("pg-next-ch").onclick = () => goChapter(1);
@@ -162,6 +164,11 @@ export function setView(v: View) {
 function renderViewButtons() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
   $("print-pill").classList.toggle("active", S.view !== "ebook");
+  const lb = $("layout-btn");
+  const lay = S.view === "ebook" ? lastPrint() : S.view;
+  lb.dataset.mode = lay;
+  lb.setAttribute("aria-selected", String(S.view !== "ebook"));
+  lb.title = `${lay === "spread" ? "Two-page spread" : "One page"}: click for ${lay === "spread" ? "one page" : "a two-page spread"} (Ctrl+1 / Ctrl+2)`;
   $("pager").hidden = S.view === "ebook";
   $("strip-toggle").hidden = S.view === "ebook";
   applyStrip();
