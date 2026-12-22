@@ -3,9 +3,9 @@ const svg = (d: string, extra = "") => `<svg viewBox="0 0 16 16" width="16" heig
 
 export const ICONS = {
   search: svg(`<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.6 3.6"/>`),
-  /** Small book shapes lettered "Pb" (paperback) and "Hc" (hardcover, with heavier boards), for trim sizes. */
-  paperback: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-pb" aria-hidden="true"><rect x="2.5" y="2" width="11" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="0.9"/><text x="8" y="10.6" text-anchor="middle" font-size="6.4" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor">Pb</text></svg>`,
-  hardcover: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-hc" aria-hidden="true"><rect x="2.2" y="1.7" width="11.6" height="12.6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="8" y="10.6" text-anchor="middle" font-size="6.4" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor">Hc</text></svg>`,
+  /** Book shapes for trim sizes: a thin paperback and a hardcover with heavier boards, each lettered (Pb, Hc) beside its spine. */
+  paperback: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-pb" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10.5v11H3z" stroke-width="0.9"/><path d="M4.8 2.5v11" stroke-width="0.9"/><text x="9.15" y="10.1" text-anchor="middle" font-size="5.6" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor" stroke="none">Pb</text></svg>`,
+  hardcover: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-hc" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 1.8h10.8a.6.6 0 0 1 .6.6v11.2a.6.6 0 0 1-.6.6H2.6z" stroke-width="1.5"/><path d="M4.9 1.8v12.4" stroke-width="0.9"/><text x="9.5" y="10.1" text-anchor="middle" font-size="5.6" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor" stroke="none">Hc</text></svg>`,
   /** An empty 16 px slot, so icon columns line up. */
   blank: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-blank" aria-hidden="true"></svg>`,
   tick: svg(`<circle cx="8" cy="8" r="6"/><path d="M5.3 8.2 7.2 10l3.5-4"/>`),
