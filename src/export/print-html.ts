@@ -372,9 +372,9 @@ const PREVIEW_CSS = `
   .wao-placeholder { display: none; width: var(--pagedjs-width); height: var(--pagedjs-height); }
   .wao-placeholder.wao-on { display: block; }
   /* The spine: a soft shadow on the inside edge, and a faint fold line. */
-  .wao-gutter { position: absolute; top: 0; bottom: 0; width: 9%; pointer-events: none; z-index: 10; }
-  .pagedjs_right_page .wao-gutter { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-left: 1px solid rgba(60,45,20,0.14); }
-  .pagedjs_left_page .wao-gutter { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 35%, rgba(60,45,20,0)); border-right: 1px solid rgba(60,45,20,0.14); }
+  .wao-gutter { position: absolute; top: 0; bottom: 0; width: 100%; pointer-events: none; z-index: 10; }
+  .pagedjs_right_page .wao-gutter { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 3.2%, rgba(60,45,20,0) 9%); border-left: 1px solid rgba(60,45,20,0.14); }
+  .pagedjs_left_page .wao-gutter { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 3.2%, rgba(60,45,20,0) 9%); border-right: 1px solid rgba(60,45,20,0.14); }
   [data-wb].wao-hl { background: rgba(164,72,47,0.10); }
   /* Page strip (thumbnails of every spread) */
   .wao-nav { position: fixed; top: 0; bottom: var(--wao-strip, 0px); width: 34px; z-index: 15; border: 0; padding: 0; margin: 0; background: transparent; color: rgba(60,56,48,0.38); cursor: pointer; display: grid; place-items: center; transition: background 0.15s, color 0.15s; }

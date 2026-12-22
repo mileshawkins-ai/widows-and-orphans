@@ -16,6 +16,7 @@ let rendering = false;
 let again = false;
 let zoom = 1;
 let page = 1;
+let shownPages: number[] = [];
 /** The page strip under the preview: open or closed, and its height. */
 let stripOpen = localStorage.getItem("strip-open") !== "false";
 let stripH = Number(localStorage.getItem("strip-h")) || 130;
@@ -36,20 +37,25 @@ function post(msg: unknown) {
 export function initPreview() {
   frames = [$("preview-a") as HTMLIFrameElement, $("preview-b") as HTMLIFrameElement];
   on("select", () => setTimeout(sectionStats));
-  $("paper-swatch").style.background = paper().color;
+  $("paper-btn").style.setProperty("--paper", paper().color);
+  // The print book icon: back to print from the ebook, otherwise the paper colour.
   $("paper-btn").onclick = () => {
+    if (S.view === "ebook") { setView(lastPrint()); return; }
     const r = $("paper-btn").getBoundingClientRect();
     popupMenu(() => PAPERS.map((p) => ({
       label: p.name, note: p.note, checked: p.id === paper().id,
       icon: `<span class="paper-swatch" style="background:${p.color}"></span>`,
-      run: () => { localStorage.setItem("paper", p.id); $("paper-swatch").style.background = p.color; post({ type: "wao-paper", color: p.color }); },
+      run: () => { localStorage.setItem("paper", p.id); $("paper-btn").style.setProperty("--paper", p.color); post({ type: "wao-paper", color: p.color }); },
     })), { x: r.left - 120, y: r.bottom + 2 });
   };
   on("content", () => stats());
   on("layout", sectionStats);
-  document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => {
+  document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => {
     b.onclick = () => setView(b.dataset.view === "print" ? lastPrint() : (b.dataset.view as View));
   });
+  initPageInput();
+  $("pg-prev-ch").onclick = () => goChapter(-1);
+  $("pg-next-ch").onclick = () => goChapter(1);
   $("pg-prev").onclick = () => post({ type: "wao-go", delta: -1 });
   $("pg-next").onclick = () => post({ type: "wao-go", delta: 1 });
   $("zoom-in").onclick = () => setZoom(zoom * 1.15);
@@ -94,6 +100,51 @@ function initStripSplitter() {
   el.addEventListener("dblclick", () => { stripOpen = false; localStorage.setItem("strip-open", "false"); applyStrip(); });
 }
 
+/**
+ * The page box in the preview bar: type a page number and Enter to go there. In spread view
+ * the box then shows that page's spread (2 becomes 2-3). Typing a spread such as 4-5 in page
+ * view switches to spread view when the two pages face each other.
+ */
+function initPageInput() {
+  const inp = $("pg-input") as HTMLInputElement;
+  const revert = () => { inp.value = ($("pg-label").dataset.info ?? "").replace(/^\S+ /, "").replace(/\/.*/, ""); };
+  inp.addEventListener("focus", () => inp.select());
+  inp.addEventListener("input", () => { inp.style.width = `${Math.max(2, inp.value.length) + 1}ch`; });
+  inp.addEventListener("blur", revert);
+  inp.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // arrow keys edit the box rather than turn pages
+    if (e.key === "Escape") { revert(); inp.blur(); return; }
+    if (e.key !== "Enter") return;
+    const total = S.pageTotal ?? 0;
+    const m = inp.value.trim().match(/^(\d+)\s*(?:[-\u2013\u2014]\s*(\d+))?$/);
+    if (!m) { revert(); return; }
+    const a = Number(m[1]), b = m[2] ? Number(m[2]) : undefined;
+    if (a < 1 || a > total) { revert(); toast(`This book has ${total} pages.`); return; }
+    if (b !== undefined) {
+      // Facing pages: an even left-hand page and the odd right-hand page after it.
+      if (b !== a + 1 || a % 2 !== 0 || b > total) { revert(); toast(`Pages ${a} and ${b} don't face each other. A spread is an even page and the next one, like ${a % 2 ? a - 1 || 2 : a}-${a % 2 ? (a - 1 || 2) + 1 : a + 1}.`); return; }
+      if (S.view !== "spread") setView("spread");
+    }
+    post({ type: "wao-go", page: a });
+    inp.blur();
+  });
+}
+
+/** Opening pages of the chapters (or, in a book without chapters, of every section), in order. */
+function chapterStarts(): number[] {
+  const secs = S.book?.sections ?? [];
+  const chapters = secs.filter((x) => x.kind === "chapter");
+  return [...new Set((chapters.length ? chapters : secs).map((x) => S.sectionPages[x.id]?.page).filter((p): p is number => !!p))].sort((a, b) => a - b);
+}
+
+/** The previous or next chapter's opening page. */
+function goChapter(dir: -1 | 1) {
+  const starts = chapterStarts();
+  const [first, last] = shownPages.length ? [shownPages[0], shownPages[shownPages.length - 1]] : [page, page];
+  const to = dir > 0 ? starts.find((p) => p > last) : [...starts].reverse().find((p) => p < first);
+  if (to) post({ type: "wao-go", page: to });
+}
+
 /** The print view (page or spread) to return to from the ebook. */
 const lastPrint = (): View => (localStorage.getItem("print-view") === "spread" ? "spread" : "single");
 
@@ -108,7 +159,7 @@ export function setView(v: View) {
 }
 
 function renderViewButtons() {
-  document.querySelectorAll<HTMLButtonElement>("#view button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view || (b.dataset.view === "print" && S.view !== "ebook"))));
+  document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
   $("print-pill").classList.toggle("active", S.view !== "ebook");
   $("pager").hidden = S.view === "ebook";
   $("strip-toggle").hidden = S.view === "ebook";
@@ -158,7 +209,7 @@ function onMessage(e: MessageEvent) {
     }
     rendering = false;
     $("preview-busy").hidden = true;
-    if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); $("pg-label").textContent = ""; $("zoom-label").textContent = `${Math.round(zoom * 100)}%`; }
+    if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); $("zoom-label").textContent = `${Math.round(zoom * 100)}%`; }
     else { S.pages = d.pages; post({ type: "wao-view", view: S.view }); } // reports the page shown
     if (target) post({ type: "wao-reveal", ...target });
     stats();
@@ -176,11 +227,20 @@ function onMessage(e: MessageEvent) {
   if (d.type === "wao-page") {
     page = d.page;
     const side = d.side === "right" ? "Right page" : "Left page";
-    $("pg-label").textContent = d.view === "spread"
-      ? `Pages ${d.shown.join("\u2013")} of ${d.total}`
-      : `Page ${d.page} of ${d.total}`;
+    const shown = d.view === "spread" ? d.shown.join("-") : String(d.page);
+    $("pg-word").textContent = d.view === "spread" && d.shown.length > 1 ? "Pages" : "Page";
+    const inp = $("pg-input") as HTMLInputElement;
+    if (document.activeElement !== inp) inp.value = shown;
+    inp.style.width = `${Math.max(2, shown.length) + 1}ch`;
+    $("pg-total").textContent = `/${d.total}`;
+    $("pg-label").dataset.info = `${$("pg-word").textContent} ${shown}/${d.total}`;
+    S.pageTotal = d.total;
     $("pg-side").textContent = d.view === "spread" ? "Spread" : side;
     $("pg-side").dataset.side = d.view === "spread" ? "spread" : d.side;
+    shownPages = d.shown;
+    const starts = chapterStarts();
+    ($("pg-prev-ch") as HTMLButtonElement).disabled = !starts.some((p) => p < d.shown[0]);
+    ($("pg-next-ch") as HTMLButtonElement).disabled = !starts.some((p) => p > d.shown[d.shown.length - 1]);
     ($("pg-prev") as HTMLButtonElement).disabled = d.shown[0] <= 1;
     ($("pg-next") as HTMLButtonElement).disabled = d.shown[d.shown.length - 1] >= d.total;
   } else if (d.type === "wao-scale") {
@@ -237,7 +297,7 @@ function wordsIn(blocks: Block[]): number {
     for (const b of bs) {
       switch (b.type) {
         case "paragraph": case "heading": count(b.content); break;
-        case "blockquote": walk(b.blocks); break;
+        case "blockquote": case "text-block": walk(b.blocks); break;
         case "verse": b.lines.forEach(count); break;
         case "list": b.items.forEach(walk); break;
         case "table": b.rows.forEach((r) => r.forEach((c) => walk(c.blocks))); break;

@@ -3,7 +3,7 @@
  * Styles (themes) only add CSS and a few layout choices; the markup is the same,
  * so what you see in print and in the ebook always comes from one rendering.
  */
-import type { Block, BlockFormat, Book, Inline, Section } from "../model/types.js";
+import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../model/types.js";
 import { plainText } from "../model/types.js";
 import type { Theme } from "../themes/theme.js";
 
@@ -115,12 +115,41 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
       opening = false;
       return;
     }
+    if (b.type === "text-block") {
+      if (b.hidden || !b.blocks.length) return;
+      push(renderTextBlock(b, ctx, first, opening), i);
+      const lead = b.blocks[0];
+      if (lead.type === "paragraph") { first = false; opening = false; }
+      const last = b.blocks[b.blocks.length - 1];
+      if (last.type === "heading") first = true;
+      return;
+    }
     push(renderBlock(b, ctx), i);
     if (b.type === "scene-break" || b.type === "heading" || b.type === "blockquote" || b.type === "verse" || b.type === "figure" || b.type === "table" || b.type === "list") first = true;
     if (b.type === "paragraph" || b.type === "blockquote") opening = false;
   });
   ctx.trace = trace;
   return out.join("\n");
+}
+
+/**
+ * A text block: its paragraphs inside a div carrying the block's own formatting. The first
+ * paragraph begins as the text flow says (no indent after a heading, drop cap at the opening)
+ * unless the block sets its own indent, drop cap or small-caps lead-in.
+ */
+function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
+  const cls = ["lb-tblock", ...formatClasses(b),
+    b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
+    b.smallCaps === true ? "lb-tb-sc" : b.smallCaps === false ? "lb-tb-nosc" : ""].filter(Boolean).join(" ");
+  const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
+  const inner = b.blocks.map((x, j) => {
+    if (x.type !== "paragraph" || x.role) return renderBlock(x, ctx);
+    const prev = b.blocks[j - 1];
+    const isFirst = j === 0 ? (b.firstIndent === undefined ? first : !b.firstIndent) : prev?.type === "heading";
+    const c = [isFirst ? "lb-first" : "", j === 0 && opening && b.dropCap !== false ? "lb-opening" : "", ...formatClasses(x)].filter(Boolean).join(" ");
+    return `<p${c ? ` class="${c}"` : ""}>${renderInlines(x.content, ctx)}</p>`;
+  }).join("\n");
+  return `<div class="${cls}"${style ? ` style="${style}"` : ""}>\n${inner}\n</div>`;
 }
 
 export function renderBlock(b: Block, ctx: RenderContext): string {
@@ -158,6 +187,8 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
     }
     case "page-break":
       return `<div class="lb-page-break"></div>`;
+    case "text-block":
+      return b.hidden ? "" : renderTextBlock(b, ctx, false, false);
   }
 }
 

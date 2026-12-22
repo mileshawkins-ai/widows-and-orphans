@@ -34,7 +34,7 @@ try {
     const h = (e) => { if (e.data?.type === "wao-layout-done") { removeEventListener("message", h); res(e.data.pages); } };
     addEventListener("message", h);
   }));
-  const pageInfo = () => page.$eval("#pg-label", (e) => e.textContent + " | " + document.getElementById("pg-side").textContent);
+  const pageInfo = () => page.$eval("#pg-label", (e) => e.dataset.info);
 
   // The manuscript was passed on the command line ("Open with"), so it loads by itself.
   await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
@@ -96,7 +96,7 @@ try {
   check(await page.$eval(".preview-pane", (e) => e.offsetWidth > 0), "F9 leaves Zen mode");
   console.log("page:", await pageInfo());
   check((await page.$$("#nav .row")).length > 5, "navigator lists the sections");
-  check(/Page \d+ of \d+/.test(await pageInfo()), "single-page preview is the default");
+  check(/^Page \d+\/\d+$/.test(await pageInfo()), "single-page preview is the default, shown as Page n/total");
   await shot("1-three-panels-single-page");
   const marks = await page.evaluate(() => ({ lines: document.querySelectorAll("#editor .pb-line").length, ticks: document.querySelectorAll("#editor .pb-tick").length }));
   for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
@@ -189,7 +189,7 @@ try {
   await page.keyboard.press("Escape");
 
   // Previous/next bars on the preview and the page strip.
-  const pageNo = async () => Number((await page.$eval("#pg-label", (e) => e.textContent)).match(/\d+/)[0]);
+  const pageNo = async () => Number((await pageInfo()).match(/\d+/)[0]);
   const p0 = await pageNo();
   const navFrame = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.$("#wao-nav-next").catch(() => null) && await fr.evaluate(() => document.querySelector(".wao-on") !== null)) return fr; };
   let nf = await navFrame();
@@ -197,6 +197,16 @@ try {
   check(await pageNo() === p0 + 1, "the right-hand bar on the preview goes to the next page");
   await nf.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }))); await sleep(300);
   check(await pageNo() === p0, "the Left arrow key goes back a page");
+  {
+    const before = await pageNo();
+    await page.click("#pg-next-ch"); await sleep(500);
+    const after = await pageNo();
+    const opens = await page.evaluate(() => Object.values(window.__waoSectionPages ?? {}).length);
+    check(after > before, `the next-chapter arrow jumps ahead to a chapter opening (page ${before} -> ${after})`);
+    await page.click("#pg-prev-ch"); await sleep(500);
+    check(await pageNo() < after, "the previous-chapter arrow jumps back");
+    void opens;
+  }
   check(!(await nf.$("#wao-sp-prev")) && !(await nf.$("#wao-sp-next")), "the page strip has no arrow buttons (it scrolls instead)");
 
   // Page strip under the preview: a thumbnail per page, the shown page marked.
@@ -294,6 +304,11 @@ try {
   await page.click('#view [data-view="spread"]');
   await sleep(800);
   check(/Pages/.test(await pageInfo()), "spread view shows two pages");
+  {
+    await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("6"); await sleep(100);
+    await page.keyboard.press("Enter"); await sleep(700);
+    check(/^Pages 6-7\//.test(await pageInfo()), `typing 6 in spread view shows the spread 6-7 (${await pageInfo()})`);
+  }
   await page.click("#pg-next"); await sleep(300); await page.click("#pg-next"); await sleep(300);
   await shot("4-spread-view");
   done = nextLayout();
@@ -303,6 +318,9 @@ try {
   done = nextLayout();
   await page.click('#view [data-view="single"]');
   await done; await idle();
+  await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("4-5"); await sleep(100); await page.keyboard.press("Enter"); await sleep(700);
+  check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#view [data-view="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
+  await page.click('#view [data-view="single"]'); await sleep(500);
 
   // Book tab: trim size from the KDP list, type size.
   await page.click('#tabs [data-tab="book-tab"]');
@@ -399,6 +417,73 @@ try {
   const sides = await page.$$eval(".page-side", (els) => els.map((e) => e.classList.contains("left") ? "L" : "R").join(""));
   check(/LR|RL/.test(sides), `editor shows left/right page bands (${sides})`);
   await shot("9-page-break-markers");
+  // Text blocks (Ctrl+T), selection toolbar, editor right-click menu.
+  {
+    const item = async (text) => { const el = await page.evaluateHandle((t) => [...document.querySelectorAll(".smenu .smenu-item")].find((r) => r.querySelector(".smenu-label")?.textContent.trim().startsWith(t)), text); if (el.asElement()) { await el.asElement().click(); await sleep(250); return true; } return false; };
+    const para = await page.$("#editor .manuscript > p:nth-of-type(4)");
+    await para.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    const bb = await para.boundingBox();
+    await page.mouse.click(bb.x + 60, bb.y + 8); await sleep(200);
+    let done = nextLayout();
+    await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control");
+    await sleep(300);
+    check(await page.$("#editor .manuscript > .tblock.tb-active"), "Ctrl+T turns the caret's paragraph into a text block with blue brackets");
+    check(await page.$("#tb-textblock.on"), "the toolbar's text block button shows it is on");
+    await page.keyboard.down("Control"); await page.keyboard.press("a"); await page.keyboard.up("Control");
+    await sleep(200);
+    const selOk = await page.evaluate(() => { const b = document.querySelector("#editor .tblock .tb-body"); return window.getSelection().toString().trim() === b.textContent.trim(); });
+    check(selOk, "Ctrl+A inside a text block selects just that block");
+    check(await page.$eval(".bubble", (e) => !e.hidden && e.querySelector(".bb").title.startsWith("Text block")), "a toolbar floats above the selection, text block toggle first");
+    await shot("10a-text-block-selected");
+    await done; await idle();
+    // Right-click the block: its settings.
+    const tb = await page.$("#editor .tblock .tb-body p");
+    const tbb = await tb.boundingBox();
+    await page.mouse.click(tbb.x + 30, tbb.y + 6, { button: "right" }); await sleep(250);
+    check(await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].some((r) => r.textContent.includes("Paragraph begins"))), "right-clicking a text block shows its settings");
+    await item("Alignment");
+    done = nextLayout();
+    await item("Centred");
+    await shot("10b-text-block-menu");
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+    await done; await idle(); await sleep(300);
+    const pf = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
+    check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock.lb-align-center") !== null), "a centred text block is centred in the preview");
+    check(await page.$('#editor .tblock[data-align="center"]'), "the editor shows the block centred too");
+    // Hide it: gone from the preview, still in the editor.
+    done = nextLayout();
+    await page.hover("#editor .tblock"); await sleep(150);
+    await page.click("#editor .tblock .tb-eye");
+    await done; await idle(); await sleep(300);
+    check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock") === null) && await page.$("#editor .tblock.tb-hidden"), "a hidden text block stays in the editor but leaves the preview");
+    await shot("10c-text-block-hidden");
+    await page.click("#editor .tblock .tb-eye"); await sleep(200);
+    // Ctrl+T again takes the block away.
+    await page.mouse.click(tbb.x + 30, tbb.y + 6); await sleep(150);
+    await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250);
+    check(!(await page.$("#editor .tblock")), "Ctrl+T inside a text block removes it and keeps the text");
+    // Selecting a few words and Ctrl+T splits them into their own paragraph.
+    const before = await page.$$eval("#editor .manuscript > *", (els) => els.length);
+    await page.evaluate(() => {
+      const p = document.querySelectorAll("#editor .manuscript > p")[4];
+      const t = p.firstChild; const r = document.createRange(); r.setStart(t, 10); r.setEnd(t, 30);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+    await sleep(200);
+    await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(300);
+    const after = await page.$$eval("#editor .manuscript > *", (els) => els.length);
+    check(after === before + 2 && await page.$("#editor .manuscript > .tblock"), `a selection inside a paragraph becomes its own text block (${before} -> ${after} blocks)`);
+    await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    // Split the chapter at the caret from the right-click menu.
+    const rows = (await page.$$("#nav .row")).length;
+    const p2 = await page.$("#editor .manuscript > p:nth-of-type(6)");
+    await p2.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    const pb = await p2.boundingBox();
+    await page.mouse.click(pb.x + 2, pb.y + 6, { button: "right" }); await sleep(250);
+    await shot("10d-editor-right-click");
+    await item("Split the chapter here"); await sleep(800);
+    check((await page.$$("#nav .row")).length === rows + 1, "Split the chapter here makes a new chapter from the caret on");
+  }
 } finally {
   await browser.disconnect();
   proc.kill();

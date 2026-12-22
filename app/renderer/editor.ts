@@ -15,9 +15,10 @@ import Typography from "@tiptap/extension-typography";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
 import type { Block, Section } from "../../src/model/types.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
-import { $, KIND_NAMES, S, changed, emit, esc, h, on, section, sectionName, wao, toast, unwrap } from "./state.js";
+import { $, KIND_NAMES, S, changed, emit, esc, h, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
+import { ICON_TEXT_BLOCK, TextBlockNode, inTextBlock, initEditorMenus, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -396,6 +397,33 @@ function numberFootnotes() {
   document.querySelectorAll<HTMLElement>("#editor .fn-ref").forEach((el, i) => { el.textContent = String(i + 1); });
 }
 
+/**
+ * Split the open section at the caret: everything from the caret on moves into a new
+ * section of the same kind straight after it, which then opens.
+ */
+function splitSectionAtCaret() {
+  const s = section();
+  const book = S.book;
+  if (!s || !book) return;
+  const { $from } = editor.state.selection;
+  // Split the paragraph at the caret unless the caret is at its start.
+  if ($from.depth >= 1 && $from.parentOffset > 0 && $from.parent.isTextblock) editor.chain().focus().splitBlock({ keepMarks: false }).run();
+  const at = editor.state.selection.$from.index(0);
+  writeBack();
+  if (at <= 0 || at >= s.blocks.length) { toast("Put the caret inside the text, after the first paragraph, to split the chapter there."); return; }
+  const tail = s.blocks.splice(at);
+  const kind = s.kind === "chapter" || s.kind === "uncategorized" ? s.kind : "uncategorized";
+  const next = { id: newSectionId(), kind, matter: s.matter, depth: s.depth, title: kind === "chapter" ? undefined : "New section", inToc: s.inToc, blocks: tail } as typeof s;
+  book.sections.splice(book.sections.indexOf(s) + 1, 0, next);
+  loading = true;
+  editor.commands.setContent(blocksToDoc(s.blocks));
+  loading = false;
+  emit("outline");
+  emit("select", next.id);
+  changed();
+  toast("Split: the text after the caret is now a new chapter.");
+}
+
 /** Top-level block index of the caret, used by the preview to follow along. */
 export function caretBlock(): number {
   return editor.state.selection.$from.index(0);
@@ -415,7 +443,7 @@ export function initEditor() {
         link: { openOnClick: false, autolink: true },
       }),
       BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      FindHighlight, SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      FindHighlight, TextBlockNode, SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
@@ -433,6 +461,7 @@ export function initEditor() {
     if (ref) editFootnote(ref.dataset.fn!, ref);
   });
   setStyleEditor(editor);
+  initEditorMenus(editor, { splitSection: splitSectionAtCaret });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
@@ -714,7 +743,10 @@ function buildToolbar() {
     { id: "link", title: "Link", icon: ICONS.link, run: setLink, active: () => editor.isActive("link") },
   ];
   const left = h("div", { class: "tb-area tb-left" });
-  const centre = h("div", { class: "tb-area tb-centre" }, stylePicker());
+  const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_TEXT_BLOCK}</span>` });
+  tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  tbBtn.addEventListener("click", () => toggleTextBlock(editor));
+  const centre = h("div", { class: "tb-area tb-centre" }, tbBtn, stylePicker());
   const right = h("div", { class: "tb-area tb-right" });
   tb.append(left, centre, right);
   let area = left;
@@ -737,7 +769,7 @@ function updateToolbar() {
     const active: Record<string, () => boolean> = {
       bold: () => editor.isActive("bold"), italic: () => editor.isActive("italic"), underline: () => editor.isActive("underline"),
       strike: () => editor.isActive("strike"), smallcaps: () => editor.isActive("smallCaps"), sup: () => editor.isActive("superscript"),
-      sub: () => editor.isActive("subscript"), center: () => alignIs("center"),
+      sub: () => editor.isActive("subscript"), textblock: () => inTextBlock(editor), center: () => alignIs("center"),
       right: () => alignIs("right"), left: () => alignIs("left"), justify: () => alignIs("justify"),
       serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),

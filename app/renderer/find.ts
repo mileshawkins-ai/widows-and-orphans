@@ -71,7 +71,7 @@ function inlineRuns(blocks: Block[], fn: (inl: Inline[]) => void) {
   for (const b of blocks) {
     switch (b.type) {
       case "paragraph": case "heading": fn(b.content); break;
-      case "blockquote": inlineRuns(b.blocks, fn); break;
+      case "blockquote": case "text-block": inlineRuns(b.blocks, fn); break;
       case "verse": b.lines.forEach(fn); break;
       case "list": b.items.forEach((it) => inlineRuns(it, fn)); break;
       case "table": b.rows.forEach((r) => r.forEach((c) => inlineRuns(c.blocks, fn))); break;

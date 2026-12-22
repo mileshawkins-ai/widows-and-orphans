@@ -93,6 +93,17 @@ export function blockToPm(b: Block): JSONContent {
       })),
     };
     case "figure": return { type: "figure", attrs: { assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null } };
+    case "text-block": {
+      const inner = b.blocks.filter((x) => x.type === "paragraph" || x.type === "heading").map(blockToPm);
+      return {
+        type: "textBlock",
+        attrs: {
+          align: b.align ?? null, indent: b.indent ?? 0, indentRight: b.indentRight ?? 0, spaceAbove: b.spaceAbove ?? 0, spaceBelow: b.spaceBelow ?? 0,
+          firstIndent: b.firstIndent ?? null, dropCap: b.dropCap ?? null, smallCaps: b.smallCaps ?? null, hidden: !!b.hidden,
+        },
+        content: inner.length ? inner : [para([])],
+      };
+    }
   }
 }
 
@@ -170,6 +181,18 @@ export function pmToBlock(n: JSONContent): Block | null {
       alt: n.attrs!.alt ?? "",
       ...(n.attrs!.caption ? { caption: JSON.parse(n.attrs!.caption) as Inline[] } : {}),
     };
+    case "textBlock": {
+      const a = n.attrs ?? {};
+      const tb: Block = { type: "text-block", blocks: pmToBlocks(n.content) };
+      if (a.align) tb.align = a.align;
+      if (a.indent) tb.indent = Math.min(4, Number(a.indent)) as 1 | 2 | 3 | 4;
+      if (a.indentRight) tb.indentRight = Math.min(4, Number(a.indentRight)) as 1 | 2 | 3 | 4;
+      if (a.spaceAbove) tb.spaceAbove = Number(a.spaceAbove);
+      if (a.spaceBelow) tb.spaceBelow = Number(a.spaceBelow);
+      for (const k of ["firstIndent", "dropCap", "smallCaps"] as const) if (typeof a[k] === "boolean") tb[k] = a[k];
+      if (a.hidden) tb.hidden = true;
+      return tb;
+    }
     default: return null;
   }
 }

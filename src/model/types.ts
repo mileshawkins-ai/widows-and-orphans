@@ -159,7 +159,8 @@ export type Block =
   | List
   | Table
   | Figure
-  | PageBreak;
+  | PageBreak
+  | TextBlock;
 
 /**
  * Formatting that adds to a block's style rather than replacing it: a paragraph can
@@ -214,6 +215,26 @@ export interface TextStyle {
   indentRight?: number;
   /** First-line indent (em); missing = as the book style. */
   firstLine?: number;
+}
+
+/**
+ * A text block (Ctrl+T in the editor): one or more paragraphs held together as an object
+ * with formatting of its own, apart from the text around it. With no settings it looks
+ * exactly like its paragraphs would on their own.
+ */
+export interface TextBlock extends BlockFormat {
+  type: "text-block";
+  /** Paragraphs and subheadings. */
+  blocks: Block[];
+  /** Extra space above and below, in lines. */
+  spaceAbove?: number;
+  spaceBelow?: number;
+  /** How its first paragraph begins; missing = as the text around it would. */
+  firstIndent?: boolean;
+  dropCap?: boolean;
+  smallCaps?: boolean;
+  /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
+  hidden?: boolean;
 }
 
 export interface SceneBreak {

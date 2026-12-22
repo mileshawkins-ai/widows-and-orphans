@@ -521,6 +521,8 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     });
     row.addEventListener("click", () => {
       if (it.disabled) return;
+      // A row with a submenu and nothing of its own to do opens the submenu.
+      if (it.sub && !it.run) { clearTimeout(openTimer); openSub(row, it, level); return; }
       it.run?.();
       if (it.keepOpen) { reopen(); return; }
       closeMenu();
@@ -538,6 +540,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
 }
 
 function openSub(row: HTMLElement, it: Item, level: number) {
+  if (!row.isConnected) return;
   row.classList.add("open");
   const r = row.getBoundingClientRect();
   renderMenu(it.sub!(), level + 1, { x: r.right + 2, y: r.top - 5, alignRight: r.left - 2 });

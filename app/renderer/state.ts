@@ -25,6 +25,8 @@ export const S = {
   /** From the last print layout: where each page begins in the manuscript. */
   pageBreaks: [] as { page: number; side: "left" | "right"; id: string; block: number; offset: number }[],
   sectionPages: {} as Record<string, { page: number; side: "left" | "right"; pages: number; blankBefore?: boolean; last?: boolean }>,
+  /** Pages in the print layout last shown. */
+  pageTotal: 0,
 };
 
 // ------------------------------------------------------------------ events
