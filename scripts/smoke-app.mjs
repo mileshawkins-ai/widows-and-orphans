@@ -610,7 +610,7 @@ try {
       const dv = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
       await page.mouse.click(dv.x + dv.width / 2, dv.y + dv.height / 2, { button: "right" }); await sleep(250);
       const labels = await page.$$eval(".smenu .smenu-label", (els) => els.map((e) => e.textContent.trim()));
-      check(["Remove slice", "Convert to spacer", "Convert to break", "Divider", "Insert block"].every((l) => labels.includes(l)), "right-clicking a slice offers spacer, break, divider and insert element");
+      check(["Unslice", "Convert to spacer", "Convert to break", "Divider", "Insert block"].every((l) => labels.includes(l)), "right-clicking a slice offers spacer, break, divider and insert element");
       await page.evaluate(() => { const r = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Convert to break")); r.dispatchEvent(new MouseEvent("mouseenter")); });
       await sleep(400);
       const subLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
@@ -619,9 +619,10 @@ try {
       await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Divider")); r.dispatchEvent(new MouseEvent("mouseenter")); });
       await sleep(400);
       const divLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
-      check(["Ornament", "Ornamental line", "Horizontal line", "Dotted line", "Dashed line", "Dash-dot line"].every((l) => divLabels.includes(l)), "Divider holds ornament, ornamental line, and horizontal, dotted, dashed and dash-dot lines");
+      check(["Ornament", "Horizontal line", "Dotted line", "Dashed line", "Dash-dot line"].every((l) => divLabels.includes(l)) && !divLabels.includes("Ornamental line"), "Divider holds ornament and horizontal, dotted, dashed and dash-dot lines");
       await shot("10e1b-slice-divider-menu");
-      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Ornamental line")).click()); await sleep(250);
+      await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Ornament")); r.dispatchEvent(new MouseEvent("mouseenter")); }); await sleep(400);
+      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("template")).click()); await sleep(250);
       check(!(await page.$("#editor .manuscript > .ed-divider")) && (await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the slice becomes an ornamental break");
       await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       {

@@ -77,9 +77,9 @@ export function kindIcon(kind: SectionKind): string {
 
 /**
  * The entry's page icon: a small split square (left and right page). The page the entry
- * starts on is white with a hint of its layout; the facing page shows what is really
- * there: a blank page, the end of the previous entry's text, or a cross where the book
- * has no page (before page 1, after the last page).
+ * starts on is white with a hint of its layout; the facing page is a faint outline, or a
+ * dotted outline with a dotted cross where the book has no page (before page 1, after a
+ * last entry that is one left-hand page).
  */
 function startIcon(s: Section, index: number): { svg: string; title: string } {
   const at = S.sectionPages[s.id];
@@ -93,9 +93,17 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const realSide = side === "either" ? "right" : side;
   let body: string;
   if (spread) body = frame(L) + detail(L) + frame(R) + detail(R);
-  // Only the side the section starts on is drawn: the other half stays empty.
-  else if (realSide === "right") body = frame(R) + detail(R);
-  else body = frame(L) + detail(L);
+  else {
+    // The facing page of the theoretical spread: a thin, faint outline. Where the book has no
+    // page there (before page 1, or after a last entry that is one left-hand page), a dotted
+    // outline with a dotted cross.
+    const other = realSide === "right" ? L : R;
+    const none = realSide === "right" ? !!at && at.page === 1 : !!at && at.last && at.pages === 1;
+    const facing = none
+      ? `<rect x="${other}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="1.1 1" opacity="0.55"/><path d="M${other + 1.2} ${T + 1.2}L${other + W - 1.2} ${T + H - 1.2}M${other + W - 1.2} ${T + 1.2}L${other + 1.2} ${T + H - 1.2}" stroke="currentColor" stroke-width="0.6" stroke-dasharray="1 1" opacity="0.5"/>`
+      : `<rect class="facing" x="${other}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.28"/>`;
+    body = facing + (realSide === "right" ? frame(R) + detail(R) : frame(L) + detail(L));
+  }
   const where = side === "either" ? "the next page" : `a ${side}-hand page`;
   const page = at ? ` (page ${at.page})` : "";
   const before = realSide === "right" && at ? (at.page === 1 ? "; no page before it" : at.blankBefore ? "; a blank page faces it" : "; the previous text ends opposite") : "";

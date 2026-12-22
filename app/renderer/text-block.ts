@@ -734,7 +734,7 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
   return [
     // On a slice the first choice takes it away; on anything else it turns it back into a slice.
     kind === "slice"
-      ? { label: "Remove slice", lead: LEAD.slice, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() }
+      ? { label: "Unslice", lead: LEAD.slice, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() }
       : { label: "Convert to slice", lead: LEAD.slice, run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
     SEP,
     // Each conversion does its default on click; its arrow holds the other choices.
@@ -752,9 +752,8 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
       { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { del(); hooks.splitSection(index); } },
     ] },
     { label: "Divider", note: "line", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
-      { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament" && !!n.attrs.ornament), sub: () =>
-        ORN.filter(([id]) => id).map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && n.attrs.ornament === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
-      { label: "Ornamental line", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament" && !n.attrs.ornament), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: null } }) },
+      { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament"), sub: () =>
+        ORN.map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && (n.attrs.ornament ?? "") === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
       // Each kind of line: a click keeps the current width; the arrow picks full, two thirds or half.
       ...LINE_LOOKS.map(([lk, label, icon]) => ({ label, lead: on(icon, kind === "divider" && look === lk),
         run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
