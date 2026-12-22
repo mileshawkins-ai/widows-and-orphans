@@ -487,6 +487,7 @@ function keys(e: KeyboardEvent) {
 
 /** Open a menu (with hover submenus) at a point: the style menu, or a right-click menu. */
 export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void) {
+  (window as unknown as { __lastMenuAt?: { x: number; y: number } }).__lastMenuAt = at;
   closeMenu();
   active = { build, at, onClose };
   renderMenu(build(), 0, at);

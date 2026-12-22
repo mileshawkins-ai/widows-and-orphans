@@ -50,6 +50,10 @@ h4.lb-h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; mar
 .lb-spacer { margin: 0; clear: both; }
 .lb-divider { border: 0; border-top: 0.5pt solid currentColor; opacity: 0.55; margin: 0.9em 0; clear: both; }
 .lb-divider.lb-dotted { border-top: 1pt dotted currentColor; }
+.lb-divider.lb-dashed { border-top: 0.6pt dashed currentColor; }
+.lb-divider.lb-dashdot { border-top: 0; height: 0.6pt; background: repeating-linear-gradient(90deg, currentColor 0 5pt, transparent 5pt 7pt, currentColor 7pt 8pt, transparent 8pt 10pt); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lb-divider.lb-w-23 { width: 66.667%; margin-left: auto; margin-right: auto; }
+.lb-divider.lb-w-half { width: 50%; margin-left: auto; margin-right: auto; }
 .lb-slice { height: 0; margin: 0; }
 
 blockquote.lb-quote { margin: 0.9em 1.6em; font-size: 0.94em; }

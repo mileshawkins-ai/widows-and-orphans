@@ -203,7 +203,11 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       // A slice is only a placeholder in the editor: nothing at all goes into the book, so
       // the paragraphs either side keep their usual spacing and indents.
       if (b.look === "slice") return "";
-      return b.look === "dotted" ? `<hr class="lb-divider lb-dotted" />` : `<hr class="lb-divider" />`;
+      {
+        const w = b.width === "half" ? " lb-w-half" : b.width === "two-thirds" ? " lb-w-23" : "";
+        const k = b.look === "dotted" || b.look === "dashed" || b.look === "dashdot" ? ` lb-${b.look}` : "";
+        return `<hr class="lb-divider${k}${w}" />`;
+      }
     case "spacer":
       return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":

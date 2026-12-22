@@ -30,6 +30,7 @@ export const LEAD = {
   element: ico(`<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 5.5v5M5.5 8h5"/>`),
   heading: ico(`<path d="M3 3.5v9M9 3.5v9M3 8h6M11.5 7v5.5"/>`),
   para: ico(`<path d="M2.5 4h11M2.5 7h11M2.5 10h11M2.5 13h7"/>`),
+  verse: ico(`<path d="M3 4h8M5 7h8M3 10h7M5 13h6"/>`),
   quote: ico(`<path d="M3 4v8" stroke-width="1.6"/><path d="M6 5h7.5M6 8h7.5M6 11h5"/>`),
   image: ico(`<rect x="2" y="3" width="12" height="10" rx="1.2"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="m2.5 12 3.5-3.5 2.5 2.5 2-2 3 3"/>`),
   table: ico(`<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 9.8h12M6.5 3v10M10 3v10"/>`),
@@ -543,7 +544,7 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
     items.push({ label: "Convert to text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
   }
-  items.push({ label: "Insert slice", note: "placeholder", lead: LEAD.slice, run: () => insertDivider(editor) },
+  items.push({ label: "Insert slice", lead: LEAD.slice, run: () => insertDivider(editor) },
     { label: "Insert spacer", lead: LEAD.above, run: () => insertDivider(editor, { type: "spacer", attrs: { size: 0.35 } }) });
   items.push(
     SEP,
@@ -619,6 +620,16 @@ function insertDivider(editor: Editor, json: Record<string, unknown> = { type: "
   editor.chain().focus().insertContentAt(at, json).run();
 }
 
+/** A short rule in a box, as long as the line it stands for. */
+const DASH: Record<string, string> = { line: "", dotted: ` stroke-dasharray="0.1 2.2" stroke-width="1.6"`, dashed: ` stroke-dasharray="2.4 1.6"`, dashdot: ` stroke-dasharray="2.6 1.4 0.1 1.4"` };
+const lineIcon = (w: "full" | "two-thirds" | "half", look = "line") => { const half = w === "full" ? 6 : w === "two-thirds" ? 4 : 3; return ico(`<path d="M${8 - half} 8h${half * 2}"${DASH[look] ?? ""}/><path d="M2 5v6M14 5v6" opacity="0.35"/>`); };
+const LINE_LOOKS: [string, string, string][] = [
+  ["line", "Horizontal line", ico(`<path d="M2 8h12"/>`)],
+  ["dotted", "Dotted line", ico(`<path d="M2 8h12"${DASH.dotted}/>`)],
+  ["dashed", "Dashed line", ico(`<path d="M2 8h12"${DASH.dashed}/>`)],
+  ["dashdot", "Dash-dot line", ico(`<path d="M2 8h12"${DASH.dashdot}/>`)],
+];
+
 /** What a slice (or break) can be replaced by: a paragraph, subheading, block or picture. */
 function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMenuHooks): Item[] {
   const put = (json: Record<string, unknown>) => {
@@ -627,16 +638,67 @@ function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMe
   };
   /** An empty paragraph in the slice's place, with the caret in it, for tools that insert at the caret. */
   const atCaret = (fn: () => void) => { put({ type: "paragraph" }); fn(); };
+  const ALIGNS: [string, string][] = [["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Justified"]];
+  const para = (text?: string, role?: string) => ({ type: "paragraph", ...(role ? { attrs: { role } } : {}), ...(text ? { content: [{ type: "text", text }] } : {}) });
   return [
-    { label: "Paragraph", lead: LEAD.para, run: () => put({ type: "paragraph" }) },
+    // A click inserts a text block in the body style; the arrow offers it already aligned.
+    { label: "Text block", note: "body", lead: ICON_TEXT_BLOCK, run: () => put({ type: TB, content: [para()] }), sub: () =>
+      ALIGNS.map(([a, label]) => ({ label: `${label} block`, lead: alignIcon(a as never), run: () => put({ type: TB, attrs: { align: a }, content: [para()] }) })) },
     { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [2, 3, 4].map((lv, i) => ({ label: `Subheading ${i + 1}`, run: () => put({ type: "heading", attrs: { level: lv } }) })) },
-    { label: "Text block", lead: ICON_TEXT_BLOCK, run: () => put({ type: TB, content: [{ type: "paragraph" }] }) },
-    { label: "Block quotation", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [{ type: "paragraph" }] }) },
+    { label: "Quote block", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [para()] }), sub: () => [
+      { label: "Quotation", run: () => put({ type: "blockquote", content: [para()] }) },
+      { label: "Quotation with attribution", note: "\u2014 name", run: () => put({ type: "blockquote", content: [para(), para("\u2014 ", "attribution")] }) },
+    ] },
+    { label: "Verse block", lead: LEAD.verse, run: () => put({ type: "verse", content: [{ type: "verseLine" }] }) },
+    { label: "Table block", lead: LEAD.table, note: "pick a size", run: () => tableGrid(editor, (rows, cols) => atCaret(() => editor.chain().focus().insertTable({ rows, cols, withHeaderRow: false }).run())) },
     SEP,
     { label: "Picture\u2026", lead: LEAD.image, disabled: !hooks.insertPicture, run: () => atCaret(() => hooks.insertPicture?.()) },
-    { label: "Table", note: "3 \u00D7 3", lead: LEAD.table, run: () => atCaret(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()) },
-    { label: "Page break", lead: LEAD.pageBreak, run: () => put({ type: "pageBreak" }) },
   ];
+}
+
+/** The most columns and rows a table can sensibly have on this book's text block. */
+let tableLimits: () => { cols: number; rows: number } = () => ({ cols: 6, rows: 16 });
+export function setTableLimits(fn: () => { cols: number; rows: number }) { tableLimits = fn; }
+
+/**
+ * A grid that starts at 1 x 1 and grows outwards as the pointer moves right and down, up to
+ * what fits the trim size; a click inserts a table of that size.
+ */
+function tableGrid(editor: Editor, insert: (rows: number, cols: number) => void) {
+  document.querySelector(".table-grid")?.remove();
+  const lim = tableLimits();
+  const at = (window as unknown as { __lastMenuAt?: { x: number; y: number } }).__lastMenuAt ?? { x: innerWidth / 2 - 100, y: innerHeight / 2 - 100 };
+  const box = h("div", { class: "table-grid", role: "dialog", "aria-label": "Table size" });
+  const grid = h("div", { class: "tg-cells" });
+  const label = h("div", { class: "tg-label" }, "1 \u00D7 1");
+  box.append(grid, label);
+  let shown = { r: 1, c: 1 }, pick = { r: 1, c: 1 };
+  const draw = () => {
+    grid.style.gridTemplateColumns = `repeat(${shown.c}, 16px)`;
+    grid.replaceChildren(...Array.from({ length: shown.r * shown.c }, (_, i) => {
+      const r = Math.floor(i / shown.c) + 1, c = (i % shown.c) + 1;
+      const cell = h("span", { class: "tg-cell" + (r <= pick.r && c <= pick.c ? " on" : ""), "data-r": String(r), "data-c": String(c) });
+      return cell;
+    }));
+    label.textContent = `${pick.r} \u00D7 ${pick.c}` + (pick.c >= lim.cols ? `  (widest for this trim)` : "");
+  };
+  grid.addEventListener("mousemove", (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>(".tg-cell");
+    if (!t) return;
+    pick = { r: Number(t.dataset.r), c: Number(t.dataset.c) };
+    // Grow one row and column beyond the pointer, up to the limits.
+    shown = { r: Math.min(lim.rows, Math.max(shown.r, pick.r + 1)), c: Math.min(lim.cols, Math.max(shown.c, pick.c + 1)) };
+    draw();
+  });
+  const close = () => { box.remove(); document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", key, true); };
+  const outside = (e: MouseEvent) => { if (!box.contains(e.target as HTMLElement)) close(); };
+  const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  grid.addEventListener("click", () => { close(); insert(pick.r, pick.c); });
+  box.style.left = `${Math.min(at.x, innerWidth - 220)}px`; box.style.top = `${Math.min(at.y, innerHeight - 260)}px`;
+  document.body.append(box);
+  draw();
+  setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", key, true); });
+  void editor;
 }
 
 /** Turn a divider or break at pos into another kind of break, or into space on a neighbour. */
@@ -670,7 +732,10 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
   const sizes = SPACES.slice(1);
   const ORN: [string, string][] = [["", "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks * * *"]];
   return [
-    { label: "Slice", note: "invisible placeholder", lead: on(LEAD.slice, kind === "slice"), run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
+    // On a slice the first choice takes it away; on anything else it turns it back into a slice.
+    kind === "slice"
+      ? { label: "Remove slice", lead: LEAD.slice, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() }
+      : { label: "Convert to slice", lead: LEAD.slice, run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
     SEP,
     // Each conversion does its default on click; its arrow holds the other choices.
     { label: "Convert to spacer", note: "gap",  lead: on(LEAD.above, kind === "spacer"), run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
@@ -689,15 +754,17 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
     { label: "Divider", note: "line", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
       { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament" && !!n.attrs.ornament), sub: () =>
         ORN.filter(([id]) => id).map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && n.attrs.ornament === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
-      { label: "Ornamental break", note: "the template's", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament" && !n.attrs.ornament), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: null } }) },
-      { label: "Horizontal line", note: "full width", lead: on(LEAD.divider, kind === "divider" && look !== "dotted"), run: () => replace({ type: "divider", attrs: { look: "line" } }) },
-      { label: "Dotted line", lead: on(LEAD.dotted, look === "dotted"), run: () => replace({ type: "divider", attrs: { look: "dotted" } }) },
+      { label: "Ornamental line", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament" && !n.attrs.ornament), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: null } }) },
+      // Each kind of line: a click keeps the current width; the arrow picks full, two thirds or half.
+      ...LINE_LOOKS.map(([lk, label, icon]) => ({ label, lead: on(icon, kind === "divider" && look === lk),
+        run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
+          ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: on(lineIcon(w, lk), kind === "divider" && look === lk && (n.attrs.width ?? "full") === w), run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })),
     ] },
     SEP,
-    { label: "Insert element", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
+    { label: "Insert block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
     SEP,
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", run: () => document.execCommand("copy") },
-    { label: "Delete", lead: LEAD.trash, note: "Del", run: del },
+    ...(kind === "slice" ? [] : [{ label: "Delete", lead: LEAD.trash, note: "Del", run: del }]),
   ];
 }
 

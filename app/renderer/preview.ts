@@ -40,7 +40,7 @@ export function initPreview() {
   $("paper-btn").style.setProperty("--paper", paper().color);
   // The print book icon: back to print from the ebook, otherwise the paper colour.
   $("paper-btn").onclick = () => {
-    if (S.view === "ebook") { setView(lastPrint()); return; }
+    if (S.view === "ebook") { setView("single"); return; }
     const r = $("paper-btn").getBoundingClientRect();
     popupMenu(() => PAPERS.map((p) => ({
       label: p.name, note: p.note, checked: p.id === paper().id,
@@ -51,10 +51,11 @@ export function initPreview() {
   on("content", () => stats());
   on("layout", sectionStats);
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => {
-    b.onclick = () => setView(b.dataset.view === "print" ? lastPrint() : (b.dataset.view as View));
+    // The ebook icon toggles: from the ebook it goes back to the print book, one page.
+    b.onclick = () => setView(b.dataset.view === "ebook" && S.view === "ebook" ? "single" : b.dataset.view === "print" ? lastPrint() : (b.dataset.view as View));
   });
   // One button for page and spread: its icon shows which, in blue; a click switches.
-  $("layout-btn").onclick = () => setView(S.view === "ebook" ? lastPrint() : S.view === "spread" ? "single" : "spread");
+  $("layout-btn").onclick = () => setView(S.view === "ebook" ? "single" : S.view === "spread" ? "single" : "spread");
   initPageInput();
   $("pg-prev-ch").onclick = () => goChapter(-1);
   $("pg-next-ch").onclick = () => goChapter(1);
@@ -165,7 +166,7 @@ function renderViewButtons() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
   $("print-pill").classList.toggle("active", S.view !== "ebook");
   const lb = $("layout-btn");
-  const lay = S.view === "ebook" ? lastPrint() : S.view;
+  const lay = S.view === "ebook" ? "single" : S.view;
   lb.dataset.mode = lay;
   lb.setAttribute("aria-selected", String(S.view !== "ebook"));
   lb.title = `${lay === "spread" ? "Two-page spread" : "One page"}: click for ${lay === "spread" ? "one page" : "a two-page spread"} (Ctrl+1 / Ctrl+2)`;

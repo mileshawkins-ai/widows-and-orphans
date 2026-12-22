@@ -911,3 +911,18 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 .drop-line.slice-line.remove { background: repeating-linear-gradient(90deg, #d08a7a 0 6px, transparent 6px 10px); }
 .drop-line.slice-line.remove::before, .drop-line.slice-line.remove::after { background: #d08a7a; }
 .toolbar .tb.tool-on { background: #e3eefc; color: #2f6fd6; box-shadow: inset 0 0 0 1px #9cc3f5; }
+
+/* Table size picker: grows outwards from 1 x 1 */
+.table-grid { position: fixed; z-index: 10000; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.16); }
+.table-grid .tg-cells { display: grid; gap: 3px; }
+.table-grid .tg-cell { width: 16px; height: 16px; border: 1px solid #d6d0c4; border-radius: 2px; background: #fff; }
+.table-grid .tg-cell.on { background: #e3eefc; border-color: #4c9bff; }
+.table-grid .tg-label { margin-top: 6px; font: 12px "Segoe UI", system-ui, sans-serif; color: var(--muted, #8d8371); text-align: center; white-space: nowrap; }
+
+.manuscript .ed-divider[data-width="two-thirds"] hr { width: 66.667%; margin: 0 auto; }
+.manuscript .ed-divider[data-width="half"] hr { width: 50%; margin: 0 auto; }
+.manuscript .ed-divider[data-look="dashed"] hr { border-top: 1px dashed #b9b2a4; }
+.manuscript .ed-divider[data-look="dashdot"] hr { border-top: 0; height: 1px; background: repeating-linear-gradient(90deg, #b9b2a4 0 7px, transparent 7px 10px, #b9b2a4 10px 11px, transparent 11px 14px); }
+
+/* Ebook first, then the print book (paper colour, one page / spread) */
+#view .ebook-ico { margin-left: 0; margin-right: 6px; }

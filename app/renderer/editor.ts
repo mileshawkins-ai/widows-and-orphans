@@ -21,7 +21,8 @@ import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14.2 6.6 9.6"/><path d="M6.6 9.6 13.6 2.4c1 1.7-.4 5.2-4.6 8.6L6.6 9.6Z"/><path d="M1.3 15.2h4" opacity="0.45" stroke-dasharray="1 1"/></svg>`;
-import { LEAD, SPACES, ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { TRIM_SIZES } from "../../src/export/trims.js";
+import { setTableLimits, LEAD, SPACES, ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -415,7 +416,8 @@ const Divider = Node.create({
   group: "block",
   atom: true,
   selectable: true,
-  addAttributes: () => ({ look: { default: "line", parseHTML: (el) => (el as HTMLElement).dataset.look ?? "line", renderHTML: (a) => ({ "data-look": a.look }) } }),
+  addAttributes: () => ({ look: { default: "line", parseHTML: (el) => (el as HTMLElement).dataset.look ?? "line", renderHTML: (a) => ({ "data-look": a.look }) },
+    width: { default: "full", parseHTML: (el) => (el as HTMLElement).dataset.width ?? "full", renderHTML: (a) => ({ "data-width": a.width }) } }),
   parseHTML: () => [{ tag: "div.ed-divider" }],
   renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-divider", contenteditable: "false", title: node.attrs.look === "slice" ? "Slice: an invisible placeholder; right-click to turn it into a spacer, break, divider or element" : "Divider: right-click to change it" }), ["hr"]],
   addProseMirrorPlugins() {
@@ -639,6 +641,13 @@ export function initEditor() {
     if (field) goToField(field.dataset.field as FieldName);
   });
   setStyleEditor(editor);
+  setTableLimits(() => {
+    const t = TRIM_SIZES[S.book?.settings?.trim ?? ""] ?? Object.values(TRIM_SIZES)[0];
+    const m = S.book?.settings?.margins ?? t.margins;
+    const text = t.widthIn - m.inside - m.outside;
+    // About 0.6 in a column at the least; rows up to about a page of short rows.
+    return { cols: Math.max(2, Math.min(10, Math.floor(text / 0.6))), rows: Math.max(4, Math.min(30, Math.floor((t.heightIn - m.top - m.bottom) / 0.3))) };
+  });
   initEditorMenus(editor, { splitSection: splitSectionAtCaret, insertPicture: () => void insertPicture() });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();

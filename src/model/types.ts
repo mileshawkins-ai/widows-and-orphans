@@ -270,7 +270,9 @@ export interface Spacer {
  */
 export interface Divider {
   type: "divider";
-  look?: "slice" | "line" | "dotted";
+  look?: "slice" | "line" | "dotted" | "dashed" | "dashdot";
+  /** How much of the text measure a line spans, centred. Missing = full. */
+  width?: "full" | "two-thirds" | "half";
 }
 
 export interface BlockQuote {
