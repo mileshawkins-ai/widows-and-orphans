@@ -115,17 +115,20 @@ try {
   check(blocks.includes("\u201Cturning\u201D"), "typing gets typographic quotes");
   // Formatting: italic via toolbar on a selection.
   await page.keyboard.down("Shift"); for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft"); await page.keyboard.up("Shift");
-  await page.click("#tb-italic");
+  await page.click("#tb-text"); await sleep(250);
+  await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim().startsWith("Italic")).click());
+  await page.keyboard.press("Escape"); await sleep(100);
   check(await page.$("#editor .manuscript em"), "toolbar italic applies");
   await page.click("#tb-sans");
   check(await page.$("#editor .manuscript .ff-sans"), "toolbar sans serif applies");
   await page.click("#tb-mono");
   check(await page.$("#editor .manuscript .ff-mono") && !(await page.$("#editor .manuscript .ff-sans")), "monospaced replaces sans serif");
-  await page.click("#tb-justify");
-  check(await page.$('#editor .manuscript p[data-align="justify"]'), "toolbar justify applies");
-  await page.click("#tb-left");
-  check(await page.$('#editor .manuscript p[data-align="left"]'), "toolbar align left applies");
-  await page.click("#tb-left");
+  await page.click("#tb-align");
+  check(await page.$('#editor .manuscript p[data-align="left"]'), "the one alignment button starts with left");
+  await page.click("#tb-align"); await page.click("#tb-align"); await page.click("#tb-align");
+  check(await page.$('#editor .manuscript p[data-align="justify"]'), "clicking it steps through centred and right to justified");
+  await page.click("#tb-align");
+  check(!(await page.$('#editor .manuscript p[data-align="justify"]')), "and once more goes back to the style's own");
   await page.click("#tb-indent");
   check(await page.$('#editor .manuscript p[data-indent="1"]'), "toolbar indent indents the paragraph");
   await page.click("#tb-outdent");
@@ -241,11 +244,18 @@ try {
   const depthOf = (i) => page.evaluate((i) => getComputedStyle(document.querySelectorAll("#nav .row.kind-chapter")[i]).getPropertyValue("--d").trim(), i);
   const before = await depthOf(1);
   done = nextLayout();
-  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector('[aria-label^="Nest inside"]').click());
+  const navMenu = async (label) => {
+    const r = await (await page.$$("#nav .row.kind-chapter"))[1].boundingBox();
+    await page.mouse.click(r.x + 60, r.y + r.height / 2, { button: "right" }); await sleep(250);
+    await page.evaluate((label) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes(label)).click(), label);
+    await sleep(100); await page.keyboard.press("Escape");
+  };
+  check(!(await page.$('#nav .row [aria-label^="Nest inside"]')), "the contents rows have no nest/unnest arrows (drag to nest)");
+  await navMenu("Nest inside the entry above");
   await sleep(300);
   const after = await depthOf(1);
   check(Number(after) === Number(before) + 1, `indent nests the chapter (depth ${before} -> ${after})`);
-  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector('[aria-label^="Move out"]').click());
+  await navMenu("Move out a level");
   await sleep(300);
   check(Number(await depthOf(1)) === Number(before), "outdent takes it out again");
   const names = () => page.$$eval("#nav .row.kind-chapter .name", (els) => els.map((e) => e.textContent));
@@ -333,6 +343,11 @@ try {
   await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("4-5"); await sleep(100); await page.keyboard.press("Enter"); await sleep(700);
   check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#view [data-view="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
   await page.click('#view [data-view="single"]'); await sleep(500);
+  await page.click("#zoom-label"); await page.keyboard.type("150"); await page.keyboard.press("Enter"); await sleep(1200);
+  const zl = await page.$eval("#zoom-label", (e) => e.value);
+  check(Math.abs(parseInt(zl) - 150) <= 3, `the zoom box takes a typed percentage (${zl})`);
+  check(await page.evaluate(() => { const b = document.querySelector(".preview-bar"); return b.scrollHeight <= 40; }), "the preview bar fits on one line");
+  await page.click("#zoom-fit"); await sleep(800);
 
   // Book tab: trim size from the KDP list, type size.
   await page.click('#tabs [data-tab="book-tab"]');
@@ -413,23 +428,36 @@ try {
     await page.click('#tabs [data-tab="contents-tab"]'); await sleep(200);
     const row = await page.evaluateHandle(() => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent.trim() === "Copyright"));
     await row.asElement().click(); await sleep(500);
-    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#ed-note .cr-bar"), "the copyright page opens as editable text with ready-made texts above it");
+    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#ed-above .cr-bar"), "the copyright page opens as editable text with ready-made texts above it");
     check(await page.$eval('#editor .ed-field[data-field="isbn"]', (e) => e.textContent.includes("978-1-23456-789-7")), "the ISBN on the copyright page comes from the Book tab");
     await d.catch(() => {}); await idle(); await sleep(400);
     d = nextLayout();
-    await page.click('#ed-note .chip[data-preset="fiction"]'); await sleep(300);
+    await page.click('#ed-above .chip[data-preset="memoir"]'); await sleep(300);
+    check(await page.$eval("#editor", (e) => /recollections/.test(e.textContent)) && (await page.$$("#ed-above .chip[data-preset]")).length === 3, "the copyright texts are Fiction (the default), Nonfiction and Memoir");
+    await page.click('#ed-above .chip[data-preset="fiction"]'); await sleep(300);
     check(await page.$eval("#editor", (e) => /work of fiction/.test(e.textContent)), "choosing the Fiction text replaces the copyright page");
     await d; await idle(); await sleep(400);
-    const text = await (await pf()).evaluate(() => document.querySelector(".lb-copyright-text")?.textContent ?? "");
-    check(/ISBN 978-1-23456-789-7/.test(text) && !/Also available as an ebook/.test(text), "the preview shows the print ISBN and leaves out the empty ebook ISBN line");
+    const text = (await (await pf()).evaluate(() => document.querySelector(".lb-copyright-text")?.textContent ?? "")).replace(/\u00AD/g, "");
+    check(/ISBN 978-1-23456-789-7/.test(text) && /Also available as an ebook\./.test(text) && !/ebook: ISBN/.test(text), `the preview shows the print ISBN and the plain ebook line (${text.slice(-160)})`);
     await shot("12-copyright-page");
+    d = nextLayout();
+    await page.click('#ed-above .v-chip[data-valign="middle"]');
+    await d; await idle(); await sleep(300);
+    check(await (await pf()).evaluate(() => !!document.querySelector(".lb-copyright-text.lb-v-middle")), "the copyright text can sit at the top, centre or bottom of its page");
+    await shot("12b-copyright-centred");
   }
   // Cover: the entry above front matter opens the cover page; the EPUB carries the picture.
   await page.click('#tabs [data-tab="contents-tab"]').catch(() => {});
   await page.click("#nav .cover-row"); await sleep(300);
   check(await page.$eval("#cover-pane", (e) => !e.hidden) && await page.$eval("#editor-scroll", (e) => e.offsetHeight === 0), "the Cover entry opens the cover page in the middle panel");
-  await page.click("#cover-pane .cover-actions .primary"); await sleep(600);
-  check(await page.$("#cover-pane .cover-frame img") && await page.$("#nav .cover-row .cover-thumb:not(.empty)"), "choosing a cover shows it on the page and in Contents");
+  check(await page.$("#cover-pane .cover-frame.empty .cover-add svg circle[stroke-dasharray]"), "an empty cover shows a dotted outline with a plus to click");
+  await shot("11a-cover-empty");
+  await page.click("#cover-pane .cover-frame"); await sleep(600);
+  check(await page.$("#cover-pane .cover-frame img") && await page.$("#nav .cover-row .cover-thumb:not(.no-cover)"), "choosing a cover shows it on the page and in Contents");
+  await page.click("#nav .print-cover-row"); await sleep(300);
+  check(await page.evaluate(() => { const t = document.querySelector("#cover-pane").textContent; return /Print cover/.test(t) && /KDP spine width/.test(t) && /IngramSpark template generator/.test(t); }), "the Print cover page lists the details for the KDP and IngramSpark templates");
+  await shot("8b-print-cover");
+  await page.click("#nav .cover-row:not(.print-cover-row)"); await sleep(200);
   await shot("11-cover");
   await (await page.$("#nav .row[data-id]")).click(); await sleep(400);
   check(await page.$eval("#cover-pane", (e) => e.hidden), "choosing another entry goes back to the manuscript");
@@ -518,6 +546,25 @@ try {
     await page.mouse.click(tbb.x + 30, tbb.y + 6); await sleep(150);
     await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250);
     check(!(await page.$("#editor .tblock")) && await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[3]; return p && !p.dataset.align && !p.dataset.indent && !p.dataset.ts; }), "Ctrl+T inside a text block removes it and returns its text to body text");
+    // The selection toolbar's block options make a text block when there isn't one yet.
+    await page.evaluate(() => {
+      const p = document.querySelectorAll("#editor .manuscript > p")[2];
+      const r = document.createRange(); r.selectNodeContents(p);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+    await sleep(300);
+    const bbs = await page.$$(".bubble .bb");
+    check(bbs.length === 7, `the selection toolbar has text block, paragraph begins, alignment, indent, space above, space below and text (${bbs.length})`);
+    await bbs[4].click(); await sleep(150); await bbs[4].click(); await sleep(250);
+    check(await page.$eval("#editor .manuscript > .tblock", (e) => e.style.marginTop === "1em"), "space above steps through its sizes and makes a text block (slight, then line)");
+    await bbs[6].click(); await sleep(250);
+    check(await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-label")].some((l) => l.textContent.trim() === "Strikethrough")), "the Text menu holds bold, italic, strikethrough, small caps and typefaces");
+    await shot("10e-selection-toolbar-text-menu");
+    await page.keyboard.press("Escape");
+    await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    // The chapter heading block's asterisk opens the heading styles.
+    await page.hover("#ed-head"); await sleep(150);
+    check(await page.$eval("#ed-head-star", (e) => getComputedStyle(e).opacity === "1"), "the chapter heading block shows its asterisk on hover");
     // Selecting a few words and Ctrl+T splits them into their own paragraph.
     const before = await page.$$eval("#editor .manuscript > *", (els) => els.length);
     await page.evaluate(() => {

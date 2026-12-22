@@ -346,7 +346,7 @@ export function alignIcon(a: Align): string {
   return svg(rows.map(([x1, x2], i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join(""));
 }
 /** Indent icon: the margin as a faint rule, the text block stepped in by one or two. */
-function indentIcon(side: "left" | "right" | "none", deep = false): string {
+export function indentIcon(side: "left" | "right" | "none", deep = false): string {
   const step = side === "none" ? 0 : deep ? 7 : 4;
   const x1 = side === "left" ? 2 + step : 2, x2 = side === "right" ? 14 - step : 14;
   const lines = [0, 1, 2, 3].map((i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join("");
@@ -372,6 +372,8 @@ export interface Item {
   add?: boolean;
   /** A small drawing at the right, e.g. the style's alignment. */
   icon?: string;
+  /** A subtle icon before the label (context menus). */
+  lead?: string;
   /** Shown greyed out; does nothing. */
   disabled?: boolean;
   sep?: boolean;
@@ -498,6 +500,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", "aria-haspopup": it.sub ? "menu" : null });
     row.append(
       h("span", { class: "smenu-check", "aria-hidden": "true" }, it.add ? "+" : it.checked ? "\u2713" : ""),
+      it.lead !== undefined ? h("span", { class: "smenu-lead", "aria-hidden": "true", html: it.lead }) : "",
       h("span", { class: "smenu-label" }, h("span", { style: it.css ?? "" }, it.label)),
       it.note ? h("span", { class: "smenu-note" }, it.note) : "",
       it.icon ? h("span", { class: "smenu-icon", html: it.icon }) : "",

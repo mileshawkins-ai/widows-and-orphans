@@ -3,7 +3,7 @@
  *
  * A field (an inline of type "field") stands for a book detail such as the ISBN and always
  * shows its current value, so the page follows the Book tab. On the copyright page a line
- * whose field is empty is left out, so an unset ebook ISBN drops "Also available as an ebook".
+ * whose field is empty is left out, so an unset ISBN drops its line.
  */
 import type { Block, BookMeta, FieldName, Inline } from "./types.js";
 
@@ -54,45 +54,28 @@ const p = (...pieces: Piece[]): Block => ({
 
 const COPY = () => p("Copyright \u00A9 ", F("year"), " ", F("author"));
 const RIGHTS = () => p("All rights reserved. No part of this book may be reproduced in any form without written permission from the author, except for brief quotations in a review.");
-const ISBNS = () => [p("ISBN ", F("isbn")), p("Also available as an ebook: ISBN ", F("ebook-isbn"))];
+const ISBNS = () => [p("ISBN ", F("isbn")), p("Also available as an ebook.")];
 const PUBLISHED = () => p("Published by ", F("publisher"));
 
 export interface CopyrightPreset { id: string; name: string; description: string; blocks: () => Block[] }
 
 export const COPYRIGHT_PRESETS: CopyrightPreset[] = [
   {
-    id: "default", name: "Default", description: "Copyright line, rights, ISBNs and publisher.",
-    blocks: () => [COPY(), RIGHTS(), ...ISBNS(), PUBLISHED()],
-  },
-  {
-    id: "fiction", name: "Fiction", description: "Adds the usual note that the story is invented.",
+    id: "fiction", name: "Fiction", description: "The usual copyright page, with the note that the story is invented.",
     blocks: () => [COPY(), RIGHTS(),
       p("This is a work of fiction. Names, characters, places and incidents are either the products of the author\u2019s imagination or are used fictitiously. Any resemblance to actual persons, living or dead, or to events or places is entirely coincidental."),
       ...ISBNS(), PUBLISHED()],
   },
   {
-    id: "nonfiction", name: "Nonfiction", description: "Adds a short note on accuracy.",
+    id: "nonfiction", name: "Nonfiction", description: "With a short note on accuracy and a general disclaimer.",
     blocks: () => [COPY(), RIGHTS(),
-      p("Every effort has been made to make the information in this book accurate at the time of publication. The author and publisher accept no responsibility for errors or omissions."),
+      p("Every effort has been made to make the information in this book accurate at the time of publication. The author and publisher accept no responsibility for errors or omissions, or for any loss or harm arising from the use of the information in this book."),
       ...ISBNS(), PUBLISHED()],
   },
   {
-    id: "nonfiction-legal", name: "Nonfiction with disclaimer", description: "Adds a disclaimer for advice, health, money or legal books.",
+    id: "memoir", name: "Memoir", description: "With a note that this is the author's recollection and some names have been changed.",
     blocks: () => [COPY(), RIGHTS(),
-      p("This book is for general information only and is not a substitute for advice from a qualified professional. Consult one before acting on anything in it. The author and publisher disclaim all liability for any loss or harm arising, directly or indirectly, from the use of the information in this book."),
-      p("Every effort has been made to make the information in this book accurate at the time of publication. The author and publisher accept no responsibility for errors or omissions."),
+      p("This is a work of nonfiction. It reflects the author\u2019s present recollections of experiences over time. Some names and identifying details have been changed to protect the privacy of the people involved, and some events have been compressed and dialogue recreated."),
       ...ISBNS(), PUBLISHED()],
-  },
-  {
-    id: "extensive", name: "Extensive", description: "Moral rights, full reproduction notice, first publication and a printing line.",
-    blocks: () => [
-      p("First published ", F("year"), " by ", F("publisher")),
-      COPY(),
-      p("The moral right of the author has been asserted."),
-      p("All rights reserved. No part of this publication may be reproduced, stored in a retrieval system or transmitted, in any form or by any means, electronic, mechanical, photocopying, recording or otherwise, without the prior written permission of the copyright holder, except for brief quotations in a review."),
-      p("This book is sold subject to the condition that it shall not be lent, resold, hired out or otherwise circulated without the publisher\u2019s prior consent in any form of binding or cover other than that in which it is published."),
-      ...ISBNS(),
-      p("10 9 8 7 6 5 4 3 2 1"),
-    ],
   },
 ];

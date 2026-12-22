@@ -66,7 +66,7 @@ export function renderSectionContent(s: Section, ctx: RenderContext): string {
       ].join("\n");
     case "copyright": {
       const blocks = s.blocks.length ? s.blocks : COPYRIGHT_PRESETS[0].blocks();
-      return `<div class="lb-copyright-text">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
+      return `<div class="lb-copyright-text lb-v-${s.vAlign ?? "bottom"}">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
     }
     case "toc": {
       const depths = sectionDepths(book.sections);

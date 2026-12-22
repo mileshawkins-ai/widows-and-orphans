@@ -343,6 +343,9 @@ handle("style-defaults", () => {
 });
 handle("ready", () => { const f = pendingFile; pendingFile = undefined; return f ?? null; });
 handle("show-file", (p: string) => shell.showItemInFolder(p));
+// Only the cover template tools are opened in the browser.
+const EXTERNAL = [/^https:\/\/kdp\.amazon\.com\//, /^https:\/\/(myaccount\.|www\.)?ingramspark\.com\//, /^https:\/\/help\.ingramspark\.com\//];
+handle("open-external", (url: string) => { if (!EXTERNAL.some((r) => r.test(url))) throw new Error("That address isn't allowed."); return shell.openExternal(url); });
 
 // ------------------------------------------------------------------ window and menu
 

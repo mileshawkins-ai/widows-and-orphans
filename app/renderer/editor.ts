@@ -19,8 +19,8 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
-import { ICON_TEXT_BLOCK, TextBlockNode, inTextBlock, initEditorMenus, toggleTextBlock } from "./text-block.js";
-import { alignIcon, applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
+import { ICON_TEXT_BLOCK, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -435,14 +435,14 @@ function numberFootnotes() {
  * Split the open section at the caret: everything from the caret on moves into a new
  * section of the same kind straight after it, which then opens.
  */
-function splitSectionAtCaret() {
+function splitSectionAtCaret(atBlock?: number) {
   const s = section();
   const book = S.book;
   if (!s || !book) return;
   const { $from } = editor.state.selection;
-  // Split the paragraph at the caret unless the caret is at its start.
-  if ($from.depth >= 1 && $from.parentOffset > 0 && $from.parent.isTextblock) editor.chain().focus().splitBlock({ keepMarks: false }).run();
-  const at = editor.state.selection.$from.index(0);
+  // Split the paragraph at the caret unless the caret is at its start (or a block was named).
+  if (atBlock === undefined && $from.depth >= 1 && $from.parentOffset > 0 && $from.parent.isTextblock) editor.chain().focus().splitBlock({ keepMarks: false }).run();
+  const at = atBlock ?? editor.state.selection.$from.index(0);
   writeBack();
   if (at <= 0 || at >= s.blocks.length) { toast("Put the caret inside the text, after the first paragraph, to split the chapter there."); return; }
   const tail = s.blocks.splice(at);
@@ -455,7 +455,7 @@ function splitSectionAtCaret() {
   emit("outline");
   emit("select", next.id);
   changed();
-  toast("Split: the text after the caret is now a new chapter.");
+  toast(atBlock === undefined ? "Split: the text after the caret is now a new chapter." : "Split: the text from there on is now a new chapter.");
 }
 
 /** Top-level block index of the caret, used by the preview to follow along. */
@@ -512,6 +512,11 @@ export function initEditor() {
     });
   }
   on("select", (id, block) => openSection(id, block));
+  // The chapter heading block: its asterisk opens the heading styles.
+  $("ed-head-star").addEventListener("click", () => {
+    document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
+    setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
+  });
   on("outline", () => renderHead());
   on("layout", () => drawPageMarkers());
   on("settings", repaintFields);
@@ -565,16 +570,18 @@ export function openSection(id: string, block?: number) {
   refreshStyleCss();
   $("editor-scroll").dataset.kind = s.kind;
   renderHead();
+  $("ed-head").querySelector(".blk-label")!.textContent = `${KIND_NAMES[s.kind] ?? "Section"} heading`;
   const generated = GENERATED_NOTE[s.kind];
   const hidden = (!!generated || s.kind === "copyright") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;
   $("ed-note").innerHTML = generated ? esc(generated) : "";
+  $("ed-above").hidden = s.kind !== "copyright";
+  $("ed-above").innerHTML = "";
   if (s.kind === "copyright") {
     // The copyright page is ordinary, editable text: start it from the default text.
     if (s.blocks.length === 0) { s.blocks = COPYRIGHT_PRESETS[0].blocks(); changed(); }
-    $("ed-note").hidden = false;
-    $("ed-note").innerHTML = "";
-    $("ed-note").append(copyrightBar());
+    $("ed-note").hidden = true;
+    $("ed-above").append(copyrightBar());
   }
   const editable = !(hidden && s.kind !== "copyright");
   $("editor").hidden = !editable;
@@ -615,8 +622,27 @@ function copyrightBar(): HTMLElement {
       b.addEventListener("click", () => editor.chain().focus().insertContent({ type: "field", attrs: { name: n } }).run());
       return b;
     }),
-    info("Grey words such as the ISBN come from the Book tab and change with it. A line whose detail is empty, such as the ebook ISBN, is left out of the book."));
-  return h("div", { class: "cr-bar" }, texts, fields);
+    info("Grey words such as the ISBN come from the Book tab and change with it. A line whose detail is empty, such as the publisher, is left out of the book."));
+  const s = S.book!.sections.find((x) => x.id === S.current);
+  const V: [NonNullable<Section["vAlign"]>, string, string][] = [
+    ["top", "Top", `<path d="M3 2.5h10"/><path d="M5 5h6M5 7h6M5 9h4" opacity="0.7"/>`],
+    ["middle", "Centred", `<path d="M5 6h6M5 8h6M5 10h4" opacity="0.7"/><path d="M3 2.5h10M3 13.5h10" stroke-dasharray="1.4 1.2" opacity="0.5"/>`],
+    ["bottom", "Bottom", `<path d="M5 7h6M5 9h6M5 11h4" opacity="0.7"/><path d="M3 13.5h10"/>`],
+  ];
+  const pos = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Position"),
+    ...V.map(([v, label, d]) => {
+      const on = (s?.vAlign ?? "bottom") === v;
+      const b = h("button", { class: "chip v-chip" + (on ? " on" : ""), type: "button", "data-valign": v, title: `Text at the ${label.toLowerCase()} of the page`,
+        html: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="1" width="12" height="14" rx="1" opacity="0.45"/>${d}</svg><span>${label}</span>` });
+      b.addEventListener("click", () => {
+        if (!s) return;
+        s.vAlign = v === "bottom" ? undefined : v;
+        changed();
+        b.parentElement!.querySelectorAll(".v-chip").forEach((x) => x.classList.toggle("on", x === b));
+      });
+      return b;
+    }));
+  return h("div", { class: "cr-bar" }, texts, fields, pos);
 }
 
 function usePreset(id: string) {
@@ -778,22 +804,15 @@ function buildToolbar() {
     { id: "undo", title: "Undo (Ctrl+Z)", icon: ICONS.undo, run: () => editor.chain().focus().undo().run() },
     { id: "redo", title: "Redo (Ctrl+Y)", icon: ICONS.redo, run: () => editor.chain().focus().redo().run() },
     "|",
-    { id: "bold", title: "Bold (Ctrl+B)", icon: "<b>B</b>", run: () => editor.chain().focus().toggleBold().run(), active: () => editor.isActive("bold") },
-    { id: "italic", title: "Italic (Ctrl+I)", icon: "<i>I</i>", run: () => editor.chain().focus().toggleItalic().run(), active: () => editor.isActive("italic") },
-    { id: "underline", title: "Underline (Ctrl+U)", icon: "<u>U</u>", run: () => editor.chain().focus().toggleUnderline().run(), active: () => editor.isActive("underline") },
-    { id: "strike", title: "Strikethrough", icon: "<s>S</s>", run: () => editor.chain().focus().toggleStrike().run(), active: () => editor.isActive("strike") },
-    { id: "smallcaps", title: "Small capitals (Ctrl+Shift+K)", icon: `<span class="tb-sc">Sc</span>`, run: () => editor.chain().focus().toggleMark("smallCaps").run(), active: () => editor.isActive("smallCaps") },
-    { id: "sup", title: "Superscript", icon: "x<sup>2</sup>", run: () => editor.chain().focus().toggleSuperscript().run(), active: () => editor.isActive("superscript") },
-    { id: "sub", title: "Subscript", icon: "x<sub>2</sub>", run: () => editor.chain().focus().toggleSubscript().run(), active: () => editor.isActive("subscript") },
+    { id: "text", title: "Text: bold, italic, underline, strikethrough, small caps, superscript, subscript", icon: `<span class="tb-aa">Aa</span><span class="tb-caret">\u25BE</span>`,
+      run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => textItems(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar); },
+      active: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)) },
     "|",
     { id: "serif", title: "Serif (the book's typeface)", icon: `<span class="tb-ff serif">Ag</span>`, run: () => setFont("serif"), active: () => !editor.isActive("fontSans") && !editor.isActive("fontMono") },
     { id: "sans", title: "Sans serif", icon: `<span class="tb-ff sans">Ag</span>`, run: () => setFont("sans"), active: () => editor.isActive("fontSans") },
     { id: "mono", title: "Monospaced", icon: `<span class="tb-ff mono">Ag</span>`, run: () => setFont("mono"), active: () => editor.isActive("fontMono") },
     "style", "right",
-    { id: "left", title: "Align left (click again for the style's own)", icon: alignIcon("left"), run: () => applyAlign("left"), active: () => alignIs("left") },
-    { id: "center", title: "Centre", icon: alignIcon("center"), run: () => applyAlign("center"), active: () => alignIs("center") },
-    { id: "right", title: "Align right", icon: alignIcon("right"), run: () => applyAlign("right"), active: () => alignIs("right") },
-    { id: "justify", title: "Justify", icon: alignIcon("justify"), run: () => applyAlign("justify"), active: () => alignIs("justify") },
+    { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign() },
     { id: "outdent", title: "Decrease indent (Shift+Tab)", icon: ICONS.outdent, run: () => indentBy(-1) },
     { id: "indent", title: "Increase indent (Tab)", icon: ICONS.indent, run: () => indentBy(1) },
     "|",
@@ -832,15 +851,30 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      bold: () => editor.isActive("bold"), italic: () => editor.isActive("italic"), underline: () => editor.isActive("underline"),
-      strike: () => editor.isActive("strike"), smallcaps: () => editor.isActive("smallCaps"), sup: () => editor.isActive("superscript"),
-      sub: () => editor.isActive("subscript"), textblock: () => inTextBlock(editor), center: () => alignIs("center"),
-      right: () => alignIs("right"), left: () => alignIs("left"), justify: () => alignIs("justify"),
+      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(),
       serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());
   });
+  const ab = document.getElementById("tb-align");
+  if (ab) {
+    const a = curAlign();
+    ab.innerHTML = `<span class="tb-i">${alignIcon((a ?? "left") as never)}</span>`;
+    ab.title = `Alignment: ${a ? ({ left: "left", center: "centred", right: "right", justify: "justified" } as Record<string, string>)[a] : "the style's own"} (click for the next)`;
+  }
+}
+
+const ALIGN_CYCLE = ["left", "center", "right", "justify"] as const;
+function curAlign(): string | null {
+  return ALIGN_CYCLE.find((a) => alignIs(a)) ?? null;
+}
+/** One alignment button: left, centred, right, justified, then back to the style's own. */
+function cycleAlign() {
+  const cur = curAlign();
+  if (cur === "justify") applyAlign("justify"); // the same again: back to the style's own
+  else applyAlign(ALIGN_CYCLE[cur ? ALIGN_CYCLE.indexOf(cur as never) + 1 : 0]);
+  updateToolbar();
 }
 
 /** Alignment of the block at the caret (older files kept it in the role). */

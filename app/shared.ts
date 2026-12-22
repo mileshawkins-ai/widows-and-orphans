@@ -64,6 +64,8 @@ export interface WaoApi {
   exportAll(): Promise<Result<ExportResult[]>>;
   setDirty(dirty: boolean): Promise<Result<void>>;
   showFile(path: string): Promise<Result<void>>;
+  /** Open a cover template tool (KDP, IngramSpark) in the browser. */
+  openExternal(url: string): Promise<Result<void>>;
   /** The window is ready; returns a file the app was opened with, if any. */
   ready(): Promise<Result<string | null>>;
   /** The current style's type size (pt) and line spacing for the book's trim size. */

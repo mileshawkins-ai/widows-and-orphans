@@ -72,6 +72,7 @@ figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 .lb-title-page .lb-book-publisher { margin-top: 3em; font-size: 0.85em; text-indent: 0; text-align: center; }
 
 .lb-copyright .lb-copyright-text { font-size: 0.78em; line-height: 1.45; ${print ? "padding-top: 95%;" : "margin-top: 2em;"} }
+${print ? ".lb-copyright .lb-copyright-text.lb-v-top { padding-top: 0; } .lb-copyright .lb-copyright-text.lb-v-middle { padding-top: 45%; }" : ""}
 .lb-copyright .lb-copyright-text p { text-indent: 0; text-align: left; margin-bottom: 0.7em; hyphens: none; }
 
 .lb-dedication-text, .lb-epigraph-text { ${print ? "padding-top: 30%;" : "margin-top: 3em;"} text-align: center; font-style: italic; }

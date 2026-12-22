@@ -38,7 +38,11 @@ export interface BookMeta {
   cover?: string;
   /** ISBN of the ebook edition, when it differs from the print identifier. */
   ebookIsbn?: string;
+  /** Choices for the print cover template (binding and paper), from the Print cover page. */
+  printCover?: { binding?: "paperback" | "hardcover"; paper?: PrintPaper };
 }
+
+export type PrintPaper = "white" | "cream" | "colour-standard" | "colour-premium";
 
 /** Where a section lives in the book; drives page numbering, running heads and EPUB landmarks. */
 export type Matter = "front" | "body" | "back";
@@ -105,6 +109,8 @@ export interface Section {
   inToc: boolean;
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
+  /** Copyright page: where its text sits on the page (default bottom). */
+  vAlign?: "top" | "middle" | "bottom";
   /**
    * Nesting level in the outline (0 = top). A section at depth n belongs to the
    * nearest earlier section at depth n-1, e.g. a chapter inside a part.

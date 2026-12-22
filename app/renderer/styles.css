@@ -625,7 +625,9 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .manuscript .tblock::after { right: -11px; border-left: 0; }
 .manuscript .tblock:hover { --tb-line: #c9c4ba; }
 .manuscript .tblock.tb-active { --tb-line: #4c9bff; }
-.manuscript .tblock .tb-label { position: absolute; left: -10px; top: -15px; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #4c9bff; opacity: 0; white-space: nowrap; pointer-events: none; text-indent: 0; }
+.manuscript .tblock .tb-label { position: absolute; right: calc(100% + 16px); top: 1px; width: 42px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font: 9.5px/1.15 "Segoe UI", system-ui, sans-serif; text-align: right; color: #4c9bff; opacity: 0; white-space: nowrap; pointer-events: none; text-indent: 0; font-style: normal; font-weight: 400; letter-spacing: 0; }
+.manuscript .tblock .tb-label .tb-l-kind { font-weight: 600; }
+.manuscript .tblock .tb-label svg { display: block; width: 13px; height: 11px; }
 .manuscript .tblock:hover .tb-label { opacity: 1; color: #a39b8b; }
 .manuscript .tblock.tb-active .tb-label { opacity: 1; color: #4c9bff; }
 .manuscript .tblock .tb-star, .manuscript .tblock .tb-eye { position: absolute; right: -30px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #c9c4ba; font: 13px/18px "Segoe UI", system-ui, sans-serif; text-indent: 0; cursor: pointer; opacity: 0; display: grid; place-items: center; }
@@ -659,8 +661,7 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .pager #pg-total { color: var(--muted); margin-left: -3px; }
 
 /* Cover */
-.cover-thumb { width: 12px; height: 16px; flex: none; border-radius: 1px; background: center / cover no-repeat; box-shadow: 0 0 0 1px rgba(60, 45, 20, 0.25); margin: 0 5px 0 5px; }
-.cover-thumb.empty { box-shadow: none; color: var(--muted); display: inline-grid; }
+.row .cover-thumb.no-cover { color: var(--muted); }
 .editor-pane.covering .toolbar, .editor-pane.covering .editor-scroll { display: none; }
 .cover-pane { flex: 1; overflow: auto; padding: 26px 32px 80px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .cover-pane[hidden] { display: none; }
@@ -679,7 +680,7 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 /* Copyright page: ready-made texts and book-detail fields */
 .cr-bar { display: flex; flex-direction: column; gap: 6px; }
 .cr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.cr-label { width: 46px; flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.cr-label { width: 58px; flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 11px; background: #fff; font-size: 12px; color: var(--ink); }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
 .field-chip { background: #f1ede4; }
@@ -690,7 +691,100 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .editor-scroll[data-kind="copyright"] .manuscript p { text-indent: 0; margin-bottom: 0.7em; font-size: 0.92em; }
 
 /* Chapter number pill in Contents: click to number or unnumber. */
-.row .num-pill { flex: none; min-width: 18px; height: 16px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: 600 10.5px/14px "Segoe UI", system-ui, sans-serif; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; }
-.row .num-pill:hover { border-color: var(--accent); color: var(--accent); }
-.row .num-pill.off { min-width: 14px; width: 14px; padding: 0; border-style: dashed; background: transparent; }
-.row.active .num-pill:not(.off) { border-color: var(--accent); color: var(--accent); }
+.row .num-pill { flex: none; min-width: 18px; height: 16px; padding: 0 5px; border: 0; border-radius: 8px; background: #ebe7df; font: 600 10.5px/16px "Segoe UI", system-ui, sans-serif; color: #7d7567; font-variant-numeric: tabular-nums; cursor: pointer; }
+.row .num-pill:hover { background: #e2ddd3; color: var(--accent); }
+.row .num-pill.off { min-width: 14px; width: 14px; padding: 0; background: #f1eee8; }
+.row.active .num-pill:not(.off) { background: rgba(255,255,255,0.7); color: var(--accent); }
+
+/* Other blocks use the text block's brackets: the chapter heading (with an asterisk to its
+   style), and quotations and verse on hover. */
+.sheet .ed-head.blk, .manuscript > blockquote, .manuscript > .verse { position: relative; --tb-line: transparent; }
+.sheet .ed-head.blk::before, .sheet .ed-head.blk::after, .manuscript > blockquote::before, .manuscript > blockquote::after, .manuscript > .verse::before, .manuscript > .verse::after { content: ""; position: absolute; top: -2px; bottom: -2px; width: 5px; border: 1px solid var(--tb-line); pointer-events: none; }
+.sheet .ed-head.blk::before, .manuscript > blockquote::before, .manuscript > .verse::before { left: -11px; border-right: 0; }
+.sheet .ed-head.blk::after, .manuscript > blockquote::after, .manuscript > .verse::after { right: -11px; border-left: 0; }
+.sheet .ed-head.blk:hover, .manuscript > blockquote:hover, .manuscript > .verse:hover { --tb-line: #c9c4ba; }
+.sheet .ed-head.blk:focus-within { --tb-line: #4c9bff; }
+.ed-head .blk-label { position: absolute; left: -10px; top: -15px; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #a39b8b; opacity: 0; pointer-events: none; }
+.ed-head:hover .blk-label { opacity: 1; }
+.ed-head:focus-within .blk-label { opacity: 1; color: #4c9bff; }
+.ed-head .blk-star { position: absolute; right: -30px; top: -6px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #c9c4ba; font: 13px/18px "Segoe UI", system-ui, sans-serif; opacity: 0; cursor: pointer; }
+.ed-head:hover .blk-star, .ed-head:focus-within .blk-star { opacity: 1; }
+.ed-head:focus-within .blk-star { color: #4c9bff; }
+.ed-head .blk-star:hover { background: #eaf3ff; color: #4c9bff; }
+.bubble .bb-aa { font: 600 12px/1 "Segoe UI", system-ui, sans-serif; }
+.bubble .bb-menu { width: 30px; }
+
+/* Context-menu icons sit before the label, faint. */
+.smenu-lead { flex: none; width: 18px; display: inline-grid; place-items: center; color: #b0a796; margin-right: 2px; }
+.smenu-lead svg { width: 15px; height: 15px; }
+.smenu-item:hover .smenu-lead { color: #6f6758; }
+.smenu-item.checked .smenu-lead { color: var(--accent); }
+.smenu:has(.smenu-lead) .smenu-check:empty { width: 4px; }
+.row .start-svg rect, .row .start-svg path { vector-effect: non-scaling-stroke; }
+
+/* The copyright page's ready-made texts and fields sit above the page. */
+.ed-above { max-width: 680px; margin: 0 auto 12px; background: #f7f3ea; border: 1px solid var(--line-soft); border-radius: 6px; padding: 10px 12px; color: var(--muted); font-size: 12.5px; }
+.ed-above[hidden] { display: none; }
+/* Print cover page. */
+.pcv { display: grid; grid-template-columns: auto auto 1fr; gap: 8px 14px; align-items: center; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; padding: 14px 18px; max-width: 620px; width: 100%; font-size: 13px; }
+.pcv-row { display: contents; }
+.pcv-k { color: var(--muted); white-space: nowrap; }
+.pcv-v { font-weight: 600; }
+.pcv-v select { font: inherit; font-weight: 400; }
+.pcv-note { font-size: 11.5px; }
+.pcv .warn, .pcv-warn { color: #b3541e; }
+.pcv-warn { margin: 0; padding-left: 18px; font-size: 12.5px; max-width: 620px; }
+.pcv-foot { font-size: 12px; max-width: 560px; text-align: center; margin: 0; }
+.cr-row .v-chip { display: inline-flex; align-items: center; gap: 4px; }
+.cr-row .v-chip.on { border-color: var(--accent); color: var(--accent); }
+
+/* Preview bar (Dec 22, back to one flat pill): [book: paper colour] Page | Spread, a gap, eBook [device]. */
+#view.view-modes { gap: 0; padding: 2px; background: #f4f1eb; border-color: var(--line-soft); }
+#view .mode-pill, #view .mode-pill.active { background: transparent; box-shadow: none; padding: 0; }
+#view .mode-ico { color: #8a8273; }
+#view .mode-pill.active .mode-ico { color: var(--accent); }
+#view .pill-seg button { opacity: 1; }
+#view .pill-seg button[aria-selected="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+#view .ebook-ico { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; padding: 3px 9px 3px 10px; border-radius: 11px; font-size: 12px; color: var(--muted, #8d8371); }
+#view .ebook-ico::before { display: none; }
+#view .ebook-ico:hover { color: var(--accent); }
+#view .ebook-ico[aria-selected="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+/* The page number box: clearly a field, room for three digits. */
+.pager #pg-input, .pager #pg-input:hover { width: 4.2ch; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; background: #fff; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06); }
+.pager #pg-input, .pager #pg-input:hover, .pager #pg-input:focus { box-sizing: content-box; width: 3.2ch; padding: 1px 5px; }
+
+.cover-frame { position: relative; cursor: pointer; }
+.cover-frame .cover-add { position: absolute; inset: 0; display: grid; place-items: center; color: #a39b8b; pointer-events: none; }
+.cover-frame .cover-add-label { position: absolute; left: 0; right: 0; top: calc(50% + 40px); text-align: center; font-size: 12.5px; color: var(--muted); pointer-events: none; }
+.cover-frame:not(.empty) .cover-add, .cover-frame:not(.empty) .cover-add-label { opacity: 0; color: #fff; transition: opacity 0.15s; }
+.cover-frame:not(.empty) .cover-add { background: rgba(20, 15, 8, 0.35); }
+.cover-frame:not(.empty):hover .cover-add, .cover-frame:not(.empty):hover .cover-add-label { opacity: 1; }
+.cover-frame.empty:hover .cover-add, .cover-frame:focus-visible .cover-add { color: var(--accent); }
+/* No cover yet: a dotted outline on the background, so it's clear something goes here. */
+.cover-frame.empty { background: transparent; box-shadow: none; border: 1.5px dashed #c3bbab; }
+.cover-frame.empty:hover { border-color: var(--accent); }
+.row .start-ico { width: 19px; height: 19px; overflow: hidden; }
+.statusbar .sb-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 6px; }
+.statusbar .sb-right #stats { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statusbar .strip-btn { width: 22px; height: 20px; padding: 0; flex: none; }
+.statusbar .strip-btn svg { width: 14px; height: 14px; }
+.row .cover-thumb.no-cover .thumb-plus { opacity: 0; }
+.row .cover-thumb.no-cover { cursor: pointer; }
+.row .cover-thumb.no-cover:hover .thumb-plus { opacity: 1; }
+.row .cover-thumb.no-cover:hover { color: var(--accent); }
+
+/* Preview bar on one line: view icons left, pager centred, zoom right. */
+.preview-pane .preview-bar { flex-wrap: nowrap; gap: 6px; padding: 5px 8px; }
+#view .pill-seg .seg-ico { display: inline-grid; place-items: center; width: 30px; height: 22px; padding: 0; }
+#view .pill-seg button + button { margin-left: 3px; }
+#view .pill-seg button + button::before { display: none; }
+#view .ebook-ico { margin-left: 8px; width: 30px; height: 22px; padding: 0; justify-content: center; }
+.preview-bar .pager { margin: 0 auto; }
+.preview-bar .zoom { margin-left: 0; gap: 0; }
+.zoom .icon-btn { min-width: 20px; height: 22px; }
+.zoom .fit { min-width: 22px; }
+.zoom .zoom-input { width: 4.5ch; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font: 11.5px "Segoe UI", system-ui, sans-serif; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.zoom .zoom-input:focus { border-color: var(--accent); outline: none; }
+#tb-text { width: auto; padding: 0 6px; }
+#tb-text .tb-aa { font: 600 13px "Segoe UI", system-ui, sans-serif; }
+#tb-text .tb-caret { font-size: 9px; margin-left: 3px; opacity: 0.6; }

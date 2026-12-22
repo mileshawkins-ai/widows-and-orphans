@@ -10,7 +10,7 @@ import { isNumbered, renumber } from "../../src/model/outline.js";
 import { fixDepths, indent, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
-import { coverOpen, showCover } from "./cover.js";
+import { coverOpen, showCover, pickCover } from "./cover.js";
 import { showPopover } from "./editor.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
@@ -89,28 +89,20 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const single = !spread && (at ? at.pages === 1 : ONE_PAGE.includes(s.kind));
   const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
   const frame = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="1"/>`;
-  const lines = (x: number, y0: number, n: number, op = 0.55) => Array.from({ length: n }, (_, i) => `<path d="M${x + 1.8} ${y0 + i * 1.7}h${i === n - 1 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.8" opacity="${op}"/>`).join("");
-  /** A page the book doesn't have: an outline with no fill, crossed through. */
-  const missing = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" opacity="0.6"/>`;
-  const cross = (x: number) => missing(x) + `<path d="M${x + 1.5} ${T + 1.5}l${W - 3} ${H - 3}M${x + W - 1.5} ${T + 1.5}l${-(W - 3)} ${H - 3}" stroke="currentColor" stroke-width="0.8" opacity="0.6"/>`;
-  const shade = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1"/>`;
   const detail = (x: number) => pageDetail(s.kind, x);
   const realSide = side === "either" ? "right" : side;
   let body: string;
   if (spread) body = frame(L) + detail(L) + frame(R) + detail(R);
-  else if (realSide === "right") {
-    const left = at?.page === 1 ? cross(L) : at?.blankBefore ? frame(L) : shade(L) + lines(L, 4.5, 4, 0.45);
-    body = left + frame(R) + detail(R);
-  } else {
-    const right = at?.last && single ? cross(R) : single ? shade(R) + lines(R, 4.5, 6, 0.45) : frame(R) + lines(R, 3.5, 7, 0.45);
-    body = frame(L) + detail(L) + right;
-  }
+  // Only the side the section starts on is drawn: the other half stays empty.
+  else if (realSide === "right") body = frame(R) + detail(R);
+  else body = frame(L) + detail(L);
   const where = side === "either" ? "the next page" : `a ${side}-hand page`;
   const page = at ? ` (page ${at.page})` : "";
   const before = realSide === "right" && at ? (at.page === 1 ? "; no page before it" : at.blankBefore ? "; a blank page faces it" : "; the previous text ends opposite") : "";
   const rulePart = s.start ? " \u2014 set in this entry's settings" : "";
   const title = spread ? `Double-page spread${page}` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${before}${rulePart}` : `Starts on ${where}${page}${before}${rulePart}`;
-  return { svg: `<svg viewBox="0 0 22 16" width="22" height="16" aria-hidden="true">${body}</svg>`, title };
+  // Square: the spread is drawn taller, strokes kept at their width.
+  return { svg: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${body}</g></svg>`, title };
 }
 
 function headingsOf(s: Section) {
@@ -178,18 +170,6 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
     onclick: (e: MouseEvent) => { e.stopPropagation(); s.numbered = !isNumbered(s); if (!s.numbered) s.label = undefined; emit("outline"); changed(); },
   }, label ?? "") : null;
   const ico = startIcon(s, index);
-  const act = (title: string, ico: string, fn: () => Section[] | null) =>
-    h("button", {
-      class: "icon-btn", title, "aria-label": title, html: ico,
-      onclick: (e: MouseEvent) => {
-        e.stopPropagation();
-        const next = fn();
-        if (!next) { flash(e.currentTarget as HTMLElement); return; }
-        book.sections = next;
-        emit("outline");
-        changed();
-      },
-    });
   const li = h("li", {
     class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc"), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
     onclick: () => emit("select", s.id),
@@ -234,8 +214,6 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   h("span", { class: "name", title: sectionName(s) }, sectionName(s)),
   tag ? h("span", { class: "tag" }, tag) : null,
   h("span", { class: "actions" },
-    act("Move out of the entry above (outdent)", ICONS.left, () => outdent(book.sections, index)),
-    act("Nest inside the entry above (indent)", ICONS.right, () => indent(book.sections, index)),
     h("button", { class: "icon-btn gear", title: "Settings", "aria-label": `Settings for ${sectionName(s)}`, html: ICONS.gear, onclick: (e: MouseEvent) => { e.stopPropagation(); entrySettings(s, e.currentTarget as HTMLElement); } }),
   ));
   return li;
@@ -249,7 +227,8 @@ function flash(el: HTMLElement) {
 
 function markActive() {
   document.querySelectorAll("#nav .row.active").forEach((x) => x.classList.remove("active"));
-  if (coverOpen()) document.querySelector("#nav .row.cover-row")?.classList.add("active");
+  const c = coverOpen();
+  if (c) document.querySelector(c === "print" ? "#nav .row.print-cover-row" : "#nav .row.cover-row")?.classList.add("active");
   else document.querySelector(`#nav .row[data-id="${CSS.escape(S.current)}"]`)?.classList.add("active");
 }
 
@@ -263,12 +242,21 @@ function coverGroup() {
       class: "acc-toggle", "aria-expanded": String(!collapsed),
       onclick: () => { groupCollapsed.cover = !collapsed; localStorage.setItem("nav-groups", JSON.stringify(groupCollapsed)); render(); },
     }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, "Cover")));
-  const thumb = asset?.url
-    ? h("span", { class: "cover-thumb", style: `background-image:url("${asset.url}")` })
-    : h("span", { class: "cover-thumb empty", html: `<svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true"><rect x="1" y="1.5" width="10" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 1.4"/></svg>` });
+  // Drawn in the same square as the page icons below, on the right-hand page, so it lines up.
+  const page = `x="11" y="1.5" width="9.5" height="13"`;
+  const inner = asset?.url
+    ? `<image href="${asset.url.replace(/"/g, "&quot;")}" ${page} preserveAspectRatio="xMidYMid slice"/><rect ${page} rx="0.8" fill="none" stroke="rgba(60,45,20,0.3)" stroke-width="1"/>`
+    : `<rect ${page} rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><path class="thumb-plus" d="M15.75 5.5v5M13.25 8h5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>`;
+  const thumb = h("span", { class: "start-ico cover-thumb" + (asset?.url ? "" : " no-cover"), title: asset?.url ? "Ebook cover" : "Choose the ebook cover (JPEG)",
+    onclick: asset?.url ? undefined : (e: MouseEvent) => { e.stopPropagation(); showCover(true); markActive(); void pickCover(); }, html: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${inner}</g></svg>` });
   const list = h("ul", { class: "tree", role: "tree" });
   if (!collapsed) list.append(h("li", { class: "row cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true); markActive(); } },
-    h("span", { class: "twist" }), thumb, h("span", { class: "name" }, "Ebook cover"), h("span", { class: "tag" }, asset ? "" : "add")));
+    h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), h("span", { class: "twist" }), thumb, h("span", { class: "name" }, "Ebook cover")));
+  // The print cover: a wrap (back, spine, front), drawn as both halves of the square.
+  const wrap = `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)"><rect x="1.5" y="1.5" width="9.5" height="13" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><rect x="11" y="1.5" width="9.5" height="13" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/></g></svg>`;
+  if (!collapsed) list.append(h("li", { class: "row cover-row print-cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true, "print"); markActive(); } },
+    h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), h("span", { class: "twist" }),
+    h("span", { class: "start-ico cover-thumb no-cover", html: wrap }), h("span", { class: "name" }, "Print cover")));
   return h("div", { class: "acc acc-cover" + (collapsed ? " collapsed" : "") }, head, list);
 }
 

@@ -61,6 +61,7 @@ export function initPreview() {
   $("zoom-in").onclick = () => setZoom(zoom * 1.15);
   $("zoom-out").onclick = () => setZoom(zoom / 1.15);
   $("zoom-fit").onclick = () => setZoom(1);
+  initZoomInput();
   window.addEventListener("message", onMessage);
   $("strip-toggle").onclick = () => { stripOpen = !stripOpen; localStorage.setItem("strip-open", String(stripOpen)); applyStrip(); };
   initStripSplitter();
@@ -166,10 +167,34 @@ function renderViewButtons() {
   applyStrip();
 }
 
+let lastScale = 1;
+function showZoom(pct: number) {
+  const el = $("zoom-label") as HTMLInputElement;
+  if (document.activeElement !== el) el.value = `${pct}%`;
+}
+
+/** The zoom box: type a percentage, Enter applies it; "fit" or empty goes back to fit. */
+function initZoomInput() {
+  const el = $("zoom-label") as HTMLInputElement;
+  el.addEventListener("focus", () => el.select());
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { el.blur(); return; }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const t = el.value.trim().toLowerCase();
+    const n = parseFloat(t);
+    el.blur();
+    if (!t || t === "fit" || !isFinite(n) || n <= 0) { setZoom(1); return; }
+    // Print zoom is relative to fitting the panel; the ebook zoom is absolute.
+    if (S.view === "ebook") setZoom(n / 100);
+    else setZoom(zoom * (n / 100) / (lastScale || 1));
+  });
+}
+
 function setZoom(z: number) {
   zoom = Math.min(4, Math.max(0.3, z));
   post({ type: "wao-zoom", zoom });
-  if (S.view === "ebook") $("zoom-label").textContent = `${Math.round(zoom * 100)}%`;
+  if (S.view === "ebook") showZoom(Math.round(zoom * 100));
 }
 
 /** Ask for a fresh layout. While one is being built, at most one more is queued. */
@@ -209,7 +234,7 @@ function onMessage(e: MessageEvent) {
     }
     rendering = false;
     $("preview-busy").hidden = true;
-    if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); $("zoom-label").textContent = `${Math.round(zoom * 100)}%`; }
+    if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); showZoom(Math.round(zoom * 100)); }
     else { S.pages = d.pages; post({ type: "wao-view", view: S.view }); } // reports the page shown
     if (target) post({ type: "wao-reveal", ...target });
     stats();
@@ -244,7 +269,7 @@ function onMessage(e: MessageEvent) {
     ($("pg-prev") as HTMLButtonElement).disabled = d.shown[0] <= 1;
     ($("pg-next") as HTMLButtonElement).disabled = d.shown[d.shown.length - 1] >= d.total;
   } else if (d.type === "wao-scale") {
-    $("zoom-label").textContent = `${Math.round(d.scale * 100)}%`;
+    lastScale = d.scale; showZoom(Math.round(d.scale * 100));
   } else if (d.type === "wao-pick") {
     if (d.id) { emit("select", d.id, d.block); if (d.block >= 0) flashEditorBlock(d.block); }
   }

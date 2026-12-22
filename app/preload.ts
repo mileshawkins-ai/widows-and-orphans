@@ -16,6 +16,7 @@ const api: WaoApi = {
   exportAll: () => ipcRenderer.invoke("export-all"),
   setDirty: (d) => ipcRenderer.invoke("set-dirty", d),
   showFile: (p) => ipcRenderer.invoke("show-file", p),
+  openExternal: (url) => ipcRenderer.invoke("open-external", url),
   ready: () => ipcRenderer.invoke("ready"),
   styleDefaults: () => ipcRenderer.invoke("style-defaults"),
   pathForFile: (f) => webUtils.getPathForFile(f),
