@@ -890,3 +890,10 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .tb-custom-size { position: fixed; z-index: 9999; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.14); font: 12px "Segoe UI", system-ui, sans-serif; color: var(--muted, #8d8371); }
 .tb-custom-size input { width: 7ch; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; font: inherit; color: var(--ink); text-align: right; }
 .tb-custom-size input:focus { border-color: var(--accent); outline: none; }
+
+/* Zoom: − [123] % + [fit] */
+.zoom .zoom-input { width: calc(3ch + 12px); text-align: right; padding: 1px 5px; }
+.zoom .zoom-pct { font: 11.5px "Segoe UI", system-ui, sans-serif; color: var(--muted, #8d8371); margin: 0 3px 0 2px; }
+.zoom .fit { margin-left: 4px; }
+/* The pager shows only the number box and the total. */
+#pg-word { display: none; }

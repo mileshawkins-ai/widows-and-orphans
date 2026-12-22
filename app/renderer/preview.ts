@@ -177,7 +177,7 @@ function renderViewButtons() {
 let lastScale = 1;
 function showZoom(pct: number) {
   const el = $("zoom-label") as HTMLInputElement;
-  if (document.activeElement !== el) el.value = `${pct}%`;
+  if (document.activeElement !== el) el.value = String(pct);
 }
 
 /** The zoom box: type a percentage, Enter applies it; "fit" or empty goes back to fit. */
