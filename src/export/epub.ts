@@ -71,10 +71,21 @@ nav#landmarks { display: none; }
       manifest.push(`<item id="font${i}" href="fonts/${fontFileName(f)}" media-type="font/woff2"/>`);
     });
   }
+  const cover = book.meta.cover ? book.assets[book.meta.cover] : undefined;
   Object.values(book.assets).forEach((a) => {
     zip.file(`OEBPS/images/${a.fileName}`, a.data);
-    manifest.push(`<item id="${esc(a.id)}" href="images/${esc(a.fileName)}" media-type="${esc(a.mediaType)}"/>`);
+    manifest.push(`<item id="${esc(a.id)}" href="images/${esc(a.fileName)}" media-type="${esc(a.mediaType)}"${a === cover ? ` properties="cover-image"` : ""}/>`);
   });
+  if (cover) {
+    // The cover as the book's first page, as well as its cover-image.
+    zip.file("OEBPS/cover.xhtml", xhtml(lang, "Cover", `<body class="lb-cover" epub:type="cover">
+<section epub:type="cover" style="margin:0;padding:0;text-align:center;">
+<img role="doc-cover" src="images/${esc(cover.fileName)}" alt="${esc(`Cover of ${book.meta.title}`)}" style="max-width:100%;max-height:100vh;"/>
+</section>
+</body>`));
+    manifest.push(`<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>`);
+    spine.push(`<itemref idref="cover"/>`);
+  }
 
   const tocItems = book.sections.filter((s) => s.inToc && s.kind !== "title-page");
   const firstChapter = book.sections.find((s) => s.matter === "body");
@@ -130,6 +141,7 @@ ${body}
     <meta property="schema:accessibilityHazard">none</meta>
     <meta property="schema:accessibilitySummary">Reflowable text with a structured table of contents and semantic chapter markup.</meta>
     <meta name="generator" content="Widows and Orphans"/>
+    ${cover ? `<meta name="cover" content="${esc(cover.id)}"/>` : ""}
   </metadata>
   <manifest>
     ${manifest.join("\n    ")}

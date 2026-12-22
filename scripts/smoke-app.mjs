@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import JSZip from "jszip";
 
 const [docx, outDir] = process.argv.slice(2).map((p) => path.resolve(p));
 fs.mkdirSync(outDir, { recursive: true });
@@ -390,6 +391,15 @@ try {
   check(await page.$eval("#editor-scroll", (e) => e.offsetHeight > 200), "leaving Styles brings the manuscript back");
 
   // Save the project, then export.
+  // Cover: the entry above front matter opens the cover page; the EPUB carries the picture.
+  await page.click('#tabs [data-tab="contents-tab"]').catch(() => {});
+  await page.click("#nav .cover-row"); await sleep(300);
+  check(await page.$eval("#cover-pane", (e) => !e.hidden) && await page.$eval("#editor-scroll", (e) => e.offsetHeight === 0), "the Cover entry opens the cover page in the middle panel");
+  await page.click("#cover-pane .cover-actions .primary"); await sleep(600);
+  check(await page.$("#cover-pane .cover-frame img") && await page.$("#nav .cover-row .cover-thumb:not(.empty)"), "choosing a cover shows it on the page and in Contents");
+  await shot("11-cover");
+  await (await page.$("#nav .row[data-id]")).click(); await sleep(400);
+  check(await page.$eval("#cover-pane", (e) => e.hidden), "choosing another entry goes back to the manuscript");
   const saved = await page.evaluate(() => window.wao.saveProject(false));
   check(saved.ok && saved.value.saved && fs_exists(saved.value.path), "project saves");
   await page.click("#export-menu");
@@ -405,6 +415,11 @@ try {
   console.log("export pdf:", JSON.stringify(pdf), "\nexport epub:", JSON.stringify(epub));
   check(pdf.ok && pdf.value.saved, "PDF exports");
   check(epub.ok && epub.value.saved, "EPUB exports");
+  {
+    const zip = await JSZip.loadAsync(fs.readFileSync(epub.value.path));
+    const opf = await zip.file("OEBPS/content.opf").async("string");
+    check(/properties="cover-image"/.test(opf) && zip.file("OEBPS/cover.xhtml"), "the EPUB has the cover image and a cover page");
+  }
   await shot("8-final");
   // A paragraph that runs over a page break gets a small inline tick at the break.
   let ticked = false;

@@ -40,6 +40,8 @@ type Events = {
   settings: [];
   /** The template library or the book's template changed. */
   styles: [];
+  /** The cover page was opened or closed. */
+  cover: [];
   /** The editor switched to another section. */
   select: [id: string, block?: number];
   /** Text in the open section changed (after the editor has written it to S.book). */

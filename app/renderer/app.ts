@@ -12,6 +12,7 @@ import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
 import { initStylesTab } from "./styles-tab.js";
 import { initPreview, refresh, reveal, setView } from "./preview.js";
 import { initFind, openFind } from "./find.js";
+import { initCover } from "./cover.js";
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -195,6 +196,7 @@ async function init() {
   initStylesTab();
   initPreview();
   initFind();
+  initCover();
   $("zen").onclick = () => toggleZen();
 
   // The preview follows the section and caret; edits refresh it after a pause.

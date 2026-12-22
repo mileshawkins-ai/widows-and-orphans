@@ -34,6 +34,8 @@ export interface BookMeta {
   date?: string; // ISO date
   /** Asset id of the publisher's logo, shown on the title page. */
   publisherLogo?: string;
+  /** Asset id of the ebook cover picture. */
+  cover?: string;
   /** ISBN of the ebook edition, when it differs from the print identifier. */
   ebookIsbn?: string;
 }

@@ -9,6 +9,7 @@ import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartP
 import { fixDepths, indent, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
+import { coverOpen, showCover } from "./cover.js";
 import { showPopover } from "./editor.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
@@ -32,6 +33,7 @@ const showSubs = new Set<string>();
 export function initNavigator() {
   on("book-opened", () => { folded.clear(); showSubs.clear(); render(); });
   on("outline", render);
+  on("cover", () => markActive());
   on("select", () => markActive());
   on("content", () => { if (showSubs.has(S.current)) render(); });
   on("layout", render);
@@ -119,6 +121,7 @@ export function render() {
   const book = S.book;
   if (!book) return;
   const depths = sectionDepths(book.sections);
+  root.append(coverGroup());
 
   for (const g of GROUPS) {
     const items = book.sections.map((s, i) => ({ s, i, d: depths[i] })).filter(({ s }) => s.matter === g.matter);
@@ -232,7 +235,27 @@ function flash(el: HTMLElement) {
 
 function markActive() {
   document.querySelectorAll("#nav .row.active").forEach((x) => x.classList.remove("active"));
-  document.querySelector(`#nav .row[data-id="${CSS.escape(S.current)}"]`)?.classList.add("active");
+  if (coverOpen()) document.querySelector("#nav .row.cover-row")?.classList.add("active");
+  else document.querySelector(`#nav .row[data-id="${CSS.escape(S.current)}"]`)?.classList.add("active");
+}
+
+/** "Cover" above front matter: one entry that opens the ebook cover page. */
+function coverGroup() {
+  const book = S.book!;
+  const collapsed = !!groupCollapsed.cover;
+  const asset = book.meta.cover ? book.assets[book.meta.cover] : undefined;
+  const head = h("div", { class: "acc-head" + (collapsed ? " collapsed" : "") },
+    h("button", {
+      class: "acc-toggle", "aria-expanded": String(!collapsed),
+      onclick: () => { groupCollapsed.cover = !collapsed; localStorage.setItem("nav-groups", JSON.stringify(groupCollapsed)); render(); },
+    }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, "Cover")));
+  const thumb = asset?.url
+    ? h("span", { class: "cover-thumb", style: `background-image:url("${asset.url}")` })
+    : h("span", { class: "cover-thumb empty", html: `<svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true"><rect x="1" y="1.5" width="10" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 1.4"/></svg>` });
+  const list = h("ul", { class: "tree", role: "tree" });
+  if (!collapsed) list.append(h("li", { class: "row cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true); markActive(); } },
+    h("span", { class: "twist" }), thumb, h("span", { class: "name" }, "Ebook cover"), h("span", { class: "tag" }, asset ? "" : "add")));
+  return h("div", { class: "acc acc-cover" + (collapsed ? " collapsed" : "") }, head, list);
 }
 
 // ------------------------------------------------------------------ drag and drop
