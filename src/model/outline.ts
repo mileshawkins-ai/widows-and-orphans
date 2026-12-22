@@ -157,6 +157,34 @@ export function moveTo(sections: Section[], index: number, beforeId: string | nu
 }
 
 /**
+ * Move a section (with its children) to any group of the book: just before another
+ * section, or (before = null) at the end of the group `matter`. The moved entries take
+ * that group's matter. Used by drag and drop across front matter, body and back matter.
+ */
+export function moveAcross(sections: Section[], index: number, beforeId: string | null, depth: number, matter: Section["matter"]): Section[] | null {
+  const d = fixDepths(sections);
+  const [s, e] = subtreeRange(d, index);
+  const moving = d.slice(s, e);
+  if (beforeId && moving.some((x) => x.id === beforeId)) return null;
+  const shift = depth - d[s].depth!;
+  const block = moving.map((x) => ({ ...x, matter, depth: Math.max(0, x.depth! + shift) }));
+  const rest = [...d.slice(0, s), ...d.slice(e)];
+  const order = ["front", "body", "back"];
+  let at: number;
+  if (beforeId) at = rest.findIndex((x) => x.id === beforeId);
+  else {
+    // The end of that group, or where it would begin if it is empty.
+    at = -1;
+    rest.forEach((x, i) => { if (x.matter === matter) at = i + 1; });
+    if (at < 0) { at = rest.findIndex((x) => order.indexOf(x.matter) > order.indexOf(matter)); if (at < 0) at = rest.length; }
+  }
+  if (at < 0) return null;
+  const out = [...rest.slice(0, at), ...block, ...rest.slice(at)];
+  if (out.every((x, i) => x.id === d[i].id && x.depth === d[i].depth && x.matter === d[i].matter)) return null;
+  return fixDepths(out);
+}
+
+/**
  * Put a section (with its children) inside a part or volume, as its last entry; or,
  * with parentId null, take it out to the top level just after the part it was in.
  */

@@ -953,3 +953,7 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 
 /* Callout block: light grey, full width, padded */
 .manuscript .tblock.tb-callout { background: #ececec; padding: 0.7em 0.9em; border-radius: 3px; }
+
+/* Navigator: drag an entry by any part of it */
+#nav .row[data-id] { cursor: grab; }
+body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-select: none; }

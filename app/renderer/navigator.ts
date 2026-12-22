@@ -7,7 +7,7 @@
  */
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
 import { isNumbered, isTwoPage, renumber } from "../../src/model/outline.js";
-import { fixDepths, indent, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
+import { fixDepths, indent, moveAcross, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
@@ -143,7 +143,7 @@ export function render() {
       }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name)),
       h("button", { class: "icon-btn", title: `Add to ${g.name.toLowerCase()}`, "aria-label": `Add to ${g.name.toLowerCase()}`, html: ICONS.plus, onclick: (e: MouseEvent) => addMenu(g, e.currentTarget as HTMLElement) }),
     );
-    const list = h("ul", { class: "tree", role: "tree" });
+    const list = h("ul", { class: "tree", role: "tree", "data-matter": g.matter });
     if (!collapsed) {
       let hideBelow = Infinity; // depth below which entries are folded away
       for (const { s, i, d } of items) {
@@ -165,7 +165,7 @@ export function render() {
       }
       if (!items.length) list.append(h("li", { class: "empty" }, "Nothing here yet. Use + to add a page."));
     }
-    root.append(h("div", { class: "acc" + (collapsed ? " collapsed" : "") }, head, list));
+    root.append(h("div", { class: "acc" + (collapsed ? " collapsed" : ""), "data-matter": g.matter }, head, list));
   }
   markActive();
 }
@@ -186,7 +186,20 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   const ico = startIcon(s, index);
   const li = h("li", {
     class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc"), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
-    onclick: () => emit("select", s.id),
+    onclick: () => { if (justDragged) return; emit("select", s.id); },
+    // Drag by any part of the entry: a move of a few pixels with the button held starts it.
+    onpointerdown: (e: PointerEvent) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, .grip")) return;
+      const x0 = e.clientX, y0 = e.clientY, el = e.currentTarget as HTMLElement;
+      const mv = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+        off();
+        startDrag(ev, s.id, el);
+      };
+      const off = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", off); };
+      window.addEventListener("pointermove", mv);
+      window.addEventListener("pointerup", off);
+    },
     oncontextmenu: (e: MouseEvent) => { e.preventDefault(); entryMenu(s.id, { x: e.clientX, y: e.clientY }); },
     onkeydown: (e: KeyboardEvent) => {
       // Menu key / Shift+F10: the same menu as a right-click.
@@ -281,60 +294,73 @@ function coverGroup() {
 let dragging = false;
 let renderPending = false;
 
-function startDrag(e: PointerEvent, id: string) {
+let justDragged = false;
+
+function startDrag(e: PointerEvent, id: string, rowEl?: HTMLElement) {
   dragging = true;
   e.preventDefault();
   e.stopPropagation();
   const book = S.book!;
-  const handle = e.currentTarget as HTMLElement;
-  handle.setPointerCapture(e.pointerId);
-  const srcRow = handle.closest<HTMLElement>(".row")!;
-  const list = srcRow.closest<HTMLElement>(".tree")!;
+  const srcRow = rowEl ?? (e.currentTarget as HTMLElement).closest<HTMLElement>(".row")!;
+  const nav = $("nav");
   const indicator = h("div", { class: "drop-line" });
   document.body.append(indicator);
   srcRow.classList.add("dragging");
-  let target: { beforeId: string | null; depth: number } | null = null;
+  document.body.classList.add("nav-dragging");
+  let target: { beforeId: string | null; depth: number; matter: Matter } | null = null;
+
+  /** Every place an entry can land, in every group: before each entry, and at the end of each group. */
+  const gaps = () => {
+    const out: { y: number; left: number; width: number; beforeId: string | null; depth: number; matter: Matter }[] = [];
+    nav.querySelectorAll<HTMLElement>(".acc[data-matter]").forEach((acc) => {
+      const matter = acc.dataset.matter as Matter;
+      const rows = [...acc.querySelectorAll<HTMLElement>(".row[data-id]")].filter((r) => r !== srcRow);
+      for (const r of rows) {
+        const box = r.getBoundingClientRect();
+        out.push({ y: box.top, left: box.left, width: box.width, beforeId: r.dataset.id!, depth: Number(r.dataset.depth ?? 0), matter });
+      }
+      const last = rows[rows.length - 1];
+      const box = (last ?? acc.querySelector<HTMLElement>(".acc-head")!).getBoundingClientRect();
+      out.push({ y: box.bottom, left: box.left, width: box.width, beforeId: null, depth: last ? Number(last.dataset.depth ?? 0) : 0, matter });
+    });
+    return out;
+  };
 
   const move = (ev: PointerEvent) => {
-    const rows = [...list.querySelectorAll<HTMLElement>(".row[data-id]")].filter((r) => r !== srcRow);
-    if (!rows.length) return;
-    let before: HTMLElement | null = null;
-    for (const r of rows) {
-      const box = r.getBoundingClientRect();
-      if (ev.clientY < box.top + box.height / 2) { before = r; break; }
-    }
-    const last = rows[rows.length - 1];
-    const ref = before ?? last;
-    const box = ref.getBoundingClientRect();
-    const y = before ? box.top : box.bottom;
-    // Depth: that of the entry below the line (or the one above, at the end of the group).
-    const depth = Number(ref.dataset.depth ?? 0);
-    target = { beforeId: before ? before.dataset.id! : null, depth };
-    indicator.style.left = `${box.left + 8 + depth * 16}px`;
-    indicator.style.width = `${box.width - 12 - depth * 16}px`;
-    indicator.style.top = `${y - 1}px`;
+    let best: ReturnType<typeof gaps>[number] | null = null;
+    for (const g of gaps()) if (!best || Math.abs(g.y - ev.clientY) < Math.abs(best.y - ev.clientY)) best = g;
+    if (!best) return;
+    target = { beforeId: best.beforeId, depth: best.depth, matter: best.matter };
+    indicator.style.left = `${best.left + 8 + best.depth * 16}px`;
+    indicator.style.width = `${best.width - 12 - best.depth * 16}px`;
+    indicator.style.top = `${best.y - 1}px`;
     indicator.hidden = false;
   };
   const up = () => {
-    handle.removeEventListener("pointermove", move);
-    handle.removeEventListener("pointerup", up);
-    handle.removeEventListener("pointercancel", up);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
     indicator.remove();
     srcRow.classList.remove("dragging");
+    document.body.classList.remove("nav-dragging");
     dragging = false;
+    // The click that ends a drag must not also open the entry.
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 0);
     if (renderPending) { renderPending = false; render(); }
     if (!target) return;
     const index = book.sections.findIndex((x) => x.id === id);
-    const next = moveTo(book.sections, index, target.beforeId, target.depth);
+    const next = moveAcross(book.sections, index, target.beforeId, target.depth, target.matter);
     if (!next) return;
     book.sections = next;
     emit("outline");
     changed();
   };
   indicator.hidden = true;
-  handle.addEventListener("pointermove", move);
-  handle.addEventListener("pointerup", up);
-  handle.addEventListener("pointercancel", up);
+  move(e);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
 // ------------------------------------------------------------------ add

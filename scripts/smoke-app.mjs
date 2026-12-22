@@ -277,6 +277,29 @@ try {
   await sleep(300);
   const n1 = await names();
   check(n1[0] === n0[1] && n1[1] === n0[0], "dragging the handle moves a chapter up");
+  // Drag by the title, across groups: the dedication from front matter into the body, then back.
+  {
+    const ded = await page.$('#nav .acc[data-matter="front"] .row.kind-dedication .name');
+    if (ded) {
+      const db = await ded.boundingBox();
+      const body = await page.$$('#nav .acc[data-matter="body"] .row[data-id]');
+      const lb = await body[body.length - 1].boundingBox();
+      await page.mouse.move(db.x + 20, db.y + db.height / 2); await page.mouse.down();
+      await page.mouse.move(db.x + 30, lb.y + lb.height - 2, { steps: 12 }); await sleep(100);
+      await shot("2c-navigator-drag-across-groups");
+      await page.mouse.up(); await sleep(400);
+      check(await page.$('#nav .acc[data-matter="body"] .row.kind-dedication') && !(await page.$('#nav .acc[data-matter="front"] .row.kind-dedication')), "dragging an entry by its title moves it from front matter into the body");
+      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(400);
+      if (!(await page.$('#nav .acc[data-matter="front"] .row.kind-dedication'))) {
+        const d2 = await (await page.$('#nav .row.kind-dedication .name')).boundingBox();
+        const fr = await page.$$('#nav .acc[data-matter="front"] .row[data-id]');
+        const fb = await fr[fr.length - 1].boundingBox();
+        await page.mouse.move(d2.x + 20, d2.y + d2.height / 2); await page.mouse.down();
+        await page.mouse.move(d2.x + 30, fb.y + fb.height - 2, { steps: 12 }); await page.mouse.up(); await sleep(400);
+      }
+      check(await page.$('#nav .acc[data-matter="front"] .row.kind-dedication'), "and it can be dragged back to front matter");
+    } else check(false, "the sample has a dedication to drag");
+  }
   // Keyboard alternative: Alt+Down moves it back.
   await page.focus("#nav .row.kind-chapter");
   await page.keyboard.down("Alt"); await page.keyboard.press("ArrowDown"); await page.keyboard.up("Alt");
