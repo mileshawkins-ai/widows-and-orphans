@@ -189,7 +189,7 @@ async function preview(mode: PreviewMode): Promise<string> {
   const theme = currentTheme();
   const file = mode === "ebook"
     ? await buildEbookPreviewHtml(book, theme, dir)
-    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true });
+    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true, sharedDir: path.join(workDir, "shared") });
   // Clean up older previews (keep the last three in case one is still loading).
   for (const d of fs.readdirSync(workDir)) {
     const n = Number(d.replace("preview-", ""));

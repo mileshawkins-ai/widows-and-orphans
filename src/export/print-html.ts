@@ -28,6 +28,11 @@ export interface PrintHtmlOptions {
   dir: string;
   /** Add on-screen styling: grey desk, page shadows, facing-page spreads. */
   preview?: boolean;
+  /**
+   * A folder next to `dir` shared by every preview: Paged.js and the fonts are written there
+   * once, so each new preview reuses the browser's compiled script and loaded fonts.
+   */
+  sharedDir?: string;
 }
 
 /** Write the paged HTML for `input` into opts.dir; returns the path of book.html. */
@@ -39,9 +44,14 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });
   fs.mkdirSync(path.join(dir, "images"), { recursive: true });
-  for (const f of theme.fonts) fs.copyFileSync(f.file, path.join(dir, "fonts", fontFileName(f)));
+  const shared = opts.sharedDir;
+  const assetDir = shared ?? dir;
+  if (shared) fs.mkdirSync(path.join(shared, "fonts"), { recursive: true });
+  const copyOnce = (from: string, to: string) => { if (!shared || !fs.existsSync(to)) fs.copyFileSync(from, to); };
+  for (const f of theme.fonts) copyOnce(f.file, path.join(assetDir, "fonts", fontFileName(f)));
   for (const a of Object.values(book.assets)) fs.writeFileSync(path.join(dir, "images", a.fileName), a.data);
-  fs.copyFileSync(path.join(packageDir("pagedjs"), "dist", "paged.polyfill.js"), path.join(dir, "paged.polyfill.js"));
+  copyOnce(path.join(packageDir("pagedjs"), "dist", "paged.polyfill.js"), path.join(assetDir, "paged.polyfill.js"));
+  const base = shared ? path.relative(dir, shared).split(path.sep).join("/") + "/" : "";
 
   const hyphenate = await loadHyphenator(book.meta.language);
   const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [], traceBlocks: opts.preview };
@@ -62,7 +72,7 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
 <meta charset="utf-8"/>
 <title>${esc(book.meta.title)}</title>
 <style>
-${fontFaceCss(theme.fonts, (f) => `fonts/${fontFileName(f)}`)}
+${fontFaceCss(theme.fonts, (f) => `${base}fonts/${fontFileName(f)}`)}
 ${baseCss("print")}
 ${theme.css("print")}
 ${pageCss(book, theme, trim)}
@@ -70,6 +80,9 @@ ${settingsCss(book)}
 </style>
 ${opts.preview ? `<template id="wao-preview-css">${PREVIEW_CSS}</template>` : ""}
 <script>
+// A layout that fails tells the app, so its "Updating preview" never waits for ever.
+addEventListener("error", (e) => { if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-error", message: String(e.message || e.error || "error") }, "*"); });
+addEventListener("unhandledrejection", (e) => { if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-error", message: String(e.reason && e.reason.message || e.reason) }, "*"); });
 // Folios: Chrome ignores CSS page-counter resets, so number pages ourselves once layout is done.
 // Body pages count from 1 at the first body section; front matter carries no folio.
 window.PagedConfig = { auto: true, after: () => {
@@ -90,7 +103,7 @@ window.PagedConfig = { auto: true, after: () => {
 } };
 </script>
 ${opts.preview ? previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96)) : ""}
-<script src="paged.polyfill.js"></script>
+<script src="${base}paged.polyfill.js"></script>
 </head>
 <body>
 ${sectionsHtml}
@@ -143,10 +156,13 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     });
     st.ready = true;
     reportBreaks();
-    // Lines can only be measured on pages that are shown: show them all for a moment.
-    st.pages.forEach((p) => { p.style.display = "block"; });
-    try { reportFlags(); } catch (e) { console.warn("wao flags", e); }
-    st.pages.forEach((p) => { p.style.display = ""; });
+    // Widow and orphan checks wait until the preview is on screen. Lines can only be
+    // measured on pages that are shown, so they are all shown for a moment.
+    setTimeout(() => {
+      st.pages.forEach((p) => { p.style.display = "block"; });
+      try { reportFlags(); } catch (e) { console.warn("wao flags", e); }
+      st.pages.forEach((p) => { p.style.display = ""; });
+    }, 30);
     buildStrip();
     buildNav();
     reportSections();
@@ -286,11 +302,9 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       const th = document.createElement("div");
       th.className = "wao-th " + (right ? "wao-th-r" : "wao-th-l");
       th.title = "Page " + (i + 1) + (right ? " (right)" : " (left)");
-      const clone = p.cloneNode(true);
-      clone.classList.add("wao-on");
-      clone.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
-      clone.querySelectorAll("[data-wb]").forEach((x) => x.removeAttribute("data-wb"));
-      th.appendChild(clone);
+      // The page itself is copied in only when its thumbnail scrolls into view.
+      th.dataset.i = String(i);
+      thumbObserver().observe(th);
       th.addEventListener("click", (e) => { e.stopPropagation(); st.index = i; show(); });
       group.insertBefore(th, group.lastChild);
       st.thumbs[i] = th;
@@ -326,6 +340,23 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     const first = vis[0] <= 0, last = vis[vis.length - 1] >= st.pages.length - 1;
     for (const id of ["wao-nav-prev"]) { const b = document.getElementById(id); if (b) b.disabled = first; }
     for (const id of ["wao-nav-next"]) { const b = document.getElementById(id); if (b) b.disabled = last; }
+  }
+  let thumbIo = null;
+  function thumbObserver() {
+    if (thumbIo) return thumbIo;
+    thumbIo = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        const th = en.target;
+        thumbIo.unobserve(th);
+        const clone = st.pages[Number(th.dataset.i)].cloneNode(true);
+        clone.classList.add("wao-on");
+        clone.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+        clone.querySelectorAll("[data-wb]").forEach((x) => x.removeAttribute("data-wb"));
+        th.appendChild(clone);
+      }
+    }, { root: null, rootMargin: "0px 800px" });
+    return thumbIo;
   }
   function sizeStrip() {
     const strip = document.getElementById("wao-strip");

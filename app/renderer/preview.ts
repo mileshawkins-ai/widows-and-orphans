@@ -199,6 +199,16 @@ function setZoom(z: number) {
 }
 
 /** Ask for a fresh layout. While one is being built, at most one more is queued. */
+let watchdog = 0;
+let lastLayoutError = "";
+function layoutFailed(msg: string) {
+  window.clearTimeout(watchdog);
+  rendering = false;
+  $("preview-busy").hidden = true;
+  toast(`<strong>Preview failed</strong><br/>${esc(msg)}`);
+  if (again) refresh();
+}
+
 export async function refresh() {
   if (!S.book) return;
   if (rendering) { again = true; return; }
@@ -211,7 +221,11 @@ export async function refresh() {
     const next = frames[1 - active];
     const q = mode() === "print" ? `?view=${S.view}&page=${page}&zoom=${zoom}&strip=${stripHeight()}&paper=${encodeURIComponent(paper().color)}` : "";
     next.dataset.token = String(my);
+    lastLayoutError = "";
     next.src = url + q;
+    // A layout that never finishes must not hold the preview: give up after a while and let the next one run.
+    window.clearTimeout(watchdog);
+    watchdog = window.setTimeout(() => { if (rendering && token === my) layoutFailed(lastLayoutError ? `The layout stopped: ${lastLayoutError}` : "The preview took too long to lay out."); }, 90000);
   } catch (e) {
     rendering = false;
     $("preview-busy").hidden = true;
@@ -223,7 +237,14 @@ function onMessage(e: MessageEvent) {
   const d = e.data ?? {};
   const fromNext = frames.findIndex((f) => f.contentWindow === e.source);
   if (fromNext < 0) return;
+  if (d.type === "wao-layout-error") {
+    // Kept for the watchdog's message: Paged.js often carries on after an error.
+    if (fromNext !== active) lastLayoutError = String(d.message ?? "");
+    console.warn("preview layout error:", d.message);
+    return;
+  }
   if (d.type === "wao-layout-done") {
+    window.clearTimeout(watchdog);
     if (fromNext !== active) {
       // Swap the freshly built layout in.
       // The frame being built stays laid out (Paged.js needs real layout) but invisible.
