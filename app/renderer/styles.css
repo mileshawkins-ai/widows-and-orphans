@@ -897,3 +897,9 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .zoom .fit { margin-left: 4px; }
 /* The pager shows only the number box and the total. */
 #pg-word { display: none; }
+
+/* A slice: an invisible placeholder, shown in the editor as a faint dashed line */
+.manuscript .ed-divider[data-look="slice"] hr { border-top: 1px dashed #d6d0c4; }
+.manuscript .ed-divider[data-look="slice"]::before, .manuscript .ed-divider[data-look="slice"]::after { border-top-style: dashed; }
+.manuscript .ed-divider[data-look="dotted"] hr { border-top: 1.5px dotted #b9b2a4; }
+.manuscript .ed-divider.ProseMirror-selectednode[data-look] hr { border-top-color: #4c9bff; }

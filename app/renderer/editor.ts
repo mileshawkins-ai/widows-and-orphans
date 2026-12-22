@@ -404,14 +404,19 @@ const SceneBreak = Node.create({
 });
 const ORNAMENT_GLYPH: Record<string, string> = { "diamond-rule": "\u2014\u25C6\u2014", "three-dots": "\u00B7 \u00B7 \u00B7", sprig: "\u2767", "short-rule": "\u2014", asterisks: "* * *", "blank-line": "\u00A0" };
 
-/** A line divider: a thin rule. Right-click converts it into a break or a spacer. */
+/**
+ * A slice between blocks: at first an invisible placeholder (a faint dashed line in the editor,
+ * nothing in print). Right-click turns it into a spacer, a break, a divider (line, dotted line,
+ * ornament) or another element.
+ */
 const Divider = Node.create({
   name: "divider",
   group: "block",
   atom: true,
   selectable: true,
+  addAttributes: () => ({ look: { default: "line", parseHTML: (el) => (el as HTMLElement).dataset.look ?? "line", renderHTML: (a) => ({ "data-look": a.look }) } }),
   parseHTML: () => [{ tag: "div.ed-divider" }],
-  renderHTML: () => ["div", { class: "ed-divider", contenteditable: "false", title: "Line divider: right-click to change it" }, ["hr"]],
+  renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-divider", contenteditable: "false", title: node.attrs.look === "slice" ? "Slice: an invisible placeholder; right-click to turn it into a spacer, break, divider or element" : "Divider: right-click to change it" }), ["hr"]],
   addProseMirrorPlugins() {
     return [new Plugin({
       key: new PluginKey("dividerPaste"),
@@ -633,7 +638,7 @@ export function initEditor() {
     if (field) goToField(field.dataset.field as FieldName);
   });
   setStyleEditor(editor);
-  initEditorMenus(editor, { splitSection: splitSectionAtCaret });
+  initEditorMenus(editor, { splitSection: splitSectionAtCaret, insertPicture: () => void insertPicture() });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
@@ -1005,7 +1010,7 @@ function buildToolbar() {
     { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
     { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "divider", title: "Line divider: click to add after this paragraph, or drag it between blocks", icon: LEAD.divider, run: () => insertAfterBlock({ type: "divider" }), drag: { kind: "insert", json: () => ({ type: "divider" }) } },
+    { id: "divider", title: "Slice: click to add one after this paragraph, or drag it between blocks; right-click it to make it a spacer, break, divider or element", icon: LEAD.slice, run: () => insertAfterBlock({ type: "divider", attrs: { look: "slice" } }), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
     { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: () => insertAfterBlock({ type: "spacer", attrs: { size: spacerSize } }),
       drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
         options: () => [

@@ -264,9 +264,13 @@ export interface Spacer {
   size: number;
 }
 
-/** A thin rule across the text measure. */
+/**
+ * A slice between blocks. "slice": an invisible placeholder (nothing prints); "line": a thin
+ * rule across the text measure; "dotted": a dotted rule. Missing = "line" (older files).
+ */
 export interface Divider {
   type: "divider";
+  look?: "slice" | "line" | "dotted";
 }
 
 export interface BlockQuote {

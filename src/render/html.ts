@@ -200,7 +200,8 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
         ? `<div class="lb-scene-break lb-scene-plain" role="separator" aria-label="Scene break"></div>`
         : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${b.ornament ? ornamentMarkup(b.ornament) ?? ctx.theme.sceneBreak(ctx.target) : ctx.theme.sceneBreak(ctx.target)}</div>`;
     case "divider":
-      return `<hr class="lb-divider" />`;
+      if (b.look === "slice") return `<div class="lb-slice"></div>`;
+      return b.look === "dotted" ? `<hr class="lb-divider lb-dotted" />` : `<hr class="lb-divider" />`;
     case "spacer":
       return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":

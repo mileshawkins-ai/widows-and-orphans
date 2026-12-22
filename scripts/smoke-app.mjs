@@ -589,8 +589,8 @@ try {
     {
       const p2 = await (await page.$$("#editor .manuscript > p"))[1].boundingBox();
       await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert line divider")).click()); await sleep(250);
-      check(await page.$("#editor .manuscript > .ed-divider"), "right-click can insert a line divider between paragraphs");
+      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert slice")).click()); await sleep(250);
+      check(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'), "right-click can insert a slice (an invisible placeholder) between paragraphs");
       // A copied divider pasted at the end of a later paragraph goes below it.
       const pasted = await page.evaluate(() => {
         const p = document.querySelectorAll("#editor .manuscript > p")[4];
@@ -611,18 +611,35 @@ try {
       const dv = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
       await page.mouse.click(dv.x + dv.width / 2, dv.y + dv.height / 2, { button: "right" }); await sleep(250);
       const labels = await page.$$eval(".smenu .smenu-label", (els) => els.map((e) => e.textContent.trim()));
-      check(["Convert to spacer", "Convert to break", "Convert to ornamental break"].every((l) => labels.includes(l)), "right-clicking the divider offers spacer, break and ornamental break conversions");
+      check(["Convert to spacer", "Convert to break", "Divider", "Insert element"].every((l) => labels.includes(l)), "right-clicking a slice offers spacer, break, divider and insert element");
       await page.evaluate(() => { const r = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Convert to break")); r.dispatchEvent(new MouseEvent("mouseenter")); });
       await sleep(400);
       const subLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
       check(["Line break", "Paragraph break", "Scene break", "Page break", "Chapter break"].every((l) => subLabels.includes(l)), "Convert to break holds line, paragraph, scene, page and chapter breaks");
       await shot("10e1-divider-menu");
-      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to ornamental break")).click()); await sleep(250);
-      check(!(await page.$("#editor .manuscript > .ed-divider")) && (await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the divider becomes an ornamental break");
-      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Divider")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+      await sleep(400);
+      const divLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
+      check(["Ornament", "Ornamental break", "Horizontal line", "Dotted line"].every((l) => divLabels.includes(l)), "Divider holds ornament, ornamental break, horizontal and dotted lines");
+      await shot("10e1b-slice-divider-menu");
+      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Ornamental break")).click()); await sleep(250);
+      check(!(await page.$("#editor .manuscript > .ed-divider")) && (await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the slice becomes an ornamental break");
+      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      {
+        const sl = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
+        await page.mouse.click(sl.x + sl.width / 2, sl.y + sl.height / 2, { button: "right" }); await sleep(250);
+        await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Insert element")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+        await sleep(400);
+        await shot("10e1c-slice-insert-element");
+        const h0 = (await page.$$("#editor .manuscript > h2")).length;
+        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Subheading")).click()); await sleep(250);
+        check((await page.$$("#editor .manuscript > h2")).length === h0 + 1 && !(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')), "Insert element turns the slice into a subheading");
+        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      }
+      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       // A divider converted to a spacer: a block with size icons inside.
       await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert line divider")).click()); await sleep(250);
+      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert slice")).click()); await sleep(250);
       const dv2 = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
       await page.mouse.click(dv2.x + dv2.width / 2, dv2.y + dv2.height / 2, { button: "right" }); await sleep(250);
       await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to spacer")).click()); await sleep(250);

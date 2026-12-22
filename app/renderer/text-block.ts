@@ -25,6 +25,14 @@ export const LEAD = {
   above: ico(`<path d="M3 2.5h10"/><path d="M8 4.5v4M6.2 6.3 8 4.5l1.8 1.8"/><path d="M3 11h10M3 13.5h7"/>`),
   below: ico(`<path d="M3 2.5h10M3 5h7"/><path d="M8 7.5v4M6.2 9.7 8 11.5l1.8-1.8"/><path d="M3 13.5h10"/>`),
   divider: ico(`<path d="M2 8h12"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
+  slice: ico(`<path d="M1.5 8h13" stroke-dasharray="1.6 1.6"/><path d="M1.5 5.5v5M14.5 5.5v5" opacity="0.5"/>`),
+  dotted: ico(`<path d="M2 8h12" stroke-dasharray="0.1 2.2" stroke-width="1.6"/>`),
+  element: ico(`<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 5.5v5M5.5 8h5"/>`),
+  heading: ico(`<path d="M3 3.5v9M9 3.5v9M3 8h6M11.5 7v5.5"/>`),
+  para: ico(`<path d="M2.5 4h11M2.5 7h11M2.5 10h11M2.5 13h7"/>`),
+  quote: ico(`<path d="M3 4v8" stroke-width="1.6"/><path d="M6 5h7.5M6 8h7.5M6 11h5"/>`),
+  image: ico(`<rect x="2" y="3" width="12" height="10" rx="1.2"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="m2.5 12 3.5-3.5 2.5 2.5 2-2 3 3"/>`),
+  table: ico(`<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 9.8h12M6.5 3v10M10 3v10"/>`),
   lineBreak: ico(`<path d="M3 3.5h10M3 12.5h10" opacity="0.6"/><path d="M8 5.5v5M6.5 7 8 5.5 9.5 7M6.5 9 8 10.5 9.5 9"/>`),
   paraBreak: ico(`<path d="M3 2.5h10M3 4.5h7M5 11.5h8M3 13.5h10" opacity="0.6"/><path d="M8 6.2v3.6"/>`),
   chapter: ico(`<path d="M4 2h6l2.5 2.5V14H4Z"/><path d="M6 7h4.5M6 9.5h4.5"/>`),
@@ -488,6 +496,7 @@ function customSpace(editor: Editor, pos: number, k: "spaceAbove" | "spaceBelow"
 
 export interface EditorMenuHooks {
   splitSection: (atBlock?: number) => void;
+  insertPicture?: () => void;
 }
 
 let menuHooks: EditorMenuHooks = { splitSection: () => {} };
@@ -534,7 +543,7 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
     items.push({ label: "Convert to text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
   }
-  items.push({ label: "Insert line divider", lead: LEAD.divider, run: () => insertDivider(editor) },
+  items.push({ label: "Insert slice", note: "placeholder", lead: LEAD.slice, run: () => insertDivider(editor) },
     { label: "Insert spacer", lead: LEAD.above, run: () => insertDivider(editor, { type: "spacer", attrs: { size: 0.35 } }) });
   items.push(
     SEP,
@@ -603,17 +612,38 @@ function multiItems(editor: Editor): Item[] {
   return items;
 }
 
-/** A line divider goes between paragraphs: after the block that holds the caret. */
-function insertDivider(editor: Editor, json: Record<string, unknown> = { type: "divider" }) {
+/** A slice goes between paragraphs: after the block that holds the caret. */
+function insertDivider(editor: Editor, json: Record<string, unknown> = { type: "divider", attrs: { look: "slice" } }) {
   const { $from } = editor.state.selection;
   const at = $from.depth >= 1 ? $from.after(1) : $from.pos;
   editor.chain().focus().insertContentAt(at, json).run();
 }
 
+/** What a slice (or break) can be replaced by: a paragraph, subheading, block or picture. */
+function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMenuHooks): Item[] {
+  const put = (json: Record<string, unknown>) => {
+    editor.chain().focus().insertContentAt({ from: pos, to: pos + size }, json).run();
+    editor.commands.setTextSelection(Math.min(pos + 2, editor.state.doc.content.size));
+  };
+  /** An empty paragraph in the slice's place, with the caret in it, for tools that insert at the caret. */
+  const atCaret = (fn: () => void) => { put({ type: "paragraph" }); fn(); };
+  return [
+    { label: "Paragraph", lead: LEAD.para, run: () => put({ type: "paragraph" }) },
+    { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [2, 3, 4].map((lv, i) => ({ label: `Subheading ${i + 1}`, run: () => put({ type: "heading", attrs: { level: lv } }) })) },
+    { label: "Text block", lead: ICON_TEXT_BLOCK, run: () => put({ type: TB, content: [{ type: "paragraph" }] }) },
+    { label: "Block quotation", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [{ type: "paragraph" }] }) },
+    SEP,
+    { label: "Picture\u2026", lead: LEAD.image, disabled: !hooks.insertPicture, run: () => atCaret(() => hooks.insertPicture?.()) },
+    { label: "Table", note: "3 \u00D7 3", lead: LEAD.table, run: () => atCaret(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()) },
+    { label: "Page break", lead: LEAD.pageBreak, run: () => put({ type: "pageBreak" }) },
+  ];
+}
+
 /** Turn a divider or break at pos into another kind of break, or into space on a neighbour. */
 function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[] {
   const n = editor.state.doc.nodeAt(pos)!;
-  const kind = n.type.name === "divider" ? "divider" : n.type.name === "spacer" ? "spacer" : n.type.name === "pageBreak" ? "page" : n.attrs.plain ? "plain" : "ornament";
+  const look = n.type.name === "divider" ? (n.attrs.look ?? "line") : "";
+  const kind = n.type.name === "divider" ? (look === "slice" ? "slice" : "divider") : n.type.name === "spacer" ? "spacer" : n.type.name === "pageBreak" ? "page" : n.attrs.plain ? "plain" : "ornament";
   const replace = (json: Record<string, unknown>) => editor.chain().focus().insertContentAt({ from: pos, to: pos + n.nodeSize }, json).run();
   const index = editor.state.doc.resolve(pos).index(0);
   // What it is now shows as a highlighted icon, not a tick.
@@ -640,10 +670,10 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
   const sizes = SPACES.slice(1);
   const ORN: [string, string][] = [["", "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks * * *"]];
   return [
-    { label: "Line divider", lead: on(LEAD.divider, kind === "divider"), run: () => replace({ type: "divider" }) },
+    { label: "Slice", note: "invisible placeholder", lead: on(LEAD.slice, kind === "slice"), run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
     SEP,
     // Each conversion does its default on click; its arrow holds the other choices.
-    { label: "Convert to spacer", note: "slight", lead: on(LEAD.above, kind === "spacer"), run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
+    { label: "Convert to spacer", note: "gap",  lead: on(LEAD.above, kind === "spacer"), run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
       ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: on(sp.icon, kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6), run: () => replace({ type: "spacer", attrs: { size: sp.v } }) })),
       SEP,
       ...sizes.map((sp) => ({ label: `${sp.label} above the next block`, run: () => toSpace(sp.v, "next") })),
@@ -656,8 +686,15 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
       { label: "Page break", lead: on(LEAD.pageBreak, kind === "page"), run: () => replace({ type: "pageBreak" }) },
       { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { del(); hooks.splitSection(index); } },
     ] },
-    { label: "Convert to ornamental break", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament"), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
-      ORN.map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && (n.attrs.ornament ?? "") === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
+    { label: "Divider", note: "line", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
+      { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament" && !!n.attrs.ornament), sub: () =>
+        ORN.filter(([id]) => id).map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && n.attrs.ornament === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
+      { label: "Ornamental break", note: "the template's", lead: on(`<span style="font-size:13px;line-height:1">\u2042</span>`, kind === "ornament" && !n.attrs.ornament), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: null } }) },
+      { label: "Horizontal line", note: "full width", lead: on(LEAD.divider, kind === "divider" && look !== "dotted"), run: () => replace({ type: "divider", attrs: { look: "line" } }) },
+      { label: "Dotted line", lead: on(LEAD.dotted, look === "dotted"), run: () => replace({ type: "divider", attrs: { look: "dotted" } }) },
+    ] },
+    SEP,
+    { label: "Insert element", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
     SEP,
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", run: () => document.execCommand("copy") },
     { label: "Delete", lead: LEAD.trash, note: "Del", run: del },
