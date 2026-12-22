@@ -242,6 +242,11 @@ function onMessage(e: MessageEvent) {
     return;
   }
   // Layout facts come from the newest frame, before it is swapped in.
+  if (d.type === "wao-flags") {
+    if (frames[fromNext].dataset.token !== String(token)) return;
+    S.layoutFlags = d.flags; (window as unknown as { __waoFlags: unknown }).__waoFlags = d.flags; emit("flags");
+    return;
+  }
   if (d.type === "wao-breaks" || d.type === "wao-sections") {
     if (frames[fromNext].dataset.token !== String(token)) return;
     if (d.type === "wao-breaks") S.pageBreaks = d.breaks;

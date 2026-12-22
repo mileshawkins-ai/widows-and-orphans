@@ -123,6 +123,98 @@ const PageMarkers = Extension.create({
   },
 });
 
+// ------------------------------------------------------------------ widow and orphan warnings
+
+const flagKey = new PluginKey<DecorationSet>("layoutFlags");
+/** A wavy underline, like a spell check, on text the print layout leaves alone on a line. */
+const LayoutFlags = Extension.create({
+  name: "layoutFlags",
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: flagKey,
+      state: {
+        init: () => DecorationSet.empty,
+        apply: (tr, set) => (tr.getMeta(flagKey) as DecorationSet | undefined) ?? set.map(tr.mapping, tr.doc),
+      },
+      props: { decorations: (state) => flagKey.getState(state) },
+    })];
+  },
+});
+
+const FLAG_TEXT: Record<string, { name: string; why: string }> = {
+  widow: { name: "Widow", why: "The paragraph's last line sits alone at the top of page" },
+  orphan: { name: "Orphan", why: "The paragraph's first line sits alone at the foot of page" },
+  short: { name: "Short last line", why: "The paragraph ends on one short word, on page" },
+};
+const flagKeyOf = (f: { kind: string; text: string }) => `${f.kind}:${f.text}`;
+
+/** The document position `offset` characters into top-level block `block`. */
+function posInBlock(block: number, offset: number) {
+  const doc = editor.state.doc;
+  let start = 0;
+  for (let i = 0; i < block; i++) start += doc.child(i).nodeSize;
+  let left = offset, at = -1;
+  doc.child(block).descendants((n, p) => {
+    if (at >= 0) return false;
+    if (n.isText) { const t = n.text ?? ""; if (left <= t.length) { at = start + 1 + p + left; return false; } left -= t.length; }
+    return true;
+  });
+  return at < 0 ? start + 1 : at;
+}
+
+export function drawLayoutFlags() {
+  if (!editor) return;
+  const doc = editor.state.doc;
+  const ignored = new Set(section()?.ignoreFlags ?? []);
+  const decos: Decoration[] = [];
+  for (const f of S.layoutFlags) {
+    if (f.id !== S.current || f.block >= doc.childCount || ignored.has(flagKeyOf(f))) continue;
+    // Find the flagged words in the block's text (the layout's character count can drift
+    // where a paragraph runs over a page), falling back on the offset.
+    const plain = doc.child(f.block).textContent;
+    let idx = f.kind === "orphan" ? plain.indexOf(f.text) : plain.lastIndexOf(f.text);
+    if (idx < 0) idx = f.offset;
+    let from = posInBlock(f.block, idx);
+    const to = posInBlock(f.block, idx + f.text.length);
+    // Start at the beginning of the word (the layout may count from inside it).
+    const bStart = posInBlock(f.block, 0);
+    while (from > bStart && /[\p{L}\p{N}'\u2019]/u.test(doc.textBetween(from - 1, from, " ", " "))) from--;
+    if (to <= from) continue;
+    // Underline only the words, not trailing spaces.
+    const txt = doc.textBetween(from, to, " ", " ");
+    const lead = txt.length - txt.trimStart().length, trail = txt.length - txt.trimEnd().length;
+    if (to - trail <= from + lead) continue;
+    decos.push(Decoration.inline(from + lead, to - trail, {
+      class: `wo-flag wo-${f.kind}`, "data-flag": flagKeyOf(f),
+      title: `${FLAG_TEXT[f.kind].name}: ${FLAG_TEXT[f.kind].why} ${f.page} in print. Right-click to ignore.`,
+    }));
+  }
+  editor.view.dispatch(editor.state.tr.setMeta(flagKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+}
+
+/** Right-click on an underlined widow or orphan: what it is, and Ignore (like a spell check). */
+function flagMenu(e: MouseEvent) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
+  if (!el) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const key = el.dataset.flag!;
+  const kind = key.split(":")[0];
+  const f = S.layoutFlags.find((x) => x.id === S.current && flagKeyOf(x) === key);
+  const ignore = (keys: string[]) => {
+    const s = section(); if (!s) return;
+    s.ignoreFlags = [...new Set([...(s.ignoreFlags ?? []), ...keys])];
+    drawLayoutFlags(); changed();
+  };
+  const same = S.layoutFlags.filter((x) => x.id === S.current && x.kind === kind).map(flagKeyOf);
+  popupMenu(() => [
+    { label: `${FLAG_TEXT[kind].name}${f ? ` on page ${f.page}` : ""}`, disabled: true },
+    { label: kind === "short" ? "Tighten or reword the paragraph" : "Add or cut a few words nearby", disabled: true, css: "font-size:13px" },
+    { label: "", sep: true },
+    { label: "Ignore", run: () => ignore([key]) },
+    { label: `Ignore all ${FLAG_TEXT[kind].name.toLowerCase()}s in this chapter`, note: String(same.length), run: () => ignore(same) },
+  ], { x: e.clientX, y: e.clientY });
+}
+
 function markerDom(page: number, side: string, inline: boolean) {
   const el = document.createElement("span");
   el.className = inline ? "pb-tick" : "pb-line";
@@ -520,7 +612,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -563,6 +655,8 @@ export function initEditor() {
   });
   on("outline", () => renderHead());
   on("layout", () => drawPageMarkers());
+  on("flags", () => drawLayoutFlags());
+  editor.view.dom.addEventListener("contextmenu", flagMenu, true);
   on("settings", repaintFields);
   document.addEventListener("wao-meta", repaintFields);
 }
@@ -640,6 +734,7 @@ export function openSection(id: string, block?: number) {
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot
   drawPageMarkers();
+  drawLayoutFlags();
 }
 
 function placeCaret(block: number) {

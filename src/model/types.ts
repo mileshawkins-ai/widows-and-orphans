@@ -107,6 +107,8 @@ export interface Section {
   subtitle?: string;
   /** Show in table of contents / EPUB nav. */
   inToc: boolean;
+  /** Widow and orphan warnings the author chose to ignore ("kind:text"). */
+  ignoreFlags?: string[];
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
   /** Copyright page: where its text sits on the page (default bottom). */

@@ -870,3 +870,8 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .drop-line::before, .drop-line::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #c4c8ce; }
 .drop-line::before { left: -4px; } .drop-line::after { right: -4px; }
 .drop-target { outline: 2px dashed #9cc3f5; outline-offset: 3px; border-radius: 2px; }
+
+/* Widow and orphan warnings, drawn like a spell check */
+.wo-flag { text-decoration: underline wavy; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.wo-widow, .wo-orphan { text-decoration-color: #d9822b; }
+.wo-short { text-decoration-color: #8aa4d6; }

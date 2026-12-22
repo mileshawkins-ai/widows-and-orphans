@@ -141,6 +141,10 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     });
     st.ready = true;
     reportBreaks();
+    // Lines can only be measured on pages that are shown: show them all for a moment.
+    st.pages.forEach((p) => { p.style.display = "block"; });
+    try { reportFlags(); } catch (e) { console.warn("wao flags", e); }
+    st.pages.forEach((p) => { p.style.display = ""; });
     buildStrip();
     buildNav();
     reportSections();
@@ -171,6 +175,79 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       breaks.push({ page: i + 1, side: isRight(i) ? "right" : "left", id, block: Number(b), offset });
     });
     post({ type: "wao-breaks", breaks });
+  }
+  /**
+   * Widows, orphans and short last lines, like a spell check for the page layout.
+   * Widow: a paragraph's last line alone at the top of a page. Orphan: its first line alone
+   * at the foot of a page. Short last line: a paragraph that ends on one short word.
+   * Each is reported by block and character offset, so the editor can underline the text.
+   */
+  function reportFlags() {
+    const SKIP = ".lb-footnote, .footnote-call, [data-footnote-call], .pagedjs_footnote";
+    const clean = (s) => s.split("\u00AD").join("");
+    const textOf = (el) => { const c = el.cloneNode(true); c.querySelectorAll(SKIP).forEach((x) => x.remove()); return clean(c.textContent || ""); };
+    const texts = (el) => {
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const out = []; let n;
+      while ((n = tw.nextNode())) if (!n.parentElement.closest(SKIP)) out.push(n);
+      return out;
+    };
+    const tolOf = (el) => { const lh = parseFloat(getComputedStyle(el).lineHeight) || 16; const r = el.getBoundingClientRect(); const k = el.offsetHeight ? r.height / el.offsetHeight : 1; return lh * k * 0.45; };
+    const lines = (el) => {
+      const tol = tolOf(el), r = document.createRange(), seen = [];
+      for (const t of texts(el)) { r.selectNodeContents(t); for (const x of r.getClientRects()) { if (x.width < 0.5) continue; if (!seen.some((b) => Math.abs(b - x.bottom) < tol)) seen.push(x.bottom); } }
+      return seen.length;
+    };
+    /** The text of the element's last line, or null when it has only one line. */
+    const lastLine = (el) => {
+      const tol = tolOf(el), r = document.createRange(), ns = texts(el);
+      let base = null, out = "";
+      for (let j = ns.length - 1; j >= 0; j--) {
+        const t = ns[j].data;
+        for (let k = t.length - 1; k >= 0; k--) {
+          const ch = t[k];
+          // Measure where a word (or a hyphenated part) starts.
+          const starts = k === 0 || t[k - 1] === " " || t[k - 1] === "\u00AD" || t[k - 1] === "-";
+          if (starts && ch !== " ") {
+            r.setStart(ns[j], k); r.setEnd(ns[j], k + 1);
+            const rs = r.getClientRects(), rc = rs[rs.length - 1];
+            if (rc && rc.width > 0) { const mid = (rc.top + rc.bottom) / 2; if (base === null) base = mid; else if (Math.abs(mid - base) > tol) return out; }
+          }
+          out = ch + out;
+        }
+      }
+      return null;
+    };
+    const frags = new Map();
+    st.pages.forEach((p, i) => {
+      const area = p.querySelector(".pagedjs_page_content") || p;
+      for (const el of area.querySelectorAll("p[data-wb]")) {
+        if (!frags.has(el.dataset.wb)) frags.set(el.dataset.wb, []);
+        frags.get(el.dataset.wb).push({ el, page: i + 1 });
+      }
+    });
+    const flags = [];
+    for (const [wb, fs] of frags) {
+      const [id, b] = wb.split(":");
+      const block = Number(b);
+      const align = getComputedStyle(fs[0].el).textAlign;
+      if (align === "center" || align === "right") continue;
+      const full = fs.map((f) => textOf(f.el)).join("");
+      if (fs.length > 1) {
+        const first = fs[0], last = fs[fs.length - 1];
+        if (lines(first.el) === 1) { const t = textOf(first.el); flags.push({ id, block, offset: 0, length: t.length, kind: "orphan", page: first.page, text: t.trim() }); }
+        if (lines(last.el) === 1) { const t = textOf(last.el); flags.push({ id, block, offset: full.length - t.length, length: t.length, kind: "widow", page: last.page, text: t.trim() }); }
+      }
+      const last = fs[fs.length - 1];
+      if (fs.length === 1 && lines(last.el) < 2) continue;
+      const ll = lastLine(last.el);
+      if (ll === null) continue;
+      const word = clean(ll).trim();
+      // One word alone, or a few letters (e.g. "it." or "of it."), counts as a short last line.
+      if (word && (!word.includes(" ") || word.length <= 8) && word.replace(/[^A-Za-z\u00C0-\u024F0-9]/g, "").length <= 10) {
+        flags.push({ id, block, offset: full.trimEnd().length - word.length, length: word.length, kind: "short", page: last.page, text: word });
+      }
+    }
+    post({ type: "wao-flags", flags });
   }
   /** Each section's first page and side, and how many pages it fills (for the navigator's icons). */
   function reportSections() {
