@@ -25,6 +25,7 @@ function inlinesToPm(inlines: Inline[]): JSONContent[] {
     } else if (i.type === "line-break") out.push({ type: "hardBreak" });
     else if (i.type === "footnote-ref") out.push({ type: "footnoteRef", attrs: { id: i.id } });
     else if (i.type === "index-term") out.push({ type: "indexTerm", attrs: { term: i.term, subterm: i.subterm ?? null } });
+    else if (i.type === "field") out.push({ type: "field", attrs: { name: i.name } });
   }
   return out;
 }
@@ -129,6 +130,7 @@ function pmToInlines(nodes: JSONContent[] | undefined): Inline[] {
       else out.push(t);
     } else if (n.type === "hardBreak") out.push({ type: "line-break" });
     else if (n.type === "footnoteRef") out.push({ type: "footnote-ref", id: n.attrs!.id });
+    else if (n.type === "field") out.push({ type: "field", name: n.attrs!.name });
     else if (n.type === "indexTerm") out.push({ type: "index-term", term: n.attrs!.term, ...(n.attrs!.subterm ? { subterm: n.attrs!.subterm } : {}) });
   }
   return out;
@@ -189,7 +191,8 @@ export function pmToBlock(n: JSONContent): Block | null {
       if (a.indentRight) tb.indentRight = Math.min(4, Number(a.indentRight)) as 1 | 2 | 3 | 4;
       if (a.spaceAbove) tb.spaceAbove = Number(a.spaceAbove);
       if (a.spaceBelow) tb.spaceBelow = Number(a.spaceBelow);
-      for (const k of ["firstIndent", "dropCap", "smallCaps"] as const) if (typeof a[k] === "boolean") tb[k] = a[k];
+      for (const k of ["firstIndent", "dropCap"] as const) if (typeof a[k] === "boolean") tb[k] = a[k];
+      if (typeof a.smallCaps === "boolean" || ["line", "clause", "words"].includes(a.smallCaps)) tb.smallCaps = a.smallCaps;
       if (a.hidden) tb.hidden = true;
       return tb;
     }

@@ -56,12 +56,14 @@ function text(label: string, key: keyof BookMeta, opts: { placeholder?: string; 
   const meta = S.book!.meta as unknown as Record<string, string | undefined>;
   const el = (opts.multiline ? h("textarea", { rows: 3 }) : h("input", { placeholder: opts.placeholder ?? "" })) as HTMLInputElement;
   el.value = meta[key] ?? "";
+  el.dataset.key = key;
   el.addEventListener("input", () => {
     const v = el.value;
     if (key === "title" || key === "author") meta[key] = v || meta[key];
     else meta[key] = v.trim() ? v : undefined;
     if (key === "title") emit("outline");
     changed();
+    document.dispatchEvent(new Event("wao-meta")); // fields in the editor show the new value
   });
   return h("label", { class: "pf" }, h("span", {}, label, opts.hint ? info(opts.hint) : null), el);
 }

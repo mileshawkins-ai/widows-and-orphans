@@ -391,6 +391,28 @@ try {
   check(await page.$eval("#editor-scroll", (e) => e.offsetHeight > 200), "leaving Styles brings the manuscript back");
 
   // Save the project, then export.
+  // Copyright page: editable text, ready-made texts, ISBN from the Book tab.
+  {
+    const pf = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
+    await page.click('#tabs [data-tab="book-tab"]'); await sleep(200);
+    let d = nextLayout();
+    const fill = async (key, v) => { await page.click(`#book-tab [data-key="${key}"]`); await page.keyboard.down("Control"); await page.keyboard.press("a"); await page.keyboard.up("Control"); await page.keyboard.press("Backspace"); if (v) await page.keyboard.type(v); };
+    await fill("identifier", "978-1-23456-789-7");
+    await fill("ebookIsbn", "");
+    await page.click('#tabs [data-tab="contents-tab"]'); await sleep(200);
+    const row = await page.evaluateHandle(() => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent.trim() === "Copyright"));
+    await row.asElement().click(); await sleep(500);
+    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#ed-note .cr-bar"), "the copyright page opens as editable text with ready-made texts above it");
+    check(await page.$eval('#editor .ed-field[data-field="isbn"]', (e) => e.textContent.includes("978-1-23456-789-7")), "the ISBN on the copyright page comes from the Book tab");
+    await d.catch(() => {}); await idle(); await sleep(400);
+    d = nextLayout();
+    await page.click('#ed-note .chip[data-preset="fiction"]'); await sleep(300);
+    check(await page.$eval("#editor", (e) => /work of fiction/.test(e.textContent)), "choosing the Fiction text replaces the copyright page");
+    await d; await idle(); await sleep(400);
+    const text = await (await pf()).evaluate(() => document.querySelector(".lb-copyright-text")?.textContent ?? "");
+    check(/ISBN 978-1-23456-789-7/.test(text) && !/Also available as an ebook/.test(text), "the preview shows the print ISBN and leaves out the empty ebook ISBN line");
+    await shot("12-copyright-page");
+  }
   // Cover: the entry above front matter opens the cover page; the EPUB carries the picture.
   await page.click('#tabs [data-tab="contents-tab"]').catch(() => {});
   await page.click("#nav .cover-row"); await sleep(300);
@@ -465,6 +487,13 @@ try {
     const pf = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
     check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock.lb-align-center") !== null), "a centred text block is centred in the preview");
     check(await page.$('#editor .tblock[data-align="center"]'), "the editor shows the block centred too");
+    await page.mouse.click(tbb.x + 30, tbb.y + 6, { button: "right" }); await sleep(250);
+    await item("Paragraph begins"); await item("Small caps");
+    done = nextLayout();
+    await item("First clause");
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+    await done; await idle(); await sleep(300);
+    check(await (await pf()).evaluate(() => { const l = document.querySelector(".lb-tblock .lb-leadin"); return !!l && l.textContent.length > 3 && !/[,.]/.test(l.textContent); }), "small caps can run to the end of the first clause");
     // Hide it: gone from the preview, still in the editor.
     done = nextLayout();
     await page.hover("#editor .tblock"); await sleep(150);

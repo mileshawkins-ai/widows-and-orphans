@@ -672,3 +672,19 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .cover-dims { margin: 0; font-size: 12px; }
 .cover-dims .ok { color: #2f8a4b; } .cover-dims .warn { color: #b3541e; }
 .cover-actions { display: flex; gap: 8px; }
+
+.tb-space-pop { position: fixed; z-index: 70; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 4px 14px rgba(40, 30, 10, 0.14); font-size: 12px; }
+.tb-space-pop input { width: 60px; }
+
+/* Copyright page: ready-made texts and book-detail fields */
+.cr-bar { display: flex; flex-direction: column; gap: 6px; }
+.cr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cr-label { width: 46px; flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 11px; background: #fff; font-size: 12px; color: var(--ink); }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.field-chip { background: #f1ede4; }
+.manuscript .ed-field { background: #ece7dc; border-radius: 3px; padding: 0 3px; color: #5d5547; cursor: pointer; text-indent: 0; }
+.manuscript .ed-field.empty { background: transparent; color: #b3541e; border: 1px dashed #d9a88a; }
+.manuscript .ed-field.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+/* The copyright page is set as small, unindented paragraphs, as in print. */
+.editor-scroll[data-kind="copyright"] .manuscript p { text-indent: 0; margin-bottom: 0.7em; font-size: 0.92em; }

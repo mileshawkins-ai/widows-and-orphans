@@ -25,6 +25,7 @@ p.lb-indent-1 { margin-left: 2em; } p.lb-indent-2 { margin-left: 4em; } p.lb-ind
 .lb-tblock.lb-tb-dropcap > p:first-child::first-letter { float: left; font-size: 3.4em; line-height: 0.85; margin: 0.04em 0.06em 0 0; initial-letter: normal; -webkit-initial-letter: normal; }
 .lb-tblock.lb-tb-nodropcap > p:first-child::first-letter { float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; initial-letter: normal !important; -webkit-initial-letter: normal !important; }
 .lb-tblock.lb-tb-sc > p:first-child::first-line { font-variant: small-caps; letter-spacing: 0.05em; }
+.lb-leadin { font-variant: small-caps; letter-spacing: 0.05em; }
 .lb-tblock.lb-tb-nosc > p:first-child::first-line { font-variant: normal !important; text-transform: none !important; letter-spacing: 0 !important; }
 p.lb-centered { text-align: center; text-indent: 0; }
 p.lb-right { text-align: right; text-indent: 0; }

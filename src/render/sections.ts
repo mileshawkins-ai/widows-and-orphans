@@ -4,6 +4,7 @@
  */
 import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
 import { renumber, sectionDepths } from "../model/outline.js";
+import { COPYRIGHT_PRESETS, withoutEmptyFields } from "../model/copyright.js";
 import { esc, renderBlocks, renderInlines, renderNoteAsides, sectionTocTitle, type RenderContext } from "./html.js";
 
 /**
@@ -64,16 +65,8 @@ export function renderSectionContent(s: Section, ctx: RenderContext): string {
         book.meta.publisher ? `<p class="lb-book-publisher">${esc(book.meta.publisher)}</p>` : "",
       ].join("\n");
     case "copyright": {
-      if (s.blocks.length) return `<div class="lb-copyright-text">${renderBlocks(s.blocks, ctx)}</div>`;
-      const year = (book.meta.date ?? new Date().toISOString()).slice(0, 4);
-      const id = book.meta.identifier ?? "";
-      const isbn = /^(97[89])?\d{9}[\dX]$/i.test(id.replace(/[-\s]|^urn:isbn:/gi, "")) ? id.replace(/^urn:isbn:/i, "") : "";
-      return `<div class="lb-copyright-text">
-<p>${esc(book.meta.rights ?? `Copyright \u00A9 ${year} ${book.meta.author}`)}</p>
-<p>All rights reserved. No part of this book may be reproduced in any form without written permission from the author, except for brief quotations in a review.</p>
-<p>This is a work of fiction. Names, characters, places and incidents are products of the author\u2019s imagination.</p>
-${isbn ? `<p>ISBN ${esc(isbn)}</p>` : ""}
-</div>`;
+      const blocks = s.blocks.length ? s.blocks : COPYRIGHT_PRESETS[0].blocks();
+      return `<div class="lb-copyright-text">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
     }
     case "toc": {
       const depths = sectionDepths(book.sections);

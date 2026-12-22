@@ -13,9 +13,10 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import Typography from "@tiptap/extension-typography";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
-import type { Block, Section } from "../../src/model/types.js";
+import type { Block, FieldName, Section } from "../../src/model/types.js";
+import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
-import { $, KIND_NAMES, S, changed, emit, esc, h, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
+import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
 import { ICON_TEXT_BLOCK, TextBlockNode, inTextBlock, initEditorMenus, toggleTextBlock } from "./text-block.js";
@@ -367,6 +368,39 @@ const FootnoteRef = Node.create({
   renderHTML: ({ node }) => ["sup", { "data-fn": node.attrs.id, class: "fn-ref", title: "Footnote: click to edit" }],
 });
 
+/** A book detail (ISBN, year, author...) shown with its current value; see src/model/copyright.ts. */
+const FieldNode = Node.create({
+  name: "field",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ name: { default: "isbn" } }),
+  parseHTML: () => [{ tag: "span[data-field]", getAttrs: (el) => ({ name: (el as HTMLElement).dataset.field }) }],
+  renderHTML: ({ node }) => ["span", { "data-field": node.attrs.name, class: "ed-field" }],
+  addNodeView() {
+    return ({ node }) => {
+      const dom = h("span", { class: "ed-field", "data-field": node.attrs.name, contenteditable: "false" });
+      paintField(dom);
+      return { dom };
+    };
+  },
+});
+
+function paintField(el: HTMLElement) {
+  const name = el.dataset.field as FieldName;
+  const v = S.book ? fieldValue(S.book, name) : "";
+  el.textContent = v || `[${FIELD_NAMES[name] ?? name}]`;
+  el.classList.toggle("empty", !v);
+  el.title = v
+    ? `${FIELD_NAMES[name]}, from the Book tab. Click to change it there.`
+    : `${FIELD_NAMES[name]} is empty, so this line is left out of the book. Click to fill it in on the Book tab.`;
+}
+
+/** Fields follow the Book tab. */
+function repaintFields() {
+  document.querySelectorAll<HTMLElement>("#editor .ed-field").forEach(paintField);
+}
+
 const IndexTerm = Node.create({
   name: "indexTerm",
   group: "inline",
@@ -443,7 +477,7 @@ export function initEditor() {
         link: { openOnClick: false, autolink: true },
       }),
       BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      FindHighlight, TextBlockNode, SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      FindHighlight, TextBlockNode, FieldNode, SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
@@ -459,6 +493,8 @@ export function initEditor() {
   editor.view.dom.addEventListener("click", (e) => {
     const ref = (e.target as HTMLElement).closest<HTMLElement>(".fn-ref");
     if (ref) editFootnote(ref.dataset.fn!, ref);
+    const field = (e.target as HTMLElement).closest<HTMLElement>(".ed-field");
+    if (field) goToField(field.dataset.field as FieldName);
   });
   setStyleEditor(editor);
   initEditorMenus(editor, { splitSection: splitSectionAtCaret });
@@ -478,6 +514,8 @@ export function initEditor() {
   on("select", (id, block) => openSection(id, block));
   on("outline", () => renderHead());
   on("layout", () => drawPageMarkers());
+  on("settings", repaintFields);
+  document.addEventListener("wao-meta", repaintFields);
 }
 
 let caretListener: (block: number) => void = () => {};
@@ -525,24 +563,28 @@ export function openSection(id: string, block?: number) {
   if (S.current !== id) flushEditor();
   S.current = id;
   refreshStyleCss();
+  $("editor-scroll").dataset.kind = s.kind;
   renderHead();
   const generated = GENERATED_NOTE[s.kind];
   const hidden = (!!generated || s.kind === "copyright") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;
   $("ed-note").innerHTML = generated ? esc(generated) : "";
-  if (s.kind === "copyright" && s.blocks.length === 0) {
+  if (s.kind === "copyright") {
+    // The copyright page is ordinary, editable text: start it from the default text.
+    if (s.blocks.length === 0) { s.blocks = COPYRIGHT_PRESETS[0].blocks(); changed(); }
     $("ed-note").hidden = false;
-    $("ed-note").innerHTML = "This copyright page is written for you from the book details. ";
-    $("ed-note").append(h("button", { class: "link", onclick: () => customiseCopyright(s) }, "Write your own instead"));
+    $("ed-note").innerHTML = "";
+    $("ed-note").append(copyrightBar());
   }
-  $("editor").hidden = hidden;
+  const editable = !(hidden && s.kind !== "copyright");
+  $("editor").hidden = !editable;
   lastBlock = -1;
-  $("toolbar").classList.toggle("disabled", hidden);
+  $("toolbar").classList.toggle("disabled", !editable);
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
   loading = false;
   numberFootnotes();
-  editor.setEditable(!hidden);
+  editor.setEditable(editable);
   if (block !== undefined && block >= 0) placeCaret(block);
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot
@@ -559,17 +601,40 @@ function placeCaret(block: number) {
   dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
 }
 
-function customiseCopyright(s: Section) {
-  const b = S.book!;
-  const year = (b.meta.date ?? new Date().toISOString()).slice(0, 4);
-  const p = (text: string): Block => ({ type: "paragraph", content: [{ type: "text", text }] });
-  s.blocks = [
-    p(b.meta.rights ?? `Copyright \u00A9 ${year} ${b.meta.author}`),
-    p("All rights reserved. No part of this book may be reproduced in any form without written permission from the author, except for brief quotations in a review."),
-    p("This is a work of fiction. Names, characters, places and incidents are products of the author\u2019s imagination."),
-  ];
-  openSection(s.id);
-  changed();
+/**
+ * Above the copyright page: ready-made texts to start from, and book details to insert
+ * (they always show the current value from the Book tab).
+ */
+function copyrightBar(): HTMLElement {
+  const texts = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Text"),
+    ...COPYRIGHT_PRESETS.map((p) => h("button", { class: "chip", type: "button", title: p.description, "data-preset": p.id, onclick: () => usePreset(p.id) }, p.name)));
+  const fields = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Insert"),
+    ...(Object.keys(FIELD_NAMES) as FieldName[]).map((n) => {
+      const b = h("button", { class: "chip field-chip", type: "button", title: `Insert the ${FIELD_NAMES[n].toLowerCase()} from the Book tab`, "data-field": n }, FIELD_NAMES[n]);
+      b.addEventListener("mousedown", (e) => e.preventDefault());
+      b.addEventListener("click", () => editor.chain().focus().insertContent({ type: "field", attrs: { name: n } }).run());
+      return b;
+    }),
+    info("Grey words such as the ISBN come from the Book tab and change with it. A line whose detail is empty, such as the ebook ISBN, is left out of the book."));
+  return h("div", { class: "cr-bar" }, texts, fields);
+}
+
+function usePreset(id: string) {
+  const p = COPYRIGHT_PRESETS.find((x) => x.id === id);
+  if (!p) return;
+  editor.chain().focus().setContent(blocksToDoc(p.blocks())).run(); // Ctrl+Z brings the old text back
+  writeBack();
+  toast(`Copyright page: ${p.name} text. Ctrl+Z undoes it.`);
+}
+
+/** Open the Book tab at the detail a field shows. */
+function goToField(name: FieldName) {
+  document.querySelector<HTMLElement>('#tabs [data-tab="book-tab"]')?.click();
+  const key = { isbn: "identifier", "ebook-isbn": "ebookIsbn", year: "date", author: "author", title: "title", publisher: "publisher" }[name];
+  setTimeout(() => {
+    const el = document.querySelector<HTMLInputElement>(`#book-tab [data-key="${key}"]`);
+    el?.focus(); el?.scrollIntoView({ block: "center" });
+  }, 60);
 }
 
 // ------------------------------------------------------------------ footnotes

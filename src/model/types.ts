@@ -234,7 +234,8 @@ export interface TextBlock extends BlockFormat {
   /** How its first paragraph begins; missing = as the text around it would. */
   firstIndent?: boolean;
   dropCap?: boolean;
-  smallCaps?: boolean;
+  /** Small-caps lead-in: the first line, the first clause (to the first comma, stop or dash) or the first few words. */
+  smallCaps?: boolean | "line" | "clause" | "words";
   /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
   hidden?: boolean;
 }
@@ -286,7 +287,7 @@ export interface PageBreak {
 
 // ---------------------------------------------------------------- inlines
 
-export type Inline = Text | FootnoteRef | LineBreak | IndexTerm;
+export type Inline = Text | FootnoteRef | LineBreak | IndexTerm | Field;
 
 export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike" | "sans" | "mono";
 
@@ -304,6 +305,14 @@ export interface FootnoteRef {
 
 export interface LineBreak {
   type: "line-break";
+}
+
+/** A book detail that always shows its current value, e.g. the ISBN on the copyright page. */
+export type FieldName = "isbn" | "ebook-isbn" | "year" | "author" | "title" | "publisher";
+
+export interface Field {
+  type: "field";
+  name: FieldName;
 }
 
 /** Invisible marker for a future index generator. */

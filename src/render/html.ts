@@ -5,6 +5,7 @@
  */
 import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../model/types.js";
 import { plainText } from "../model/types.js";
+import { fieldValue } from "../model/copyright.js";
 import type { Theme } from "../themes/theme.js";
 
 export type Target = "print" | "epub";
@@ -35,6 +36,7 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
     if (i.type === "line-break") html += "<br/>";
     else if (i.type === "index-term") html += `<span class="lb-ix" data-term="${esc(i.term)}"></span>`;
     else if (i.type === "footnote-ref") html += renderNoteRef(i.id, ctx);
+    else if (i.type === "field") html += esc(fieldValue(ctx.book, i.name));
     else {
       let t = esc(i.text);
       if (ctx.hyphenate && !i.href) t = ctx.hyphenate(t);
@@ -140,16 +142,47 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
 function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
   const cls = ["lb-tblock", ...formatClasses(b),
     b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
-    b.smallCaps === true ? "lb-tb-sc" : b.smallCaps === false ? "lb-tb-nosc" : ""].filter(Boolean).join(" ");
+    b.smallCaps === true || b.smallCaps === "line" ? "lb-tb-sc" : b.smallCaps === undefined ? "" : "lb-tb-nosc"].filter(Boolean).join(" ");
   const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
   const inner = b.blocks.map((x, j) => {
     if (x.type !== "paragraph" || x.role) return renderBlock(x, ctx);
     const prev = b.blocks[j - 1];
     const isFirst = j === 0 ? (b.firstIndent === undefined ? first : !b.firstIndent) : prev?.type === "heading";
     const c = [isFirst ? "lb-first" : "", j === 0 && opening && b.dropCap !== false ? "lb-opening" : "", ...formatClasses(x)].filter(Boolean).join(" ");
-    return `<p${c ? ` class="${c}"` : ""}>${renderInlines(x.content, ctx)}</p>`;
+    const content = j === 0 && (b.smallCaps === "clause" || b.smallCaps === "words") ? leadIn(x.content, b.smallCaps, ctx) : renderInlines(x.content, ctx);
+    return `<p${c ? ` class="${c}"` : ""}>${content}</p>`;
   }).join("\n");
   return `<div class="${cls}"${style ? ` style="${style}"` : ""}>\n${inner}\n</div>`;
+}
+
+/**
+ * A paragraph's inlines with its opening in small capitals: up to the first comma, colon,
+ * stop or dash ("clause"), or the first four words ("words").
+ */
+function leadIn(inlines: Inline[], mode: "clause" | "words", ctx: RenderContext): string {
+  const text = inlines.map((i) => (i.type === "text" ? i.text : i.type === "line-break" ? "\n" : "")).join("");
+  let end: number;
+  if (mode === "clause") {
+    const m = text.slice(1).search(/[,;:.!?\u2014\u2013\n]/);
+    end = m < 0 ? text.length : m + 1;
+  } else {
+    const re = /\S+/g;
+    let n = 0, m: RegExpExecArray | null;
+    end = text.length;
+    while ((m = re.exec(text))) if (++n === 4) { end = m.index + m[0].length; break; }
+  }
+  if (end <= 0) return renderInlines(inlines, ctx);
+  // Split the inlines at `end` characters.
+  const head: Inline[] = [], tail: Inline[] = [];
+  let left = end;
+  for (const i of inlines) {
+    if (left <= 0) { tail.push(i); continue; }
+    if (i.type === "text") {
+      if (i.text.length <= left) { head.push(i); left -= i.text.length; }
+      else { head.push({ ...i, text: i.text.slice(0, left) }); tail.push({ ...i, text: i.text.slice(left) }); left = 0; }
+    } else { head.push(i); if (i.type === "line-break") left -= 1; }
+  }
+  return `<span class="lb-leadin">${renderInlines(head, ctx)}</span>${renderInlines(tail, ctx)}`;
 }
 
 export function renderBlock(b: Block, ctx: RenderContext): string {

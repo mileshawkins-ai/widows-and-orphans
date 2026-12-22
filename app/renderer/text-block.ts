@@ -20,6 +20,7 @@ export const ICON_TEXT_BLOCK = `<svg viewBox="0 0 16 16" width="16" height="16" 
 const EYE_OFF = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/><path d="M2.5 13.5 13.5 2.5"/></svg>`;
 const EYE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/></svg>`;
 
+const SC_NAME: Record<string, string> = { false: "None", true: "First line", line: "First line", clause: "First clause", words: "First words" };
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified" };
 const SPACES: { v: number; label: string }[] = [
   { v: 0, label: "None" }, { v: 0.35, label: "Slight space" }, { v: 1, label: "Line space" },
@@ -35,7 +36,7 @@ function labelFor(n: PMNode): string {
   if (a.indent || a.indentRight) bits.push("indented");
   if (a.spaceAbove || a.spaceBelow) bits.push("spaced");
   if (a.dropCap === true) bits.push("drop cap");
-  if (a.smallCaps === true) bits.push("small caps");
+  if (a.smallCaps && a.smallCaps !== false) bits.push("small caps");
   return bits.join(" \u00B7 ");
 }
 
@@ -198,14 +199,19 @@ function blockItems(editor: Editor, pos: number): Item[] {
   const a = () => n().attrs;
   const set = (patch: Record<string, unknown>) => setBlockAttrs(editor, pos, patch);
   const toggle = (k: string) => ({ checked: a()[k] === true, run: () => set({ [k]: a()[k] === true ? false : true }), keepOpen: true });
-  const space = (k: "spaceAbove" | "spaceBelow") => () => SPACES.map((s) => ({ label: s.label, checked: (a()[k] || 0) === s.v, run: () => set({ [k]: s.v }), keepOpen: true }));
-  const spaceNote = (k: "spaceAbove" | "spaceBelow") => SPACES.find((s) => s.v === (a()[k] || 0))?.label ?? "";
+  const space = (k: "spaceAbove" | "spaceBelow") => () => [
+    ...SPACES.map((s) => ({ label: s.label, checked: (a()[k] || 0) === s.v, run: () => set({ [k]: s.v }), keepOpen: true })),
+    SEP,
+    { label: "Custom\u2026", checked: !!a()[k] && !SPACES.some((s) => s.v === a()[k]), note: SPACES.some((s) => s.v === (a()[k] || 0)) ? "" : `${a()[k]} lines`, run: () => customSpace(editor, pos, k) },
+  ];
+  const spaceNote = (k: "spaceAbove" | "spaceBelow") => SPACES.find((s) => s.v === (a()[k] || 0))?.label ?? `${a()[k]} lines`;
   return [
     {
       label: "Paragraph begins", sub: () => [
         { label: "Indent first line", ...toggle("firstIndent") },
         { label: "Drop cap", ...toggle("dropCap") },
-        { label: "Small caps first line", ...toggle("smallCaps") },
+        { label: "Small caps", note: SC_NAME[String(a().smallCaps)] ?? "As the text", sub: () => ([[null, "As the text around it"], [false, "None"], ["line", "First line"], ["clause", "First clause"], ["words", "First few words"]] as [unknown, string][])
+          .map(([v, label]) => ({ label, checked: (a().smallCaps === true ? "line" : a().smallCaps) === v, run: () => set({ smallCaps: v }), keepOpen: true })) },
       ],
     },
     {
@@ -229,6 +235,31 @@ function blockItems(editor: Editor, pos: number): Item[] {
     { label: a().hidden ? "Show in the book" : "Hide from the book", icon: a().hidden ? EYE : EYE_OFF, run: () => set({ hidden: !a().hidden }) },
     { label: "Remove text block", note: "Ctrl+T", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
   ];
+}
+
+/** A small box for a space of any size, in lines (0 to 10, in steps of 0.05). */
+function customSpace(editor: Editor, pos: number, k: "spaceAbove" | "spaceBelow") {
+  document.querySelector(".tb-space-pop")?.remove();
+  const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
+  const r = dom?.getBoundingClientRect();
+  const cur = Number(editor.state.doc.nodeAt(pos)?.attrs[k] || 0);
+  const input = h("input", { type: "number", min: "0", max: "10", step: "0.05", value: String(cur || 1), "aria-label": "Space in lines" }) as HTMLInputElement;
+  const pop = h("div", { class: "tb-space-pop", role: "dialog", "aria-label": k === "spaceAbove" ? "Space above" : "Space below" },
+    h("span", {}, k === "spaceAbove" ? "Space above" : "Space below"), input, h("span", { class: "muted" }, "lines"));
+  const close = () => { pop.remove(); document.removeEventListener("mousedown", outside, true); };
+  const outside = (e: MouseEvent) => { if (!pop.contains(e.target as globalThis.Node)) close(); };
+  const apply = () => {
+    const v = Math.max(0, Math.min(10, Math.round(Number(input.value) * 100) / 100));
+    if (Number.isFinite(v)) setBlockAttrs(editor, pos, { [k]: v });
+    close();
+    editor.commands.focus();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } if (e.key === "Escape") close(); });
+  pop.style.left = `${Math.max(8, (r?.right ?? 300) + 30)}px`;
+  pop.style.top = `${Math.max(8, (k === "spaceAbove" ? r?.top : r?.bottom) ?? 200)}px`;
+  document.body.append(pop);
+  document.addEventListener("mousedown", outside, true);
+  input.focus(); input.select();
 }
 
 // ------------------------------------------------------------------ right-click menu
