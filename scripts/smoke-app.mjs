@@ -683,9 +683,49 @@ try {
       };
       const gapBelow = (n) => page.evaluate((n) => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; const a = ps[n].getBoundingClientRect(), b = ps[n + 1].getBoundingClientRect(); return { x: a.x + a.width / 2, y: (a.bottom + b.top) / 2, okIdx: n }; }, n);
       const d0 = await count("#editor .manuscript > .ed-divider");
-      await dragTo("#tb-divider", await gapBelow(1), "10f-drag-divider");
+      await dragTo("#tb-slice", await gapBelow(1), "10f-drag-divider");
       const dAfter = await page.evaluate(() => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; let n = ps[1].nextElementSibling; while (n && n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; return n && n.classList.contains("ed-divider"); });
-      check((await count("#editor .manuscript > .ed-divider")) === d0 + 1 && dAfter, "a divider dragged from the toolbar drops into the gap under the line");
+      check((await count("#editor .manuscript > .ed-divider")) === d0 + 1 && dAfter, "a slice dragged from the toolbar drops into the gap under the line");
+      // The slice tool stays on: each click in a gap slices there; a second click in the same gap removes it.
+      await page.click("#tb-slice"); await sleep(150);
+      check(await page.$eval("#tb-slice", (e) => e.classList.contains("tool-on")), "clicking the scalpel turns the slice tool on");
+      const s0 = await count('#editor .manuscript > .ed-divider[data-look="slice"]');
+      const g1 = await gapBelow(2), g2 = await gapBelow(4);
+      await page.mouse.move(g1.x, g1.y); await sleep(120);
+      await shot("10f2-slice-tool-hover");
+      await page.mouse.click(g1.x, g1.y); await sleep(200);
+      await page.mouse.click(g2.x, g2.y + 2); await sleep(200);
+      check((await count('#editor .manuscript > .ed-divider[data-look="slice"]')) === s0 + 2, "with the slice tool on, two clicks make two slices");
+      const sl1 = await page.evaluate(() => { const r = document.querySelectorAll('#editor .manuscript > .ed-divider[data-look="slice"]')[0].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y - 1 }; });
+      await page.mouse.move(sl1.x, sl1.y); await sleep(120);
+      await shot("10f3-slice-tool-remove");
+      await page.mouse.click(sl1.x, sl1.y); await sleep(200);
+      check((await count('#editor .manuscript > .ed-divider[data-look="slice"]')) === s0 + 1, "slicing the same gap again removes the slice");
+      // Slicing between two paragraphs of a text block cuts it into two blocks.
+      await page.keyboard.press("Escape"); await sleep(100);
+      await page.evaluate(() => {
+        const ps = document.querySelectorAll("#editor .manuscript > p");
+        const a = ps[6], b = ps[7];
+        const r = document.createRange(); r.setStart(a.firstChild, 2); r.setEnd(b.firstChild, 2);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      });
+      await sleep(150);
+      await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250);
+      const tb0 = await count("#editor .manuscript > .tblock");
+      const inner = await page.evaluate(() => { const blocks = [...document.querySelectorAll("#editor .manuscript > .tblock")].filter((b) => b.querySelectorAll(".tb-body > p").length >= 2); if (!blocks.length) return null; const ps = blocks[0].querySelectorAll(".tb-body > p"); const r1 = ps[0].getBoundingClientRect(), r2 = ps[1].getBoundingClientRect(); return { x: r1.x + r1.width / 2, y: (r1.bottom + r2.top) / 2 }; });
+      if (inner) {
+        await page.click("#tb-slice"); await sleep(150);
+        await page.mouse.move(inner.x, inner.y); await sleep(120);
+        await shot("10f4-slice-inside-text-block");
+        await page.mouse.click(inner.x, inner.y); await sleep(250);
+        const split = await page.evaluate(() => { const sl = [...document.querySelectorAll('#editor .manuscript > .ed-divider[data-look="slice"]')]; return sl.some((d) => { let p = d.previousElementSibling, n = d.nextElementSibling; while (p && p.classList.contains("ProseMirror-widget")) p = p.previousElementSibling; while (n && n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; return p?.classList.contains("tblock") && n?.classList.contains("tblock"); }); });
+        check(split && (await count("#editor .manuscript > .tblock")) === tb0 + 1, "a slice between two paragraphs of a text block cuts it into two text blocks");
+        await page.keyboard.press("Escape"); await sleep(100);
+        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
+      } else check(false, "a text block holding two paragraphs was made for the slice test");
+      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
+      check(!(await page.$eval("#tb-slice", (e) => e.classList.contains("tool-on"))), "Esc turns the slice tool off");
+      await page.keyboard.down("Control"); for (let i = 0; i < 3; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
       // Long press the spacer tool: the spinner fills, then its sizes open.
       const sbx = await page.$eval("#tb-spacer", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
       await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(250);

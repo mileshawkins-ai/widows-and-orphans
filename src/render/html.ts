@@ -107,7 +107,7 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   const trace = ctx.trace;
   ctx.trace = undefined; // nested blocks (quotes, lists) are not traced
   const out: string[] = [];
-  const push = (html: string, i: number) => out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
+  const push = (html: string, i: number) => html && out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
   let first = true; // first paragraph after a heading or scene break: no indent
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
   blocks.forEach((b, i) => {
@@ -200,7 +200,9 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
         ? `<div class="lb-scene-break lb-scene-plain" role="separator" aria-label="Scene break"></div>`
         : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${b.ornament ? ornamentMarkup(b.ornament) ?? ctx.theme.sceneBreak(ctx.target) : ctx.theme.sceneBreak(ctx.target)}</div>`;
     case "divider":
-      if (b.look === "slice") return `<div class="lb-slice"></div>`;
+      // A slice is only a placeholder in the editor: nothing at all goes into the book, so
+      // the paragraphs either side keep their usual spacing and indents.
+      if (b.look === "slice") return "";
       return b.look === "dotted" ? `<hr class="lb-divider lb-dotted" />` : `<hr class="lb-divider" />`;
     case "spacer":
       return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;

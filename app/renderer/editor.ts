@@ -19,7 +19,8 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
-import { makeDraggable, type DragSpec } from "./tool-drag.js";
+import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
+const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14.2 6.6 9.6"/><path d="M6.6 9.6 13.6 2.4c1 1.7-.4 5.2-4.6 8.6L6.6 9.6Z"/><path d="M1.3 15.2h4" opacity="0.45" stroke-dasharray="1 1"/></svg>`;
 import { LEAD, SPACES, ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
@@ -1010,7 +1011,8 @@ function buildToolbar() {
     { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
     { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "divider", title: "Slice: click to add one after this paragraph, or drag it between blocks; right-click it to make it a spacer, break, divider or element", icon: LEAD.slice, run: () => insertAfterBlock({ type: "divider", attrs: { look: "slice" } }), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
+    { id: "slice", title: "Slice tool: click to turn it on, then click between paragraphs or blocks to slice there (click a slice again to remove it); Esc or click again to stop. Or drag it into a gap.", icon: ICON_SCALPEL,
+      run: () => toggleSliceTool(editor, $("tb-slice")), active: () => isSlicing(), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
     { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: () => insertAfterBlock({ type: "spacer", attrs: { size: spacerSize } }),
       drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
         options: () => [
@@ -1059,7 +1061,7 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(),
+      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
       serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
