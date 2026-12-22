@@ -45,7 +45,8 @@ try {
   console.log("status bar:", await page.$eval("#sb-book", (e) => e.textContent), "|", await page.$eval("#sb-section", (e) => e.textContent));
   check(/\d words/.test(await page.$eval("#sb-book", (e) => e.textContent)) && /\d words/.test(await page.$eval("#sb-section", (e) => e.textContent)), "status bar shows book and section word counts");
   check(await page.$("#editor-scroll .page-tag:not([hidden]) svg"), "a left/right page icon sits beside the editor sheet");
-  check(await page.$eval("#editor-scroll .page-tag svg", (e) => e.querySelectorAll('rect[fill="#fff"]').length === 1 && e.querySelectorAll('rect[fill="#e2dbcd"]').length === 1), "the editor's start icon is drawn like the Navigator's");
+  check(await page.$eval("#editor-scroll .page-tag svg", (e) => e.querySelectorAll('rect[fill="#fff"]').length === 1 && e.querySelectorAll('rect.target[stroke-dasharray]').length === 1), "the editor's start icon has a white start page and a dotted other page");
+  check(await page.$("#editor-scroll .page-tag svg path.swap"), "an arrow in the shaded page shows the start can be switched there");
   {
     const tag = () => page.$eval("#editor-scroll .page-tag", (e) => { const r = e.getBoundingClientRect(); return { cls: e.className, x: Math.round(r.x), y: Math.round(r.y) }; });
     const before = await tag();

@@ -322,9 +322,14 @@ function drawPageTag(first: { page: number; side: string } | undefined) {
   const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
   const st = right ? R : L, fc = right ? L : R;
   const lines = [5.5, 7.5, 9.5, 11.5].map((y, i) => `<path d="M${st + 1.8} ${y}h${i === 3 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
+  // In the shaded page, an arrow pointing to where the start would move: click to switch.
+  const ax = fc + W / 2, d = right ? -1 : 1;
+  const swap = locked ? "" : `<path class="swap" d="M${ax - 2.4 * d} 8h${4.8 * d}M${ax + 0.6 * d} 6.1 ${ax + 2.4 * d} 8l${-1.8 * d} 1.9" stroke="currentColor" stroke-width="0.9" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>`;
   tag.innerHTML = `<svg viewBox="0 0 22 16" width="26" height="19" aria-hidden="true">` +
-    `<rect x="${fc}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#e2dbcd" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.3"/>` +
-    `<rect x="${st}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="0.8"/>${lines}</svg><span class="pg">${first.page}</span>`;
+    (locked ? `<rect x="${fc}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#e2dbcd" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.3"/>`
+      // Dotted, like a place to move to.
+      : `<rect class="target" x="${fc}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="1.2 1" opacity="0.6"/>`) +
+    `<rect x="${st}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="0.8"/>${lines}${swap}</svg><span class="pg">${first.page}</span>`;
 }
 
 /** Redraw the markers for the open section from S.pageBreaks. */
