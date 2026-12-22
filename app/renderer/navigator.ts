@@ -247,7 +247,7 @@ function coverGroup() {
   const inner = asset?.url
     ? `<image href="${asset.url.replace(/"/g, "&quot;")}" ${page} preserveAspectRatio="xMidYMid slice"/><rect ${page} rx="0.8" fill="none" stroke="rgba(60,45,20,0.3)" stroke-width="1"/>`
     : `<rect ${page} rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><path class="thumb-plus" d="M15.75 5.5v5M13.25 8h5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>`;
-  const thumb = h("span", { class: "start-ico cover-thumb" + (asset?.url ? "" : " no-cover"), title: asset?.url ? "Ebook cover" : "Choose the ebook cover (JPEG)",
+  const thumb = h("span", { class: "start-ico cover-thumb" + (asset?.url ? "" : " no-cover"), title: asset?.url ? "Ebook cover" : "Upload the ebook cover (JPEG)",
     onclick: asset?.url ? undefined : (e: MouseEvent) => { e.stopPropagation(); showCover(true); markActive(); void pickCover(); }, html: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${inner}</g></svg>` });
   const list = h("ul", { class: "tree", role: "tree" });
   if (!collapsed) list.append(h("li", { class: "row cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true); markActive(); } },

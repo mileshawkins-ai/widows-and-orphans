@@ -102,7 +102,38 @@ export const TextBlockNode = Node.create({
       const label = h("span", { class: "tb-label", contenteditable: "false" });
       const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Text block settings", "aria-label": "Text block settings" }, "\u2731");
       const eye = h("button", { class: "tb-eye", type: "button", contenteditable: "false" });
-      const dom = h("div", { class: "tblock" }, label, star, eye, body);
+      // The space above and below, when set: light corner marks, and a grip to drag it taller or shorter.
+      const spacer = (k: "spaceAbove" | "spaceBelow") => {
+        const grip = h("span", { class: "tb-spacer-grip", title: `Drag to change the space ${k === "spaceAbove" ? "above" : "below"}`, html: `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M3.8 3.7 6 1.5l2.2 2.2M3.8 8.3 6 10.5l2.2-2.2"/></svg>` });
+        const el = h("div", { class: `tb-spacer ${k === "spaceAbove" ? "above" : "below"}`, contenteditable: "false" }, grip);
+        grip.addEventListener("mousedown", (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const p = pos();
+          if (p === undefined) return;
+          const em = parseFloat(getComputedStyle(dom).fontSize) || 16;
+          const start = Number(editor.state.doc.nodeAt(p)?.attrs[k]) || 0;
+          const y0 = e.clientY;
+          let v = start;
+          dom.classList.add("tb-resizing");
+          const move = (ev: MouseEvent) => {
+            const dy = (ev.clientY - y0) * (k === "spaceAbove" ? -1 : 1);
+            v = Math.max(0, Math.min(8, Math.round((start + dy / em) * 20) / 20));
+            if (k === "spaceAbove") { dom.style.marginTop = `${v}em`; el.style.top = `-${v}em`; el.style.height = `${v}em`; }
+            else { dom.style.marginBottom = `${v}em`; el.style.bottom = `-${v}em`; el.style.height = `${v}em`; }
+            grip.dataset.v = `${v} line${v === 1 ? "" : "s"}`;
+          };
+          const up = () => {
+            window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
+            dom.classList.remove("tb-resizing");
+            delete grip.dataset.v;
+            if (v !== start) setBlockAttrs(editor, p, { [k]: v });
+          };
+          window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+        });
+        return el;
+      };
+      const above = spacer("spaceAbove"), below = spacer("spaceBelow");
+      const dom = h("div", { class: "tblock" }, label, star, eye, above, below, body);
       const pos = () => (typeof getPos === "function" ? getPos() : undefined);
       for (const b of [star, eye]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
       star.addEventListener("click", (e) => {
@@ -124,6 +155,8 @@ export const TextBlockNode = Node.create({
         if (a.indentRight) dom.dataset.indentR = String(a.indentRight); else delete dom.dataset.indentR;
         dom.style.marginTop = a.spaceAbove ? `${a.spaceAbove}em` : "";
         dom.style.marginBottom = a.spaceBelow ? `${a.spaceBelow}em` : "";
+        above.hidden = !a.spaceAbove; above.style.top = `-${a.spaceAbove || 0}em`; above.style.height = `${a.spaceAbove || 0}em`;
+        below.hidden = !a.spaceBelow; below.style.bottom = `-${a.spaceBelow || 0}em`; below.style.height = `${a.spaceBelow || 0}em`;
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-noindent", a.firstIndent === false);
         dom.classList.toggle("tb-indent", a.firstIndent === true);
@@ -138,7 +171,7 @@ export const TextBlockNode = Node.create({
         dom,
         contentDOM: body,
         update: (n: PMNode) => { if (n.type.name !== TB) return false; apply(n); return true; },
-        stopEvent: (e: Event) => star.contains(e.target as globalThis.Node) || eye.contains(e.target as globalThis.Node),
+        stopEvent: (e: Event) => [star, eye, above, below].some((x) => x.contains(e.target as globalThis.Node)),
         ignoreMutation: (m: MutationRecord | { type: "selection"; target: globalThis.Node }) => m.type !== "selection" && !body.contains(m.target),
       };
     };
@@ -259,7 +292,10 @@ function groups(editor: Editor, ref: BlockRef) {
       SEP,
       ...(["left", "center", "right"] as const).map((v) => ({ label: v === "left" ? "Left" : v === "center" ? "Centred" : "Right", icon: alignIcon(v), checked: side === v, run: () => set({ align: v === "left" && cur === "justify" ? "justify" : v }), keepOpen: true })),
       SEP,
-      { label: cur === "justify" ? "Justified" : "Ragged", note: cur === "justify" ? "click for ragged" : "click to justify", lead: alignIcon(cur === "justify" ? "justify" : "left"), disabled: cur === "center" || cur === "right", run: () => set({ align: cur === "justify" ? "left" : "justify" }), keepOpen: true },
+      { label: "Edge", disabled: cur === "center" || cur === "right", segs: [
+        { label: "Ragged", icon: alignIcon("left"), on: cur !== "justify", run: () => set({ align: "left" }) },
+        { label: "Justified", icon: alignIcon("justify"), on: cur === "justify", run: () => set({ align: "justify" }) },
+      ] },
     ];
   };
   const indent = (): Item[] => [
@@ -306,7 +342,7 @@ function blockItems(editor: Editor, pos: number): Item[] {
   const g = groups(editor, refAt(pos));
   const a = g.attrs();
   return [
-    { label: "Remove text block", lead: ICON_TEXT_BLOCK, checked: true, note: "Ctrl+T", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
+    { label: "Un-Block Text", lead: `<span class="lead-on">${ICON_TEXT_BLOCK}</span>`, note: "Ctrl+T", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
     SEP,
     { label: "Paragraph begins", lead: LEAD.begins, sub: g.begins },
     { label: "Alignment", lead: alignIcon(a.align === "justify" ? "justify" : a.align ?? "left"), note: a.align ? ALIGN_NAME[a.align] : "as preceding", sub: g.align },
@@ -391,8 +427,8 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
 
 let bubble: HTMLElement | undefined;
 
-const SPACE_ABOVE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 2.5h10"/><path d="M8 4.5v4M6.2 6.3 8 4.5l1.8 1.8" /><path d="M3 11h10M3 13.5h7" opacity="0.6"/></svg>`;
-const SPACE_BELOW = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 2.5h10M3 5h7" opacity="0.6"/><path d="M8 7.5v4M6.2 9.7 8 11.5l1.8-1.8"/><path d="M3 13.5h10"/></svg>`;
+const SPACE_ABOVE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.2V1.8h1.6M2.5 4.2v2.4h1.6M13.5 1.8h-1.6M13.5 1.8v4.8h-1.6" stroke="#4c9bff" stroke-width="1.1"/><path d="M3 9.5h10M3 12h10M3 14.5h7" stroke="currentColor" stroke-width="1.2"/></svg>`;
+const SPACE_BELOW = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M3 1.5h10M3 4h10M3 6.5h7" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 9.4v4.8h1.6M2.5 9.4h1.6M13.5 9.4h-1.6M13.5 9.4v4.8h-1.6" stroke="#4c9bff" stroke-width="1.1"/></svg>`;
 const BEGINS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 3h4.5v5H2.5z" fill="currentColor" fill-opacity="0.25"/><path d="M9 4h4.5M9 7h4.5M2.5 10.5h11M2.5 13.5h8"/></svg>`;
 
 function initBubble(editor: Editor) {

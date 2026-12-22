@@ -55,13 +55,13 @@ function render() {
   }
   // Click the frame to choose the cover: a dotted circle with a plus says so.
   img.append(h("span", { class: "cover-add", "aria-hidden": "true", html: `<svg viewBox="0 0 56 56" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="28" cy="28" r="25" stroke-dasharray="3.2 3.4"/><path d="M28 18v20M18 28h20"/></svg>` }),
-    h("span", { class: "cover-add-label" }, asset ? "Replace the cover (JPEG)" : "Choose the cover (JPEG)"));
+    h("span", { class: "cover-add-label" }, asset ? "Replace cover" : "Upload cover"));
   img.setAttribute("role", "button");
   img.setAttribute("tabindex", "0");
   img.title = asset ? "Click to choose another cover picture" : "Click to choose the cover picture";
   img.addEventListener("click", pick);
   img.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter" || (e as KeyboardEvent).key === " ") { e.preventDefault(); pick(); } });
-  const choose = h("button", { class: "primary", onclick: pick }, asset ? "Replace cover\u2026" : "Choose cover image\u2026");
+  const choose = h("button", { class: "primary", onclick: pick }, asset ? "Replace cover\u2026" : "Upload cover\u2026");
   const remove = h("button", { onclick: () => { book.meta.cover = undefined; changed(); emit("outline"); render(); } }, "Remove");
   remove.hidden = !asset;
   root.append(

@@ -557,11 +557,22 @@ try {
     check(bbs.length === 7, `the selection toolbar has text block, paragraph begins, alignment, indent, space above, space below and text (${bbs.length})`);
     await bbs[4].click(); await sleep(150); await bbs[4].click(); await sleep(250);
     check(await page.$eval("#editor .manuscript > .tblock", (e) => e.style.marginTop === "1em"), "space above steps through its sizes and makes a text block (slight, then line)");
+    const sp = await page.$("#editor .manuscript > .tblock .tb-spacer.above:not([hidden])");
+    check(sp, "the space above shows corner marks over it");
+    if (sp) {
+      await sp.hover(); await sleep(150);
+      const g = await (await page.$("#editor .manuscript > .tblock .tb-spacer.above .tb-spacer-grip")).boundingBox();
+      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await page.mouse.down();
+      await page.mouse.move(g.x + g.width / 2, g.y - 30, { steps: 4 }); await page.mouse.up(); await sleep(250);
+      check(await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop) > 1), "dragging the spacer's grip makes the space taller");
+      await sp.hover(); await sleep(150);
+      await shot("10e0-spacer-and-toolbar");
+    }
     await bbs[6].click(); await sleep(250);
     check(await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-label")].some((l) => l.textContent.trim() === "Strikethrough")), "the Text menu holds bold, italic, strikethrough, small caps and typefaces");
     await shot("10e-selection-toolbar-text-menu");
     await page.keyboard.press("Escape");
-    await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
     // The chapter heading block's asterisk opens the heading styles.
     await page.hover("#ed-head"); await sleep(150);
     check(await page.$eval("#ed-head-star", (e) => getComputedStyle(e).opacity === "1"), "the chapter heading block shows its asterisk on hover");

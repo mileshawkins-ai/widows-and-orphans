@@ -374,6 +374,8 @@ export interface Item {
   icon?: string;
   /** A subtle icon before the label (context menus). */
   lead?: string;
+  /** A two-way switch drawn in the row, e.g. [icon] Ragged | Justified [icon]. */
+  segs?: { label: string; icon: string; on: boolean; run: () => void }[];
   /** Shown greyed out; does nothing. */
   disabled?: boolean;
   sep?: boolean;
@@ -497,6 +499,20 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
   const menu = h("div", { class: "smenu", role: "menu", "data-level": String(level) });
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
+    if (it.segs) {
+      const sw = h("div", { class: "smenu-switch" + (it.disabled ? " disabled" : ""), role: "radiogroup", "aria-label": it.label });
+      it.segs.forEach((sg, i) => {
+        const b = h("button", { type: "button", class: "smenu-seg" + (sg.on ? " on" : ""), role: "radio", "aria-checked": String(sg.on), disabled: it.disabled ? true : null,
+          html: i === 0 ? `<span class="seg-ico">${sg.icon}</span><span>${sg.label}</span>` : `<span>${sg.label}</span><span class="seg-ico">${sg.icon}</span>` });
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", (e) => { e.stopPropagation(); if (!sg.on) sg.run(); reopen(); });
+        sw.append(b);
+        if (i === 0) sw.append(h("span", { class: "smenu-seg-div", "aria-hidden": "true" }));
+      });
+      sw.addEventListener("mouseenter", () => document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) > level) m.remove(); }));
+      menu.append(sw);
+      continue;
+    }
     const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", "aria-haspopup": it.sub ? "menu" : null });
     row.append(
       h("span", { class: "smenu-check", "aria-hidden": "true" }, it.add ? "+" : it.checked ? "\u2713" : ""),
