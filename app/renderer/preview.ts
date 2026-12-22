@@ -7,7 +7,7 @@ import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import type { Block, Inline } from "../../src/model/types.js";
 import { popupMenu } from "./style-menu.js";
 import { getEditor } from "./editor.js";
-import { $, S, emit, h, on, settings, toast, unwrap, wao, esc, type View } from "./state.js";
+import { $, S, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
 
 let frames: HTMLIFrameElement[] = [];
 let active = 0;
@@ -37,25 +37,23 @@ function post(msg: unknown) {
 export function initPreview() {
   frames = [$("preview-a") as HTMLIFrameElement, $("preview-b") as HTMLIFrameElement];
   on("select", () => setTimeout(sectionStats));
-  $("paper-btn").style.setProperty("--paper", paper().color);
-  // The print book icon: back to print from the ebook, otherwise the paper colour.
-  $("paper-btn").onclick = () => {
-    if (S.view === "ebook") { setView("single"); return; }
-    const r = $("paper-btn").getBoundingClientRect();
+  document.documentElement.style.setProperty("--paper", paper().color);
+  // The paper colour: right-click either print icon.
+  const paperMenu = (e: MouseEvent) => {
+    e.preventDefault();
     popupMenu(() => PAPERS.map((p) => ({
       label: p.name, note: p.note, checked: p.id === paper().id,
       icon: `<span class="paper-swatch" style="background:${p.color}"></span>`,
-      run: () => { localStorage.setItem("paper", p.id); $("paper-btn").style.setProperty("--paper", p.color); post({ type: "wao-paper", color: p.color }); },
-    })), { x: r.left - 120, y: r.bottom + 2 });
+      run: () => { localStorage.setItem("paper", p.id); document.documentElement.style.setProperty("--paper", p.color); post({ type: "wao-paper", color: p.color }); },
+    })), { x: e.clientX, y: e.clientY });
   };
+  document.querySelectorAll<HTMLButtonElement>('#view [data-view="single"], #view [data-view="spread"]').forEach((b) => b.addEventListener("contextmenu", paperMenu));
+  initScrub();
   on("content", () => stats());
   on("layout", sectionStats);
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => {
-    // The ebook icon toggles: from the ebook it goes back to the print book, one page.
-    b.onclick = () => setView(b.dataset.view === "ebook" && S.view === "ebook" ? "single" : b.dataset.view === "print" ? lastPrint() : (b.dataset.view as View));
+    b.onclick = () => setView(b.dataset.view as View);
   });
-  // One button for page and spread: its icon shows which, in blue; a click switches.
-  $("layout-btn").onclick = () => setView(S.view === "ebook" ? "single" : S.view === "spread" ? "single" : "spread");
   initPageInput();
   $("pg-prev-ch").onclick = () => goChapter(-1);
   $("pg-next-ch").onclick = () => goChapter(1);
@@ -164,12 +162,7 @@ export function setView(v: View) {
 
 function renderViewButtons() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
-  $("print-pill").classList.toggle("active", S.view !== "ebook");
-  const lb = $("layout-btn");
-  const lay = S.view === "ebook" ? "single" : S.view;
-  lb.dataset.mode = lay;
-  lb.setAttribute("aria-selected", String(S.view !== "ebook"));
-  lb.title = `${lay === "spread" ? "Two-page spread" : "One page"}: click for ${lay === "spread" ? "one page" : "a two-page spread"} (Ctrl+1 / Ctrl+2)`;
+  $("scrub").hidden = S.view === "ebook";
   $("pager").hidden = S.view === "ebook";
   $("strip-toggle").hidden = S.view === "ebook";
   applyStrip();
@@ -258,7 +251,7 @@ function onMessage(e: MessageEvent) {
   if (d.type === "wao-breaks" || d.type === "wao-sections") {
     if (frames[fromNext].dataset.token !== String(token)) return;
     if (d.type === "wao-breaks") S.pageBreaks = d.breaks;
-    else { S.sectionPages = d.sections; emit("layout"); }
+    else { S.sectionPages = d.sections; emit("layout"); drawScrub(); }
     return;
   }
   if (fromNext !== active) return;
@@ -273,6 +266,7 @@ function onMessage(e: MessageEvent) {
     $("pg-total").textContent = `/${d.total}`;
     $("pg-label").dataset.info = `${$("pg-word").textContent} ${shown}/${d.total}`;
     S.pageTotal = d.total;
+    drawScrub();
     $("pg-side").textContent = d.view === "spread" ? "Spread" : side;
     $("pg-side").dataset.side = d.view === "spread" ? "spread" : d.side;
     shownPages = d.shown;
@@ -373,4 +367,83 @@ function flashEditorBlock(block: number) {
     sheet.append(box);
     setTimeout(() => box.remove(), 1300);
   }, 120);
+}
+
+// ------------------------------------------------------------------ the book scrubber
+
+/**
+ * A line the width of the preview standing for the whole book: a mark where each chapter or
+ * section begins, and a thumb at the page shown. Drag along it to move through the book; near
+ * a mark the thumb snaps to that section's first page.
+ */
+function scrubMarks() {
+  const secs = S.book?.sections ?? [];
+  return secs.map((x) => ({ id: x.id, page: S.sectionPages[x.id]?.page, chapter: x.kind === "chapter", name: sectionName(x) }))
+    .filter((m): m is { id: string; page: number; chapter: boolean; name: string } => !!m.page);
+}
+
+function drawScrub() {
+  const total = S.pageTotal ?? 0;
+  const ticks = $("scrub-ticks");
+  if (!total) { ticks.replaceChildren(); return; }
+  const at = (p: number) => (total > 1 ? ((p - 1) / (total - 1)) * 100 : 0);
+  ticks.replaceChildren(...scrubMarks().map((m) => {
+    const t = document.createElement("span");
+    t.className = "scrub-tick" + (m.chapter ? " chapter" : "");
+    t.style.left = `${at(m.page)}%`;
+    t.dataset.page = String(m.page);
+    t.title = `${m.name} \u2014 page ${m.page}`;
+    return t;
+  }));
+  const shown = shownPages.length ? shownPages : [page];
+  const th = $("scrub-thumb");
+  th.style.left = `${at(shown[0])}%`;
+  // The thumb says which side the page is on: L or R; a spread shows both.
+  th.textContent = shown.length > 1 ? "L R" : shown[0] % 2 ? "R" : "L";
+  th.title = shown.length > 1 ? "A two-page spread" : shown[0] % 2 ? "Right-hand page" : "Left-hand page";
+  th.style.width = shown.length > 1 && total > 1 ? `${(1 / (total - 1)) * 100}%` : "";
+}
+
+function initScrub() {
+  const track = document.querySelector<HTMLElement>("#scrub .scrub-track")!;
+  const tip = $("scrub-tip");
+  let last = 0, timer = 0;
+  const pageAt = (x: number) => {
+    const total = S.pageTotal ?? 0;
+    if (!total) return 0;
+    const r = track.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (x - r.left) / r.width));
+    let p = Math.round(f * (total - 1)) + 1;
+    // Snap to a section's first page within 6 px of its mark.
+    for (const m of scrubMarks()) if (Math.abs(((m.page - 1) / Math.max(1, total - 1)) * r.width - (x - r.left)) <= 6) { p = m.page; break; }
+    return p;
+  };
+  const label = (p: number, x: number) => {
+    const marks = scrubMarks().filter((m) => m.page <= p);
+    const sec = marks[marks.length - 1];
+    tip.textContent = `${p} ${p % 2 ? "R" : "L"}${sec ? ` \u00B7 ${sec.name}` : ""}`;
+    tip.hidden = false;
+    const r = track.getBoundingClientRect();
+    tip.style.left = `${Math.max(0, Math.min(r.width - 10, x - r.left))}px`;
+  };
+  const go = (p: number) => {
+    if (!p || p === last) return;
+    last = p;
+    // Pages turn as the thumb moves, at most every 50 ms.
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => post({ type: "wao-go", page: p }), 50);
+  };
+  track.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    track.setPointerCapture(e.pointerId);
+    track.classList.add("dragging");
+    last = 0;
+    const p = pageAt(e.clientX); label(p, e.clientX); go(p);
+    const move = (ev: PointerEvent) => { const q = pageAt(ev.clientX); label(q, ev.clientX); go(q); };
+    const up = () => { track.classList.remove("dragging"); tip.hidden = true; track.removeEventListener("pointermove", move); track.removeEventListener("pointerup", up); };
+    track.addEventListener("pointermove", move);
+    track.addEventListener("pointerup", up);
+  });
+  track.addEventListener("pointermove", (e) => { if (!track.classList.contains("dragging")) label(pageAt(e.clientX), e.clientX); });
+  track.addEventListener("pointerleave", () => { if (!track.classList.contains("dragging")) tip.hidden = true; });
 }

@@ -88,20 +88,20 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const spread = s.kind === "full-page-image" && !!s.image?.spread;
   const single = !spread && (at ? at.pages === 1 : ONE_PAGE.includes(s.kind));
   const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
-  const frame = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="1"/>`;
+  const frame = (x: number) => `<rect x="${x}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="0.8"/>`;
   const detail = (x: number) => pageDetail(s.kind, x);
   const realSide = side === "either" ? "right" : side;
   let body: string;
   if (spread) body = frame(L) + detail(L) + frame(R) + detail(R);
   else {
-    // The facing page of the theoretical spread: a thin, faint outline. Where the book has no
+    // The start page is white; the facing page of the theoretical spread is shaded, with a thin, faint outline. Where the book has no
     // page there (before page 1, or after a last entry that is one left-hand page), a dotted
     // outline with a dotted cross.
     const other = realSide === "right" ? L : R;
     const none = realSide === "right" ? !!at && at.page === 1 : !!at && at.last && at.pages === 1;
     const facing = none
       ? `<rect x="${other}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="1.1 1" opacity="0.55"/><path d="M${other + 1.2} ${T + 1.2}L${other + W - 1.2} ${T + H - 1.2}M${other + W - 1.2} ${T + 1.2}L${other + 1.2} ${T + H - 1.2}" stroke="currentColor" stroke-width="0.6" stroke-dasharray="1 1" opacity="0.5"/>`
-      : `<rect class="facing" x="${other}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.28"/>`;
+      : `<rect class="facing" x="${other}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#e2dbcd" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.3"/>`;
     body = facing + (realSide === "right" ? frame(R) + detail(R) : frame(L) + detail(L));
   }
   const where = side === "either" ? "the next page" : `a ${side}-hand page`;
@@ -134,7 +134,7 @@ export function render() {
       h("button", {
         class: "acc-toggle", "aria-expanded": String(!collapsed),
         onclick: () => { groupCollapsed[g.matter] = !collapsed; localStorage.setItem("nav-groups", JSON.stringify(groupCollapsed)); render(); },
-      }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name), h("span", { class: "acc-count" }, String(items.length))),
+      }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name)),
       h("button", { class: "icon-btn", title: `Add to ${g.name.toLowerCase()}`, "aria-label": `Add to ${g.name.toLowerCase()}`, html: ICONS.plus, onclick: (e: MouseEvent) => addMenu(g, e.currentTarget as HTMLElement) }),
     );
     const list = h("ul", { class: "tree", role: "tree" });

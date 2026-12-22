@@ -147,7 +147,7 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
  * unless the block sets its own indent, drop cap or small-caps lead-in.
  */
 function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
-  const cls = ["lb-tblock", ...formatClasses(b),
+  const cls = ["lb-tblock", b.callout ? "lb-callout" : "", ...formatClasses(b),
     b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
     b.smallCaps === true || b.smallCaps === "line" ? "lb-tb-sc" : b.smallCaps === undefined ? "" : "lb-tb-nosc"].filter(Boolean).join(" ");
   const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");

@@ -247,6 +247,8 @@ export interface TextBlock extends BlockFormat {
   dropCap?: boolean;
   /** Small-caps lead-in: the first line, the first clause (to the first comma, stop or dash) or the first few words. */
   smallCaps?: boolean | "line" | "clause" | "words";
+  /** A callout: a full-width box with a light grey background, set apart from the text. */
+  callout?: boolean;
   /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
   hidden?: boolean;
 }

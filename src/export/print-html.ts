@@ -389,8 +389,12 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     sideTag(s);
     post({ type: "wao-scale", scale: s, fit });
   }
-  /** Single-page view: a small split-square L/R icon beside the page's top outer corner. */
+  /** The L/R icon beside the page is gone: the scrubber's thumb says which side the page is on. */
   function sideTag(s) {
+    const old = document.getElementById("wao-side");
+    if (old) old.remove();
+    return;
+    // eslint-disable-next-line no-unreachable
     let tag = document.getElementById("wao-side");
     if (!tag) { tag = document.createElement("div"); tag.id = "wao-side"; tag.setAttribute("aria-hidden", "true"); document.body.appendChild(tag); }
     const box = document.querySelector(".pagedjs_pages");
@@ -451,6 +455,10 @@ const PREVIEW_CSS = `
   /* The spine: a soft shadow on the inside edge, and a faint fold line. */
   .wao-gutter { position: absolute; top: 0; bottom: 0; width: 100%; pointer-events: none; z-index: 10; }
   .pagedjs_right_page .wao-gutter { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 3.2%, rgba(60,45,20,0) 9%); border-left: 1px solid rgba(60,45,20,0.14); }
+  /* The fore-edge: the edges of the pages beneath, on the outside of each page. */
+  .pagedjs_page::after { content: ""; position: absolute; top: 2px; bottom: 2px; width: 7px; pointer-events: none; background: repeating-linear-gradient(to right, rgba(120,108,90,0.45) 0 1px, var(--wao-paper, #fff) 1px 2.4px); }
+  .pagedjs_right_page::after { left: 100%; clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 3px), 0 100%); }
+  .pagedjs_left_page::after { right: 100%; clip-path: polygon(0 3px, 100% 0, 100% 100%, 0 calc(100% - 3px)); }
   .pagedjs_left_page .wao-gutter { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.16), rgba(60,45,20,0.05) 3.2%, rgba(60,45,20,0) 9%); border-right: 1px solid rgba(60,45,20,0.14); }
   [data-wb].wao-hl { background: rgba(164,72,47,0.10); }
   /* Page strip (thumbnails of every spread) */

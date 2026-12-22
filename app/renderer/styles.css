@@ -475,8 +475,13 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sheet { position: relative; }
 .page-sides { position: absolute; inset: 0; pointer-events: none; }
 .page-side { position: absolute; width: 4px; pointer-events: auto; cursor: help; }
-.page-side.left { left: 0; background: linear-gradient(to right, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 4px 0 0 4px; }
-.page-side.right { right: 0; background: linear-gradient(to left, rgba(140,128,110,0.22), rgba(140,128,110,0.05)); border-radius: 0 4px 4px 0; }
+.page-side { width: 18px; }
+.page-side.right { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.14), rgba(60,45,20,0.04) 35%, rgba(60,45,20,0)); border-left: 1px solid rgba(60,45,20,0.12); }
+.page-side.left { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.14), rgba(60,45,20,0.04) 35%, rgba(60,45,20,0)); border-right: 1px solid rgba(60,45,20,0.12); }
+/* The outer edge: the edges of the pages beneath, as when looking at the fore-edge of a book */
+.page-edge { position: absolute; width: 7px; pointer-events: none; background: repeating-linear-gradient(to right, #d3cbbd 0 1px, #fbf9f4 1px 2.4px); }
+.page-edge.right { right: -7px; clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 3px), 0 100%); }
+.page-edge.left { left: -7px; clip-path: polygon(0 3px, 100% 0, 100% 100%, 0 calc(100% - 3px)); }
 .smenu-icon { flex: none; display: inline-grid; place-items: center; color: #a39b8b; margin-left: 4px; }
 .smenu-item:hover .smenu-icon, .smenu-item.checked .smenu-icon { color: var(--accent); }
 .smenu-item.disabled { opacity: 0.42; }
@@ -929,8 +934,28 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 
 /* Internal numbers: counted within the chapter, set like the printed number */
 .manuscript { counter-reset: inum; }
-.manuscript .ed-inum { text-align: center; margin: 1.6em 0 0.8em; cursor: default; }
-.manuscript .ed-inum span { display: inline-block; min-width: 2.2em; padding: 0.15em 0.6em; border-top: 1px solid #b9b2a4; border-bottom: 1px solid #b9b2a4; }
+.manuscript .ed-inum { text-align: center; margin: 2.4em 0 1.2em; font-size: 1.4em; line-height: 1.2; cursor: default; }
+.manuscript .ed-inum span { display: inline-block; min-width: 2.2em; padding: 0.15em 0.6em; border-top: 1px solid #000; border-bottom: 1px solid #000; }
 .manuscript .ed-inum span::before { counter-increment: inum; content: counter(inum); }
 .manuscript .ed-inum.ProseMirror-selectednode span { border-color: #4c9bff; color: #2f6fd6; }
 .manuscript .ed-inum + p { text-indent: 0; }
+
+/* Three view icons: ebook, one page, spread; the print pages take the paper colour */
+#view .view-seg .seg-ico { width: 30px; height: 22px; padding: 0; display: inline-grid; place-items: center; margin-left: 0; }
+#view .view-seg .ebook-ico { margin-right: 0; }
+#view .view-seg .seg-ico svg .pg { fill: var(--paper, #fff); }
+
+/* The book scrubber: one line across the preview with a mark per chapter or section */
+.scrub { position: relative; padding: 5px 12px 7px; border-bottom: 1px solid var(--line); background: var(--panel, #faf8f3); }
+.scrub[hidden] { display: none; }
+.scrub-track { position: relative; height: 14px; cursor: pointer; touch-action: none; }
+.scrub-track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px; background: #ddd6c9; }
+.scrub-ticks { position: absolute; inset: 0; pointer-events: none; }
+.scrub-tick { position: absolute; top: 3px; width: 1px; height: 8px; background: #b9b2a4; transform: translateX(-0.5px); }
+.scrub-tick.chapter { top: 1px; height: 12px; width: 2px; background: #a8573f; opacity: 0.75; transform: translateX(-1px); }
+.scrub-thumb { position: absolute; top: 0; height: 14px; min-width: 14px; margin-left: -7px; border-radius: 7px; color: #fff; font: 600 9px/14px "Segoe UI", system-ui, sans-serif; text-align: center; box-sizing: border-box; padding: 0 2px; white-space: nowrap; background: #3b82f6; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0,0,0,.25); pointer-events: none; transition: left 80ms ease-out; }
+.scrub-track.dragging .scrub-thumb { transition: none; }
+.scrub-tip { position: absolute; bottom: 100%; transform: translateX(-50%); margin-left: 12px; padding: 2px 6px; border-radius: 4px; background: #1f2430; color: #fff; font: 11px "Segoe UI", system-ui, sans-serif; white-space: nowrap; pointer-events: none; z-index: 5; }
+
+/* Callout block: light grey, full width, padded */
+.manuscript .tblock.tb-callout { background: #ececec; padding: 0.7em 0.9em; border-radius: 3px; }

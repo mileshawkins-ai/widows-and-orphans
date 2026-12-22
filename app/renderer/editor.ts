@@ -275,7 +275,10 @@ function drawPageSides() {
   let y = 0, side = first.side;
   const band = (from: number, to: number, s: string) => {
     if (to - from < 2) return;
-    layer!.append(h("div", { class: `page-side ${s}`, style: `top:${from}px;height:${to - from}px`, title: `${s === "right" ? "Right" : "Left"}-hand page` }));
+    // As in the preview: the spine shadow on the inside edge, and the edges of the other pages on the outside.
+    const title = `${s === "right" ? "Right" : "Left"}-hand page`;
+    layer!.append(h("div", { class: `page-side ${s}`, style: `top:${from}px;height:${to - from}px`, title }),
+      h("div", { class: `page-edge ${s}`, style: `top:${from}px;height:${to - from}px`, title }));
   };
   for (const c of cuts) { band(y, c.y, side); y = c.y; side = c.side as typeof side; }
   band(y, sheet.offsetHeight, side);

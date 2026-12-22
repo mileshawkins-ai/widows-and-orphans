@@ -15,6 +15,7 @@ import { alignIcon, indentIcon, popupMenu, SEP, type Item } from "./style-menu.j
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const LEAD = {
+  callout: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.2" fill="currentColor" fill-opacity="0.18"/><path d="M4.5 6.5h7M4.5 9.5h5" stroke-width="1" opacity="0.7"/></svg>`,
   cut: ico(`<circle cx="4.5" cy="12" r="2"/><circle cx="11.5" cy="12" r="2"/><path d="M5.9 10.6 11 2.5M10.1 10.6 5 2.5"/>`),
   copy: ico(`<rect x="5.5" y="5.5" width="8" height="8.5" rx="1.2"/><path d="M10.5 5.5V3.2a1.2 1.2 0 0 0-1.2-1.2H3.7a1.2 1.2 0 0 0-1.2 1.2v6.1a1.2 1.2 0 0 0 1.2 1.2h1.8"/>`),
   paste: ico(`<rect x="3" y="3" width="10" height="11.5" rx="1.2"/><path d="M6 3V2h4v1"/><path d="M5.5 7.5h5M5.5 10h3.5"/>`),
@@ -60,7 +61,7 @@ export const SPACES: { v: number; label: string }[] = [
 function labelFor(n: PMNode): string {
   const a = n.attrs;
   const firstKind = n.firstChild?.type.name === "heading" ? `Subheading ${Number(n.firstChild.attrs.level) - 1}` : "Body";
-  const bits = [a.hidden ? "Hidden" : firstKind];
+  const bits = [a.hidden ? "Hidden" : a.callout ? "Callout" : firstKind];
   if (a.align) bits.push(ALIGN_NAME[a.align]);
   if (a.indent || a.indentRight) bits.push("indented");
   if (a.spaceAbove || a.spaceBelow) bits.push("spaced");
@@ -73,7 +74,7 @@ function labelFor(n: PMNode): string {
 function marginLabel(n: PMNode): string {
   const a = n.attrs;
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const kind = a.hidden ? "Hidden" : n.firstChild?.type.name === "heading" ? `Sub ${Number(n.firstChild.attrs.level) - 1}` : "Body";
+  const kind = a.hidden ? "Hidden" : a.callout ? "Callout" : n.firstChild?.type.name === "heading" ? `Sub ${Number(n.firstChild.attrs.level) - 1}` : "Body";
   const lines = [`<span class="tb-l-kind">${esc(kind)}</span>`];
   if (a.align) lines.push(`<span class="tb-l-ico" title="${ALIGN_NAME[a.align]}">${alignIcon(a.align)}</span>`);
   if (a.indent || a.indentRight) lines.push("Indent");
@@ -92,7 +93,7 @@ export const TextBlockNode = Node.create({
   defining: true,
   addAttributes: () => ({
     ...attr("align"), ...attr("indent", 0), ...attr("indentRight", 0), ...attr("spaceAbove", 0), ...attr("spaceBelow", 0),
-    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false),
+    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false),
   }),
   parseHTML: () => [{ tag: "div.tblock" }],
   renderHTML: () => ["div", { class: "tblock" }, 0],
@@ -198,6 +199,7 @@ export const TextBlockNode = Node.create({
         above.hidden = !a.spaceAbove; above.style.top = `-${a.spaceAbove || 0}em`; above.style.height = `${a.spaceAbove || 0}em`;
         below.hidden = !a.spaceBelow; below.style.bottom = `-${a.spaceBelow || 0}em`; below.style.height = `${a.spaceBelow || 0}em`;
         dom.classList.toggle("tb-hidden", !!a.hidden);
+        dom.classList.toggle("tb-callout", !!a.callout);
         dom.classList.toggle("tb-noindent", a.firstIndent === false);
         dom.classList.toggle("tb-indent", a.firstIndent === true);
         label.innerHTML = marginLabel(n);
@@ -645,6 +647,8 @@ function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMe
     // A click inserts a text block in the body style; the arrow offers it already aligned.
     { label: "Text block", note: "body", lead: ICON_TEXT_BLOCK, run: () => put({ type: TB, content: [para()] }), sub: () =>
       ALIGNS.map(([a, label]) => ({ label: `${label} block`, lead: alignIcon(a as never), run: () => put({ type: TB, attrs: { align: a }, content: [para()] }) })) },
+    // A grey, full-width box for information set apart from the text, with space above and below.
+    { label: "Callout block", lead: LEAD.callout, run: () => put({ type: TB, attrs: { callout: true, spaceAbove: 1, spaceBelow: 1, firstIndent: false }, content: [para()] }) },
     { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [2, 3, 4].map((lv, i) => ({ label: `Subheading ${i + 1}`, run: () => put({ type: "heading", attrs: { level: lv } }) })) },
     { label: "Quote block", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [para()] }), sub: () => [
       { label: "Quotation", run: () => put({ type: "blockquote", content: [para()] }) },
@@ -753,7 +757,7 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
       { label: "Page break", lead: on(LEAD.pageBreak, kind === "page"), run: () => replace({ type: "pageBreak" }) },
       { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { del(); hooks.splitSection(index); } },
     ] },
-    { label: "Divider", note: "line", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
+    { label: "Convert to divider", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
       { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament"), sub: () =>
         ORN.map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && (n.attrs.ornament ?? "") === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
       // Horizontal line: solid, dotted, dashed or dash-dot, each in three widths.
@@ -763,7 +767,7 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
             ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: on(lineIcon(w, lk), kind === "divider" && look === lk && (n.attrs.width ?? "full") === w), run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
     ] },
     SEP,
-    { label: "Insert block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
+    { label: "Block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
     SEP,
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", run: () => document.execCommand("copy") },
     ...(kind === "slice" ? [] : [{ label: "Delete", lead: LEAD.trash, note: "Del", run: del }]),

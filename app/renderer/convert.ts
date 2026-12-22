@@ -103,7 +103,7 @@ export function blockToPm(b: Block): JSONContent {
         type: "textBlock",
         attrs: {
           align: b.align ?? null, indent: b.indent ?? 0, indentRight: b.indentRight ?? 0, spaceAbove: b.spaceAbove ?? 0, spaceBelow: b.spaceBelow ?? 0,
-          firstIndent: b.firstIndent ?? null, dropCap: b.dropCap ?? null, smallCaps: b.smallCaps ?? null, hidden: !!b.hidden,
+          firstIndent: b.firstIndent ?? null, dropCap: b.dropCap ?? null, smallCaps: b.smallCaps ?? null, hidden: !!b.hidden, callout: !!b.callout,
         },
         content: inner.length ? inner : [para([])],
       };
@@ -203,6 +203,7 @@ export function pmToBlock(n: JSONContent): Block | null {
       for (const k of ["firstIndent", "dropCap"] as const) if (typeof a[k] === "boolean") tb[k] = a[k];
       if (typeof a.smallCaps === "boolean" || ["line", "clause", "words"].includes(a.smallCaps)) tb.smallCaps = a.smallCaps;
       if (a.hidden) tb.hidden = true;
+      if (a.callout) tb.callout = true;
       return tb;
     }
     default: return null;

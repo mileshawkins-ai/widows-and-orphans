@@ -71,8 +71,8 @@ try {
     check(await page.$("#editor-scroll .flash-box"), "clicking text in the preview flashes it in the editor");
   }
   const pframe = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
-  check(await (await pframe()).evaluate(() => { const t = document.getElementById("wao-side"); return t && t.style.display === "block" && /[LR]/.test(t.textContent); }), "single-page preview shows an L/R icon beside the page");
-  await page.click("#paper-btn"); await sleep(200);
+  check(!(await (await pframe()).$("#wao-side")) && /^[LR]$/.test(await page.$eval("#scrub-thumb", (e) => e.textContent)), "the page's side shows on the scrubber thumb, not beside the page");
+  await page.click('#view [data-view="single"]', { button: "right" }); await sleep(200);
   await (await page.evaluateHandle(() => [...document.querySelectorAll(".smenu .smenu-item")].find((r) => r.textContent.includes("Cream")))).click(); await sleep(300);
   check(await (await pframe()).evaluate(() => getComputedStyle(document.querySelector(".pagedjs_page.wao-on")).backgroundColor) === "rgb(247, 240, 222)", "cream paper tints the preview page");
   await shot("1a-cream-paper");
@@ -322,8 +322,24 @@ try {
   await idle();
 
   // Preview: spread, then ebook.
-  check(await page.$('#print-pill.active #layout-btn[data-mode="single"]') && await page.$('#view .ebook-ico[data-view="ebook"] svg'), "preview bar has a Print pill (icon, one page/spread button) and an ebook icon");
-  await page.click('#layout-btn'); check(await page.$('#layout-btn[data-mode="spread"][aria-selected="true"]'), "the page/spread button switches to spread and shows two blue pages");
+  check(await page.$('#view [data-view="ebook"]') && await page.$('#view [data-view="single"][aria-selected="true"]') && await page.$('#view [data-view="spread"]'), "preview bar has three icons: ebook, one page, spread");
+  check(await page.evaluate(() => { const v = [...document.querySelectorAll("#view [data-view]")].map((b) => b.dataset.view).join(","); return v === "ebook,single,spread"; }), "the icons read ebook, one page, spread");
+  // The scrubber: a line for the whole book with a mark per section.
+  check((await page.$$("#scrub .scrub-tick")).length >= 4 && (await page.$$("#scrub .scrub-tick.chapter")).length >= 1, "the scrubber marks where chapters and sections begin");
+  {
+    const tr = await (await page.$("#scrub .scrub-track")).boundingBox();
+    await page.mouse.move(tr.x + tr.width * 0.1, tr.y + tr.height / 2); await page.mouse.down();
+    await page.mouse.move(tr.x + tr.width * 0.75, tr.y + tr.height / 2, { steps: 8 }); await sleep(150);
+    await shot("3b-scrubber");
+    await page.mouse.up(); await sleep(600);
+    const pn = parseInt((await pageInfo()).replace(/^\S+ /, ""));
+    check(pn > 12, `dragging the scrubber moves through the book (now page ${pn})`);
+    const tk = await page.$$eval("#scrub .scrub-tick.chapter", (e) => e.map((x) => ({ p: Number(x.dataset.page), x: x.getBoundingClientRect().x + 1 })));
+    const target = tk[Math.min(1, tk.length - 1)];
+    await page.mouse.click(target.x + 3, tr.y + tr.height / 2); await sleep(600);
+    check(parseInt((await pageInfo()).replace(/^\S+ /, "")) === target.p, "clicking near a chapter mark snaps to that chapter's first page");
+  }
+  await page.click('#view [data-view="spread"]'); check(await page.$('#view [data-view="spread"][aria-selected="true"]'), "the spread icon switches to two pages");
   await sleep(800);
   check(/Pages/.test(await pageInfo()), "spread view shows two pages");
   {
@@ -338,14 +354,13 @@ try {
   await done; await idle();
   await shot("5-ebook-view");
   done = nextLayout();
-  await page.click('#layout-btn');
+  await page.click('#view [data-view="single"]');
   await done; await idle();
-  check(await page.$('#layout-btn[data-mode="single"][aria-selected="true"]'), "from the ebook, the print book opens on one page");
-  check(await page.evaluate(() => { const e = document.querySelector("#view .ebook-ico"), p = document.getElementById("print-pill"); return !!(e.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }), "the ebook icon sits left of the print book");
+  check(await page.$('#view [data-view="single"][aria-selected="true"]'), "from the ebook, the one-page icon returns to print");
   await shot("4b-page-button-single");
   await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("4-5"); await sleep(100); await page.keyboard.press("Enter"); await sleep(700);
-  check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#layout-btn[data-mode="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
-  await page.click('#layout-btn'); await sleep(500);
+  check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#view [data-view="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
+  await page.click('#view [data-view="single"]'); await sleep(500);
   await page.click("#zoom-label"); await page.keyboard.type("150"); await page.keyboard.press("Enter"); await sleep(1200);
   const zl = await page.$eval("#zoom-label", (e) => e.value);
   check(Math.abs(parseInt(zl) - 150) <= 3, `the zoom box takes a typed percentage (${zl})`);
@@ -610,13 +625,13 @@ try {
       const dv = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
       await page.mouse.click(dv.x + dv.width / 2, dv.y + dv.height / 2, { button: "right" }); await sleep(250);
       const labels = await page.$$eval(".smenu .smenu-label", (els) => els.map((e) => e.textContent.trim()));
-      check(["Unslice", "Convert to spacer", "Convert to break", "Divider", "Insert block"].every((l) => labels.includes(l)), "right-clicking a slice offers spacer, break, divider and insert element");
+      check(["Unslice", "Convert to spacer", "Convert to break", "Convert to divider", "Block"].every((l) => labels.includes(l)), "right-clicking a slice offers spacer, break, divider and insert element");
       await page.evaluate(() => { const r = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Convert to break")); r.dispatchEvent(new MouseEvent("mouseenter")); });
       await sleep(400);
       const subLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
       check(["Line break", "Paragraph break", "Scene break", "Page break", "Chapter break"].every((l) => subLabels.includes(l)), "Convert to break holds line, paragraph, scene, page and chapter breaks");
       await shot("10e1-divider-menu");
-      await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Divider")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+      await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to divider")); r.dispatchEvent(new MouseEvent("mouseenter")); });
       await sleep(400);
       const divLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
       check(["Ornament", "Horizontal line"].every((l) => divLabels.includes(l)) && !divLabels.includes("Ornamental line") && !divLabels.includes("Dotted line"), "Divider holds ornament and horizontal line (dotted and dashed are inside it)");
@@ -630,7 +645,7 @@ try {
         const s0b = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
         await page.mouse.click(s0b.x + s0b.width / 2, s0b.y + s0b.height / 2, { button: "right" }); await sleep(250);
         const hover = async (lvl, text) => { await page.evaluate(([lvl, text]) => { const r = [...document.querySelectorAll(`.smenu[data-level="${lvl}"] .smenu-item`)].find((e) => e.textContent.includes(text)); r.dispatchEvent(new MouseEvent("mouseenter")); }, [lvl, text]); await sleep(400); };
-        await hover(0, "Divider"); await hover(1, "Horizontal line");
+        await hover(0, "Convert to divider"); await hover(1, "Horizontal line");
         const hl = await page.$$eval('.smenu[data-level="2"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
         check(["Solid line", "Dotted line", "Dashed line", "Dash-dot line"].every((l) => hl.includes(l)), "Horizontal line holds solid, dotted, dashed and dash-dot lines");
         await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("Dashed line")); r.dispatchEvent(new MouseEvent("mouseenter")); }); await sleep(400);
@@ -642,7 +657,7 @@ try {
       {
         const sl = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
         await page.mouse.click(sl.x + sl.width / 2, sl.y + sl.height / 2, { button: "right" }); await sleep(250);
-        await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Insert block")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+        await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
         await sleep(400);
         await shot("10e1c-slice-insert-element");
         const ib = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
@@ -663,7 +678,7 @@ try {
         {
           const sl2 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
           await page.mouse.click(sl2.x + sl2.width / 2, sl2.y + sl2.height / 2, { button: "right" }); await sleep(250);
-          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Insert block")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
           await sleep(400);
         }
         check(ib.includes("Internal number"), "Insert block offers an internal number");
@@ -676,7 +691,22 @@ try {
         {
           const sl3 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
           await page.mouse.click(sl3.x + sl3.width / 2, sl3.y + sl3.height / 2, { button: "right" }); await sleep(250);
-          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Insert block")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
+          await sleep(400);
+        }
+        {
+          const ib2 = await page.$$eval('.smenu[data-level="1"] .smenu-item', (e) => e.map((x) => x.textContent.trim()));
+          check(/Callout block/.test(ib2[1] ?? ""), `Callout block is the second Block option (${ib2.slice(0, 3).join(" | ")})`);
+          await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Callout block")).click()); await sleep(250);
+          await page.keyboard.type("Pop-out: the tide turns twice a day."); await sleep(300);
+          const co = await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => ({ bg: getComputedStyle(e).backgroundColor, mt: parseFloat(getComputedStyle(e).marginTop) })).catch(() => null);
+          await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => e.scrollIntoView({ block: "center" })).catch(() => {}); await sleep(1500);
+          await shot("10e1g-callout-block");
+          check(co && co.bg !== "rgba(0, 0, 0, 0)" && co.mt > 0, `a callout block is grey with space above (${JSON.stringify(co)})`);
+          for (let k = 0; k < 8 && (await page.$("#editor .manuscript > .tblock.tb-callout") || !(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'))); k++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250); }
+          const sl4 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
+          await page.mouse.click(sl4.x + sl4.width / 2, sl4.y + sl4.height / 2, { button: "right" }); await sleep(250);
+          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
           await sleep(400);
         }
         const h0 = (await page.$$("#editor .manuscript > h2")).length;
@@ -754,7 +784,8 @@ try {
       await page.evaluate(() => {
         const ps = document.querySelectorAll("#editor .manuscript > p");
         const a = ps[6], b = ps[7];
-        const r = document.createRange(); r.setStart(a.firstChild, 2); r.setEnd(b.firstChild, 2);
+        const txt = (el) => document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+        const r = document.createRange(); r.setStart(txt(a), 2); r.setEnd(txt(b), 2);
         const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
       });
       await sleep(150);
