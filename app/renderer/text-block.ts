@@ -148,7 +148,7 @@ function setBlockAttrs(editor: Editor, pos: number, patch: Record<string, unknow
 }
 
 /**
- * Ctrl+T. Inside a block: take the block away, keeping its text. Otherwise: the caret's
+ * Ctrl+T. Inside a block: take the block away; its text goes back to plain body paragraphs. Otherwise: the caret's
  * paragraph, or every paragraph the selection touches, becomes one block; a selection
  * inside one paragraph is first split off into a paragraph of its own, in body style.
  * With `each`, every selected paragraph becomes a block of its own.
@@ -158,8 +158,12 @@ export function toggleTextBlock(editor: Editor, each = false) {
   const { $from, $to, from, to, empty } = state.selection;
   const d = tbDepth($from);
   if (d && !each) {
+    // Toggling off returns the text to plain body paragraphs (inline marks stay).
     const pos = $from.before(d), node = $from.node(d);
-    editor.view.dispatch(state.tr.replaceWith(pos, pos + node.nodeSize, node.content));
+    const para = state.schema.nodes.paragraph;
+    const plain: PMNode[] = [];
+    node.forEach((child) => plain.push(para.create({ role: null, align: null, indent: 0, indentRight: 0, textStyle: null }, child.content)));
+    editor.view.dispatch(state.tr.replaceWith(pos, pos + node.nodeSize, plain));
     editor.commands.focus();
     return;
   }

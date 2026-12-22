@@ -517,7 +517,7 @@ try {
     // Ctrl+T again takes the block away.
     await page.mouse.click(tbb.x + 30, tbb.y + 6); await sleep(150);
     await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250);
-    check(!(await page.$("#editor .tblock")), "Ctrl+T inside a text block removes it and keeps the text");
+    check(!(await page.$("#editor .tblock")) && await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[3]; return p && !p.dataset.align && !p.dataset.indent && !p.dataset.ts; }), "Ctrl+T inside a text block removes it and returns its text to body text");
     // Selecting a few words and Ctrl+T splits them into their own paragraph.
     const before = await page.$$eval("#editor .manuscript > *", (els) => els.length);
     await page.evaluate(() => {
