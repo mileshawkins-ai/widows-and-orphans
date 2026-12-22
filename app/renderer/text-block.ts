@@ -14,7 +14,7 @@ import { h, toast } from "./state.js";
 import { alignIcon, indentIcon, popupMenu, SEP, type Item } from "./style-menu.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const LEAD = {
+export const LEAD = {
   cut: ico(`<circle cx="4.5" cy="12" r="2"/><circle cx="11.5" cy="12" r="2"/><path d="M5.9 10.6 11 2.5M10.1 10.6 5 2.5"/>`),
   copy: ico(`<rect x="5.5" y="5.5" width="8" height="8.5" rx="1.2"/><path d="M10.5 5.5V3.2a1.2 1.2 0 0 0-1.2-1.2H3.7a1.2 1.2 0 0 0-1.2 1.2v6.1a1.2 1.2 0 0 0 1.2 1.2h1.8"/>`),
   paste: ico(`<rect x="3" y="3" width="10" height="11.5" rx="1.2"/><path d="M6 3V2h4v1"/><path d="M5.5 7.5h5M5.5 10h3.5"/>`),
@@ -41,7 +41,7 @@ const EYE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke=
 
 const SC_NAME: Record<string, string> = { false: "None", true: "First line", line: "First line", clause: "First clause", words: "First words" };
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified" };
-const SPACES: { v: number; label: string }[] = [
+export const SPACES: { v: number; label: string }[] = [
   { v: 0, label: "None" }, { v: 0.35, label: "Slight break" }, { v: 1, label: "Line break" },
   { v: 1.5, label: "Paragraph break" }, { v: 2.5, label: "Scene break" },
 ];

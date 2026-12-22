@@ -19,7 +19,8 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
-import { ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { makeDraggable, type DragSpec } from "./tool-drag.js";
+import { LEAD, SPACES, ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -770,7 +771,34 @@ function insertFootnote() {
 
 // ------------------------------------------------------------------ toolbar
 
-type Tool = { id: string; title: string; icon: string; run: () => void; active?: () => boolean };
+type Tool = { id: string; title: string; icon: string; run: () => void; active?: () => boolean; drag?: DragSpec };
+
+// Settings chosen with a long press on a toolbar tool; the next click or drag uses them.
+let spacerSize = 0.35;
+let sceneAttrs: { plain: boolean; ornament: string | null } = { plain: false, ornament: null };
+let dragAlign: string | null = null;
+const SPACER_BADGE: Record<string, string> = { "0.35": "s", "1": "1", "1.5": "1\u00BD", "2.5": "2\u00BD" };
+const ICON_SPACER = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12" opacity="0.5"/><path d="M8 4.5v7M6.4 6.1 8 4.5l1.6 1.6M6.4 9.9 8 11.5l1.6-1.6"/></svg>`;
+
+/** Insert a node between blocks, after the block that holds the caret. */
+function insertAfterBlock(json: Record<string, unknown>) {
+  const { $from } = editor.state.selection;
+  const at = $from.depth >= 1 ? $from.after(1) : $from.pos;
+  editor.chain().focus().insertContentAt(at, json).run();
+}
+
+/** The whole text of a block, selected, so a mark tool covers all of it. */
+function selectBlock(from: number, to: number) {
+  editor.chain().focus().setTextSelection({ from: from + 1, to: to - 1 }).run();
+}
+
+function setSpacerBadge() {
+  const b = document.getElementById("tb-spacer");
+  if (!b) return;
+  b.querySelector(".tb-badge")?.remove();
+  b.append(h("span", { class: "tb-badge" }, SPACER_BADGE[String(spacerSize)] ?? String(spacerSize)));
+  b.title = `Spacer, ${SPACES.find((s) => s.v === spacerSize)?.label.toLowerCase() ?? spacerSize + " lines"}: click to add after this paragraph, drag to drop between blocks, hold to change its size`;
+}
 
 /** Indent: in a list, nest the item; otherwise move the paragraph in one step (up to four). */
 function indentBy(delta: 1 | -1) {
@@ -851,19 +879,31 @@ function buildToolbar() {
       run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => textItems(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar); },
       active: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)) },
     "|",
-    { id: "serif", title: "Serif (the book's typeface)", icon: `<span class="tb-ff serif">Ag</span>`, run: () => setFont("serif"), active: () => !editor.isActive("fontSans") && !editor.isActive("fontMono") },
-    { id: "sans", title: "Sans serif", icon: `<span class="tb-ff sans">Ag</span>`, run: () => setFont("sans"), active: () => editor.isActive("fontSans") },
-    { id: "mono", title: "Monospaced", icon: `<span class="tb-ff mono">Ag</span>`, run: () => setFont("mono"), active: () => editor.isActive("fontMono") },
+    ...(["serif", "sans", "mono"] as const).map((f): Tool => ({ id: f, title: `${{ serif: "Serif (the book's typeface)", sans: "Sans serif", mono: "Monospaced" }[f]}: click for the selection, or drag onto a paragraph`,
+      icon: `<span class="tb-ff ${f}">Ag</span>`, run: () => setFont(f), active: f === "serif" ? () => !editor.isActive("fontSans") && !editor.isActive("fontMono") : () => editor.isActive(f === "sans" ? "fontSans" : "fontMono"),
+      drag: { kind: "apply", apply: (a, b) => { selectBlock(a, b); setFont(f); } } })),
     "style", "right",
-    { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign() },
-    { id: "outdent", title: "Decrease indent (Shift+Tab)", icon: ICONS.outdent, run: () => indentBy(-1) },
-    { id: "indent", title: "Increase indent (Tab)", icon: ICONS.indent, run: () => indentBy(1) },
+    { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
+      drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
+        options: () => ([["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Justified"]] as const).map(([a, label]) => ({ label, lead: alignIcon(a), checked: dragAlign === a,
+          run: () => { dragAlign = a; if (!alignIs(a)) applyAlign(a); updateToolbar(); } })) } },
+    { id: "outdent", title: "Decrease indent (Shift+Tab); drag onto a paragraph", icon: ICONS.outdent, run: () => indentBy(-1), drag: { kind: "apply" } },
+    { id: "indent", title: "Increase indent (Tab); drag onto a paragraph", icon: ICONS.indent, run: () => indentBy(1), drag: { kind: "apply" } },
     "|",
-    { id: "bullets", title: "Bulleted list", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList") },
-    { id: "numbers", title: "Numbered list", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList") },
+    { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
+    { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "scene", title: "Scene break", icon: ICONS.scene, run: () => editor.chain().focus().insertContent({ type: "sceneBreak" }).run() },
-    { id: "pagebreak", title: "Page break", icon: ICONS.pageBreak, run: () => editor.chain().focus().insertContent({ type: "pageBreak" }).run() },
+    { id: "divider", title: "Line divider: click to add after this paragraph, or drag it between blocks", icon: LEAD.divider, run: () => insertAfterBlock({ type: "divider" }), drag: { kind: "insert", json: () => ({ type: "divider" }) } },
+    { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: () => insertAfterBlock({ type: "spacer", attrs: { size: spacerSize } }),
+      drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
+        options: () => SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerBadge(); } })) } },
+    { id: "scene", title: "Scene break: click to insert, drag between blocks, hold to choose the ornament", icon: ICONS.scene, run: () => editor.chain().focus().insertContent({ type: "sceneBreak", attrs: sceneAttrs }).run(),
+      drag: { kind: "insert", json: () => ({ type: "sceneBreak", attrs: sceneAttrs }), options: () => [
+        { label: "Blank space", note: "plain", checked: sceneAttrs.plain, run: () => { sceneAttrs = { plain: true, ornament: null }; } },
+        ...([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const).map(([id, label]) => ({
+          label, note: id ? ORNAMENT_GLYPH[id] : "\u2042", checked: !sceneAttrs.plain && sceneAttrs.ornament === id, run: () => { sceneAttrs = { plain: false, ornament: id }; } })),
+      ] } },
+    { id: "pagebreak", title: "Page break: click to insert, or drag between blocks", icon: ICONS.pageBreak, run: () => editor.chain().focus().insertContent({ type: "pageBreak" }).run(), drag: { kind: "insert", json: () => ({ type: "pageBreak" }) } },
     { id: "footnote", title: "Footnote", icon: ICONS.footnote, run: insertFootnote },
     { id: "picture", title: "Picture", icon: ICONS.picture, run: insertPicture },
     { id: "table", title: "Table", icon: ICONS.table, run: tableMenu, active: () => editor.isActive("table") },
@@ -873,6 +913,8 @@ function buildToolbar() {
   const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_TEXT_BLOCK}</span>` });
   tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
   tbBtn.addEventListener("click", () => toggleTextBlock(editor));
+  tbBtn.title = "Text block (Ctrl+T): click to make this paragraph, or the selection, a block; drag onto a paragraph to make it one";
+  makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => toggleTextBlock(editor));
   const centre = h("div", { class: "tb-area tb-centre" }, tbBtn, stylePicker());
   const right = h("div", { class: "tb-area tb-right" });
   tb.append(left, centre, right);
@@ -884,8 +926,10 @@ function buildToolbar() {
     const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: `<span class="tb-i">${g.icon}</span>` });
     b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     b.addEventListener("click", () => g.run());
+    if (g.drag) { makeDraggable(b, () => editor, g.drag, g.run); b.classList.add("tb-drag"); }
     area.append(b);
   }
+  setSpacerBadge();
 }
 
 function updateToolbar() {

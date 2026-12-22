@@ -857,3 +857,16 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .manuscript .ed-spacer .sp-custom[hidden] { display: none; }
 .manuscript .ed-spacer .sp-star { position: absolute; right: -30px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #4c9bff; font: 13px/18px "Segoe UI", system-ui, sans-serif; opacity: 0; cursor: pointer; }
 .manuscript .ed-spacer:hover .sp-star, .manuscript .ed-spacer.ProseMirror-selectednode .sp-star { opacity: 1; }
+
+/* Toolbar tools that drag into the document */
+.toolbar .tb { position: relative; }
+.toolbar .tb-badge { position: absolute; right: 1px; bottom: 1px; font: 600 8.5px/1 system-ui, sans-serif; color: #3b82f6; }
+.toolbar .tb.holding::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid transparent; border-top-color: #3b82f6; border-right-color: #3b82f6; animation: tb-hold 0.55s linear forwards, tb-spin 0.55s linear infinite; pointer-events: none; }
+@keyframes tb-spin { to { transform: rotate(360deg); } }
+@keyframes tb-hold { from { opacity: 0.2; } to { opacity: 1; } }
+body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-select: none; }
+.tool-ghost { position: fixed; z-index: 9999; pointer-events: none; padding: 3px 5px; background: #fff; border: 1px solid #c9d7ee; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.15); color: #3a3f47; opacity: 0.9; }
+.drop-line { position: fixed; z-index: 9998; height: 2px; background: #c4c8ce; border-radius: 1px; pointer-events: none; transition: top 60ms ease-out; }
+.drop-line::before, .drop-line::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #c4c8ce; }
+.drop-line::before { left: -4px; } .drop-line::after { right: -4px; }
+.drop-target { outline: 2px dashed #9cc3f5; outline-offset: 3px; border-radius: 2px; }

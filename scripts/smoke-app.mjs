@@ -650,6 +650,38 @@ try {
       await sleep(250);
       check(merged && (await page.$$("#editor .manuscript > .ed-spacer")).length === 1 && await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "2"), "two selected spacers merge into one of their combined height");
       await page.keyboard.down("Control"); for (let i = 0; i < 5; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      // Toolbar tools drag into the document.
+      const count = (sel) => page.$$eval(sel, (e) => e.length);
+      const dragTo = async (btn, target, midShot) => {
+        const b = await page.$eval(btn, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await page.mouse.move(b.x, b.y); await page.mouse.down();
+        await page.mouse.move(b.x + 20, b.y + 30, { steps: 4 });
+        await page.mouse.move(target.x, target.y, { steps: 8 }); await sleep(120);
+        if (midShot) await shot(midShot);
+        await page.mouse.up(); await sleep(250);
+      };
+      const gapBelow = (n) => page.evaluate((n) => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; const a = ps[n].getBoundingClientRect(), b = ps[n + 1].getBoundingClientRect(); return { x: a.x + a.width / 2, y: (a.bottom + b.top) / 2, okIdx: n }; }, n);
+      const d0 = await count("#editor .manuscript > .ed-divider");
+      await dragTo("#tb-divider", await gapBelow(1), "10f-drag-divider");
+      const dAfter = await page.evaluate(() => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; let n = ps[1].nextElementSibling; while (n && n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; return n && n.classList.contains("ed-divider"); });
+      check((await count("#editor .manuscript > .ed-divider")) === d0 + 1 && dAfter, "a divider dragged from the toolbar drops into the gap under the line");
+      // Long press the spacer tool: the spinner fills, then its sizes open.
+      const sbx = await page.$eval("#tb-spacer", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(250);
+      check(await page.$eval("#tb-spacer", (e) => e.classList.contains("holding")), "holding the spacer tool shows the spinning ring");
+      await shot("10g-hold-spinner");
+      await sleep(500); await page.mouse.up(); await sleep(150);
+      await shot("10h-hold-spacer-sizes");
+      const picked = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Paragraph break")); if (!it) return false; it.click(); return true; });
+      await sleep(150);
+      check(picked && (await page.$eval("#tb-spacer .tb-badge", (e) => e.textContent)) === "1\u00BD", "a long press on the spacer tool picks its size");
+      await dragTo("#tb-spacer", await gapBelow(3), "10i-drag-spacer");
+      check((await count('#editor .manuscript > .ed-spacer[data-size="1.5"]')) === 1, "the spacer dragged in has the size picked");
+      const t0 = await count("#editor .manuscript > .tblock");
+      const p5 = await page.evaluate(() => { const r = document.querySelectorAll("#editor .manuscript > p")[5].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      await dragTo("#tb-textblock", p5, "10j-drag-text-block");
+      check((await count("#editor .manuscript > .tblock")) === t0 + 1, "the text block tool dropped on a paragraph makes it a text block");
+      await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
     }
     // The chapter heading block's asterisk opens the heading styles.
     await page.hover("#ed-head"); await sleep(150);
