@@ -55,6 +55,8 @@ h4.lb-h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; mar
 .lb-divider.lb-w-23 { width: 66.667%; margin-left: auto; margin-right: auto; }
 .lb-divider.lb-w-half { width: 50%; margin-left: auto; margin-right: auto; }
 .lb-slice { height: 0; margin: 0; }
+.lb-inum { text-align: center; margin: 2.4em 0 1.1em; break-after: avoid; page-break-after: avoid; text-indent: 0; }
+.lb-inum span { display: inline-block; min-width: 2.2em; padding: 0.2em 0.6em; border-top: 0.5pt solid currentColor; border-bottom: 0.5pt solid currentColor; font-variant-numeric: lining-nums; letter-spacing: 0.06em; }
 
 blockquote.lb-quote { margin: 0.9em 1.6em; font-size: 0.94em; }
 blockquote.lb-quote p { text-indent: 0; }

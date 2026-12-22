@@ -406,6 +406,16 @@ const SceneBreak = Node.create({
 });
 const ORNAMENT_GLYPH: Record<string, string> = { "diamond-rule": "\u2014\u25C6\u2014", "three-dots": "\u00B7 \u00B7 \u00B7", sprig: "\u2767", "short-rule": "\u2014", asterisks: "* * *", "blank-line": "\u00A0" };
 
+/** An internal number: counted by CSS in the editor, by the renderer in the book. */
+const InternalNumber = Node.create({
+  name: "internalNumber",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML: () => [{ tag: "div.ed-inum" }],
+  renderHTML: () => ["div", { class: "ed-inum", contenteditable: "false", title: "Internal number: numbered automatically within this chapter or part" }, ["span", {}]],
+});
+
 /**
  * A slice between blocks: at first an invisible placeholder (a faint dashed line in the editor,
  * nothing in print). Right-click turns it into a spacer, a break, a divider (line, dotted line,
@@ -621,7 +631,7 @@ export function initEditor() {
         link: { openOnClick: false, autolink: true },
       }),
       BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },

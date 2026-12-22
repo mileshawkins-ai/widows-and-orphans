@@ -71,6 +71,7 @@ export function blockToPm(b: Block): JSONContent {
     case "page-break": return { type: "pageBreak" };
     case "divider": return { type: "divider", attrs: { look: b.look ?? "line", width: b.width ?? "full" } };
     case "spacer": return { type: "spacer", attrs: { size: b.size } };
+    case "internal-number": return { type: "internalNumber" };
     case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
     case "verse": return {
       type: "verse",
@@ -160,6 +161,7 @@ export function pmToBlock(n: JSONContent): Block | null {
     case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : n.attrs?.ornament ? { type: "scene-break", ornament: n.attrs.ornament } : { type: "scene-break" };
     case "pageBreak": return { type: "page-break" };
     case "spacer": return { type: "spacer", size: Number(n.attrs?.size) || 0.35 };
+    case "internalNumber": return { type: "internal-number" };
     case "divider": {
       const w = n.attrs?.width as "full" | "two-thirds" | "half" | undefined;
       return { type: "divider", look: (n.attrs?.look as "slice" | "line" | "dotted" | "dashed" | "dashdot") ?? "line", ...(w && w !== "full" ? { width: w } : {}) };

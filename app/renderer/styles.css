@@ -926,3 +926,11 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 
 /* Ebook first, then the print book (paper colour, one page / spread) */
 #view .ebook-ico { margin-left: 0; margin-right: 6px; }
+
+/* Internal numbers: counted within the chapter, set like the printed number */
+.manuscript { counter-reset: inum; }
+.manuscript .ed-inum { text-align: center; margin: 1.6em 0 0.8em; cursor: default; }
+.manuscript .ed-inum span { display: inline-block; min-width: 2.2em; padding: 0.15em 0.6em; border-top: 1px solid #b9b2a4; border-bottom: 1px solid #b9b2a4; }
+.manuscript .ed-inum span::before { counter-increment: inum; content: counter(inum); }
+.manuscript .ed-inum.ProseMirror-selectednode span { border-color: #4c9bff; color: #2f6fd6; }
+.manuscript .ed-inum + p { text-indent: 0; }

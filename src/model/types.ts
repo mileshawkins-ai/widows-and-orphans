@@ -172,6 +172,7 @@ export type Block =
   | PageBreak
   | Divider
   | Spacer
+  | InternalNumber
   | TextBlock;
 
 /**
@@ -262,6 +263,15 @@ export interface SceneBreak {
 export interface Spacer {
   type: "spacer";
   size: number;
+}
+
+/**
+ * A number inside a chapter or part (1, 2, 3... counted within the section), set like a
+ * small chapter number: centred between short rules, more space above than below. Lets
+ * short chapters run on inside one section instead of each starting a new page.
+ */
+export interface InternalNumber {
+  type: "internal-number";
 }
 
 /**

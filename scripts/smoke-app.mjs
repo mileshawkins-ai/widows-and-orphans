@@ -619,7 +619,7 @@ try {
       await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Divider")); r.dispatchEvent(new MouseEvent("mouseenter")); });
       await sleep(400);
       const divLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
-      check(["Ornament", "Horizontal line", "Dotted line", "Dashed line", "Dash-dot line"].every((l) => divLabels.includes(l)) && !divLabels.includes("Ornamental line"), "Divider holds ornament and horizontal, dotted, dashed and dash-dot lines");
+      check(["Ornament", "Horizontal line"].every((l) => divLabels.includes(l)) && !divLabels.includes("Ornamental line") && !divLabels.includes("Dotted line"), "Divider holds ornament and horizontal line (dotted and dashed are inside it)");
       await shot("10e1b-slice-divider-menu");
       await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Ornament")); r.dispatchEvent(new MouseEvent("mouseenter")); }); await sleep(400);
       await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("template")).click()); await sleep(250);
@@ -630,9 +630,12 @@ try {
         const s0b = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
         await page.mouse.click(s0b.x + s0b.width / 2, s0b.y + s0b.height / 2, { button: "right" }); await sleep(250);
         const hover = async (lvl, text) => { await page.evaluate(([lvl, text]) => { const r = [...document.querySelectorAll(`.smenu[data-level="${lvl}"] .smenu-item`)].find((e) => e.textContent.includes(text)); r.dispatchEvent(new MouseEvent("mouseenter")); }, [lvl, text]); await sleep(400); };
-        await hover(0, "Divider"); await hover(1, "Dashed line");
+        await hover(0, "Divider"); await hover(1, "Horizontal line");
+        const hl = await page.$$eval('.smenu[data-level="2"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
+        check(["Solid line", "Dotted line", "Dashed line", "Dash-dot line"].every((l) => hl.includes(l)), "Horizontal line holds solid, dotted, dashed and dash-dot lines");
+        await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("Dashed line")); r.dispatchEvent(new MouseEvent("mouseenter")); }); await sleep(400);
         await shot("10e1e-dashed-line-widths");
-        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("Half width")).click()); await sleep(250);
+        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="3"] .smenu-item')].find((e) => e.textContent.includes("Half width")).click()); await sleep(250);
         check(await page.$('#editor .manuscript > .ed-divider[data-look="dashed"][data-width="half"]'), "Divider › Dashed line › Half width makes a half-width dashed line");
         await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       }
@@ -660,6 +663,19 @@ try {
         {
           const sl2 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
           await page.mouse.click(sl2.x + sl2.width / 2, sl2.y + sl2.height / 2, { button: "right" }); await sleep(250);
+          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Insert block")); r.dispatchEvent(new MouseEvent("mouseenter")); });
+          await sleep(400);
+        }
+        check(ib.includes("Internal number"), "Insert block offers an internal number");
+        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Internal number")).click()); await sleep(250);
+        const inum = await page.$eval("#editor .manuscript > .ed-inum span", (e) => getComputedStyle(e, "::before").content).catch(() => "");
+        await page.$eval("#editor .manuscript > .ed-inum", (e) => e.scrollIntoView({ block: "center" })); await sleep(150);
+        await shot("10e1f-internal-number");
+        check(inum === "counter(inum)" || /1/.test(inum), `the internal number shows its count (${inum})`);
+        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+        {
+          const sl3 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
+          await page.mouse.click(sl3.x + sl3.width / 2, sl3.y + sl3.height / 2, { button: "right" }); await sleep(250);
           await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Insert block")); r.dispatchEvent(new MouseEvent("mouseenter")); });
           await sleep(400);
         }

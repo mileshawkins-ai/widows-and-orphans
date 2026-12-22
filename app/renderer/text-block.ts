@@ -30,6 +30,7 @@ export const LEAD = {
   element: ico(`<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 5.5v5M5.5 8h5"/>`),
   heading: ico(`<path d="M3 3.5v9M9 3.5v9M3 8h6M11.5 7v5.5"/>`),
   para: ico(`<path d="M2.5 4h11M2.5 7h11M2.5 10h11M2.5 13h7"/>`),
+  inum: ico(`<path d="M4 4.5h8M4 11.5h8" opacity="0.5"/><path d="M7.2 6.3 8.4 5.6v4.8"/>`),
   verse: ico(`<path d="M3 4h8M5 7h8M3 10h7M5 13h6"/>`),
   quote: ico(`<path d="M3 4v8" stroke-width="1.6"/><path d="M6 5h7.5M6 8h7.5M6 11h5"/>`),
   image: ico(`<rect x="2" y="3" width="12" height="10" rx="1.2"/><circle cx="5.5" cy="6.5" r="1.2"/><path d="m2.5 12 3.5-3.5 2.5 2.5 2-2 3 3"/>`),
@@ -650,6 +651,7 @@ function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMe
       { label: "Quotation with attribution", note: "\u2014 name", run: () => put({ type: "blockquote", content: [para(), para("\u2014 ", "attribution")] }) },
     ] },
     { label: "Verse block", lead: LEAD.verse, run: () => put({ type: "verse", content: [{ type: "verseLine" }] }) },
+    { label: "Internal number", note: "1, 2, 3\u2026", lead: LEAD.inum, run: () => put({ type: "internalNumber" }) },
     { label: "Table block", lead: LEAD.table, note: "pick a size", run: () => tableGrid(editor, (rows, cols) => atCaret(() => editor.chain().focus().insertTable({ rows, cols, withHeaderRow: false }).run())) },
     SEP,
     { label: "Picture\u2026", lead: LEAD.image, disabled: !hooks.insertPicture, run: () => atCaret(() => hooks.insertPicture?.()) },
@@ -754,10 +756,11 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
     { label: "Divider", note: "line", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
       { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament"), sub: () =>
         ORN.map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && (n.attrs.ornament ?? "") === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
-      // Each kind of line: a click keeps the current width; the arrow picks full, two thirds or half.
-      ...LINE_LOOKS.map(([lk, label, icon]) => ({ label, lead: on(icon, kind === "divider" && look === lk),
-        run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
-          ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: on(lineIcon(w, lk), kind === "divider" && look === lk && (n.attrs.width ?? "full") === w), run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })),
+      // Horizontal line: solid, dotted, dashed or dash-dot, each in three widths.
+      { label: "Horizontal line", lead: on(LEAD.divider, kind === "divider"), run: () => replace({ type: "divider", attrs: { look: "line", width: "full" } }), sub: () =>
+        LINE_LOOKS.map(([lk, label, icon]) => ({ label: label.replace("Horizontal line", "Solid line"), lead: on(icon, kind === "divider" && look === lk),
+          run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
+            ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: on(lineIcon(w, lk), kind === "divider" && look === lk && (n.attrs.width ?? "full") === w), run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
     ] },
     SEP,
     { label: "Insert block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },

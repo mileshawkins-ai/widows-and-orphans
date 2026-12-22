@@ -108,6 +108,7 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   ctx.trace = undefined; // nested blocks (quotes, lists) are not traced
   const out: string[] = [];
   const push = (html: string, i: number) => html && out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
+  let inum = 0; // internal numbers count up within the section
   let first = true; // first paragraph after a heading or scene break: no indent
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
   blocks.forEach((b, i) => {
@@ -125,6 +126,11 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
       if (lead.type === "paragraph") { first = false; opening = false; }
       const last = b.blocks[b.blocks.length - 1];
       if (last.type === "heading") first = true;
+      return;
+    }
+    if (b.type === "internal-number") {
+      push(`<div class="lb-inum" role="heading" aria-level="3"><span>${++inum}</span></div>`, i);
+      first = true;
       return;
     }
     push(renderBlock(b, ctx), i);
@@ -208,6 +214,8 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
         const k = b.look === "dotted" || b.look === "dashed" || b.look === "dashdot" ? ` lb-${b.look}` : "";
         return `<hr class="lb-divider${k}${w}" />`;
       }
+    case "internal-number":
+      return `<div class="lb-inum"><span>#</span></div>`;
     case "spacer":
       return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":
