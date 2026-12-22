@@ -494,6 +494,7 @@ try {
     await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
     await done; await idle(); await sleep(300);
     check(await (await pf()).evaluate(() => { const l = document.querySelector(".lb-tblock .lb-leadin"); return !!l && l.textContent.length > 3 && !/[,.]/.test(l.textContent); }), "small caps can run to the end of the first clause");
+    await shot("10b2-small-caps-clause");
     // Hide it: gone from the preview, still in the editor.
     done = nextLayout();
     await page.hover("#editor .tblock"); await sleep(150);
