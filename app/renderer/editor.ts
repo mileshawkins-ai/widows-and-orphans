@@ -23,7 +23,7 @@ import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14.2 6.6 9.6"/><path d="M6.6 9.6 13.6 2.4c1 1.7-.4 5.2-4.6 8.6L6.6 9.6Z"/><path d="M1.3 15.2h4" opacity="0.45" stroke-dasharray="1 1"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
 import { setTableLimits, LEAD, SPACES, ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
-import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
+import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -311,11 +311,11 @@ function drawPageTag(first: { page: number; side: string } | undefined) {
   if (!first) return;
   const right = first.side === "right";
   const s = section();
-  const locked = s?.kind === "full-page-image" && !!s.image?.spread;
+  const locked = (s?.kind === "full-page-image" && !!s.image?.spread) || (s?.kind === "part" && s.twoPage !== false);
   tag.disabled = locked;
   tag.className = `page-tag ${right ? "on-right" : "on-left"}`;
   tag.title = locked
-    ? `Starts on a left-hand page (page ${first.page}): a double-page image always does`
+    ? `Starts on a left-hand page (page ${first.page}): ${s?.kind === "part" ? "a two-page part opening" : "a double-page image"} always does`
     : `Starts on ${right ? "a right" : "a left"}-hand page (page ${first.page}). Click to start on ${right ? "a left" : "a right"}-hand page.`;
   tag.setAttribute("aria-label", tag.title);
   const half = (x: number, on: boolean, letter: string) =>
@@ -1007,6 +1007,36 @@ function tableMenu() {
   showPopover($("tb-table"), 220);
 }
 
+/** The typefaces, at the top of the T menu: each "Ag" is drawn in its own face. */
+function fontItems(): Item[] {
+  const names = { serif: "Serif", sans: "Sans serif", mono: "Monospaced" } as const;
+  const on = { serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono") };
+  return (["serif", "sans", "mono"] as const).map((f) => ({ label: names[f], note: f === "serif" ? "the book's typeface" : "", lead: `<span class="tb-ff ${f}">Ag</span>`, checked: on[f](), run: () => setFont(f) }));
+}
+
+/**
+ * One row, as tall as the sidebar's tabs: tools that do not fit at the right-hand end go
+ * into a "more" menu at the end of the row.
+ */
+function fitToolbar() {
+  const tb = $("toolbar");
+  const right = tb.querySelector<HTMLElement>(".tb-right");
+  const more = document.getElementById("tb-more");
+  if (!right || !more) return;
+  const tabs = document.querySelector<HTMLElement>(".sidebar .tabs, .tabs");
+  if (tabs?.offsetHeight) tb.style.height = `${tabs.offsetHeight}px`;
+  const tools = [...right.querySelectorAll<HTMLElement>(":scope > button.tb:not(#tb-more), :scope > .tb-sep")];
+  tools.forEach((t) => (t.hidden = false));
+  more.hidden = true;
+  if (tb.scrollWidth <= tb.clientWidth + 1) return;
+  more.hidden = false;
+  for (let i = tools.length - 1; i >= 0 && tb.scrollWidth > tb.clientWidth + 1; i--) tools[i].hidden = true;
+  // No separator left dangling at the end.
+  for (let i = tools.length - 1; i >= 0 && tools[i].hidden; i--);
+  const vis = tools.filter((t) => !t.hidden);
+  if (vis.length && vis[vis.length - 1].classList.contains("tb-sep")) vis[vis.length - 1].hidden = true;
+}
+
 function buildToolbar() {
   const tb = $("toolbar");
   // Three areas: character formatting on the left, the style menu in the centre,
@@ -1015,13 +1045,9 @@ function buildToolbar() {
     { id: "undo", title: "Undo (Ctrl+Z)", icon: ICONS.undo, run: () => editor.chain().focus().undo().run() },
     { id: "redo", title: "Redo (Ctrl+Y)", icon: ICONS.redo, run: () => editor.chain().focus().redo().run() },
     "|",
-    { id: "text", title: "Text: bold, italic, underline, strikethrough, small caps, superscript, subscript", icon: `<span class="tb-aa">Aa</span><span class="tb-caret">\u25BE</span>`,
-      run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => textItems(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar); },
-      active: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)) },
-    "|",
-    ...(["serif", "sans", "mono"] as const).map((f): Tool => ({ id: f, title: `${{ serif: "Serif (the book's typeface)", sans: "Sans serif", mono: "Monospaced" }[f]}: click for the selection, or drag onto a paragraph`,
-      icon: `<span class="tb-ff ${f}">Ag</span>`, run: () => setFont(f), active: f === "serif" ? () => !editor.isActive("fontSans") && !editor.isActive("fontMono") : () => editor.isActive(f === "sans" ? "fontSans" : "fontMono"),
-      drag: { kind: "apply", apply: (a, b) => { selectBlock(a, b); setFont(f); } } })),
+    { id: "text", title: "Text: typeface (serif, sans serif, monospaced), bold, italic, underline, strikethrough, small caps, superscript, subscript", icon: `<span class="tb-t">T</span><span class="tb-caret">\u25BE</span>`,
+      run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => [...fontItems(), { label: "", sep: true }, ...textItems(editor)], { x: r.left, y: r.bottom + 4 }, updateToolbar); },
+      active: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)) },
     "style", "right",
     { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
       drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
@@ -1074,6 +1100,16 @@ function buildToolbar() {
     if (g.drag) { makeDraggable(b, () => editor, g.drag, g.run); b.classList.add("tb-drag"); }
     area.append(b);
   }
+  const more = h("button", { id: "tb-more", class: "tb", title: "More tools", "aria-label": "More tools", hidden: true, html: `<span class="tb-i"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></span>` });
+  more.addEventListener("mousedown", (e) => e.preventDefault());
+  more.addEventListener("click", () => {
+    const r = more.getBoundingClientRect();
+    const hiddenTools = [...right.querySelectorAll<HTMLButtonElement>(":scope > button.tb[hidden]:not(#tb-more)")];
+    popupMenu(() => hiddenTools.map((b) => ({ label: (b.title.split(/[:;(]/)[0] || b.title).trim(), lead: b.querySelector(".tb-i")?.innerHTML ?? "", run: () => b.click() })), { x: r.right - 220, y: r.bottom + 4 });
+  });
+  right.append(more);
+  new ResizeObserver(() => fitToolbar()).observe(tb);
+  requestAnimationFrame(fitToolbar);
   setSpacerBadge();
 }
 
@@ -1083,8 +1119,8 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
-      serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono"), bullets: () => editor.isActive("bulletList"),
+      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
+bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());

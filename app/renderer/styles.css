@@ -224,9 +224,12 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 
 /* ---------- editor (middle) ---------- */
 .editor-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #f7f5f0; }
-.toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 0 8px; box-sizing: border-box; overflow: hidden; min-height: 0; border-bottom: 1px solid var(--line); background: var(--panel); }
 .toolbar .tb-area { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
-.toolbar .tb-centre { justify-content: center; }
+.toolbar .tb-left, .toolbar .tb-right { flex: none; }
+.toolbar .tb-centre { flex: 1 1 auto; justify-content: center; }
+.toolbar .tb-t { font: 600 15px/1 Georgia, "WAO Garamond", serif; }
+.toolbar .tb[hidden], .toolbar .tb-sep[hidden] { display: none; }
 .toolbar .tb-right { justify-content: flex-end; }
 .style-picker { display: inline-flex; align-items: baseline; gap: 6px; min-width: 150px; max-width: 260px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; font: 15px/1 "WAO Garamond", Georgia, serif; color: #262626; cursor: pointer; }
 .style-picker:hover, .style-picker[aria-expanded="true"] { border-color: var(--accent); }
@@ -457,16 +460,6 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
    centred row above the tools, so neither side wraps awkwardly. */
 .editor-pane { container-type: inline-size; container-name: editor; }
 .toolbar .tb-left, .toolbar .tb-right { flex-wrap: nowrap; }
-@container editor (max-width: 1180px) {
-  .toolbar { grid-template-columns: 1fr auto; grid-template-areas: "centre centre" "left right"; row-gap: 6px; }
-  .toolbar .tb-centre { grid-area: centre; }
-  .toolbar .tb-left { grid-area: left; }
-  .toolbar .tb-right { grid-area: right; }
-}
-@container editor (max-width: 760px) {
-  .toolbar { grid-template-columns: 1fr; grid-template-areas: "centre" "left" "right"; }
-  .toolbar .tb-left, .toolbar .tb-right { flex-wrap: wrap; justify-content: center; }
-}
 .ts-indents { display: flex; gap: 10px; grid-column: 2 / 4; }
 .ts-indents label { display: flex; align-items: center; gap: 5px; color: var(--muted); }
 .ts-sample p { margin: 0; }

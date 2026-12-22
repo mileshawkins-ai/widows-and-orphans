@@ -119,9 +119,11 @@ try {
   await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim().startsWith("Italic")).click());
   await page.keyboard.press("Escape"); await sleep(100);
   check(await page.$("#editor .manuscript em"), "toolbar italic applies");
-  await page.click("#tb-sans");
+  const pickFont = async (name) => { await page.click("#tb-text"); await sleep(200); await page.evaluate((n) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim().startsWith(n)).click(), name); await page.keyboard.press("Escape"); await sleep(100); };
+  check(!(await page.$("#tb-sans")) && (await page.$eval("#tb-text", (e) => e.textContent)).includes("T"), "the typefaces are in the T menu, not on the bar");
+  await pickFont("Sans serif");
   check(await page.$("#editor .manuscript .ff-sans"), "toolbar sans serif applies");
-  await page.click("#tb-mono");
+  await pickFont("Monospaced");
   check(await page.$("#editor .manuscript .ff-mono") && !(await page.$("#editor .manuscript .ff-sans")), "monospaced replaces sans serif");
   await page.click("#tb-align");
   check(await page.$('#editor .manuscript p[data-align="left"]'), "the one alignment button starts with left");
@@ -323,6 +325,8 @@ try {
 
   // Preview: spread, then ebook.
   check(await page.$('#view [data-view="ebook"]') && await page.$('#view [data-view="single"][aria-selected="true"]') && await page.$('#view [data-view="spread"]'), "preview bar has three icons: ebook, one page, spread");
+  check(await (await pframe()).evaluate(() => { const v = document.querySelector(".lb-part-verso"); if (!v) return false; const lp = v.closest(".pagedjs_page"); const rp = lp.nextElementSibling; return lp.classList.contains("pagedjs_left_page") && !lp.querySelector(".pagedjs_page_content")?.textContent.replace("The Coast", "").trim() && rp && rp.classList.contains("pagedjs_right_page") && /The Coast/.test(rp.textContent); }), "a part opens on two pages: a left-hand page facing its title on the right");
+  check(await page.evaluate(() => { const r = [...document.querySelectorAll("#nav .row")].find((x) => /Part 1/.test(x.textContent)); return r && r.querySelectorAll('.start-svg rect[fill="#fff"]').length === 2; }), "a part's start icon shows two white pages");
   check(await page.evaluate(() => { const v = [...document.querySelectorAll("#view [data-view]")].map((b) => b.dataset.view).join(","); return v === "ebook,single,spread"; }), "the icons read ebook, one page, spread");
   // The scrubber: a line for the whole book with a mark per section.
   check((await page.$$("#scrub .scrub-tick")).length >= 4 && (await page.$$("#scrub .scrub-tick.chapter")).length >= 1, "the scrubber marks where chapters and sections begin");

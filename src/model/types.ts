@@ -111,6 +111,8 @@ export interface Section {
   ignoreFlags?: string[];
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
+  /** A part's two-page opening: a left-hand page facing its title page. Missing = on for parts. */
+  twoPage?: boolean;
   /** Copyright page: where its text sits on the page (default bottom). */
   vAlign?: "top" | "middle" | "bottom";
   /**

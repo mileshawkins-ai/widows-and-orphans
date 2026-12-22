@@ -6,7 +6,7 @@
  * settings button for the entry's type, title, numbering, start page and so on.
  */
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
-import { isNumbered, renumber } from "../../src/model/outline.js";
+import { isNumbered, isTwoPage, renumber } from "../../src/model/outline.js";
 import { fixDepths, indent, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
@@ -81,6 +81,9 @@ export function kindIcon(kind: SectionKind): string {
  * dotted outline with a dotted cross where the book has no page (before page 1, after a
  * last entry that is one left-hand page).
  */
+/** The entry settings button: an asterisk. */
+const ASTERISK = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M3.2 5.25l9.6 5.5M12.8 5.25l-9.6 5.5"/></svg>`;
+
 function startIcon(s: Section, index: number): { svg: string; title: string } {
   const at = S.sectionPages[s.id];
   const rule = bookStart(S.book! as never, index);
@@ -92,7 +95,10 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const detail = (x: number) => pageDetail(s.kind, x);
   const realSide = side === "either" ? "right" : side;
   let body: string;
+  const twoPage = isTwoPage(s);
   if (spread) body = frame(L) + detail(L) + frame(R) + detail(R);
+  // A two-page part: both pages are the part's, so both are white; the title is on the right.
+  else if (twoPage) body = frame(L) + frame(R) + detail(R);
   else {
     // The start page is white; the facing page of the theoretical spread is shaded, with a thin, faint outline. Where the book has no
     // page there (before page 1, or after a last entry that is one left-hand page), a dotted
@@ -108,7 +114,7 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const page = at ? ` (page ${at.page})` : "";
   const before = realSide === "right" && at ? (at.page === 1 ? "; no page before it" : at.blankBefore ? "; a blank page faces it" : "; the previous text ends opposite") : "";
   const rulePart = s.start ? " \u2014 set in this entry's settings" : "";
-  const title = spread ? `Double-page spread${page}` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${before}${rulePart}` : `Starts on ${where}${page}${before}${rulePart}`;
+  const title = spread ? `Double-page spread${page}` : twoPage ? `Two-page opening: a left-hand page facing the title${at ? ` (pages ${at.page}\u2013${at.page + 1})` : ""}. Turn it off in this entry's settings.` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${before}${rulePart}` : `Starts on ${where}${page}${before}${rulePart}`;
   // Square: the spread is drawn taller, strokes kept at their width.
   return { svg: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${body}</g></svg>`, title };
 }
@@ -222,7 +228,7 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   h("span", { class: "name", title: sectionName(s) }, sectionName(s)),
   tag ? h("span", { class: "tag" }, tag) : null,
   h("span", { class: "actions" },
-    h("button", { class: "icon-btn gear", title: "Settings", "aria-label": `Settings for ${sectionName(s)}`, html: ICONS.gear, onclick: (e: MouseEvent) => { e.stopPropagation(); entrySettings(s, e.currentTarget as HTMLElement); } }),
+    h("button", { class: "icon-btn gear", title: "Settings", "aria-label": `Settings for ${sectionName(s)}`, html: ASTERISK, onclick: (e: MouseEvent) => { e.stopPropagation(); entrySettings(s, e.currentTarget as HTMLElement); } }),
   ));
   return li;
 }
@@ -463,7 +469,7 @@ function entryMenu(id: string, at: { x: number; y: number }) {
     const idx = book.sections.indexOf(s);
     const withoutOwn = { ...book, sections: book.sections.map((x) => (x === s ? { ...x, start: undefined } : x)) };
     const dflt = bookStart(withoutOwn as never, idx);
-    const spreadLocked = s.kind === "full-page-image" && !!s.image?.spread;
+    const spreadLocked = (s.kind === "full-page-image" && !!s.image?.spread) || isTwoPage(s);
     const numberable = s.kind === "chapter" || s.kind === "part" || s.kind === "volume";
     const parent = parentOf(book.sections, idx);
     const containers = containersFor(s);
@@ -479,6 +485,7 @@ function entryMenu(id: string, at: { x: number; y: number }) {
           ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], icon: v === "either" ? undefined : startIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
         ],
       },
+      s.kind === "part" ? { label: "Two-page opening", note: "left page faces the title", checked: isTwoPage(s), run: () => { const x = sec(); x.twoPage = !isTwoPage(x); done(); }, keepOpen: true } : null,
       { label: "Include in contents", checked: s.inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
       numberable ? { label: "Numbered", checked: s.numbered ?? !!s.label, run: () => { const x = sec(); x.numbered = !(x.numbered ?? !!x.label); done(); }, keepOpen: true } : null,
       {
@@ -549,7 +556,9 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
     h("option", { value: "" }, `Book default (${startName[dflt].toLowerCase()})`),
     ...(["right", "left", "either"] as StartPage[]).map((v) => h("option", { value: v, selected: sec.start === v }, startName[v]))) as HTMLSelectElement;
   start.onchange = () => { sec.start = (start.value || undefined) as StartPage | undefined; done(); };
-  if (sec.kind === "full-page-image" && sec.image?.spread) start.disabled = true;
+  if ((sec.kind === "full-page-image" && sec.image?.spread) || isTwoPage(sec)) start.disabled = true;
+  const twoPage = h("input", { type: "checkbox", checked: isTwoPage(sec) }) as HTMLInputElement;
+  twoPage.onchange = () => { sec.twoPage = twoPage.checked; done(); entrySettings(book.sections.find((x) => x.id === sec.id)!, anchor); };
 
   const curParent = parentOf(book.sections, idx);
   const containers = containersFor(sec);
@@ -570,7 +579,8 @@ function entrySettings(sec: Section, anchor: HTMLElement) {
     numberable ? h("div", { class: "pf-row" }, h("label", { class: "check" }, numbered, " Numbered"), h("label", { class: "check" }, "Number ", label),
       settings().autoNumber ? info("Numbers follow the order of the book. Turn off automatic numbering under Book details to type your own.") : null) : null,
     h("label", { class: "check" }, inToc, " Include in contents"),
-    field("Starts on", start, sec.kind === "full-page-image" && sec.image?.spread ? "A double-page spread always starts on a left-hand page." : undefined),
+    sec.kind === "part" ? h("label", { class: "check" }, twoPage, " Two-page opening", info("A left-hand page faces the part's title page, which sits on the right. Leave it blank, or use it for an image or a quotation.")) : null,
+    field("Starts on", start, sec.kind === "full-page-image" && sec.image?.spread ? "A double-page spread always starts on a left-hand page." : isTwoPage(sec) ? "A two-page opening always starts on a left-hand page." : undefined),
   ];
 
   if (sec.kind === "full-page-image") {

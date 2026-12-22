@@ -109,9 +109,15 @@ export function renumber(sections: Section[]): Section[] {
  * Page a section opens on in print: its own choice, else the book's chapter rule
  * (for chapters), else the convention for its kind.
  */
+/** A part opens on two pages by default: a left-hand page facing its title on the right. */
+export function isTwoPage(s: Section): boolean {
+  return s.kind === "part" && s.twoPage !== false;
+}
+
 export function bookStart(book: Book, index: number): StartPage {
   const s = book.sections[index];
   if (s.kind === "full-page-image" && s.image?.spread) return "left";
+  if (isTwoPage(s)) return "left";
   if (s.start) return s.start;
   const rule = book.settings?.chapterStart;
   if (s.kind !== "chapter" || !rule) return defaultStart(s.kind);

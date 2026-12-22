@@ -14,7 +14,7 @@ import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
-import { bookStart } from "../model/outline.js";
+import { bookStart, isTwoPage } from "../model/outline.js";
 import { TRIM_SIZES, type TrimSize } from "./trims.js";
 
 const require = createRequire(import.meta.url);
@@ -51,7 +51,9 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
     const classes = [sectionClasses(s, bookStart(book, i))];
     if (s.matter !== "front" && firstBody) { classes.push("lb-first-body"); firstBody = false; }
     const runhead = s.matter === "front" ? "" : `<span class="lb-runhead-src">${esc(runningTitle(s, ctx))}</span>`;
-    return `<section id="${s.id}" class="${classes.join(" ")}">${runhead}\n${renderSectionContent(s, ctx)}\n</section>`;
+    // A two-page part: the left-hand page faces the title, which goes on the right.
+    const verso = isTwoPage(s) ? `<div class="lb-part-verso" aria-hidden="true"></div>\n` : "";
+    return `<section id="${s.id}" class="${classes.join(" ")}${verso ? " lb-two-page" : ""}">${runhead}\n${verso}${renderSectionContent(s, ctx)}\n</section>`;
   }).join("\n\n");
 
   const html = `<!DOCTYPE html>
@@ -547,6 +549,7 @@ section.lb-full-page-image.lb-edge { page: edge; }
 section.lb-start-right { break-before: right; }
 section.lb-start-left { break-before: left; }
 section.lb-start-either { break-before: page; }
+.lb-part-verso { break-after: right; height: 1px; margin: 0; }
 section.lb-first-body { counter-reset: page 1; } /* keeps contents page numbers in step with the folios */
 .lb-runhead-src { string-set: chapter content(text); display: block; height: 0; overflow: hidden; font-size: 0; }
 
