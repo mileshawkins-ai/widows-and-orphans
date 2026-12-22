@@ -431,12 +431,14 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .manuscript .pb-z-top::after { content: attr(data-label); right: 8px; top: 3px; }
 /* The section's kind and page are not repeated above its title: a page icon sits beside the sheet instead. */
 .ed-kind { display: none; }
-.page-tag { position: absolute; top: 10px; right: -42px; width: 28px; display: flex; flex-direction: column; gap: 1px; padding: 0; border: 0; background: none; font: 9px/1 "Segoe UI", system-ui, sans-serif; color: #a39b8b; cursor: pointer; z-index: 1; }
+.page-tag { position: absolute; top: 0; right: -42px; width: 28px; display: flex; flex-direction: column; gap: 1px; padding: 0; border: 0; background: none; font: 9px/1 "Segoe UI", system-ui, sans-serif; color: #a39b8b; cursor: pointer; z-index: 1; }
 .page-tag svg { display: block; }
 .page-tag .pg { padding: 0 2px; }
 .page-tag.on-left .pg { text-align: left; }
 .page-tag.on-right .pg { text-align: right; }
 .page-tag:hover svg rect { stroke: #a39b8b; }
+.page-tag:hover .swap { stroke: var(--accent, #a8573f); }
+.page-tag:hover .swap circle { fill: var(--accent, #a8573f); }
 .page-tag:disabled { cursor: default; }
 .page-tag:focus-visible { outline: 2px solid var(--accent, #7a6a4f); outline-offset: 2px; }
 .page-tag[hidden] { display: none; }
