@@ -222,6 +222,17 @@ try {
   check(st1 && st1.thumbs > 10 && st1.on >= 1 && st1.shown !== "none", `page strip shows ${st1?.thumbs} thumbnails with the current page marked`);
   const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelector(".start-ico").getAttribute("title")));
   check(icons.length > 5 && icons.some((t) => /no page before/.test(t)) && icons.some((t) => /blank page faces|previous text ends/.test(t)), "navigator page icons show what faces each opening page");
+  {
+    const pills = () => page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els.map((e) => e.textContent || "-").join(","));
+    const before = await pills();
+    check(before === "1,2,3,4" && !(await page.$("#nav .row.kind-chapter .tag")), `chapter numbers sit in pills before the titles (${before})`);
+    const second = (await page.$$("#nav .row.kind-chapter .num-pill"))[1];
+    await second.click(); await sleep(400);
+    const after = await pills();
+    check(after === "1,-,2,3", `unnumbering a chapter renumbers the ones after it (${after})`);
+    await (await page.$$("#nav .row.kind-chapter .num-pill"))[1].click(); await sleep(400);
+    check(await pills() === "1,2,3,4", "clicking the pill again numbers it again");
+  }
 
   // Navigator: hover shows the arrows; nest a chapter inside a part, then move it.
   const rows = await page.$$("#nav .row.kind-chapter");

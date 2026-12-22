@@ -153,18 +153,18 @@ input.narrow { width: 72px !important; flex: none; }
 .acc-count { margin-left: auto; font-weight: 500; letter-spacing: 0; background: var(--line-soft); border-radius: 999px; padding: 0 7px; font-size: 10.5px; }
 .tree { list-style: none; margin: 0; padding: 0; }
 .tree .empty { color: var(--muted); font-size: 12px; padding: 6px 12px; font-style: italic; }
-.row { --d: 0; display: flex; align-items: center; gap: 4px; padding: 1px 6px 1px calc(8px + var(--d) * 16px); border-radius: 6px; cursor: pointer; position: relative; min-height: 23px; }
+.row { --d: 0; display: flex; align-items: center; gap: 4px; padding: 1px 6px 1px calc(6px + var(--d) * 14px); border-radius: 6px; cursor: pointer; position: relative; min-height: 23px; }
 .row:hover { background: var(--hover); }
 .row.active { background: var(--accent-soft); }
 .row.active .name { color: var(--accent); }
-.row .twist { width: 18px; height: 18px; border: 0; background: none; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; border-radius: 4px; }
+.row .twist { width: 14px; height: 18px; border: 0; background: none; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; border-radius: 4px; }
 .row .twist svg { width: 12px; height: 12px; transition: transform 0.15s; }
 .row .twist.open svg { transform: rotate(90deg); }
 .row .twist:disabled { opacity: 1; cursor: pointer; }
 .row .kind-ico { color: var(--muted); display: inline-grid; flex: none; }
 .row .start-ico { color: #8a8273; display: inline-grid; flex: none; }
 .row .start-ico.overridden, .row.active .start-ico { color: var(--accent); }
-.row .grip { width: 12px; margin-left: -6px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; visibility: hidden; flex: none; touch-action: none; }
+.row .grip { width: 6px; margin-left: -5px; margin-right: -2px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; visibility: hidden; flex: none; touch-action: none; }
 .row:hover .grip, .row:focus-within .grip { visibility: visible; }
 .row .grip:active { cursor: grabbing; }
 .row.dragging { opacity: 0.45; }
@@ -688,3 +688,9 @@ body.zen .editor-pane { grid-column: 1 / -1; }
 .manuscript .ed-field.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 /* The copyright page is set as small, unindented paragraphs, as in print. */
 .editor-scroll[data-kind="copyright"] .manuscript p { text-indent: 0; margin-bottom: 0.7em; font-size: 0.92em; }
+
+/* Chapter number pill in Contents: click to number or unnumber. */
+.row .num-pill { flex: none; min-width: 18px; height: 16px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: 600 10.5px/14px "Segoe UI", system-ui, sans-serif; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; }
+.row .num-pill:hover { border-color: var(--accent); color: var(--accent); }
+.row .num-pill.off { min-width: 14px; width: 14px; padding: 0; border-style: dashed; background: transparent; }
+.row.active .num-pill:not(.off) { border-color: var(--accent); color: var(--accent); }

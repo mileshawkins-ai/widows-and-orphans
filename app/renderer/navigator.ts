@@ -6,6 +6,7 @@
  * settings button for the entry's type, title, numbering, start page and so on.
  */
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
+import { isNumbered, renumber } from "../../src/model/outline.js";
 import { fixDepths, indent, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
@@ -24,6 +25,8 @@ const FRONT_ONLY: SectionKind[] = ["half-title", "title-page", "copyright", "tes
 const BODY_ONLY: SectionKind[] = ["chapter", "part", "volume"];
 const NOT_IN_TOC: SectionKind[] = ["half-title", "title-page", "copyright", "toc", "full-page-image", "testimonials", "dedication", "epigraph"];
 
+/** Chapter, part and volume numbers as the book will print them, by section id. */
+let numbers = new Map<string, string>();
 const groupCollapsed: Record<string, boolean> = JSON.parse(localStorage.getItem("nav-groups") ?? "{}");
 /** Entries whose children are folded away. */
 const folded = new Set<string>();
@@ -121,6 +124,7 @@ export function render() {
   const book = S.book;
   if (!book) return;
   const depths = sectionDepths(book.sections);
+  numbers = new Map((book.settings?.autoNumber !== false ? renumber(book.sections) : book.sections).filter((x) => isNumbered(x) && x.label).map((x) => [x.id, x.label!]));
   root.append(coverGroup());
 
   for (const g of GROUPS) {
@@ -163,7 +167,16 @@ export function render() {
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
   const book = S.book!;
   const kindName = KIND_NAMES[s.kind]?.toLowerCase() ?? "";
-  const tag = s.kind === "chapter" ? (s.label ?? "") : s.kind === "part" || s.kind === "volume" || sectionName(s).toLowerCase() === kindName ? "" : kindName;
+  const tag = s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || sectionName(s).toLowerCase() === kindName ? "" : kindName;
+  // Chapters carry their number in a pill (parts and volumes already show it in their name).
+  const numberable = s.kind === "chapter";
+  const label = numbers.get(s.id);
+  const pill = numberable ? h("button", {
+    class: "num-pill" + (label ? "" : " off"), type: "button",
+    title: label ? `Numbered ${KIND_NAMES[s.kind]?.toLowerCase() ?? ""} ${label}. Click to make it unnumbered; the ones after it renumber.` : "Unnumbered. Click to number it.",
+    "aria-label": label ? `Number ${label}: click to make unnumbered` : "Unnumbered: click to number",
+    onclick: (e: MouseEvent) => { e.stopPropagation(); s.numbered = !isNumbered(s); if (!s.numbered) s.label = undefined; emit("outline"); changed(); },
+  }, label ?? "") : null;
   const ico = startIcon(s, index);
   const act = (title: string, ico: string, fn: () => Section[] | null) =>
     h("button", {
@@ -202,7 +215,7 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   },
   h("span", {
     class: "grip", title: "Drag to move (or Alt+\u2191 / Alt+\u2193)", "aria-hidden": "true",
-    html: `<svg viewBox="0 0 10 16" width="10" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5 5 2.5l3 3M5 2.5v4.5M2 10.5l3 3 3-3M5 13.5V9"/></svg>`,
+    html: `<svg viewBox="0 0 6 16" width="6" height="16" fill="currentColor"><circle cx="1.6" cy="4" r="0.9"/><circle cx="4.4" cy="4" r="0.9"/><circle cx="1.6" cy="8" r="0.9"/><circle cx="4.4" cy="8" r="0.9"/><circle cx="1.6" cy="12" r="0.9"/><circle cx="4.4" cy="12" r="0.9"/></svg>`,
     onpointerdown: (e: PointerEvent) => startDrag(e, s.id),
     onclick: (e: MouseEvent) => e.stopPropagation(),
   }),
@@ -217,6 +230,7 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
     },
   }),
   h("span", { class: "start-ico" + (s.start ? " overridden" : ""), title: ico.title, html: ico.svg }),
+  pill,
   h("span", { class: "name", title: sectionName(s) }, sectionName(s)),
   tag ? h("span", { class: "tag" }, tag) : null,
   h("span", { class: "actions" },
