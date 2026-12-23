@@ -130,6 +130,7 @@ export function sectionName(s: Section): string {
     const base = `${KIND_NAMES[s.kind]}${s.label ? " " + s.label : ""}`;
     return s.title ? `${base}: ${s.title}` : base;
   }
+  if (!s.title && s.kind === "uncategorized" && !s.blocks.some((b) => b.type !== "page-break")) return s.blocks.length ? "Double blank page" : "Blank page";
   return s.title || KIND_NAMES[s.kind] || s.kind;
 }
 

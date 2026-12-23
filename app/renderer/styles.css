@@ -1056,3 +1056,23 @@ body.show-marks .sheet .ed-head.blk, body.show-marks .manuscript > blockquote, b
 #ed-after .cont-sec:first-child { margin-top: 14px; }
 .editor-scroll.continuous .sheet { min-height: 0; }
 .ed-close-x svg { pointer-events: none; }
+
+/* The Add button's drag handle, and Add docked inside the contents */
+.nav-add { position: relative; }
+.nav-add-grip { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); display: inline-flex; padding: 3px 2px; color: #b9b2a4; cursor: grab; border-radius: 3px; }
+.nav-add-grip:hover { color: #4c9bff; background: #eaf3ff; }
+.nav-add.dragging-add { opacity: 0.5; }
+.nav-add-line { position: fixed; z-index: 60; height: 2px; background: #4c9bff; border-radius: 1px; pointer-events: none; box-shadow: 0 0 0 2px rgba(76,155,255,0.18); }
+.nav-add-dock { list-style: none; }
+.nav-add.docked { margin: 4px 8px 6px; padding: 3px 10px; font-size: 12.5px; width: calc(100% - 16px); border-color: #9cc3f5; color: #2f6fd6; }
+.nav-add-home { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; color: #8a8f98; font-size: 13px; line-height: 1; }
+.nav-add-home:hover { background: #e5484d; color: #fff; }
+
+/* Chapter mode: slivers of the previous and next pages, which go there when clicked */
+.sheet.ed-peek { display: block; width: 100%; min-height: 0; height: 22px; padding: 0; margin: 0 auto; cursor: pointer; position: relative; font: 12px "Segoe UI", system-ui, sans-serif; color: #8a8f98; overflow: hidden; }
+.sheet.ed-peek-prev { margin-top: -18px; margin-bottom: 12px; border-top: 0; border-radius: 0 0 4px 4px; box-shadow: 0 2px 3px rgba(0,0,0,0.05); }
+.sheet.ed-peek-next { margin-top: 12px; margin-bottom: -60px; border-bottom: 0; border-radius: 4px 4px 0 0; }
+.sheet.ed-peek[hidden] { display: none; }
+.ed-peek .ed-peek-name { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s; }
+.sheet.ed-peek:hover { border-color: #9cc3f5; background: #f7fbff; }
+.sheet.ed-peek:hover .ed-peek-name { opacity: 1; color: #2f6fd6; }

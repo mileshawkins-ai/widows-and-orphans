@@ -110,6 +110,18 @@ try {
     const startTitle = await page.$eval("#ed-title", (i) => i.value);
     await page.click("#view-marks"); await sleep(150);
     check(await page.evaluate(() => document.body.classList.contains("show-marks")), "the brackets button shows every text block and slice");
+    // Chapter mode: slivers of the previous and next pages go there.
+    {
+      check(!(await page.$eval("#ed-peek-next", (b) => b.hidden)) && (await page.$eval("#ed-peek-next", (b) => b.title)).startsWith("Next: "), "a sliver of the next page shows below the chapter, naming it on hover");
+      const nextName = (await page.$eval("#ed-peek-next", (b) => b.title)).slice(6);
+      await page.$eval("#ed-peek-next", (b) => b.scrollIntoView({ block: "center" })); await sleep(150);
+      await page.hover("#ed-peek-next"); await sleep(250);
+      await shot("1h2-next-page-sliver");
+      await page.click("#ed-peek-next"); await sleep(700);
+      check(!(await page.$eval("#ed-peek-prev", (b) => b.hidden)) && (await page.$eval("#ed-peek-prev", (b) => b.title)).startsWith("Previous: "), `clicking it opens the next part (${nextName}), which has a sliver of the previous page above`);
+      await page.click("#ed-peek-prev"); await sleep(700);
+      check(await page.$eval("#ed-title", (i) => i.value) === startTitle, "the previous-page sliver goes back");
+    }
     await page.click("#view-continuous"); await sleep(600);
     const parts = await page.$$eval(".cont-sec", (p) => p.length);
     await shot("1i-continuous-mode");
@@ -148,7 +160,16 @@ try {
     await page.click("#tb-insert"); await sleep(250);
     const ins = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
     await shot("1f-insert-menu");
-    check(["Ornamental break", "Page break", "Picture\u2026", "Table", "Link\u2026", "Footnote", "Endnote"].every((t) => ins.includes(t)), `the Insert button lists breaks, picture, table, link, footnote and endnote (${ins.join(", ")})`);
+    check(ins[0] === "Text block" && ["Break", "Spacer", "Picture\u2026", "Table", "Link\u2026", "Footnote", "Endnote"].every((t) => ins.includes(t)), `the Insert button lists breaks, spacer, picture, table, link, footnote and endnote (${ins.join(", ")})`);
+    await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(2)'); await sleep(350);
+    const brk = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((x) => x.textContent.trim()));
+    check(["Ornamental break", "Scene break", "Page break", "Horizontal line"].every((t) => brk.includes(t)), `Insert > Break holds the scene, page and ornamental breaks (${brk.join(", ")})`);
+    await page.evaluate(() => { const it = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label")?.textContent.trim() === "Spacer"); it.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); it.dispatchEvent(new MouseEvent("mouseenter")); });
+    const spItem = await page.evaluateHandle(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label")?.textContent.trim() === "Spacer"));
+    await spItem.asElement().hover(); await sleep(350);
+    const sps = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((x) => x.textContent.trim()));
+    await shot("1f2-insert-spacer-sizes");
+    check(["Slight space", "Line space", "Paragraph space", "Scene space"].every((t) => sps.includes(t)), `Insert > Spacer lists the main gap sizes (${sps.join(", ")})`);
     await page.keyboard.press("Escape"); await sleep(150);
     // The navigator's single Add button.
     check(!(await page.$("#nav .acc-head .icon-btn")) && await page.$("#nav-add"), "the navigator has one Add button instead of a + on each group");
@@ -156,7 +177,45 @@ try {
     const adds = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
     await shot("2e-navigator-add-menu");
     check(adds.includes("Chapter") && adds.includes("Dedication") && adds.includes("Acknowledgements"), `Add lists the kinds of page for front matter, body and back matter (${adds.length})`);
+    check(adds.filter((a) => a === "Full-page image").length === 1 && adds.indexOf("Anywhere") > adds.indexOf("Acknowledgements") && ["Blank page", "Double blank page"].every((a) => adds.includes(a)), `Add lists section, full-page image, blank and double blank page once, at the bottom under Anywhere (${adds.slice(-5).join(", ")})`);
     await page.keyboard.press("Escape"); await sleep(150);
+    // Drag Add by its handle to after the first chapter: new chapters go there, one after another.
+    {
+      const rowsBefore = await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.map((x) => x.dataset.id));
+      const firstCh = await page.$eval('#nav .tree[data-matter="body"] .row:not(.sub)', (r) => r.dataset.id);
+      const g = await (await page.$("#nav-add .nav-add-grip")).boundingBox();
+      const tr = await (await page.$(`#nav .row[data-id="${firstCh}"]`)).boundingBox();
+      await page.mouse.move(g.x + 3, g.y + 5); await page.mouse.down();
+      await page.mouse.move(g.x + 40, tr.y + tr.height / 2, { steps: 8 }); await sleep(100);
+      await page.mouse.move(g.x + 40, tr.y + tr.height / 2 + 1, { steps: 2 }); await sleep(100);
+      await shot("2f-add-dragging");
+      await page.mouse.up(); await sleep(300);
+      check(await page.$(".tree .nav-add-dock #nav-add.docked"), "dragging Add by its handle docks it inside the contents");
+      await shot("2g-add-docked");
+      for (let k = 0; k < 2; k++) {
+        await page.click("#nav-add"); await sleep(250);
+        await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.querySelector(".smenu-label")?.textContent.trim() === "Chapter").click()); await sleep(500);
+      }
+      const ids = await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.map((x) => x.dataset.id));
+      const i0 = ids.indexOf(firstCh);
+      const fresh = ids.filter((x) => !rowsBefore.includes(x));
+      const prevOfDock = await page.$eval(".nav-add-dock", (li) => { let p = li.previousElementSibling; while (p && p.classList.contains("sub")) p = p.previousElementSibling; return p?.dataset.id; });
+      const j = ids.indexOf(fresh[0]);
+      check(fresh.length === 2 && ids[j + 1] === fresh[1] && prevOfDock === fresh[1] && j > i0 && j < ids.length - 3, `new chapters go where Add was dropped, one after another, with Add following them (${fresh.length} new, at ${j} after the part at ${i0})`);
+      await shot("2h-add-docked-new-chapters");
+      await page.click("#nav-add .nav-add-home"); await sleep(250);
+      check(!(await page.$(".nav-add-dock")) && await page.$("#nav > #nav-add"), "the docked Add's x puts it back at the bottom");
+      // Remove the two test chapters.
+      for (const id of fresh) {
+        if (!(await page.$(`#nav .row[data-id="${id}"]`))) continue;
+        await page.hover(`#nav .row[data-id="${id}"]`); await sleep(100);
+        await page.click(`#nav .row[data-id="${id}"] .gear`); await sleep(300);
+        await page.evaluate(() => [...document.querySelectorAll("button.danger")].find((b) => /Delete/.test(b.textContent))?.click()); await sleep(300);
+        await page.evaluate(() => [...document.querySelectorAll("button.danger")].find((b) => /Delete/.test(b.textContent))?.click()); await sleep(300);
+        await page.keyboard.press("Escape"); await sleep(150);
+      }
+      check((await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.length)) === rowsBefore.length, `the two test chapters are deleted again (${await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.length)} rows, was ${rowsBefore.length}; left: ${(await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.map((x) => x.dataset.id))).filter((x) => !rowsBefore.includes(x)).join(",")})`);
+    }
     // Chapter numbers along the scrubber jump the preview to their chapter.
     const nums = await page.$$eval("#scrub-nums .scrub-num", (b) => b.map((x) => x.textContent));
     check(nums.length >= 3 && nums[0] === "1", `the scrubber shows chapter numbers (${nums.join(" ")})`);

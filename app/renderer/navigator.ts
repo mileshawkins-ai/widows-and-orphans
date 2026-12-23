@@ -16,9 +16,9 @@ import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
 
 const GROUPS: { matter: Matter; name: string; add: SectionKind[] }[] = [
-  { matter: "front", name: "Front matter", add: ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc", "uncategorized", "full-page-image"] },
-  { matter: "body", name: "Body", add: ["chapter", "part", "volume", "uncategorized", "full-page-image"] },
-  { matter: "back", name: "Back matter", add: ["acknowledgements", "about-author", "also-by", "uncategorized", "full-page-image"] },
+  { matter: "front", name: "Front matter", add: ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc"] },
+  { matter: "body", name: "Body", add: ["chapter", "part", "volume"] },
+  { matter: "back", name: "Back matter", add: ["acknowledgements", "about-author", "also-by"] },
 ];
 
 const FRONT_ONLY: SectionKind[] = ["half-title", "title-page", "copyright", "testimonials", "toc"];
@@ -166,10 +166,75 @@ export function render() {
     }
     root.append(h("div", { class: "acc" + (collapsed ? " collapsed" : ""), "data-matter": g.matter }, head, list));
   }
-  // One Add button for the whole book, below the contents.
-  root.append(h("button", { class: "nav-add", id: "nav-add", type: "button", "aria-haspopup": "menu",
-    onclick: (e: MouseEvent) => addMenu(e.currentTarget as HTMLElement) }, h("span", { class: "nav-add-ico", html: ICONS.plus }), "Add"));
+  // One Add button for the whole book: below the contents, or wherever it was dragged to.
+  const add = addButton();
+  const docked = dock && book.sections.some((x) => x.id === dock!.after) ? root.querySelector(`.tree .row[data-id="${dock.after}"]`) : null;
+  if (dock && (dock.after === null || docked)) {
+    const li = h("li", { class: "nav-add-dock" }, add);
+    if (docked) {
+      // After the anchor's subtree rows.
+      let last: Element = docked;
+      const d = Number((docked as HTMLElement).style.getPropertyValue("--d") || 0);
+      for (let n = docked.nextElementSibling; n && n.classList.contains("row"); n = n.nextElementSibling) {
+        const nd = Number((n as HTMLElement).style.getPropertyValue("--d") || 0);
+        if (n.classList.contains("sub") ? nd > d : nd > d) last = n; else break;
+      }
+      last.after(li);
+    } else root.querySelector(`.tree[data-matter="${dock.matter}"]`)?.prepend(li);
+  } else { dock = null; root.append(add); }
   markActive();
+}
+
+// ------------------------------------------------------------------ the Add button and where it adds
+
+/** Where new pages go: after this section (null: at the start of the group). Unset: the usual place. */
+let dock: { matter: Matter; after: string | null } | null = null;
+
+function addButton() {
+  const grip = h("span", { class: "nav-add-grip", title: "Drag to put Add somewhere else in the contents: new pages then go there", "aria-hidden": "true",
+    html: `<svg viewBox="0 0 6 14" width="6" height="14" aria-hidden="true"><g fill="currentColor"><circle cx="1.5" cy="2" r="1"/><circle cx="4.5" cy="2" r="1"/><circle cx="1.5" cy="5.3" r="1"/><circle cx="4.5" cy="5.3" r="1"/><circle cx="1.5" cy="8.6" r="1"/><circle cx="4.5" cy="8.6" r="1"/><circle cx="1.5" cy="11.9" r="1"/><circle cx="4.5" cy="11.9" r="1"/></g></svg>` });
+  const b = h("button", { class: "nav-add" + (dock ? " docked" : ""), id: "nav-add", type: "button", "aria-haspopup": "menu",
+    title: dock ? "Add a page here" : "Add a page",
+    onclick: (e: MouseEvent) => { if ((e.target as HTMLElement).closest(".nav-add-grip, .nav-add-home")) return; addMenu(e.currentTarget as HTMLElement); } },
+    grip, h("span", { class: "nav-add-ico", html: ICONS.plus }), "Add",
+    dock ? h("span", { class: "nav-add-home", role: "button", title: "Put Add back at the bottom", onclick: (e: MouseEvent) => { e.stopPropagation(); dock = null; render(); } }, "\u00d7") : "");
+  grip.addEventListener("pointerdown", (e) => startAddDrag(e, b));
+  return b;
+}
+
+function startAddDrag(e: PointerEvent, btn: HTMLElement) {
+  e.preventDefault(); e.stopPropagation();
+  const root = $("nav");
+  const line = h("div", { class: "nav-add-line" });
+  document.body.append(line);
+  btn.classList.add("dragging-add");
+  let target: { matter: Matter; after: string | null } | null | "bottom" = null;
+  const move = (ev: PointerEvent) => {
+    const rows = [...root.querySelectorAll<HTMLElement>(".tree .row:not(.sub), .acc-head")];
+    let best: HTMLElement | null = null;
+    for (const r of rows) { const b = r.getBoundingClientRect(); if (ev.clientY >= b.top - 4) best = r; }
+    const lastTree = [...root.querySelectorAll<HTMLElement>(".acc")].pop();
+    if (lastTree && ev.clientY > lastTree.getBoundingClientRect().bottom + 4) best = null;
+    if (!best) { target = "bottom"; const b = (lastTree ?? root).getBoundingClientRect(); place(b.bottom + 2, b.left + 12, b.width - 24); return; }
+    const b = best.getBoundingClientRect();
+    if (best.classList.contains("acc-head")) {
+      const matter = best.parentElement!.dataset.matter as Matter;
+      target = { matter, after: null };
+    } else {
+      const id = best.dataset.id!;
+      const sec = S.book!.sections.find((x) => x.id === id);
+      target = sec ? { matter: sec.matter, after: id } : null;
+    }
+    place(b.bottom, b.left + 12, b.width - 24);
+  };
+  const place = (y: number, x: number, w: number) => Object.assign(line.style, { top: `${y - 1}px`, left: `${x}px`, width: `${w}px` });
+  const up = () => {
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+    line.remove(); btn.classList.remove("dragging-add");
+    if (target === "bottom") dock = null; else if (target) dock = target;
+    render();
+  };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
 }
 
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
@@ -376,19 +441,37 @@ function addMenu(anchor: HTMLElement) {
     items.push({ label: g.name, disabled: true, css: "font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#8a8f98" });
     for (const k of g.add) items.push({ label: KIND_NAMES[k] ?? k, lead: kindIcon(k), run: () => addSection(g.matter, k) });
   });
+  // Pages that can go anywhere: in the group where Add sits, or the open section's group.
+  const here = (): Matter => dock?.matter ?? S.book?.sections.find((x) => x.id === S.current)?.matter ?? "body";
+  items.push(SEP, { label: "Anywhere", disabled: true, css: "font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#8a8f98" },
+    { label: KIND_NAMES["uncategorized"] ?? "Section", lead: kindIcon("uncategorized"), run: () => addSection(here(), "uncategorized") },
+    { label: KIND_NAMES["full-page-image"] ?? "Full-page image", lead: kindIcon("full-page-image"), run: () => addSection(here(), "full-page-image") },
+    { label: "Blank page", note: "the next page", lead: kindIcon("uncategorized"), run: () => addSection(here(), "uncategorized", "blank") },
+    { label: "Double blank page", note: "a blank spread", lead: kindIcon("uncategorized"), run: () => addSection(here(), "uncategorized", "blank2") });
   popupMenu(() => items, { x: r.left, y: r.top - 8 });
   // Open upwards from the button when there is room.
   const m = document.querySelector<HTMLElement>(".smenu[data-level='0']");
   if (m && r.top - m.offsetHeight - 6 > 8) m.style.top = `${r.top - m.offsetHeight - 6}px`;
 }
 
-export function addSection(matter: Matter, kind: SectionKind) {
+export function addSection(matter: Matter, kind: SectionKind, blank?: "blank" | "blank2") {
   const book = S.book!;
   const secs = fixDepths(book.sections);
   const cur = secs.findIndex((s) => s.id === S.current);
   let at: number;
   let depth = 0;
-  if (cur >= 0 && secs[cur].matter === matter) {
+  const anchor = dock && dock.matter === matter ? (dock.after === null ? -2 : secs.findIndex((x) => x.id === dock!.after)) : -1;
+  if (anchor === -2) {
+    // Dragged to the top of the group.
+    at = secs.findIndex((x) => x.matter === matter);
+    if (at < 0) at = matter === "front" ? 0 : matter === "body" ? secs.filter((x) => x.matter === "front").length : secs.length;
+  } else if (anchor >= 0) {
+    const [, end] = subtreeRange(secs, anchor);
+    const sel = secs[anchor];
+    at = end;
+    if (kind === "chapter" || kind === "uncategorized" || kind === "full-page-image") depth = sel.kind === "part" || sel.kind === "volume" ? sel.depth! + 1 : sel.depth!;
+    else if (kind === "part") depth = sel.kind === "volume" ? 1 : sel.kind === "part" ? sel.depth! : Math.max(0, sel.depth! - 1);
+  } else if (cur >= 0 && secs[cur].matter === matter) {
     const [, end] = subtreeRange(secs, cur);
     const sel = secs[cur];
     at = end;
@@ -404,8 +487,11 @@ export function addSection(matter: Matter, kind: SectionKind) {
     inToc: !NOT_IN_TOC.includes(kind), blocks: [],
   };
   if (kind === "full-page-image") s.image = { assetId: "", alt: "", bleed: false, spread: false };
+  if (blank) { s.title = undefined; s.inToc = false; s.start = blank === "blank2" ? "left" : "either"; s.blocks = blank === "blank2" ? [{ type: "page-break" } as Section["blocks"][number]] : []; }
   secs.splice(at, 0, s);
   book.sections = secs;
+  // The next page added here follows this one.
+  if (dock && dock.matter === matter) dock = { matter, after: s.id };
   emit("outline");
   emit("select", s.id);
   changed();

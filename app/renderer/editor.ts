@@ -21,9 +21,9 @@ import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectio
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
-const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14.2 6.6 9.6"/><path d="M6.6 9.6 13.6 2.4c1 1.7-.4 5.2-4.6 8.6L6.6 9.6Z"/><path d="M1.3 15.2h4" opacity="0.45" stroke-dasharray="1 1"/></svg>`;
+const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { setTableLimits, LEAD, SPACES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -266,7 +266,7 @@ export function placeTicks() {
  * each page break.
  */
 function drawPageSides() {
-  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet:not(.ed-peek)");
   if (!sheet) return;
   let layer = sheet.querySelector<HTMLElement>(".page-sides");
   if (!layer) { layer = h("div", { class: "page-sides", "aria-hidden": "true" }); sheet.prepend(layer); }
@@ -299,7 +299,7 @@ function drawPageSides() {
  * right start, and the icon itself stays put.
  */
 function drawPageTag(first: { page: number; side: string } | undefined) {
-  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet:not(.ed-peek)");
   if (!sheet) return;
   let tag = sheet.querySelector<HTMLButtonElement>(".page-tag");
   if (!tag) {
@@ -847,7 +847,23 @@ export function setContinuous(on: boolean) {
   // Keep the chapter being edited where it was on screen.
   sc.scrollTop += $("editor").getBoundingClientRect().top - keep;
 }
+/** Chapter mode: a sliver of the previous and next sections' pages, as buttons that go there. */
+function renderPeeks() {
+  const secs = S.book?.sections ?? [];
+  const i = secs.findIndex((x) => x.id === S.current);
+  for (const [id, other, dir] of [["ed-peek-prev", secs[i - 1], "Previous"], ["ed-peek-next", secs[i + 1], "Next"]] as const) {
+    const b = $(id) as HTMLButtonElement;
+    b.hidden = continuous || i < 0 || !other;
+    if (b.hidden || !other) continue;
+    const name = sectionName(other);
+    b.title = `${dir}: ${name}`;
+    b.setAttribute("aria-label", `Go to the ${dir.toLowerCase()} part: ${name}`);
+    b.querySelector(".ed-peek-name")!.textContent = `${dir === "Previous" ? "\u2191" : "\u2193"} ${name}`;
+    b.onclick = () => emit("select", other.id);
+  }
+}
 function renderContinuous() {
+  renderPeeks();
   const before = $("ed-before"), after = $("ed-after");
   before.replaceChildren(); after.replaceChildren();
   $("editor-scroll").classList.toggle("continuous", continuous);
@@ -1002,12 +1018,19 @@ function insertMenu() {
   const ORN = ([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const);
   const put = (json: Record<string, unknown>) => insertAfterBlock(json);
   popupMenu(() => [
-    { label: "Ornamental break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
-      ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:12px;color:#4c9bff">${id ? ORNAMENT_GLYPH[id] : "***"}</span>`, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
-    { label: "Scene break", note: "blank space", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: true, ornament: null } }) },
-    { label: "Page break", lead: ICONS.pageBreak, run: () => put({ type: "pageBreak" }) },
-    { label: "Spacer", lead: ICON_SPACER, run: () => put({ type: "spacer", attrs: { size: spacerSize } }) },
-    { label: "Horizontal line", lead: ICONS.divider, run: () => put({ type: "divider", attrs: { look: "line", width: "full" } }) },
+    { label: "Text block", lead: ICON_TEXT_BLOCK, run: () => insertBlockItems(editor)[0].run?.(), sub: () => insertBlockItems(editor) },
+    { label: "Break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () => [
+      { label: "Ornamental break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
+        ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:12px;color:#4c9bff">${id ? ORNAMENT_GLYPH[id] : "***"}</span>`, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
+      { label: "Scene break", note: "blank space", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: true, ornament: null } }) },
+      { label: "Page break", lead: ICONS.pageBreak, run: () => put({ type: "pageBreak" }) },
+      { label: "Horizontal line", lead: ICONS.divider, run: () => put({ type: "divider", attrs: { look: "line", width: "full" } }) },
+    ] },
+    { label: "Spacer", lead: ICON_SPACER, run: () => put({ type: "spacer", attrs: { size: spacerSize } }), sub: () => [
+      ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, run: () => put({ type: "spacer", attrs: { size: sp.v } }) })),
+      { label: "", sep: true },
+      { label: "Custom\u2026", lead: ICON_SPACER, run: () => { customSpacer(); } },
+    ] },
     { label: "", sep: true },
     { label: "Picture\u2026", lead: ICONS.picture, run: insertPicture },
     { label: "Table", lead: ICONS.table, run: tableMenu },
@@ -1088,7 +1111,7 @@ let spacerSize = 0.35;
 let sceneAttrs: { plain: boolean; ornament: string | null } = { plain: false, ornament: null };
 let dragAlign: string | null = null;
 const SPACER_BADGE: Record<string, string> = { "0.35": "s", "1": "1", "1.5": "1\u00BD", "2.5": "2\u00BD" };
-const ICON_SPACER = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12" opacity="0.5"/><path d="M8 4.5v7M6.4 6.1 8 4.5l1.6 1.6M6.4 9.9 8 11.5l1.6-1.6"/></svg>`;
+const ICON_SPACER = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12" opacity="0.5"/><path d="M8 4.5v7M6.4 6.1 8 4.5l1.6 1.6M6.4 9.9 8 11.5l1.6-1.6" stroke="#4c9bff"/></svg>`;
 
 /** Insert a node between blocks, after the block that holds the caret. */
 function insertAfterBlock(json: Record<string, unknown>) {

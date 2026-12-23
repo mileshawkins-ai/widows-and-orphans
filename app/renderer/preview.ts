@@ -515,7 +515,7 @@ function flashEditorBlock(block: number) {
     let pos = 0;
     for (let i = 0; i < block; i++) pos += ed.state.doc.child(i).nodeSize;
     const el = ed.view.nodeDOM(pos) as HTMLElement | null;
-    const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+    const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet:not(.ed-peek)");
     if (!el?.getBoundingClientRect || !sheet) return;
     // An overlay, so redrawing the paragraph (page markers, caret) can't cut the flash short.
     const r = el.getBoundingClientRect(), sr = sheet.getBoundingClientRect();

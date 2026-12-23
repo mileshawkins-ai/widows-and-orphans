@@ -340,7 +340,7 @@ export const TextBlockNode = Node.create({
 const SIZE_ICON = (gap: number) => { const t = 8 - gap / 2 - 1, u = 8 + gap / 2 + 1; return `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="${ACTION}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 ${t}H3V${u}H13"/></svg>`; };
 /** No space: the two lines touch. */
 const SIZE_NONE = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h10M3 9.5h10" opacity="0.55"/></svg>`;
-const SPACER_SIZES: { v: number; label: string; icon: string }[] = [
+export const SPACER_SIZES: { v: number; label: string; icon: string }[] = [
   { v: 0.35, label: "Slight space", icon: SIZE_ICON(1) }, { v: 1, label: "Line space", icon: SIZE_ICON(4) },
   { v: 1.5, label: "Paragraph space", icon: SIZE_ICON(7) }, { v: 2.5, label: "Scene space", icon: SIZE_ICON(10) },
 ];
@@ -581,6 +581,16 @@ export function textItems(editor: Editor): Item[] {
 
 /** The text block types; picking one keeps the block's other settings. A callout gets a spacer above and below. */
 /** The block types for the toolbar's [*] button: they make the selection a block of that type. */
+/** Insert > Text block: a new, empty block of each type after the caret's block. */
+export function insertBlockItems(editor: Editor): Item[] {
+  return BLOCK_TYPES.map((t, i) => ({ label: t.name, note: t.note, lead: t.icon, run: () => {
+    const { $from } = editor.state.selection;
+    const at = $from.depth >= 1 ? $from.after(1) : editor.state.doc.content.size;
+    editor.chain().focus().insertContentAt(at, { type: "paragraph" }).setTextSelection(at + 1).run();
+    toggleTextBlock(editor);
+    if (t.id !== "body") typeItems(editor, refSelection(editor))[i].run?.();
+  } }));
+}
 export function blockTypeItems(editor: Editor): Item[] {
   return typeItems(editor, refSelection(editor));
 }
