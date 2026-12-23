@@ -1058,11 +1058,7 @@ function insertMenu() {
       { label: "Page break", lead: ICONS.pageBreak, run: () => put({ type: "pageBreak" }) },
       { label: "Horizontal line", lead: ICONS.divider, run: () => put({ type: "divider", attrs: { look: "line", width: "full" } }) },
     ] },
-    { label: "Spacer", lead: ICON_SPACER, run: () => put({ type: "spacer", attrs: { size: spacerSize } }), sub: () => [
-      ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, run: () => put({ type: "spacer", attrs: { size: sp.v } }) })),
-      { label: "", sep: true },
-      { label: "Custom\u2026", lead: ICON_SPACER, run: () => { customSpacer(); } },
-    ] },
+    { label: "Spacer", lead: ICON_SPACER, sub: spacerItems },
     { label: "", sep: true },
     { label: "Picture\u2026", lead: ICONS.picture, run: insertPicture },
     { label: "Table", lead: ICONS.table, run: tableMenu },
@@ -1070,7 +1066,7 @@ function insertMenu() {
     { label: "", sep: true },
     { label: "Footnote", lead: ICONS.footnote, run: () => insertFootnote() },
     { label: "Endnote", lead: ICONS.endnote, run: () => insertFootnote(true) },
-  ], { x: r.left, y: r.bottom + 4 }, updateToolbar);
+  ], { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
 }
 
 /**
@@ -1143,7 +1139,6 @@ type Tool = { id: string; title: string; icon: string; run: () => void; active?:
 let spacerSize = 0.35;
 let sceneAttrs: { plain: boolean; ornament: string | null } = { plain: false, ornament: null };
 let dragAlign: string | null = null;
-const SPACER_BADGE: Record<string, string> = { "0.35": "s", "1": "1", "1.5": "1\u00BD", "2.5": "2\u00BD" };
 const ICON_SPACER = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12" opacity="0.5"/><path d="M8 4.5v7M6.4 6.1 8 4.5l1.6 1.6M6.4 9.9 8 11.5l1.6-1.6" stroke="#4c9bff"/></svg>`;
 
 /** Insert a node between blocks, after the block that holds the caret. */
@@ -1158,29 +1153,102 @@ function selectBlock(from: number, to: number) {
   editor.chain().focus().setTextSelection({ from: from + 1, to: to - 1 }).run();
 }
 
-/** Custom spacer height: a small box under the spacer tool, in lines. */
-function customSpacer() {
-  document.querySelector(".sp-custom")?.remove();
-  const r = $("tb-spacer").getBoundingClientRect();
+/** The block holding the caret (a whole text block, when inside one), and its edges in the document. */
+function caretEdges() {
+  const { $from, from } = editor.state.selection;
+  const at = $from.depth >= 1 ? $from.before(1) : from;
+  const node = editor.state.doc.nodeAt(at);
+  return node ? { node, above: at, below: at + node.nodeSize } : null;
+}
+
+/** A line across the page where a new spacer will go: above or below the caret's block. */
+function spacerLine(side: "above" | "below" | null) {
+  document.querySelector(".spacer-line")?.remove();
+  const e = side && caretEdges();
+  const dom = e && editor.view.nodeDOM(e.above);
+  if (!e || !(dom instanceof HTMLElement)) return;
+  const pane = $("editor-scroll"), view = pane.getBoundingClientRect();
+  const y = () => {
+    // Midway between the block and its neighbour.
+    const r = dom.getBoundingClientRect();
+    const near = side === "above" ? dom.previousElementSibling : dom.nextElementSibling;
+    const n = near?.getBoundingClientRect();
+    return side === "above" ? (n ? (n.bottom + r.top) / 2 : r.top - 4) : n ? (r.bottom + n.top) / 2 : r.bottom + 4;
+  };
+  // Scroll only if that spot is out of sight.
+  if (y() < view.top + 20) pane.scrollTop += y() - view.top - 80;
+  else if (y() > view.bottom - 20) pane.scrollTop += y() - view.bottom + 80;
+  const s = $("editor").getBoundingClientRect();
+  document.body.append(h("div", { class: "drop-line spacer-line", "data-side": side, style: `left:${s.left}px;width:${s.width}px;top:${y() - 1}px` }));
+}
+
+const SIDE_ICON = (side: "above" | "below") => {
+  const flip = side === "below" ? ' transform="matrix(1 0 0 -1 0 16)"' : "";
+  return `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g${flip}><path d="M3 9h10M3 11.5h10M3 14h6" opacity="0.55"/><path d="M2 5.5h12M8 1v2.6M6.7 2.4 8 3.7l1.3-1.3" stroke="#4c9bff"/></g></svg>`;
+};
+
+/** Adding a spacer: first above or below the caret's block, then its size. The line follows the choice. */
+function spacerItems(): Item[] {
+  const name = caretEdges()?.node.type.name;
+  const what = name === "paragraph" ? "paragraph" : name === "heading" ? "subheading" : "block";
+  const add = (side: "above" | "below", size: number) => {
+    const e = caretEdges();
+    if (!e) return;
+    // The caret stays where it is in the text.
+    editor.view.dispatch(editor.state.tr.insert(e[side], editor.schema.nodes.spacer.create({ size })));
+    editor.view.focus();
+  };
+  return (["above", "below"] as const).map((side): Item => {
+    const hover = () => spacerLine(side);
+    return {
+      label: `${side === "above" ? "Above" : "Below"} this ${what}`, lead: SIDE_ICON(side), hover,
+      sub: () => [
+        ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, hover, run: () => add(side, sp.v) })),
+        { label: "", sep: true },
+        { label: "Custom\u2026", lead: ICON_SPACER, hover, run: () => { setTimeout(() => { spacerLine(side); customSpacer((v) => add(side, v)); }, 0); } },
+      ],
+    };
+  });
+}
+
+function spacerMenu() {
+  const b = document.getElementById("tb-spacer")!.getBoundingClientRect();
+  const r = b.width ? b : document.getElementById("tb-insert")!.getBoundingClientRect();
+  popupMenu(spacerItems, { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
+}
+
+/** Custom spacer height: a small box under the spacer tool, in lines. With `use`, the height goes there (Enter) instead of being kept for the tool. */
+function customSpacer(use?: (size: number) => void) {
+  document.querySelector(".tb-custom-size")?.remove();
+  const tool = $("tb-spacer").getBoundingClientRect();
+  const r = tool.width ? tool : $("tb-insert").getBoundingClientRect();
   const input = h("input", { type: "number", min: "0.05", max: "40", step: "0.05", value: String(spacerSize), "aria-label": "Spacer height in lines" }) as HTMLInputElement;
   const box = h("div", { class: "tb-custom-size", style: `left:${r.left - 40}px;top:${r.bottom + 4}px` }, h("span", {}, "Height"), input, h("span", {}, "lines"));
+  let closed = false; // removing the box also blurs it
   const done = (ok: boolean) => {
+    if (closed) return;
+    closed = true;
     const v = Math.round(Number(input.value) * 100) / 100;
-    if (ok && v > 0 && v <= 40) { spacerSize = v; setSpacerBadge(); }
     box.remove();
+    if (use) spacerLine(null);
+    if (!ok || !(v > 0 && v <= 40)) { if (use) editor.view.focus(); return; }
+    if (use) use(v);
+    else { spacerSize = v; setSpacerTip(); }
   };
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
-  input.addEventListener("blur", () => done(true));
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault(); // the editor has the focus next, and must not get this key
+    done(e.key === "Enter");
+  });
+  input.addEventListener("blur", () => done(!use)); // clicking away adds nothing
   document.body.append(box);
   input.focus(); input.select();
 }
 
-function setSpacerBadge() {
+function setSpacerTip() {
   const b = document.getElementById("tb-spacer");
   if (!b) return;
-  b.querySelector(".tb-badge")?.remove();
-  b.append(h("span", { class: "tb-badge" }, SPACER_BADGE[String(spacerSize)] ?? String(spacerSize)));
-  b.title = `Spacer, ${SPACES.find((s) => s.v === spacerSize)?.label.toLowerCase() ?? spacerSize + " lines"}: click to add after this paragraph, drag to drop between blocks, hold to change its size`;
+  b.title = `Spacer, ${SPACES.find((s) => s.v === spacerSize)?.label.toLowerCase() ?? spacerSize + " lines"}: click to add above or below this paragraph, drag to drop between blocks, hold to change the size it drops`;
 }
 
 /** Indent: in a list, nest the item; otherwise move the paragraph in one step (up to four). */
@@ -1308,12 +1376,12 @@ function buildToolbar() {
     { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
     { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: () => insertAfterBlock({ type: "spacer", attrs: { size: spacerSize } }),
+    { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: spacerMenu,
       drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
         options: () => [
-          ...SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerBadge(); } })),
+          ...SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerTip(); } })),
           { label: "", sep: true },
-          { label: "Custom\u2026", note: SPACES.some((sp) => sp.v === spacerSize) ? "" : `${spacerSize} lines`, checked: !SPACES.some((sp) => sp.v === spacerSize), run: customSpacer },
+          { label: "Custom\u2026", note: SPACES.some((sp) => sp.v === spacerSize) ? "" : `${spacerSize} lines`, checked: !SPACES.some((sp) => sp.v === spacerSize), run: () => customSpacer() },
         ] } },
     "|",
     { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.plus}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
@@ -1370,7 +1438,7 @@ function buildToolbar() {
   right.append(more);
   new ResizeObserver(() => fitToolbar()).observe(tb);
   requestAnimationFrame(fitToolbar);
-  setSpacerBadge();
+  setSpacerTip();
 }
 
 function updateToolbar() {

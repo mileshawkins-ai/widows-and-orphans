@@ -176,6 +176,49 @@ try {
   const gap = await page.evaluate(() => { const c = document.getElementById("editor-scroll"); return Math.round(c.getBoundingClientRect().top + c.clientHeight - document.getElementById("ed-peek-next").getBoundingClientRect().bottom); });
   check(Math.abs(gap) <= 1 && await page.$eval("#ed-peek-next", (b) => b.title === "Chapter 2: Aldwick" && !b.textContent), `the next page's sliver sits on the bottom edge, its name only a tooltip (gap ${gap})`);
 
+  // The spacer tool: above or below first, with a line in the page, then the size.
+  {
+    const caret = (k, sel = "#editor .manuscript > p") => page.evaluate(([s, i]) => { const el = document.querySelectorAll(s)[i]; el.scrollIntoView({ block: "center" }); const g = document.createRange(); g.setStart(el.firstChild, 3); g.collapse(true); const x = getSelection(); x.removeAllRanges(); x.addRange(g); el.closest(".manuscript").focus(); }, [sel, k]);
+    const spacers = () => page.$$eval("#editor .manuscript > .ed-spacer", (l) => l.map((x) => x.dataset.size + (x.nextElementSibling?.dataset.t ?? "") + "|" + (x.previousElementSibling?.textContent ?? "").slice(0, 12) + "|" + (x.nextElementSibling?.textContent ?? "").slice(0, 12)));
+    await caret(4); await sleep(200);
+    const [prev, self, next] = await page.evaluate(() => { const e = document.querySelectorAll("#editor .manuscript > p")[4]; return [e.previousElementSibling, e, e.nextElementSibling].map((x) => { const r = x.getBoundingClientRect(); return { t: r.top, b: r.bottom, s: x.textContent.slice(0, 12) }; }); });
+    const line = () => page.evaluate(() => { const l = document.querySelector(".spacer-line"); return l ? { side: l.dataset.side, y: l.getBoundingClientRect().top } : null; });
+    await page.click("#tb-spacer"); await sleep(250);
+    const first = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
+    check(first.join() === "Above this paragraph,Below this paragraph" && (await spacers()).length === 0, `the spacer tool first asks above or below (${first.join(", ")})`);
+    await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(2)'); await sleep(350);
+    const lb = await line();
+    check(lb?.side === "below" && lb.y >= self.b - 3 && lb.y <= next.t + 3, "pointing at Below draws a line under the paragraph");
+    await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(1)'); await sleep(350);
+    const la = await line();
+    check(la?.side === "above" && la.y >= prev.b - 3 && la.y <= self.t + 3, "pointing at Above draws it over the paragraph");
+    await page.hover('.smenu[data-level="1"] .smenu-item:nth-child(3)'); await sleep(200);
+    check((await line())?.side === "above", "the line stays while the size is picked");
+    await shot("9-spacer-above-or-below");
+    await page.click('.smenu[data-level="1"] .smenu-item:nth-child(3)'); await sleep(300);
+    let sp = await spacers();
+    check(sp.length === 1 && sp[0] === `1.5|${prev.s}|${self.s}` && !(await line()), `the spacer goes above the paragraph and the line disappears (${sp})`);
+    await page.keyboard.type("Q"); await sleep(150);
+    check((await page.$$eval("#editor .manuscript > p", (l) => l[4].textContent)).startsWith(self.s.slice(0, 3) + "Q"), "the caret stays in the paragraph");
+    await page.keyboard.press("Backspace");
+    const custom = async () => { await page.click("#tb-spacer"); await sleep(250); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(2)'); await sleep(350); await item("Custom\u2026"); };
+    await custom();
+    check((await line())?.side === "below", "Custom keeps the line while the height is typed");
+    await page.keyboard.press("Escape"); await sleep(200);
+    check((await spacers()).length === 1 && !(await line()), "Esc adds nothing");
+    await custom(); await page.keyboard.type("3.25"); await page.keyboard.press("Enter"); await sleep(250);
+    sp = await spacers();
+    check(sp.length === 2 && sp[1] === `3.25|${self.s}|${next.s}`, `a custom height goes below the paragraph (${sp})`);
+    await page.click("#tb-spacer"); await sleep(250); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(1)'); await sleep(250); await page.keyboard.press("Escape"); await sleep(150);
+    check(!(await line()), "closing the menu takes the line away");
+    // Inside a text block the spacer goes outside the whole block.
+    await caret(8); await sleep(150); await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(300);
+    await page.click("#tb-spacer"); await sleep(250);
+    const inBlock = await page.$$eval(".smenu .smenu-label", (l) => l[0].textContent.trim());
+    await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(1)'); await sleep(350); await page.click('.smenu[data-level="1"] .smenu-item:nth-child(1)'); await sleep(250);
+    check(inBlock === "Above this block" && !!(await page.$("#editor .manuscript > .ed-spacer + .tblock")), "inside a text block, the spacer goes above the whole block");
+  }
+
   // Dotted line between stacked text blocks.
   await openNav(chapters[1].title);
   for (const i of [3, 4]) { await page.evaluate((k) => { const el = document.querySelectorAll("#editor .manuscript > *")[k]; const g = document.createRange(); g.selectNodeContents(el); g.collapse(true); const x = getSelection(); x.removeAllRanges(); x.addRange(g); el.closest(".manuscript").focus(); }, i); await sleep(150); await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250); }

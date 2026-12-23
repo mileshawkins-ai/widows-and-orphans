@@ -167,9 +167,12 @@ try {
     await page.evaluate(() => { const it = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label")?.textContent.trim() === "Spacer"); it.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); it.dispatchEvent(new MouseEvent("mouseenter")); });
     const spItem = await page.evaluateHandle(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label")?.textContent.trim() === "Spacer"));
     await spItem.asElement().hover(); await sleep(350);
-    const sps = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((x) => x.textContent.trim()));
+    const sides = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((x) => x.textContent.trim()));
+    check(/^Above this /.test(sides[0]) && /^Below this /.test(sides[1]) && sides.length === 2, `Insert > Spacer first asks above or below (${sides.join(", ")})`);
+    await page.hover('.smenu[data-level="1"] .smenu-item:nth-child(2)'); await sleep(350);
+    const sps = await page.$$eval('.smenu[data-level="2"] .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     await shot("1f2-insert-spacer-sizes");
-    check(["Slight space", "Line space", "Paragraph space", "Scene space"].every((t) => sps.includes(t)), `Insert > Spacer lists the main gap sizes (${sps.join(", ")})`);
+    check(["Slight space", "Line space", "Paragraph space", "Scene space"].every((t) => sps.includes(t)), `Insert > Spacer > Below lists the main gap sizes (${sps.join(", ")})`);
     await page.keyboard.press("Escape"); await sleep(150);
     // The navigator's single Add button.
     check(!(await page.$("#nav .acc-head .icon-btn")) && await page.$("#nav-add"), "the navigator has one Add button instead of a + on each group");
@@ -1021,7 +1024,7 @@ try {
       await shot("10h-hold-spacer-sizes");
       const picked = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Paragraph break")); if (!it) return false; it.click(); return true; });
       await sleep(150);
-      check(picked && (await page.$eval("#tb-spacer .tb-badge", (e) => e.textContent)) === "1\u00BD", "a long press on the spacer tool picks its size");
+      check(picked && (await page.$eval("#tb-spacer", (e) => e.title)).includes("paragraph break") && !(await page.$("#tb-spacer .tb-badge")), "a long press on the spacer tool picks its size");
       await dragTo("#tb-spacer", await gapBelow(3), "10i-drag-spacer");
       // Custom size from the same menu: type a height in lines.
       await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(750); await page.mouse.up(); await sleep(150);
@@ -1029,7 +1032,7 @@ try {
       await sleep(150);
       await shot("10i2-custom-spacer");
       await page.keyboard.type("3.25"); await page.keyboard.press("Enter"); await sleep(150);
-      check((await page.$eval("#tb-spacer .tb-badge", (e) => e.textContent)) === "3.25", "Custom… in the spacer tool's menu sets an exact height");
+      check((await page.$eval("#tb-spacer", (e) => e.title)).includes("3.25 lines"), "Custom… in the spacer tool's menu sets an exact height");
       check((await count('#editor .manuscript > .ed-spacer[data-size="1.5"]')) === 1, "the spacer dragged in has the size picked");
       const t0 = await count("#editor .manuscript > .tblock");
       const p5 = await page.evaluate(() => { const r = document.querySelectorAll("#editor .manuscript > p")[5].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });

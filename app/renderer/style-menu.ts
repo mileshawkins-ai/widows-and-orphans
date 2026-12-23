@@ -383,6 +383,8 @@ export interface Item {
   lead?: string;
   /** A two-way switch drawn in the row, e.g. [icon] Ragged | Justified [icon]. */
   segs?: { label: string; icon: string; on: boolean; run: () => void }[];
+  /** Called when the pointer reaches the item, e.g. to show in the page where something will go. */
+  hover?: () => void;
   /** Shown greyed out; does nothing. */
   disabled?: boolean;
   sep?: boolean;
@@ -475,7 +477,7 @@ function menuItems(): Item[] {
 
 let openTimer = 0;
 /** The open menu: how to build its items (rebuilt after a toggle) and where it sits. */
-let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void } | null = null;
+let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void; onLeaveItem?: () => void } | null = null;
 
 export function closeMenu() {
   document.querySelectorAll(".smenu").forEach((m) => m.remove());
@@ -495,10 +497,10 @@ function keys(e: KeyboardEvent) {
 }
 
 /** Open a menu (with hover submenus) at a point: the style menu, or a right-click menu. */
-export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void) {
+export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void, onLeaveItem?: () => void) {
   (window as unknown as { __lastMenuAt?: { x: number; y: number } }).__lastMenuAt = at;
   closeMenu();
-  active = { build, at, onClose };
+  active = { build, at, onClose, onLeaveItem };
   renderMenu(build(), 0, at);
   document.addEventListener("mousedown", outside, true);
   document.addEventListener("keydown", keys, true);
@@ -548,6 +550,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     row.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     if (it.disabled) row.classList.add("disabled");
     row.addEventListener("mouseenter", () => {
+      if (it.hover) it.hover(); else active?.onLeaveItem?.();
       clearTimeout(openTimer);
       menu.querySelectorAll(".smenu-item.open").forEach((x) => x.classList.remove("open"));
       if (it.sub) {
