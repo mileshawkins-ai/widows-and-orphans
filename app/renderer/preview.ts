@@ -4,6 +4,7 @@
  * typing, in a hidden frame, and swapped in when ready so the page never flickers.
  */
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
+import { roman } from "../../src/themes/templates.js";
 import type { Block, Inline } from "../../src/model/types.js";
 import { isNumbered, renumber } from "../../src/model/outline.js";
 import { popupMenu } from "./style-menu.js";
@@ -416,10 +417,10 @@ function onMessage(e: MessageEvent) {
     $("pg-total").textContent = `/${d.total}`;
     $("pg-label").dataset.info = `${$("pg-word").textContent} ${shown}/${d.total}`;
     S.pageTotal = d.total;
+    shownPages = d.shown;
     drawScrub();
     $("pg-side").textContent = d.view === "spread" ? "Spread" : side;
     $("pg-side").dataset.side = d.view === "spread" ? "spread" : d.side;
-    shownPages = d.shown;
     const starts = chapterStarts();
     ($("pg-prev-ch") as HTMLButtonElement).disabled = !starts.some((p) => p < d.shown[0]);
     ($("pg-next-ch") as HTMLButtonElement).disabled = !starts.some((p) => p > d.shown[d.shown.length - 1]);
@@ -535,9 +536,14 @@ function flashEditorBlock(block: number) {
 function scrubMarks() {
   const secs = S.book?.sections ?? [];
   const nums = S.book?.settings?.autoNumber !== false ? renumber(secs) : secs;
-  return secs.map((x, i) => ({ id: x.id, page: S.sectionPages[x.id]?.page, chapter: x.kind === "chapter", name: sectionName(x),
-    num: x.kind === "chapter" && isNumbered(nums[i]) ? nums[i].label ?? "" : "" }))
-    .filter((m): m is { id: string; page: number; chapter: boolean; name: string; num: string } => !!m.page);
+  let parts = 0;
+  return secs.map((x, i) => {
+    const label = isNumbered(nums[i]) ? nums[i].label ?? "" : "";
+    const part = x.kind === "part";
+    // Parts read I, II, III, whatever way the book itself writes them.
+    if (part && label) parts = Number(label) || parts + 1;
+    return { id: x.id, page: S.sectionPages[x.id]?.page, kind: x.kind, name: sectionName(x), num: !label ? "" : part ? roman(parts) : x.kind === "chapter" ? label : "" };
+  }).filter((m): m is typeof m & { page: number } => !!m.page);
 }
 
 function drawScrub() {
@@ -547,32 +553,35 @@ function drawScrub() {
   const at = (p: number) => (total > 1 ? ((p - 1) / (total - 1)) * 100 : 0);
   ticks.replaceChildren(...scrubMarks().map((m) => {
     const t = document.createElement("span");
-    t.className = "scrub-tick" + (m.chapter ? " chapter" : "");
+    t.className = "scrub-tick" + (m.kind === "chapter" || m.kind === "part" ? ` ${m.kind}` : "");
     t.style.left = `${at(m.page)}%`;
     t.dataset.page = String(m.page);
     t.title = `${m.name} \u2014 page ${m.page}`;
     return t;
   }));
-  // Chapter numbers under the line, each a quick jump to its chapter (crowded ones are left out).
-  const nums = $("scrub-nums");
-  const w = nums.getBoundingClientRect().width || 300;
-  let lastX = -Infinity;
-  const out: HTMLElement[] = [];
-  for (const m of scrubMarks()) {
-    if (!m.num) continue;
-    const x = (at(m.page) / 100) * w;
-    if (x - lastX < 16) continue;
-    lastX = x;
-    out.push(h("button", { type: "button", class: "scrub-num", style: `left:${at(m.page)}%`, title: `${m.name} \u2014 page ${m.page}`,
-      onclick: () => post({ type: "wao-go", page: m.page }) }, m.num));
-  }
-  nums.replaceChildren(...out);
+  // Part numbers above the line and chapter numbers below it, each a quick jump (crowded ones are left out).
+  const row = (id: string, kind: string) => {
+    const el = $(id);
+    const w = $("scrub-ticks").getBoundingClientRect().width || 300;
+    let lastX = -Infinity;
+    const out: HTMLElement[] = [];
+    for (const m of scrubMarks()) {
+      if (m.kind !== kind || !m.num) continue;
+      const x = (at(m.page) / 100) * w;
+      if (x - lastX < Math.max(16, m.num.length * 7)) continue;
+      lastX = x;
+      out.push(h("button", { type: "button", class: "scrub-num" + (kind === "part" ? " roman" : ""), style: `left:${at(m.page)}%`, title: `${m.name} \u2014 page ${m.page}`,
+        onclick: () => post({ type: "wao-go", page: m.page }) }, m.num));
+    }
+    el.replaceChildren(...out);
+    el.hidden = !out.length;
+  };
+  row("scrub-parts", "part");
+  row("scrub-nums", "chapter");
   const shown = shownPages.length ? shownPages : [page];
   const th = $("scrub-thumb");
   th.style.left = `${at(shown[0])}%`;
-  // The thumb says which side the page is on: L or R; a spread shows both.
-  th.textContent = shown.length > 1 ? "L R" : shown[0] % 2 ? "R" : "L";
-  th.title = shown.length > 1 ? "A two-page spread" : shown[0] % 2 ? "Right-hand page" : "Left-hand page";
+  // A spread's thumb covers both its pages.
   th.style.width = shown.length > 1 && total > 1 ? `${(1 / (total - 1)) * 100}%` : "";
 }
 
@@ -593,7 +602,7 @@ function initScrub() {
   const label = (p: number, x: number) => {
     const marks = scrubMarks().filter((m) => m.page <= p);
     const sec = marks[marks.length - 1];
-    tip.textContent = `${p} ${p % 2 ? "R" : "L"}${sec ? ` \u00B7 ${sec.name}` : ""}`;
+    tip.textContent = `${p}${sec ? ` \u00B7 ${sec.name}` : ""}`;
     tip.hidden = false;
     const r = track.getBoundingClientRect();
     tip.style.left = `${Math.max(0, Math.min(r.width - 10, x - r.left))}px`;

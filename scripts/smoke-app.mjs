@@ -48,7 +48,15 @@ try {
   check(/\d words/.test(await page.$eval("#sb-book", (e) => e.textContent)) && /\d words/.test(await page.$eval("#sb-section", (e) => e.textContent)), "status bar shows book and section word counts");
   check(await page.$("#editor-scroll .page-tag:not([hidden]) svg"), "a left/right page icon sits beside the editor sheet");
   check(await page.$eval("#editor-scroll .page-tag svg", (e) => e.querySelectorAll('rect[fill="#fff"]').length === 1 && e.querySelectorAll('rect.target[stroke-dasharray]').length === 1), "the editor's start icon has a white start page and a dotted other page");
-  check(await page.$("#editor-scroll .page-tag svg path.swap"), "an arrow in the shaded page shows the start can be switched there");
+  {
+    const seen = () => page.$eval("#editor-scroll .page-tag .swap", (e) => getComputedStyle(e).opacity);
+    await page.mouse.move(5, 5); await sleep(250);
+    const rest = await seen();
+    await shot("1b-page-side-icon");
+    await page.hover("#editor-scroll .page-tag"); await sleep(250);
+    check(rest === "0" && await seen() === "1", "the blue arrow for switching the start page appears only on hover");
+    await shot("1c-page-side-icon-hover");
+  }
   {
     const tag = () => page.$eval("#editor-scroll .page-tag", (e) => { const r = e.getBoundingClientRect(); return { cls: e.className, x: Math.round(r.x), y: Math.round(r.y) }; });
     const before = await tag();
@@ -75,7 +83,7 @@ try {
     check(await page.$("#editor-scroll .flash-box"), "clicking text in the preview flashes it in the editor");
   }
   const pframe = async () => { for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await Promise.race([fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false), sleep(3000).then(() => false)])) return fr; };
-  check(!(await (await pframe()).$("#wao-side")) && /^[LR]$/.test(await page.$eval("#scrub-thumb", (e) => e.textContent)), "the page's side shows on the scrubber thumb, not beside the page");
+  check(!(await (await pframe()).$("#wao-side")) && (await page.$eval("#scrub-thumb", (e) => e.textContent + e.title)) === "", "the scrubber's position marker is plain, without L or R");
   await page.click('#view [data-view="single"]', { button: "right" }); await sleep(200);
   await (await page.evaluateHandle(() => [...document.querySelectorAll(".smenu .smenu-item")].find((r) => r.textContent.includes("Cream")))).click(); await sleep(300);
   check(await (await pframe()).evaluate(() => getComputedStyle(document.querySelector(".pagedjs_page.wao-on")).backgroundColor) === "rgb(247, 240, 222)", "cream paper tints the preview page");
@@ -222,7 +230,16 @@ try {
     // Chapter numbers along the scrubber jump the preview to their chapter.
     const nums = await page.$$eval("#scrub-nums .scrub-num", (b) => b.map((x) => x.textContent));
     check(nums.length >= 3 && nums[0] === "1", `the scrubber shows chapter numbers (${nums.join(" ")})`);
+    const parts = await page.$$eval("#scrub-parts .scrub-num", (b) => b.map((x) => ({ t: x.textContent, y: x.getBoundingClientRect().bottom, p: Number(x.title.match(/page (\d+)/)[1]) })));
+    const [trackTop, trackBottom, numTop] = await page.evaluate(() => [document.querySelector(".scrub-track").getBoundingClientRect().top, document.querySelector(".scrub-track").getBoundingClientRect().bottom, document.querySelector("#scrub-nums .scrub-num").getBoundingClientRect().top]);
+    check(parts.map((x) => x.t).join() === "I,II" && parts.every((x) => x.y <= trackTop) && numTop >= trackBottom, `part numbers run above the line as Roman numerals, chapters below (${parts.map((x) => x.t)})`);
     if (nums.length >= 3) {
+      await page.evaluate(() => document.querySelectorAll("#scrub-parts .scrub-num")[1].click()); await sleep(600);
+      const at2 = await page.$eval("#pg-input", (e) => e.value);
+      const off = await page.evaluate(() => { const c = (e) => { const r = e.getBoundingClientRect(); return r.x + r.width / 2; }; return Math.abs(c(document.querySelector("#scrub-thumb")) - c(document.querySelectorAll("#scrub-parts .scrub-num")[1])); });
+      check(off < 2, `the position marker moves to the page shown (${off.toFixed(1)} px off)`);
+      check(at2.split(/[-\u2013 ]/).includes(String(parts[1].p)), `clicking II turns the preview to Part 2 (${parts[1].p}, showing ${at2})`);
+      await shot("3c0-scrubber-part-two");
       await page.evaluate(() => document.querySelectorAll("#scrub-nums .scrub-num")[2].click()); await sleep(600);
       const want = await page.$$eval("#scrub-nums .scrub-num", (b) => b[2].title.match(/page (\d+)/)[1]);
       await shot("3c-scrubber-chapter-numbers");

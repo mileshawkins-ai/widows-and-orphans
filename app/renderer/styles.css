@@ -438,6 +438,8 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .page-tag.on-right .pg { text-align: right; }
 .page-tag:hover svg { color: var(--accent, #a8573f); }
 
+.page-tag .swap { opacity: 0; transition: opacity 100ms; }
+.page-tag:hover .swap, .page-tag:focus-visible .swap { opacity: 1; }
 .page-tag:disabled { cursor: default; }
 .page-tag:focus-visible { outline: 2px solid var(--accent, #7a6a4f); outline-offset: 2px; }
 .page-tag[hidden] { display: none; }
@@ -972,8 +974,9 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 .scrub-track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px; background: #ddd6c9; }
 .scrub-ticks { position: absolute; inset: 0; pointer-events: none; }
 .scrub-tick { position: absolute; top: 3px; width: 1px; height: 8px; background: #b9b2a4; transform: translateX(-0.5px); }
+.scrub-tick.part { top: 0; height: 9px; width: 2px; background: #6f5a4e; transform: translateX(-1px); }
 .scrub-tick.chapter { top: 1px; height: 12px; width: 2px; background: #a8573f; opacity: 0.75; transform: translateX(-1px); }
-.scrub-thumb { position: absolute; top: 0; height: 14px; min-width: 14px; margin-left: -7px; border-radius: 7px; color: #fff; font: 600 9px/14px "Segoe UI", system-ui, sans-serif; text-align: center; box-sizing: border-box; padding: 0 2px; white-space: nowrap; background: #3b82f6; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0,0,0,.25); pointer-events: none; transition: left 80ms ease-out; }
+.scrub-thumb { position: absolute; top: 0; height: 14px; min-width: 14px; margin-left: -7px; border-radius: 7px; box-sizing: border-box; background: #3b82f6; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0,0,0,.25); pointer-events: none; transition: left 80ms ease-out; }
 .scrub-track.dragging .scrub-thumb { transition: none; }
 .scrub-tip { position: absolute; bottom: 100%; transform: translateX(-50%); margin-left: 12px; padding: 2px 6px; border-radius: 4px; background: #1f2430; color: #fff; font: 11px "Segoe UI", system-ui, sans-serif; white-space: nowrap; pointer-events: none; z-index: 5; }
 
@@ -993,8 +996,11 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .nav-add-ico { display: inline-flex; color: #3b82f6; }
 .nav-add-ico svg { width: 14px; height: 14px; }
 .scrub-nums { position: relative; height: 15px; margin-top: 1px; }
+.scrub-nums[hidden] { display: none; }
+.scrub-parts { margin: 0 0 1px; }
 .scrub-num { position: absolute; top: 0; transform: translateX(-50%); min-width: 14px; height: 15px; padding: 0 3px; border: none; border-radius: 4px; background: transparent; color: #8a6a5e; font: 600 10px/15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
-.scrub-num:hover { background: #a8573f; color: #fff; }
+.scrub-num.roman { color: #6f5a4e; font: 600 12px/15px "EB Garamond", Georgia, serif; letter-spacing: 0.04em; }
+.scrub-num:hover, .scrub-num.roman:hover { background: #a8573f; color: #fff; }
 
 /* Floating toolbar: options that open on hover */
 .bubble .bb-group { position: relative; display: inline-flex; }
