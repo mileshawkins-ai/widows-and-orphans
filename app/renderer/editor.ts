@@ -128,7 +128,7 @@ const PageMarkers = Extension.create({
 // ------------------------------------------------------------------ widow and orphan warnings
 
 const flagKey = new PluginKey<DecorationSet>("layoutFlags");
-/** Coloured text on words the print layout leaves alone on a line (a widow, orphan or runt: a very short last line). */
+/** A thin grey underline on words the print layout leaves alone on a line (a widow, orphan or runt: a very short last line). */
 const LayoutFlags = Extension.create({
   name: "layoutFlags",
   addProseMirrorPlugins() {

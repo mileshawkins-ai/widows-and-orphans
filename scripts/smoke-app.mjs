@@ -866,15 +866,15 @@ try {
       check((await count("#editor .manuscript > .tblock")) === t0 + 1, "the text block tool dropped on a paragraph makes it a text block");
       await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; });
-      // Widows, orphans and runts are coloured; a click shows them in the preview; right-click ignores one.
+      // Widows, orphans and runts get a thin grey underline; a click shows them in the preview; right-click ignores one.
       let nf = 0;
       for (let i = 0; i < 40 && !nf; i++) { await sleep(300); nf = await count("#editor .wo-flag"); }
       console.log(`layout flags in this chapter: ${nf}`, await page.$$eval("#editor .wo-flag", (e) => e.map((x) => x.textContent).join(" | ")), await page.evaluate(() => JSON.stringify((window.__waoFlags ?? "none").slice?.(0, 4) ?? "none") + " of " + (window.__waoFlags?.length ?? "?")));
       if (nf) {
         await page.$eval("#editor .wo-flag", (e) => e.scrollIntoView({ block: "center" })); await sleep(200);
         const fb = await page.$eval("#editor .wo-flag", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + Math.min(8, r.width / 2), y: r.y + r.height / 2 }; });
-        await shot("10k0-widow-orphan-colour");
-        check(await page.$eval("#editor .wo-flag", (e) => { const cs = getComputedStyle(e); return !/wavy/.test(cs.textDecorationStyle + cs.textDecoration) && cs.color !== getComputedStyle(e.closest("p, .manuscript")).color; }), "flagged words are coloured, not underlined");
+        await shot("10k0-widow-orphan-underline");
+        check(await page.$eval("#editor .wo-flag", (e) => { const cs = getComputedStyle(e); return cs.textDecorationLine === "underline" && cs.textDecorationStyle === "solid" && cs.color === getComputedStyle(e.parentElement).color; }), "flagged words get a thin grey underline in the text's own colour");
         await page.mouse.click(fb.x, fb.y); await sleep(450);
         let ring = false;
         for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await Promise.race([fr.evaluate(() => !!document.querySelector(".wao-on .wao-ring")).catch(() => false), sleep(3000).then(() => false)])) ring = true;

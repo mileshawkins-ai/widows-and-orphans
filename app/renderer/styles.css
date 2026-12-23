@@ -871,12 +871,9 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .drop-line::before { left: -4px; } .drop-line::after { right: -4px; }
 .drop-target { outline: 2px dashed #9cc3f5; outline-offset: 3px; border-radius: 2px; }
 
-/* Widow and orphan warnings: the words are coloured (editor only, never in print) */
-.wo-flag { cursor: pointer; border-radius: 2px; transition: background 120ms; }
-.wo-widow, .wo-orphan { color: #c0610f; }
-.wo-short { color: #3d68b8; }
-.wo-widow:hover, .wo-orphan:hover { background: rgba(217, 130, 43, 0.12); }
-.wo-short:hover { background: rgba(61, 104, 184, 0.1); }
+/* Widow, orphan and runt warnings: a subtle 1px grey underline (editor only, never in print) */
+.wo-flag { cursor: pointer; text-decoration: underline solid #b9bcc2; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-skip-ink: none; border-radius: 2px; transition: background 120ms; }
+.wo-flag:hover { background: rgba(120, 125, 135, 0.08); text-decoration-color: #8d9199; }
 
 /* An information box in a menu (e.g. what a widow is): read, not clicked */
 .smenu-info { margin: 4px 6px 6px; padding: 7px 10px 8px; border-radius: 6px; border-left: 3px solid #8aa4d6; background: #f1f4fa; cursor: default; max-width: 260px; }
