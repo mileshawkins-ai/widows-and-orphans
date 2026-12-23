@@ -111,6 +111,8 @@ export interface Section {
   inToc: boolean;
   /** Widow and orphan warnings the author chose to ignore ("kind:text"). */
   ignoreFlags?: string[];
+  /** Pages of this section printed without their page number, counted from 0 at its first page. They still count. */
+  hiddenFolios?: number[];
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
   /** A part's two-page opening: a left-hand page facing its title page. Missing = on for parts. */

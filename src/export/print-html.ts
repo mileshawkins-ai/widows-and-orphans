@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { PDFDocument } from "pdf-lib";
-import type { Book } from "../model/types.js";
+import type { Book, Section } from "../model/types.js";
 import { esc, type RenderContext } from "../render/html.js";
 import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
@@ -36,6 +36,9 @@ export interface PrintHtmlOptions {
    */
   sharedDir?: string;
 }
+
+/** Tells AFTER_LAYOUT which of the section's pages print without a number. */
+const noFolio = (s: Section) => (s.hiddenFolios?.length ? ` data-no-folio="${s.hiddenFolios.join(" ")}"` : "");
 
 /** Write the paged HTML for `input` into opts.dir; returns the path of book.html. */
 export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promise<string> {
@@ -65,7 +68,7 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
     const runhead = s.matter === "front" ? "" : `<span class="lb-runhead-src">${esc(runningTitle(s, ctx))}</span>`;
     // A two-page part: the left-hand page faces the title, which goes on the right.
     const verso = isTwoPage(s) ? `<div class="lb-part-verso" aria-hidden="true"></div>\n` : "";
-    return `<section id="${s.id}" class="${classes.join(" ")}${verso ? " lb-two-page" : ""}">${runhead}\n${verso}${renderSectionContent(s, ctx)}\n</section>`;
+    return `<section id="${s.id}" class="${classes.join(" ")}${verso ? " lb-two-page" : ""}"${noFolio(s)}>${runhead}\n${verso}${renderSectionContent(s, ctx)}\n</section>`;
   }).join("\n\n");
 
   const html = `<!DOCTYPE html>
@@ -107,7 +110,16 @@ const AFTER_LAYOUT = `() => {
   // Page 1 is the first body page; when the body opens with a two-page part, it is the part's
   // right-hand title page, so right-hand pages keep odd numbers.
   const start = Math.max(0, pages.findIndex((p) => p.querySelector(".lb-first-body.lb-two-page") ? p.querySelector(".lb-first-body.lb-two-page .lb-part-head") : p.querySelector(".lb-first-body")));
-  pages.forEach((p, i) => p.style.setProperty("--lb-folio", i >= start ? '"' + (i - start + 1) + '"' : '""'));
+  // --lb-folio is the page's number; --lb-folio-shown is what is printed, empty where the author hid it.
+  let hidden = [], nth = -1;
+  pages.forEach((p, i) => {
+    const folio = i >= start ? '"' + (i - start + 1) + '"' : '""';
+    const sec = p.querySelector("section[id], section[data-id]");
+    if (sec && !sec.hasAttribute("data-split-from")) { hidden = (sec.dataset.noFolio || "").split(" "); nth = -1; }
+    if (sec) p.dataset.nth = String(++nth);
+    p.style.setProperty("--lb-folio", folio);
+    p.style.setProperty("--lb-folio-shown", sec && hidden.includes(String(nth)) ? '""' : folio);
+  });
   // Contents page numbers: the folio printed on each entry's page (a two-page part counts from its title page).
   document.querySelectorAll('ol.lb-toc a[href^="#"]').forEach((a) => {
     const id = decodeURIComponent(a.getAttribute("href").slice(1));
@@ -191,7 +203,7 @@ ${settingsCss(book)}
     if (s.matter !== "front" && firstBody) { classes.push("lb-first-body"); firstBody = false; }
     const runhead = s.matter === "front" ? "" : `<span class="lb-runhead-src">${esc(runningTitle(s, ctx))}</span>`;
     const verso = isTwoPage(s) ? `<div class="lb-part-verso" aria-hidden="true"></div>\n` : "";
-    const html = `<section id="${s.id}" class="${classes.join(" ")}${verso ? " lb-two-page" : ""}">${runhead}\n${verso}${renderSectionContent(s, ctx)}\n</section>`;
+    const html = `<section id="${s.id}" class="${classes.join(" ")}${verso ? " lb-two-page" : ""}"${noFolio(s)}>${runhead}\n${verso}${renderSectionContent(s, ctx)}\n</section>`;
     const key = sha(cssKey + html);
     const file = path.join(dir, `part-${key}.html`);
     if (!fs.existsSync(file)) {
@@ -559,6 +571,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     document.body.dataset.view = st.view;
     markStrip(vis);
     navState(vis);
+    vis.forEach(folioTool);
     layout();
     const i = st.index;
     post({ type: "wao-page", page: i + 1, total: st.pages.length, side: isRight(i) ? "right" : "left",
@@ -579,6 +592,43 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     sizer.style.height = (H * s + 2 * GAP + st.strip) + "px";
     sideTag(s);
     post({ type: "wao-scale", scale: s, fit });
+  }
+  /**
+   * The page number of a page on show: hovering it draws brackets round it with a button to
+   * hide it, or to bring a hidden one back. A real element takes the place of the printed
+   * number, in the same box, so it can be pointed at.
+   */
+  function folioTool(i) {
+    const p = st.pages[i];
+    if (!p || p.dataset.nth === undefined || p.querySelector(".wao-fol")) return;
+    const no = (p.style.getPropertyValue("--lb-folio") || "").replace(/"/g, "").trim();
+    if (!no) return;
+    const side = isRight(i) ? "right" : "left";
+    const box = ["bottom-center", "top-" + side].map((k) => p.querySelector(".pagedjs_margin-" + k + " > .pagedjs_margin-content"))
+      .find((b) => b && getComputedStyle(b, "::after").content !== "none");
+    if (!box) return; // a page whose style prints no number
+    const at = box.parentElement.classList.contains("pagedjs_margin-bottom-center") ? "center" : side;
+    const f = document.createElement("span");
+    f.className = "wao-fol wao-fol-" + at;
+    const num = document.createElement("span"); num.className = "wao-fol-no"; num.textContent = no;
+    const btn = document.createElement("button"); btn.type = "button";
+    const paint = (hid) => {
+      f.classList.toggle("wao-fol-hid", hid);
+      btn.textContent = hid ? "Unhide" : "Hide";
+      btn.title = hid ? "Print this page number again" : "Leave the number off this page; the page still counts";
+    };
+    paint((p.style.getPropertyValue("--lb-folio-shown") || "").replace(/"/g, "").trim() === "");
+    f.append(num, btn);
+    f.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target !== btn) return;
+      const hide = !f.classList.contains("wao-fol-hid");
+      paint(hide);
+      p.style.setProperty("--lb-folio-shown", hide ? '""' : '"' + no + '"');
+      post({ type: "wao-folio", section: st.sectionOfPage[i], nth: Number(p.dataset.nth), hide });
+    });
+    box.classList.add("wao-fol-box");
+    box.append(f);
   }
   /** The L/R icon beside the page is gone: the scrubber's thumb says which side the page is on. */
   function sideTag(s) {
@@ -668,6 +718,21 @@ const PREVIEW_CSS = `
   #wao-sizer { position: absolute; left: 0; top: 0; pointer-events: none; }
   .pagedjs_pages { position: absolute; display: flex; align-items: flex-start; transform-origin: 0 0; }
   .wao-flash { animation: wao-flash 1.3s ease-out; }
+  .pagedjs_margin-content.wao-fol-box::after { content: none !important; }
+  .pagedjs_margin .pagedjs_margin-content.wao-fol-box .wao-fol { position: relative; display: inline-block !important; cursor: default; }
+  #wao-strip .wao-fol { pointer-events: none; }
+  .wao-fol::before { content: ""; position: absolute; inset: -7px -14px; }
+  .wao-fol-no { position: relative; }
+  .wao-fol-no::before, .wao-fol-no::after { content: ""; position: absolute; top: -2px; bottom: -2px; width: 4px; border: 1.2px solid #4c9bff; opacity: 0; }
+  .wao-fol-no::before { left: -8px; border-right: 0; } .wao-fol-no::after { right: -8px; border-left: 0; }
+  .wao-fol-hid .wao-fol-no { color: transparent; }
+  .wao-fol:is(:hover, :focus-within:has(:focus-visible)) .wao-fol-no::before, .wao-fol:is(:hover, :focus-within:has(:focus-visible)) .wao-fol-no::after { opacity: 1; }
+  .wao-fol-hid:is(:hover, :focus-within:has(:focus-visible)) .wao-fol-no { color: #b9b2a4; }
+  .wao-fol button { position: absolute; top: 50%; left: calc(100% + 12px); transform: translateY(-50%); padding: 2px 6px; border: 0; border-radius: 4px; background: #eaf3ff; color: #2f6fd6; font: 600 10px/1.3 "Segoe UI", system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant: normal; white-space: nowrap; cursor: pointer; opacity: 0; pointer-events: none; z-index: 7; }
+  .wao-fol-right button { left: auto; right: calc(100% + 12px); }
+  .wao-fol:is(:hover, :focus-within:has(:focus-visible)) button { opacity: 1; pointer-events: auto; }
+  .wao-fol button:hover { background: #4c9bff; color: #fff; }
+  .wao-fol button:focus-visible { outline: 1px solid #4c9bff; outline-offset: 0; }
   .wao-ring { position: absolute; z-index: 6; pointer-events: none; border-radius: 4px; border: 2px solid rgba(217, 130, 43, 0.9); background: rgba(240, 170, 80, 0.18); animation: wao-ring 2.4s ease-out forwards; }
   .wao-ring-short { border-color: rgba(61, 104, 184, 0.85); background: rgba(61, 104, 184, 0.12); }
   @keyframes wao-ring { 0% { opacity: 0; transform: scale(1.6); } 18% { opacity: 1; transform: scale(1); } 30% { transform: scale(1.06); } 42% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
@@ -739,17 +804,17 @@ function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
 @page :left {
   margin-left: ${outside}in; margin-right: ${inside}in;
   @top-center { content: ${headContent(rh.verso)}; }
-  ${folioBottom ? "@bottom-center { content: var(--lb-folio); }" : "@top-left { content: var(--lb-folio); " + marginBox + " vertical-align: bottom; padding-bottom: 0.18in; }"}
+  ${folioBottom ? "@bottom-center { content: var(--lb-folio-shown); }" : "@top-left { content: var(--lb-folio-shown); " + marginBox + " vertical-align: bottom; padding-bottom: 0.18in; }"}
 }
 @page :right {
   margin-left: ${inside}in; margin-right: ${outside}in;
   @top-center { content: ${headContent(rh.recto)}; }
-  ${folioBottom ? "@bottom-center { content: var(--lb-folio); }" : "@top-right { content: var(--lb-folio); " + marginBox + " vertical-align: bottom; padding-bottom: 0.18in; text-align: right; }"}
+  ${folioBottom ? "@bottom-center { content: var(--lb-folio-shown); }" : "@top-right { content: var(--lb-folio-shown); " + marginBox + " vertical-align: bottom; padding-bottom: 0.18in; text-align: right; }"}
 }
 /* Front matter: no running heads or page numbers. */
 @page front { ${noBoxes} }
 /* Chapter openers: no running head; folio only at the foot (or none). */
-@page opener:first { @top-center { content: none; } @top-left { content: none; } @top-right { content: none; } @bottom-center { content: ${folioBottom ? "var(--lb-folio)" : "none"}; } }
+@page opener:first { @top-center { content: none; } @top-left { content: none; } @top-right { content: none; } @bottom-center { content: ${folioBottom ? "var(--lb-folio-shown)" : "none"}; } }
 @page part { ${noBoxes} }
 @page :blank { ${noBoxes} }
 /* Full-page images: within the margins, or edge to edge (bleed and spreads). */

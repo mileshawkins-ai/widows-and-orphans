@@ -9,7 +9,7 @@ import type { Block, Inline } from "../../src/model/types.js";
 import { isNumbered, renumber } from "../../src/model/outline.js";
 import { popupMenu } from "./style-menu.js";
 import { getEditor } from "./editor.js";
-import { $, S, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
+import { $, S, changed, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
 
 let frames: HTMLIFrameElement[] = [];
 let active = 0;
@@ -426,6 +426,14 @@ function onMessage(e: MessageEvent) {
     ($("pg-next-ch") as HTMLButtonElement).disabled = !starts.some((p) => p > d.shown[d.shown.length - 1]);
     ($("pg-prev") as HTMLButtonElement).disabled = d.shown[0] <= 1;
     ($("pg-next") as HTMLButtonElement).disabled = d.shown[d.shown.length - 1] >= d.total;
+  } else if (d.type === "wao-folio") {
+    // A page number hidden or shown again: kept with its section, by the page's place in it.
+    const sec = S.book?.sections.find((x) => x.id === d.section);
+    if (!sec) return;
+    const rest = (sec.hiddenFolios ?? []).filter((n) => n !== d.nth);
+    const now = d.hide ? [...rest, d.nth].sort((a, b) => a - b) : rest;
+    sec.hiddenFolios = now.length ? now : undefined;
+    changed();
   } else if (d.type === "wao-scale") {
     lastScale = d.scale; showZoom(Math.round(d.scale * 100));
   } else if (d.type === "wao-pick") {
