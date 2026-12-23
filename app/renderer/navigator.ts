@@ -141,7 +141,6 @@ export function render() {
         class: "acc-toggle", "aria-expanded": String(!collapsed),
         onclick: () => { groupCollapsed[g.matter] = !collapsed; localStorage.setItem("nav-groups", JSON.stringify(groupCollapsed)); render(); },
       }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name)),
-      h("button", { class: "icon-btn", title: `Add to ${g.name.toLowerCase()}`, "aria-label": `Add to ${g.name.toLowerCase()}`, html: ICONS.plus, onclick: (e: MouseEvent) => addMenu(g, e.currentTarget as HTMLElement) }),
     );
     const list = h("ul", { class: "tree", role: "tree", "data-matter": g.matter });
     if (!collapsed) {
@@ -163,10 +162,13 @@ export function render() {
           }
         }
       }
-      if (!items.length) list.append(h("li", { class: "empty" }, "Nothing here yet. Use + to add a page."));
+      if (!items.length) list.append(h("li", { class: "empty" }, "Nothing here yet. Use Add below to add a page."));
     }
     root.append(h("div", { class: "acc" + (collapsed ? " collapsed" : ""), "data-matter": g.matter }, head, list));
   }
+  // One Add button for the whole book, below the contents.
+  root.append(h("button", { class: "nav-add", id: "nav-add", type: "button", "aria-haspopup": "menu",
+    onclick: (e: MouseEvent) => addMenu(e.currentTarget as HTMLElement) }, h("span", { class: "nav-add-ico", html: ICONS.plus }), "Add"));
   markActive();
 }
 
@@ -365,12 +367,19 @@ function startDrag(e: PointerEvent, id: string, rowEl?: HTMLElement) {
 
 // ------------------------------------------------------------------ add
 
-function addMenu(g: (typeof GROUPS)[number], anchor: HTMLElement) {
-  const pop = $("popover");
-  pop.innerHTML = "";
-  pop.append(h("div", { class: "pop-title" }, `Add to ${g.name.toLowerCase()}`),
-    ...g.add.map((k) => h("button", { class: "menu-item", onclick: () => { pop.hidden = true; addSection(g.matter, k); } }, KIND_NAMES[k] ?? k)));
-  showPopover(anchor, 220);
+/** The Add menu: every kind of page, grouped by where it goes in the book. */
+function addMenu(anchor: HTMLElement) {
+  const r = anchor.getBoundingClientRect();
+  const items: Item[] = [];
+  GROUPS.forEach((g, gi) => {
+    if (gi) items.push(SEP);
+    items.push({ label: g.name, disabled: true, css: "font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#8a8f98" });
+    for (const k of g.add) items.push({ label: KIND_NAMES[k] ?? k, lead: kindIcon(k), run: () => addSection(g.matter, k) });
+  });
+  popupMenu(() => items, { x: r.left, y: r.top - 8 });
+  // Open upwards from the button when there is room.
+  const m = document.querySelector<HTMLElement>(".smenu[data-level='0']");
+  if (m && r.top - m.offsetHeight - 6 > 8) m.style.top = `${r.top - m.offsetHeight - 6}px`;
 }
 
 export function addSection(matter: Matter, kind: SectionKind) {
@@ -502,38 +511,38 @@ function entryMenu(id: string, at: { x: number; y: number }) {
     const move = (fn: (secs: Section[], i: number) => Section[] | null) => () => { const n = fn(book.sections, book.sections.indexOf(sec())); if (n) { book.sections = n; done(); } };
     const startIcon = (side: StartPage) => `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "left" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/><rect x="9.5" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "right" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/></svg>`;
     return [
-      { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, run: () => { const row = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"]`); if (row) entrySettings(sec(), row); } },
+      { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: ASTERISK, run: () => { const row = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"]`); if (row) entrySettings(sec(), row); } },
       SEP,
       {
-        label: "Starts on", note: s.start ? startName[s.start].split(",")[0].replace("Next page", "Next page") : "Book default", disabled: spreadLocked,
+        label: "Starts on", lead: startIcon(s.start ?? dflt), note: s.start ? startName[s.start].split(",")[0].replace("Next page", "Next page") : "Book default", disabled: spreadLocked,
         sub: () => [
-          { label: `Book default (${startName[dflt].toLowerCase()})`, checked: !sec().start, run: () => { sec().start = undefined; done(); }, keepOpen: true },
-          ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], icon: v === "either" ? undefined : startIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
+          { label: `Book default (${startName[dflt].toLowerCase()})`, lead: startIcon(dflt), checked: !sec().start, run: () => { sec().start = undefined; done(); }, keepOpen: true },
+          ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], lead: startIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
         ],
       },
-      s.kind === "part" ? { label: "Two-page opening", note: "left page faces the title", checked: isTwoPage(s), run: () => { const x = sec(); x.twoPage = !isTwoPage(x); done(); }, keepOpen: true } : null,
-      { label: "Include in contents", checked: s.inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
-      numberable ? { label: "Numbered", checked: s.numbered ?? !!s.label, run: () => { const x = sec(); x.numbered = !(x.numbered ?? !!x.label); done(); }, keepOpen: true } : null,
+      s.kind === "part" ? { label: "Two-page opening", lead: ICONS.spread, note: "left page faces the title", checked: isTwoPage(s), run: () => { const x = sec(); x.twoPage = !isTwoPage(x); done(); }, keepOpen: true } : null,
+      { label: "Include in contents", lead: ICONS.list, checked: s.inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
+      numberable ? { label: "Numbered", lead: ICONS.numbers, checked: s.numbered ?? !!s.label, run: () => { const x = sec(); x.numbered = !(x.numbered ?? !!x.label); done(); }, keepOpen: true } : null,
       {
-        label: "Put inside", note: parent ? sectionName(parent) : "Not inside a part", disabled: !containers.length && !parent,
+        label: "Put inside", lead: ICONS.part, note: parent ? sectionName(parent) : "Not inside a part", disabled: !containers.length && !parent,
         sub: () => [
-          { label: "Not inside a part or volume", checked: !parentOf(S.book!.sections, S.book!.sections.indexOf(sec())), run: () => { if (putInside(sec(), null)) done(); }, keepOpen: true },
+          { label: "Not inside a part or volume", lead: ICONS.front, checked: !parentOf(S.book!.sections, S.book!.sections.indexOf(sec())), run: () => { if (putInside(sec(), null)) done(); }, keepOpen: true },
           ...containersFor(sec()).map((c) => ({
-            label: sectionName(c), note: KIND_NAMES[c.kind],
+            label: sectionName(c), lead: kindIcon(c.kind), note: KIND_NAMES[c.kind],
             checked: parentOf(S.book!.sections, S.book!.sections.indexOf(sec()))?.id === c.id,
             run: () => { if (putInside(sec(), c.id)) done(); }, keepOpen: true,
           })),
         ],
       },
       {
-        label: "Type", note: KIND_NAMES[s.kind],
+        label: "Type", lead: kindIcon(s.kind), note: KIND_NAMES[s.kind],
         sub: () => typeItems(sec, done),
       },
       SEP,
-      { label: "Move up", note: "Alt+\u2191", run: move(moveUp), keepOpen: true },
-      { label: "Move down", note: "Alt+\u2193", run: move(moveDown), keepOpen: true },
-      { label: "Nest inside the entry above", run: move(indent), keepOpen: true },
-      { label: "Move out a level", run: move(outdent), keepOpen: true },
+      { label: "Move up", lead: ICONS.up, note: "Alt+\u2191", run: move(moveUp), keepOpen: true },
+      { label: "Move down", lead: ICONS.down, note: "Alt+\u2193", run: move(moveDown), keepOpen: true },
+      { label: "Nest inside the entry above", lead: ICONS.right, run: move(indent), keepOpen: true },
+      { label: "Move out a level", lead: ICONS.left, run: move(outdent), keepOpen: true },
     ].filter(Boolean) as Item[];
   };
   emit("select", id);

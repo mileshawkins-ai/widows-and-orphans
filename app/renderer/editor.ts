@@ -5,7 +5,8 @@
  * the book model a moment after typing stops.
  */
 import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
-import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { DOMSerializer, Node as PmNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Paragraph from "@tiptap/extension-paragraph";
@@ -22,7 +23,7 @@ import { FindHighlight } from "./find.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14.2 6.6 9.6"/><path d="M6.6 9.6 13.6 2.4c1 1.7-.4 5.2-4.6 8.6L6.6 9.6Z"/><path d="M1.3 15.2h4" opacity="0.45" stroke-dasharray="1 1"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { setTableLimits, LEAD, SPACES, ICON_TEXT_BLOCK, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { setTableLimits, LEAD, SPACES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -196,6 +197,8 @@ export function drawLayoutFlags() {
   editor.view.dispatch(editor.state.tr.setMeta(flagKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
 }
 
+const IGNORE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 11.5h7" stroke="#c4c8ce"/><path d="M10 4l4 4M14 4l-4 4" stroke="#4c9bff"/></svg>`;
+const IGNORE_ALL_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 7.5h6M2.5 10.5h6M2.5 13.5h6" stroke="#c4c8ce"/><path d="M10 2.5l4 4M14 2.5l-4 4" stroke="#4c9bff"/></svg>`;
 /** Right-click on an underlined widow or orphan: what it is, and Ignore (like a spell check). */
 function flagMenu(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
@@ -213,12 +216,12 @@ function flagMenu(e: MouseEvent) {
   popupMenu(() => [
     { label: "", info: {
       tag: FLAG_TEXT[kind].name,
-      title: f ? `Page ${pageName(f)} in print` : "",
+      title: f ? `page ${pageName(f)}` : "",
       text: `${FLAG_TEXT[kind].what} ${FLAG_TEXT[kind].fix}`,
       tone: kind === "short" ? "note" : "warn" } },
-    ...(f ? [{ label: "Show in the preview", run: () => emit("show-flag", f) }, { label: "", sep: true }] : []),
-    { label: "Ignore", run: () => ignore([key]) },
-    { label: `Ignore all ${FLAG_TEXT[kind].name.toLowerCase()}s in this chapter`, note: String(same.length), run: () => ignore(same) },
+    ...(f ? [{ label: "Show in Previewer", lead: ICONS.page, run: () => emit("show-flag", f) }, { label: "", sep: true }] : []),
+    { label: "Ignore", lead: IGNORE_ICON, run: () => ignore([key]) },
+    { label: `Ignore all ${FLAG_TEXT[kind].name.toLowerCase()}s in this chapter`, lead: IGNORE_ALL_ICON, note: String(same.length), run: () => ignore(same) },
   ], { x: e.clientX, y: e.clientY });
 }
 
@@ -418,7 +421,7 @@ const SceneBreak = Node.create({
   parseHTML: () => [{ tag: "div.scene-break" }],
   renderHTML: ({ node }) => node.attrs.plain
     ? ["div", { class: "scene-break plain", contenteditable: "false", title: "Scene break (blank space)" }, ["span", {}, "Scene break"]]
-    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, ORNAMENT_GLYPH[node.attrs.ornament as string] ?? "\u2042"]],
+    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, ORNAMENT_GLYPH[node.attrs.ornament as string] ?? "* * *"]],
 });
 const ORNAMENT_GLYPH: Record<string, string> = { "diamond-rule": "\u2014\u25C6\u2014", "three-dots": "\u00B7 \u00B7 \u00B7", sprig: "\u2767", "short-rule": "\u2014", asterisks: "* * *", "blank-line": "\u00A0" };
 
@@ -437,6 +440,50 @@ const InternalNumber = Node.create({
  * nothing in print). Right-click turns it into a spacer, a break, a divider (line, dotted line,
  * ornament) or another element.
  */
+/**
+ * Up and down arrows stop on a slice (or other break) between paragraphs: it is selected,
+ * blue and ready for its shortcuts, and the next arrow goes on into the paragraph beyond,
+ * keeping the caret's place across the line as if the slice were a waypoint.
+ */
+const STOPS = ["divider", "spacer", "sceneBreak", "pageBreak"];
+let goalX: number | null = null;
+const ArrowWaypoints = Extension.create({
+  name: "arrowWaypoints",
+  addKeyboardShortcuts() {
+    const go = (dir: 1 | -1) => () => {
+      const ed = this.editor, view = ed.view, state = ed.state, sel = state.selection;
+      if (sel instanceof NodeSelection && STOPS.includes(sel.node.type.name)) {
+        // On a stop: into the next block with text, at the same place across.
+        const $at = state.doc.resolve(dir > 0 ? sel.to : sel.from);
+        const next = dir > 0 ? $at.nodeAfter : $at.nodeBefore;
+        if (!next || STOPS.includes(next.type.name)) { goalX = goalX ?? view.coordsAtPos(sel.from).left; return false; }
+        const el = (dir > 0 ? view.nodeDOM(sel.to) : view.nodeDOM(sel.from - next.nodeSize)) as HTMLElement | null;
+        const r = el?.getBoundingClientRect?.();
+        if (!r) return false;
+        const x = goalX ?? r.left + 2;
+        const hit = view.posAtCoords({ left: Math.min(Math.max(x, r.left + 1), r.right - 1), top: dir > 0 ? r.top + 6 : r.bottom - 6 });
+        if (!hit) return false;
+        view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(hit.pos), dir)).scrollIntoView());
+        goalX = null;
+        return true;
+      }
+      if (!(sel instanceof TextSelection) || !sel.empty) return false;
+      const $h = sel.$head;
+      if ($h.depth < 1 || !view.endOfTextblock(dir > 0 ? "down" : "up")) return false;
+      // Only at the very top or bottom of the top-level block (not between paragraphs inside a text block).
+      if (dir > 0 ? $h.after($h.depth) + ($h.depth - 1) !== $h.after(1) : $h.before($h.depth) - ($h.depth - 1) !== $h.before(1)) return false;
+      const edge = dir > 0 ? $h.after(1) : $h.before(1);
+      const $e = state.doc.resolve(edge);
+      const stop = dir > 0 ? $e.nodeAfter : $e.nodeBefore;
+      if (!stop || !STOPS.includes(stop.type.name)) return false;
+      goalX = view.coordsAtPos($h.pos).left;
+      view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, dir > 0 ? edge : edge - stop.nodeSize)).scrollIntoView());
+      return true;
+    };
+    return { ArrowDown: go(1), ArrowUp: go(-1) };
+  },
+});
+
 const Divider = Node.create({
   name: "divider",
   group: "block",
@@ -646,7 +693,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, IndentKeys, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -698,6 +745,7 @@ export function initEditor() {
   on("layout", () => drawPageMarkers());
   on("flags", () => drawLayoutFlags());
   editor.view.dom.addEventListener("contextmenu", flagMenu, true);
+  initCloseX();
   // A click on a flagged word shows it in the preview (the caret still goes where clicked).
   editor.view.dom.addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -784,16 +832,64 @@ export function openSection(id: string, block?: number) {
   lastBlock = caretBlock(); // the preview has already been sent to this spot
   drawPageMarkers();
   drawLayoutFlags();
+  renderContinuous();
 }
 
+/** Continuous mode: the whole book in one scroll. The section being edited is live; the others are drawn read-only around it. */
+let continuous = localStorage.getItem("wao-continuous") === "1";
+export function isContinuous() { return continuous; }
+export function setContinuous(on: boolean) {
+  continuous = on;
+  localStorage.setItem("wao-continuous", on ? "1" : "0");
+  const sc = $("editor-scroll");
+  const keep = $("editor").getBoundingClientRect().top;
+  renderContinuous();
+  // Keep the chapter being edited where it was on screen.
+  sc.scrollTop += $("editor").getBoundingClientRect().top - keep;
+}
+function renderContinuous() {
+  const before = $("ed-before"), after = $("ed-after");
+  before.replaceChildren(); after.replaceChildren();
+  $("editor-scroll").classList.toggle("continuous", continuous);
+  before.hidden = after.hidden = !continuous || !S.book;
+  if (!continuous || !S.book) return;
+  const ser = DOMSerializer.fromSchema(editor.schema);
+  let past = false;
+  for (const sec of S.book.sections) {
+    if (sec.id === S.current) { past = true; continue; }
+    const body = h("div", { class: "manuscript" });
+    try {
+      const doc = PmNode.fromJSON(editor.schema, blocksToDoc(sec.blocks));
+      body.append(ser.serializeFragment(doc.content));
+    } catch { /* a section the editor cannot draw stays as its title only */ }
+    const part = h("div", { class: "cont-sec", "data-id": sec.id, title: "Click to edit this part" },
+      h("span", { class: "cont-kind" }, KIND_NAMES[sec.kind] ?? "Section"),
+      sec.title ? h("h2", { class: "cont-title" }, sec.title) : "", body);
+    part.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      let el = e.target as HTMLElement | null;
+      while (el && el.parentElement !== body) el = el.parentElement;
+      const idx = el ? [...body.children].indexOf(el) : 0;
+      const y = part.getBoundingClientRect().top;
+      quietCaret = true;
+      emit("select", sec.id, Math.max(0, idx));
+      quietCaret = false;
+      const sc = $("editor-scroll");
+      sc.scrollTop += $("ed-head").getBoundingClientRect().top - y;
+    });
+    (past ? after : before).append(part);
+  }
+}
+
+let quietCaret = false;
 function placeCaret(block: number) {
   const doc = editor.state.doc;
   if (block >= doc.childCount) return;
   let pos = 0;
   for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
-  editor.chain().focus().setTextSelection(pos + 1).run();
+  editor.chain().focus(null, { scrollIntoView: !quietCaret }).setTextSelection(pos + 1).run();
   const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
-  dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  if (!quietCaret) dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
 }
 
 /**
@@ -898,6 +994,76 @@ export function showPopover(anchor: HTMLElement, width = 320) {
   const top = r.bottom + 8 + pop.offsetHeight > window.innerHeight ? Math.max(12, r.top - pop.offsetHeight - 8) : r.bottom + 8;
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;
+}
+
+/** The Insert button: special objects and features, each with its icon. */
+function insertMenu() {
+  const r = document.getElementById("tb-insert")!.getBoundingClientRect();
+  const ORN = ([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const);
+  const put = (json: Record<string, unknown>) => insertAfterBlock(json);
+  popupMenu(() => [
+    { label: "Ornamental break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
+      ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:12px;color:#4c9bff">${id ? ORNAMENT_GLYPH[id] : "***"}</span>`, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
+    { label: "Scene break", note: "blank space", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: true, ornament: null } }) },
+    { label: "Page break", lead: ICONS.pageBreak, run: () => put({ type: "pageBreak" }) },
+    { label: "Spacer", lead: ICON_SPACER, run: () => put({ type: "spacer", attrs: { size: spacerSize } }) },
+    { label: "Horizontal line", lead: ICONS.divider, run: () => put({ type: "divider", attrs: { look: "line", width: "full" } }) },
+    { label: "", sep: true },
+    { label: "Picture\u2026", lead: ICONS.picture, run: insertPicture },
+    { label: "Table", lead: ICONS.table, run: tableMenu },
+    { label: "Link\u2026", lead: ICONS.link, run: setLink },
+    { label: "", sep: true },
+    { label: "Footnote", lead: ICONS.footnote, run: insertFootnote },
+    { label: "Endnote", lead: ICONS.footnote, note: "not available yet", disabled: true },
+  ], { x: r.left, y: r.bottom + 4 }, updateToolbar);
+}
+
+/**
+ * An X at the top right of anything the editor draws in brackets: a text block (the X turns
+ * the block back into body text) or a spacer, divider, break, picture or table (the X deletes it).
+ */
+const CLOSABLE = ".tblock, .ed-spacer, .ed-divider, .scene-break, .page-break, .manuscript > figure, .manuscript > .tableWrapper, .manuscript > table";
+function initCloseX() {
+  const scroll = document.getElementById("editor-scroll")!;
+  const x = h("button", { class: "ed-close-x", type: "button", hidden: true, title: "Remove", "aria-label": "Remove",
+    html: `<svg viewBox="0 0 10 10" width="9" height="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>` }) as HTMLButtonElement;
+  document.body.append(x);
+  let target: HTMLElement | null = null;
+  const place = () => {
+    if (!target || !target.isConnected) { x.hidden = true; target = null; return; }
+    const r = target.getBoundingClientRect();
+    const inset = target.classList.contains("tblock") || target.classList.contains("ed-spacer") ? 11 : 4;
+    x.style.left = `${r.right + inset - 15}px`;
+    x.style.top = `${r.top - 7}px`;
+    x.hidden = false;
+  };
+  scroll.addEventListener("mousemove", (e) => {
+    if ((e.target as HTMLElement).closest(".ed-close-x")) return;
+    const t = (e.target as HTMLElement).closest<HTMLElement>(CLOSABLE);
+    const el = t && t.closest("#editor") ? (t.closest<HTMLElement>(".tblock") ?? t) : null;
+    if (el !== target) {
+      target = el;
+      x.title = target?.classList.contains("tblock") ? "Turn the text block off (back to body text)" : "Delete";
+      x.setAttribute("aria-label", x.title);
+    }
+    place();
+  });
+  scroll.addEventListener("scroll", place);
+  scroll.addEventListener("mouseleave", (e) => { if (!x.contains(e.relatedTarget as globalThis.Node | null)) { x.hidden = true; target = null; } });
+  x.addEventListener("mouseleave", (e) => { if (!scroll.contains(e.relatedTarget as globalThis.Node | null)) { x.hidden = true; target = null; } });
+  x.addEventListener("mousedown", (e) => e.preventDefault());
+  x.addEventListener("click", () => {
+    if (!target) return;
+    // The top-level node drawn by this element.
+    let top = -1, off = 0;
+    editor.state.doc.forEach((child, o) => { if (top < 0) { const d = editor.view.nodeDOM(o); if (d === target || (d instanceof HTMLElement && d.contains(target))) top = o; } off = o; });
+    void off;
+    const n = top >= 0 ? editor.state.doc.nodeAt(top) : null;
+    if (!n) return;
+    if (n.type.name === "textBlock") { editor.commands.setTextSelection(top + 2); toggleTextBlock(editor); }
+    else editor.chain().focus().deleteRange({ from: top, to: top + n.nodeSize }).run();
+    x.hidden = true; target = null;
+  });
 }
 
 function insertFootnote() {
@@ -1025,7 +1191,7 @@ function tableMenu() {
         item("Delete table", () => editor.chain().focus().deleteTable().run()),
       ]
       : [item("Insert a 3 \u00D7 3 table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())]));
-  showPopover($("tb-table"), 220);
+  showPopover($("tb-insert"), 220);
 }
 
 /** The typefaces, at the top of the T menu: each "Ag" is drawn in its own face. */
@@ -1062,9 +1228,15 @@ function buildToolbar() {
   const tb = $("toolbar");
   // Three areas: character formatting on the left, the style menu in the centre,
   // paragraph tools and inserts on the right.
-  const groups: (Tool | "style" | "|" | "right")[] = [
-    { id: "undo", title: "Undo (Ctrl+Z)", icon: ICONS.undo, run: () => editor.chain().focus().undo().run() },
-    { id: "redo", title: "Redo (Ctrl+Y)", icon: ICONS.redo, run: () => editor.chain().focus().redo().run() },
+  const groups: (Tool | "style" | "textblock" | "|" | "right")[] = [
+    "textblock",
+    { id: "blocktype", title: "Text block type: make the paragraph, or turn the selection into, a body, callout, inset or centred block", icon: ICON_BLOCK_TYPE,
+      run: () => { const r = document.getElementById("tb-blocktype")!.getBoundingClientRect(); popupMenu(() => blockTypeItems(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar); } },
+    "|",
+    { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
+      run: () => { editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
+    { id: "slice", title: "Slice tool: click to turn it on, then click between paragraphs or blocks to slice there (click a slice again to remove it); Esc or click again to stop. Or drag it into a gap.", icon: ICON_SCALPEL,
+      run: () => toggleSliceTool(editor, $("tb-slice")), active: () => isSlicing(), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
     "|",
     { id: "text", title: "Text: typeface (serif, sans serif, monospaced), bold, italic, underline, strikethrough, small caps, superscript, subscript", icon: `<span class="tb-t">T</span><span class="tb-caret">\u25BE</span>`,
       run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => [...fontItems(), { label: "", sep: true }, ...textItems(editor)], { x: r.left, y: r.bottom + 4 }, updateToolbar); },
@@ -1080,8 +1252,6 @@ function buildToolbar() {
     { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
     { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "slice", title: "Slice tool: click to turn it on, then click between paragraphs or blocks to slice there (click a slice again to remove it); Esc or click again to stop. Or drag it into a gap.", icon: ICON_SCALPEL,
-      run: () => toggleSliceTool(editor, $("tb-slice")), active: () => isSlicing(), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
     { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: () => insertAfterBlock({ type: "spacer", attrs: { size: spacerSize } }),
       drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
         options: () => [
@@ -1089,17 +1259,8 @@ function buildToolbar() {
           { label: "", sep: true },
           { label: "Custom\u2026", note: SPACES.some((sp) => sp.v === spacerSize) ? "" : `${spacerSize} lines`, checked: !SPACES.some((sp) => sp.v === spacerSize), run: customSpacer },
         ] } },
-    { id: "scene", title: "Scene break: click to insert, drag between blocks, hold to choose the ornament", icon: ICONS.scene, run: () => editor.chain().focus().insertContent({ type: "sceneBreak", attrs: sceneAttrs }).run(),
-      drag: { kind: "insert", json: () => ({ type: "sceneBreak", attrs: sceneAttrs }), options: () => [
-        { label: "Blank space", note: "plain", checked: sceneAttrs.plain, run: () => { sceneAttrs = { plain: true, ornament: null }; } },
-        ...([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const).map(([id, label]) => ({
-          label, note: id ? ORNAMENT_GLYPH[id] : "\u2042", checked: !sceneAttrs.plain && sceneAttrs.ornament === id, run: () => { sceneAttrs = { plain: false, ornament: id }; } })),
-      ] } },
-    { id: "pagebreak", title: "Page break: click to insert, or drag between blocks", icon: ICONS.pageBreak, run: () => editor.chain().focus().insertContent({ type: "pageBreak" }).run(), drag: { kind: "insert", json: () => ({ type: "pageBreak" }) } },
-    { id: "footnote", title: "Footnote", icon: ICONS.footnote, run: insertFootnote },
-    { id: "picture", title: "Picture", icon: ICONS.picture, run: insertPicture },
-    { id: "table", title: "Table", icon: ICONS.table, run: tableMenu, active: () => editor.isActive("table") },
-    { id: "link", title: "Link", icon: ICONS.link, run: setLink, active: () => editor.isActive("link") },
+    "|",
+    { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.plus}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
   ];
   const left = h("div", { class: "tb-area tb-left" });
   const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_TEXT_BLOCK}</span>` });
@@ -1107,13 +1268,35 @@ function buildToolbar() {
   tbBtn.addEventListener("click", () => toggleTextBlock(editor));
   tbBtn.title = "Text block (Ctrl+T): click to make this paragraph, or the selection, a block; drag onto a paragraph to make it one";
   makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => toggleTextBlock(editor));
-  const centre = h("div", { class: "tb-area tb-centre" }, tbBtn, stylePicker());
+  // The text block button shows whether the caret is in a block; a click turns the paragraph
+  // into a block, or the block back into body text.
+  tbBtn.title = "Text block on/off (Ctrl+T): blue when the caret is in a text block; click to make this paragraph a block, or the block body text again";
+  tbBtn.setAttribute("aria-label", "Toggle text block on/off");
+  // An outline drawn over the paragraph (not a class on it, which the editor would undo).
+  const hintBox = h("div", { class: "tb-would-block", hidden: true });
+  document.body.append(hintBox);
+  const hint = (on: boolean) => {
+    hintBox.hidden = true;
+    if (!on || inTextBlock(editor)) return;
+    const { $from } = editor.state.selection;
+    if ($from.depth < 1) return;
+    const dom = editor.view.nodeDOM($from.before(1)) as HTMLElement | null;
+    if (!dom?.getBoundingClientRect) return;
+    const r = dom.getBoundingClientRect();
+    Object.assign(hintBox.style, { left: `${r.left - 11}px`, top: `${r.top}px`, width: `${r.width + 22}px`, height: `${r.height}px` });
+    hintBox.hidden = false;
+  };
+  tbBtn.addEventListener("mouseenter", () => hint(true));
+  tbBtn.addEventListener("mouseleave", () => hint(false));
+  tbBtn.addEventListener("click", () => hint(false));
+  const centre = h("div", { class: "tb-area tb-centre" }, stylePicker());
   const right = h("div", { class: "tb-area tb-right" });
   tb.append(left, centre, right);
   let area = left;
   for (const g of groups) {
     if (g === "|") { area.append(h("span", { class: "tb-sep" })); continue; }
     if (g === "style") continue;
+    if (g === "textblock") { area.append(tbBtn); continue; }
     if (g === "right") { area = right; continue; }
     const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: `<span class="tb-i">${g.icon}</span>` });
     b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
@@ -1141,7 +1324,7 @@ function updateToolbar() {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
       text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
-bullets: () => editor.isActive("bulletList"),
+subheading: () => editor.isActive("heading"), blocktype: () => inTextBlock(editor), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());

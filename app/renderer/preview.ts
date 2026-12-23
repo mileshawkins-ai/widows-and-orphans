@@ -5,6 +5,7 @@
  */
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import type { Block, Inline } from "../../src/model/types.js";
+import { isNumbered, renumber } from "../../src/model/outline.js";
 import { popupMenu } from "./style-menu.js";
 import { getEditor } from "./editor.js";
 import { $, S, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
@@ -533,8 +534,10 @@ function flashEditorBlock(block: number) {
  */
 function scrubMarks() {
   const secs = S.book?.sections ?? [];
-  return secs.map((x) => ({ id: x.id, page: S.sectionPages[x.id]?.page, chapter: x.kind === "chapter", name: sectionName(x) }))
-    .filter((m): m is { id: string; page: number; chapter: boolean; name: string } => !!m.page);
+  const nums = S.book?.settings?.autoNumber !== false ? renumber(secs) : secs;
+  return secs.map((x, i) => ({ id: x.id, page: S.sectionPages[x.id]?.page, chapter: x.kind === "chapter", name: sectionName(x),
+    num: x.kind === "chapter" && isNumbered(nums[i]) ? nums[i].label ?? "" : "" }))
+    .filter((m): m is { id: string; page: number; chapter: boolean; name: string; num: string } => !!m.page);
 }
 
 function drawScrub() {
@@ -550,6 +553,20 @@ function drawScrub() {
     t.title = `${m.name} \u2014 page ${m.page}`;
     return t;
   }));
+  // Chapter numbers under the line, each a quick jump to its chapter (crowded ones are left out).
+  const nums = $("scrub-nums");
+  const w = nums.getBoundingClientRect().width || 300;
+  let lastX = -Infinity;
+  const out: HTMLElement[] = [];
+  for (const m of scrubMarks()) {
+    if (!m.num) continue;
+    const x = (at(m.page) / 100) * w;
+    if (x - lastX < 16) continue;
+    lastX = x;
+    out.push(h("button", { type: "button", class: "scrub-num", style: `left:${at(m.page)}%`, title: `${m.name} \u2014 page ${m.page}`,
+      onclick: () => post({ type: "wao-go", page: m.page }) }, m.num));
+  }
+  nums.replaceChildren(...out);
   const shown = shownPages.length ? shownPages : [page];
   const th = $("scrub-thumb");
   th.style.left = `${at(shown[0])}%`;

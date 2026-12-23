@@ -182,7 +182,8 @@ export type Block =
  * be body text, justified, indented both sides and in a custom style all at once.
  */
 export interface BlockFormat {
-  align?: "left" | "center" | "right" | "justify";
+  /** "justify" is justified with a ragged-left last line; "justify-center" and "justify-right" set the last line centred or to the right. */
+  align?: "left" | "center" | "right" | "justify" | "justify-center" | "justify-right";
   /** Left indent in steps (about 2em each). */
   indent?: 1 | 2 | 3 | 4;
   /** Right indent in steps. */
@@ -221,7 +222,7 @@ export interface TextStyle {
   smallCaps: boolean;
   /** Spaced capitals. */
   caps: boolean;
-  align?: "left" | "center" | "right" | "justify";
+  align?: BlockFormat["align"];
   /** Space above and below in lines (em). */
   spaceAbove: number;
   spaceBelow: number;

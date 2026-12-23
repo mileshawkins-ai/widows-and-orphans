@@ -34,7 +34,7 @@ const KIND_NAMES: Record<Kind, string> = {
   body: "Body", signature: "Signature", attribution: "Attribution",
   h2: "Subheading 1", h3: "Subheading 2", h4: "Subheading 3", quote: "Block quotation", verse: "Verse",
 };
-const ALIGN_NAMES: Record<Align, string> = { left: "Left", center: "Centre", right: "Right", justify: "Justify" };
+const ALIGN_NAMES: Record<Align, string> = { left: "Left", center: "Centre", right: "Right", justify: "Justify", "justify-center": "Justify, centred last line", "justify-right": "Justify, right last line" };
 
 /** The nearest enclosing node of a type around the selection start, with its position. */
 function ancestor(name: string): { node: PmNode; pos: number } | null {
@@ -342,17 +342,24 @@ export function alignIcon(a: Align): string {
   const rows: [number, number][] = a === "left" ? [[1, 14], [1, 10], [1, 12], [1, 7]]
     : a === "right" ? [[2, 15], [6, 15], [4, 15], [9, 15]]
     : a === "center" ? [[1.5, 14.5], [4, 12], [2.5, 13.5], [5, 11]]
+    : a === "justify-center" ? [[1, 15], [1, 15], [1, 15], [4.5, 11.5]]
+    : a === "justify-right" ? [[1, 15], [1, 15], [1, 15], [8, 15]]
     : [[1, 15], [1, 15], [1, 15], [1, 9]];
   return svg(rows.map(([x1, x2], i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join(""));
 }
-/** Indent icon: the margin as a faint rule, the text block stepped in by one or two. */
-export function indentIcon(side: "left" | "right" | "none", deep = false): string {
-  const step = side === "none" ? 0 : deep ? 7 : 4;
+/** Light blue for the part of an icon that shows what the tool does. */
+export const ACTION = "#4c9bff";
+/**
+ * Indent icon: the text lines stepped in, and one blue square bracket whose upright is the
+ * new margin and whose arms run back to the old one (the nudge). Outdent turns it round.
+ */
+export function indentIcon(side: "left" | "right" | "none", deep = false, out = false): string {
+  const step = side === "none" ? 0 : deep ? 6 : 4;
   const x1 = side === "left" ? 2 + step : 2, x2 = side === "right" ? 14 - step : 14;
-  const lines = [0, 1, 2, 3].map((i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join("");
-  const rule = side === "left" ? `<path d="M0.6 0.5V13.5" stroke-width="0.8" opacity="0.6"/>` : side === "right" ? `<path d="M15.4 0.5V13.5" stroke-width="0.8" opacity="0.6"/>` : "";
-  const arrow = side === "left" ? `<path d="M${x1 - 3.2} 7h2.2M${x1 - 2} 5.6 ${x1 - 0.8} 7 ${x1 - 2} 8.4" stroke-width="1"/>` : side === "right" ? `<path d="M${x2 + 3.2} 7h-2.2M${x2 + 2} 5.6 ${x2 + 0.8} 7 ${x2 + 2} 8.4" stroke-width="1"/>` : "";
-  return svg(rule + arrow + lines);
+  const lines = [0, 1, 2, 3].map((i) => `<path d="M${x1 + 1.2 * (side === "left" ? 1 : 0)} ${2.5 + i * 3}H${x2 - 1.2 * (side === "right" ? 1 : 0)}"/>`).join("");
+  const old = side === "left" ? (out ? x1 : 1) : (out ? x2 : 15), now = side === "left" ? (out ? 1 : x1) : (out ? 15 : x2);
+  const bracket = side === "none" ? "" : `<path d="M${old} 1H${now}V13H${old}" stroke="${ACTION}" stroke-width="1.1" stroke-linejoin="round"/>`;
+  return svg(lines + bracket);
 }
 /** How each built-in subheading is aligned in print (see base.ts). */
 const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "center", h4: "left" };

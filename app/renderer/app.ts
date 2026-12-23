@@ -6,7 +6,7 @@
  */
 import type { OpenResult } from "../shared.js";
 import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } from "./state.js";
-import { initEditor, openSection, flushEditor, onCaretMove, caretBlock } from "./editor.js";
+import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous } from "./editor.js";
 import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
 import { initStylesTab } from "./styles-tab.js";
@@ -198,6 +198,14 @@ async function init() {
   initFind();
   initCover();
   $("zen").onclick = () => toggleZen();
+  // Editor view: brackets on/off, Chapter or Continuous.
+  const marks = (on: boolean) => { document.body.classList.toggle("show-marks", on); $("view-marks").setAttribute("aria-pressed", String(on)); localStorage.setItem("wao-marks", on ? "1" : "0"); };
+  marks(localStorage.getItem("wao-marks") === "1");
+  $("view-marks").onclick = () => marks(!document.body.classList.contains("show-marks"));
+  const mode = (cont: boolean) => { $("view-chapter").setAttribute("aria-checked", String(!cont)); $("view-continuous").setAttribute("aria-checked", String(cont)); };
+  mode(isContinuous());
+  $("view-chapter").onclick = () => { mode(false); setContinuous(false); };
+  $("view-continuous").onclick = () => { mode(true); setContinuous(true); };
 
   // The preview follows the section and caret; edits refresh it after a pause.
   on("select", (id, block) => { if (S.book) reveal(id, block ?? -1, true); });

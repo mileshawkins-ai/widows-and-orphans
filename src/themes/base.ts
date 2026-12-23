@@ -20,8 +20,10 @@ p.lb-indent-1 { margin-left: 2em; } p.lb-indent-2 { margin-left: 4em; } p.lb-ind
 .lb-indent-r-1 { margin-right: 2em !important; } .lb-indent-r-2 { margin-right: 4em !important; } .lb-indent-r-3 { margin-right: 6em !important; } .lb-indent-r-4 { margin-right: 8em !important; }
 .lb-align-left { text-align: left !important; } .lb-align-right { text-align: right !important; text-indent: 0; }
 .lb-align-center { text-align: center !important; text-indent: 0; } .lb-align-justify { text-align: justify !important; }
+.lb-align-justify-center { text-align: justify !important; text-align-last: center; text-indent: 0; } .lb-align-justify-right { text-align: justify !important; text-align-last: right; text-indent: 0; }
 .lb-tblock.lb-align-left > * { text-align: left !important; } .lb-tblock.lb-align-right > * { text-align: right !important; text-indent: 0; }
 .lb-tblock.lb-align-center > * { text-align: center !important; text-indent: 0; } .lb-tblock.lb-align-justify > * { text-align: justify !important; }
+.lb-tblock.lb-align-justify-center > * { text-align: justify !important; text-align-last: center; text-indent: 0; } .lb-tblock.lb-align-justify-right > * { text-align: justify !important; text-align-last: right; text-indent: 0; }
 .lb-tblock.lb-tb-dropcap > p:first-child::first-letter { float: left; font-size: 3.4em; line-height: 0.85; margin: 0.04em 0.06em 0 0; initial-letter: normal; -webkit-initial-letter: normal; }
 .lb-tblock.lb-tb-nodropcap > p:first-child::first-letter { float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; initial-letter: normal !important; -webkit-initial-letter: normal !important; }
 .lb-tblock.lb-tb-sc > p:first-child::first-line { font-variant: small-caps; letter-spacing: 0.05em; }

@@ -94,13 +94,81 @@ try {
   await page.focus("#find-input"); await page.keyboard.press("Escape");
   check(await page.$eval("#find-bar", (e) => e.hidden) && !(await page.$("#editor .find-hit")), "Esc closes the find bar and clears highlights");
   // Zen mode.
-  await page.click("#zen"); await sleep(300);
-  check(await page.$eval(".sidebar", (e) => e.offsetWidth === 0) && await page.$eval(".preview-pane", (e) => e.offsetWidth === 0), "Zen mode hides the sidebar and preview");
+  const zenBox = async () => page.evaluate(() => JSON.stringify([document.getElementById("zen").getBoundingClientRect(), document.querySelector(".editor-pane").getBoundingClientRect()].map((r) => [r.x, r.y, r.width, r.height].map(Math.round))));
+  const zb0 = await zenBox();
+  await page.click("#zen"); await sleep(400);
+  check(await page.$eval(".sidebar", (e) => getComputedStyle(e).visibility === "hidden") && await page.$eval(".preview-pane", (e) => getComputedStyle(e).visibility === "hidden"), "Zen mode hides the sidebar and preview");
+  check(await zenBox() === zb0, "Zen mode moves neither its button nor the editor");
   await shot("1e-zen-mode");
-  await page.keyboard.press("F9"); await sleep(300);
-  check(await page.$eval(".preview-pane", (e) => e.offsetWidth > 0), "F9 leaves Zen mode");
+  await page.keyboard.press("F9"); await sleep(400);
+  check(await page.$eval(".preview-pane", (e) => getComputedStyle(e).visibility === "visible"), "F9 leaves Zen mode");
   console.log("page:", await pageInfo());
   check((await page.$$("#nav .row")).length > 5, "navigator lists the sections");
+  // Editor view buttons in the top bar: brackets on/off, Chapter or Continuous, Zen.
+  {
+    check(await page.$eval("#view-group", (g) => ["view-marks", "view-chapter", "view-continuous", "zen"].every((id) => g.querySelector("#" + id))), "the top bar has the editor view buttons: brackets, Chapter/Continuous, Zen");
+    const startTitle = await page.$eval("#ed-title", (i) => i.value);
+    await page.click("#view-marks"); await sleep(150);
+    check(await page.evaluate(() => document.body.classList.contains("show-marks")), "the brackets button shows every text block and slice");
+    await page.click("#view-continuous"); await sleep(600);
+    const parts = await page.$$eval(".cont-sec", (p) => p.length);
+    await shot("1i-continuous-mode");
+    check(parts > 3 && !(await page.$eval("#ed-after", (e) => e.hidden)), `Continuous mode draws the rest of the book around the chapter being edited (${parts} parts)`);
+    const target = await page.$eval("#ed-after .cont-sec .cont-title", (t) => t.textContent);
+    const p = await page.$("#ed-after .cont-sec .manuscript > p");
+    await p.evaluate((e) => e.scrollIntoView({ block: "center" })); await sleep(200);
+    const pb = await p.boundingBox();
+    await page.mouse.click(pb.x + 40, pb.y + 6); await sleep(700);
+    check(await page.$eval("#ed-title", (i) => i.value) === target, `clicking a part in Continuous mode opens it for editing (${target})`);
+    await page.click("#view-chapter"); await sleep(300);
+    await page.click("#view-marks"); await sleep(150);
+    check(await page.$eval("#ed-before", (e) => e.hidden) && !(await page.evaluate(() => document.body.classList.contains("show-marks"))), "Chapter mode and brackets off go back to one chapter");
+    await page.evaluate((t) => { const r = [...document.querySelectorAll("#nav .row")].find((x) => x.textContent.includes(t)); r?.click(); }, startTitle); await sleep(600);
+  }
+  // The editor toolbar starts with the text block toggle, then subheading, then the scalpel; no undo or redo.
+  {
+    const firstIds = await page.$$eval("#toolbar .tb-left > button.tb", (b) => b.map((x) => x.id));
+    const divAfterType = await page.$eval("#tb-blocktype", (b) => !!b.nextElementSibling?.classList.contains("sep") || b.nextElementSibling?.tagName !== "BUTTON");
+    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-blocktype" && divAfterType && firstIds[2] === "tb-subheading" && firstIds[3] === "tb-slice" && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
+      `the toolbar starts text block, block type, a divider, then subheading and scalpel, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
+    {
+      const p3 = await page.$("#editor .manuscript > p:nth-of-type(3)");
+      const b3 = await p3.boundingBox();
+      await page.mouse.click(b3.x + 30, b3.y + 6); await sleep(150);
+      await page.hover("#tb-textblock"); await sleep(150);
+      check(await page.$eval(".tb-would-block", (e) => !e.hidden && e.getBoundingClientRect().height > 10), "hovering the text block button outlines the paragraph it would make a block");
+      await shot("1g-text-block-hover");
+      await page.click("#tb-blocktype"); await sleep(250);
+      const bt = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
+      await shot("1h-block-type-menu");
+      check(bt.some((t) => /Callout/.test(t)) && bt.some((t) => /Inset/.test(t)), `the [*] button lists the block types (${bt.join(", ")})`);
+      await page.keyboard.press("Escape"); await sleep(150);
+      await page.mouse.move(5, 300);
+    }
+    await page.click("#tb-insert"); await sleep(250);
+    const ins = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
+    await shot("1f-insert-menu");
+    check(["Ornamental break", "Page break", "Picture\u2026", "Table", "Link\u2026", "Footnote", "Endnote"].every((t) => ins.includes(t)), `the Insert button lists breaks, picture, table, link, footnote and endnote (${ins.join(", ")})`);
+    await page.keyboard.press("Escape"); await sleep(150);
+    // The navigator's single Add button.
+    check(!(await page.$("#nav .acc-head .icon-btn")) && await page.$("#nav-add"), "the navigator has one Add button instead of a + on each group");
+    await page.click("#nav-add"); await sleep(250);
+    const adds = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
+    await shot("2e-navigator-add-menu");
+    check(adds.includes("Chapter") && adds.includes("Dedication") && adds.includes("Acknowledgements"), `Add lists the kinds of page for front matter, body and back matter (${adds.length})`);
+    await page.keyboard.press("Escape"); await sleep(150);
+    // Chapter numbers along the scrubber jump the preview to their chapter.
+    const nums = await page.$$eval("#scrub-nums .scrub-num", (b) => b.map((x) => x.textContent));
+    check(nums.length >= 3 && nums[0] === "1", `the scrubber shows chapter numbers (${nums.join(" ")})`);
+    if (nums.length >= 3) {
+      await page.evaluate(() => document.querySelectorAll("#scrub-nums .scrub-num")[2].click()); await sleep(600);
+      const want = await page.$$eval("#scrub-nums .scrub-num", (b) => b[2].title.match(/page (\d+)/)[1]);
+      await shot("3c-scrubber-chapter-numbers");
+      const shownNow = await page.$eval("#pg-input", (e) => e.value);
+      check(shownNow.split(/[-– ]/).includes(want), `clicking chapter 3's number turns the preview to its first page (${want}, showing ${shownNow})`);
+    }
+  }
+
   check(/^Page \d+\/\d+$/.test(await pageInfo()), "single-page preview is the default, shown as Page n/total");
   await shot("1-three-panels-single-page");
   const marks = await page.evaluate(() => ({ lines: document.querySelectorAll("#editor .pb-line").length, ticks: document.querySelectorAll("#editor .pb-tick").length }));
@@ -120,10 +188,10 @@ try {
   // Formatting: italic via toolbar on a selection.
   await page.keyboard.down("Shift"); for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft"); await page.keyboard.up("Shift");
   await page.click("#tb-text"); await sleep(250);
-  await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim().startsWith("Italic")).click());
+  await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => (e.querySelector(".smenu-label")?.textContent ?? e.textContent).trim().startsWith("Italic")).click());
   await page.keyboard.press("Escape"); await sleep(100);
   check(await page.$("#editor .manuscript em"), "toolbar italic applies");
-  const pickFont = async (name) => { await page.click("#tb-text"); await sleep(200); await page.evaluate((n) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim().startsWith(n)).click(), name); await page.keyboard.press("Escape"); await sleep(100); };
+  const pickFont = async (name) => { await page.click("#tb-text"); await sleep(200); await page.evaluate((n) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => (e.querySelector(".smenu-label")?.textContent ?? e.textContent).trim().startsWith(n)).click(), name); await page.keyboard.press("Escape"); await sleep(100); };
   check(!(await page.$("#tb-sans")) && (await page.$eval("#tb-text", (e) => e.textContent)).includes("T"), "the typefaces are in the T menu, not on the bar");
   await pickFont("Sans serif");
   check(await page.$("#editor .manuscript .ff-sans"), "toolbar sans serif applies");
@@ -563,7 +631,7 @@ try {
     await sleep(200);
     const selOk = await page.evaluate(() => { const b = document.querySelector("#editor .tblock .tb-body"); return window.getSelection().toString().trim() === b.textContent.trim(); });
     check(selOk, "Ctrl+A inside a text block selects just that block");
-    check(await page.$eval(".bubble", (e) => !e.hidden && e.querySelector(".bb").title.startsWith("Text block")), "a toolbar floats above the selection, text block toggle first");
+    check(await page.$eval(".bubble", (e) => !e.hidden && e.querySelector(".bb").title.startsWith("Toggle text block on/off")), "a toolbar floats above the selection, text block toggle first");
     await shot("10a-text-block-selected");
     await done; await idle();
     // Right-click the block: its settings.
@@ -593,7 +661,7 @@ try {
     await page.hover("#editor .tblock"); await sleep(150);
     await page.click("#editor .tblock .tb-eye");
     await done; await idle(); await sleep(300);
-    check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock") === null) && await page.$("#editor .tblock.tb-hidden"), "a hidden text block stays in the editor but leaves the preview");
+    check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock") === null) && await page.$("#editor .tblock.tb-hidden"), `a hidden text block stays in the editor but leaves the preview (${await (await pf()).evaluate(() => document.querySelectorAll(".lb-tblock").length)} in preview, ${await page.$$eval("#editor .tblock", (b) => b.map((x) => x.className).join("; "))}, x: ${await page.$eval(".ed-close-x", (x) => x.hidden + " " + x.style.left + "," + x.style.top)}, eye: ${JSON.stringify(await (await page.$("#editor .tblock .tb-eye"))?.boundingBox())})`);
     await shot("10c-text-block-hidden");
     await page.click("#editor .tblock .tb-eye"); await sleep(200);
     // Ctrl+T again takes the block away.
@@ -608,39 +676,83 @@ try {
     });
     await sleep(300);
     const bbs = await page.$$(".bubble .bb");
-    check(bbs.length === 7, `the selection toolbar has text block, paragraph begins, alignment, indent, space above, space below and text (${bbs.length})`);
-    await bbs[4].click(); await sleep(150); await bbs[4].click(); await sleep(250);
-    check(await page.$eval("#editor .manuscript > .tblock", (e) => e.style.marginTop === "1em"), "space above steps through its sizes and makes a text block (slight, then line)");
-    const sp = await page.$("#editor .manuscript > .tblock .tb-spacer.above:not([hidden])");
-    check(sp, "the space above shows corner marks over it");
-    if (sp) {
-      await sp.hover(); await sleep(150);
-      const g = await (await page.$("#editor .manuscript > .tblock .tb-spacer.above .tb-spacer-grip")).boundingBox();
-      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await page.mouse.down();
-      await page.mouse.move(g.x + g.width / 2, g.y - 30, { steps: 4 }); await page.mouse.up(); await sleep(250);
-      check(await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop) > 1), "dragging the spacer's grip makes the space taller");
-      const m0 = await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop));
-      await sp.hover(); await sleep(150);
-      await page.click("#editor .manuscript > .tblock .tb-spacer.above .tb-step.minus"); await sleep(200);
-      const m1 = await page.$eval("#editor .manuscript > .tblock", (e) => parseFloat(e.style.marginTop));
-      check(m1 < m0, `the spacer's minus makes it one step smaller (${m0} -> ${m1})`);
-      await page.hover("#editor .manuscript > .tblock .tb-body"); await sleep(150);
-      await page.click("#editor .manuscript > .tblock .tb-add.below"); await sleep(200);
-      check(await page.$eval("#editor .manuscript > .tblock", (e) => e.style.marginBottom === "0.35em"), "the plus at the bracket's bottom corner adds a slight space below");
-      await page.hover("#editor .manuscript > .tblock .tb-spacer.below"); await sleep(150);
-      await shot("10e0-spacer-and-toolbar");
+    const bbTitles = await page.$$eval(".bubble .bb", (bs) => bs.map((b) => b.title.split(" (")[0]));
+    check(bbs.length === 6 && /^Toggle text block/.test(bbTitles[0]) && /type/.test(bbTitles[1]) && /^Subheading/.test(bbTitles[2]) && /^Bold/.test(bbTitles[3]) && /^Italic/.test(bbTitles[4]) && /^Alignment/.test(bbTitles[5]),
+      `the selection toolbar has text block, block type, subheading, bold, italic and alignment (${bbTitles.join(" | ")})`);
+    // Hovering the alignment tool opens all six alignments; one click makes a text block aligned so.
+    await bbs[5].hover(); await sleep(250);
+    const flyN = await page.$$eval(".bubble .bb-fly .bb-fly-item", (x) => x.length);
+    await shot("10e0a-toolbar-alignment-hover");
+    await page.evaluate(() => [...document.querySelectorAll(".bubble .bb-fly .bb-fly-item")].find((x) => x.textContent.includes("last line centred")).click()); await sleep(300);
+    check(flyN === 6 && await page.$('#editor .manuscript > .tblock[data-align="justify-center"]'), `hovering alignment offers six (left, centred, right, each ragged or justified) and a click makes an aligned text block (${flyN})`);
+    // The block's label lists its effects; the minus beside one takes it off.
+    await page.click("#editor .manuscript > .tblock .tb-body p"); await sleep(200);
+    await shot("10e0b-block-label-effects");
+    check(await page.$('#editor .manuscript > .tblock .tb-label .tb-fx[data-fx="align"]'), "the block's label lists the alignment under its type");
+    await page.click('#editor .manuscript > .tblock .tb-label [data-rm="align"]'); await sleep(250);
+    check(await page.$eval("#editor .manuscript > .tblock", (e) => !e.dataset.align), "the minus beside an effect removes it");
+    // The type in the label opens the list of block types.
+    await page.click('#editor .manuscript > .tblock .tb-label [data-act="type"]'); await sleep(250);
+    const types = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
+    await shot("10e0c-block-type-menu");
+    await item("Callout block"); await sleep(300);
+    check(types.includes("Body block") && types.includes("Callout block") && await page.$("#editor .manuscript > .tblock.tb-callout") && await page.$("#editor .manuscript > .ed-spacer + .tblock.tb-callout + .ed-spacer"),
+      `clicking the block type in its label changes it; a callout gets a spacer above and below (${types.join(", ")})`);
+    for (let i = 0; i < 3; i++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(150); }
+    await sleep(150);
+    // Space above in the right-click menu: one click adds a slight Spacer above the block (never space inside it).
+    const count = (sel) => page.$$eval(sel, (e) => e.length);
+    const sp0 = await count("#editor .manuscript > .ed-spacer");
+    const tbx = await (await page.$("#editor .manuscript > .tblock .tb-body p")).boundingBox();
+    await page.mouse.click(tbx.x + 30, tbx.y + 6, { button: "right" }); await sleep(250);
+    const ctx = await page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
+    await shot("10d0-block-right-click");
+    check(/^Toggle text block/.test(ctx[0]) && /^(Hide|Unhide) block$/.test(ctx[1]) && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
+      `the block's menu starts Toggle block, Hide block, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
+    await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Space above").click()); await sleep(300);
+    check(await count("#editor .manuscript > .ed-spacer") === sp0 + 1 && await page.$('#editor .manuscript > .ed-spacer[data-size="0.35"] + .tblock'), "clicking Space above adds a slight Spacer above the block");
+    // Hovering the block shows the plus in a grey L at its bottom corner; it adds a Spacer below.
+    await page.hover("#editor .manuscript > .tblock .tb-body"); await sleep(200);
+    await shot("10e0-spacer-and-toolbar");
+    await page.click("#editor .manuscript > .tblock .tb-add.below"); await sleep(250);
+    check(await page.$("#editor .manuscript > .tblock + .ed-spacer"), "the plus at the block's bottom corner adds a Spacer below it");
+    // A spacer's plus and minus, on its right, step through the sizes; the height flashes.
+    await page.hover("#editor .manuscript > .tblock + .ed-spacer"); await sleep(150);
+    await page.click("#editor .manuscript > .tblock + .ed-spacer .sp-step.plus"); await sleep(120);
+    await shot("10e0d-spacer-plus-flash");
+    check(await page.$eval("#editor .manuscript > .tblock + .ed-spacer", (e) => e.dataset.size === "1" && !!e.querySelector(".sp-val.flash")), "the spacer's plus goes to the next size and flashes it");
+    {
+      const nsp = await count("#editor .manuscript > .ed-spacer");
+      await page.hover("#editor .manuscript > .tblock + .ed-spacer"); await sleep(150);
+      check(await page.$eval(".ed-close-x", (x) => !x.hidden && x.title === "Delete"), "an X shows at the top right of a hovered spacer");
+      await shot("10e0e-spacer-close-x");
+      await page.click(".ed-close-x"); await sleep(250);
+      check(await count("#editor .manuscript > .ed-spacer") === nsp - 1, "the X deletes the spacer");
+      const tb = await page.$("#editor .manuscript > .tblock");
+      const r = await tb.boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + 8); await sleep(150);
+      check(await page.$eval(".ed-close-x", (x) => !x.hidden && x.title.startsWith("Turn the text block off")), "a text block shows an X that turns the block off");
     }
-    await bbs[6].click(); await sleep(250);
-    check(await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-label")].some((l) => l.textContent.trim() === "Strikethrough")), "the Text menu holds bold, italic, strikethrough, small caps and typefaces");
-    await shot("10e-selection-toolbar-text-menu");
     await page.keyboard.press("Escape");
-    await page.keyboard.down("Control"); for (let i = 0; i < 6; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+    await page.keyboard.down("Control"); for (let i = 0; i < 8; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
     // A line divider between paragraphs, which right-click turns into an ornamental break.
     {
       const p2 = await (await page.$$("#editor .manuscript > p"))[1].boundingBox();
       await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert slice")).click()); await sleep(250);
-      check(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'), "right-click can insert a slice (an invisible placeholder) between paragraphs");
+      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Slice below").click()); await sleep(250);
+      check(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'), "right-click Slice below inserts a slice (an invisible placeholder) between paragraphs");
+      // Arrow keys stop on the slice (selected, in blue), then go on into the next paragraph at the same place across.
+      {
+        const before = await page.evaluate(() => { const d = document.querySelector('#editor .manuscript > .ed-divider[data-look="slice"]'); let p = d.previousElementSibling; while (p && p.tagName !== "P") p = p.previousElementSibling; const r = p.getBoundingClientRect(); return { x: r.x + r.width * 0.4, y: r.bottom - 6 }; });
+        await page.mouse.click(before.x, before.y); await sleep(150);
+        const x0 = await page.evaluate(() => window.getSelection().getRangeAt(0).getBoundingClientRect().x);
+        await page.keyboard.press("ArrowDown"); await sleep(150);
+        const onSlice = await page.$('#editor .manuscript > .ed-divider[data-look="slice"].ProseMirror-selectednode');
+        await shot("10d1-arrow-onto-slice");
+        await page.keyboard.press("ArrowDown"); await sleep(150);
+        const after = await page.evaluate(() => { const s = window.getSelection(); const r = s.getRangeAt(0).getBoundingClientRect(); const d = document.querySelector('#editor .manuscript > .ed-divider[data-look="slice"]'); let p = d.nextElementSibling; while (p && p.tagName !== "P") p = p.nextElementSibling; return { x: r.x, inNext: p.contains(s.anchorNode) }; });
+        check(onSlice && after.inNext && Math.abs(after.x - x0) < 30, `the down arrow stops on a slice, then goes into the next paragraph at the same place (${Math.round(x0)} -> ${Math.round(after.x)})`);
+      }
       // A copied divider pasted at the end of a later paragraph goes below it.
       const pasted = await page.evaluate(() => {
         const p = document.querySelectorAll("#editor .manuscript > p")[4];
@@ -753,7 +865,7 @@ try {
       await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       // A divider converted to a spacer: a block with size icons inside.
       await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Insert slice")).click()); await sleep(250);
+      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Slice below").click()); await sleep(250);
       const dv2 = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
       await page.mouse.click(dv2.x + dv2.width / 2, dv2.y + dv2.height / 2, { button: "right" }); await sleep(250);
       await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to spacer")).click()); await sleep(250);
@@ -884,8 +996,8 @@ try {
         await page.mouse.click(fb.x, fb.y, { button: "right" }); await sleep(250);
         await shot("10k-widow-orphan-menu");
         check(await page.$eval(".smenu .smenu-info", (e) => /page \d+/i.test(e.textContent) && /^(Widow|Orphan|Runt)$/.test(e.querySelector(".smenu-info-tag")?.textContent ?? "") && !e.closest(".smenu-item") && !e.closest(".smenu-col")), "the right-click menu's info box names the warning (widow, orphan or runt), beside the options");
-        check(await page.$$eval(".smenu .smenu-col .smenu-item", (els) => els.map((e) => e.textContent.trim()).join("|")).then((t) => /^Show in the preview\|Ignore\|Ignore all/.test(t)), "the options are Show in the preview, Ignore, Ignore all, in that order");
-        const ig = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim() === "Ignore"); if (!it) return false; it.click(); return true; });
+        check(await page.$$eval(".smenu .smenu-col .smenu-item", (els) => els.map((e) => e.textContent.trim()).join("|")).then((t) => /^Show in Previewer\|Ignore\|Ignore all/.test(t)), "the options are Show in Previewer, Ignore, Ignore all, in that order");
+        const ig = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => (e.querySelector(".smenu-label")?.textContent ?? e.textContent).trim() === "Ignore"); if (!it) return false; it.click(); return true; });
         await sleep(250);
         check(ig && (await count("#editor .wo-flag")) === nf - 1, "Ignore on a flagged line removes its underline");
       }
