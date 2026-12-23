@@ -876,6 +876,10 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .wo-flag:hover { background: rgba(120, 125, 135, 0.08); text-decoration-color: #8d9199; }
 
 /* An information box in a menu (e.g. what a widow is): read, not clicked */
+.smenu.has-aside { display: flex; align-items: flex-start; gap: 6px; max-width: none; overflow: visible; background: transparent; border: none; box-shadow: none; padding: 0; }
+.smenu.has-aside.aside-left { flex-direction: row-reverse; }
+.smenu-col { min-width: 210px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 30px rgba(0,0,0,0.16); padding: 5px; }
+.smenu.has-aside > .smenu-info { margin: 0; width: 240px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .smenu-info { margin: 4px 6px 6px; padding: 7px 10px 8px; border-radius: 6px; border-left: 3px solid #8aa4d6; background: #f1f4fa; cursor: default; max-width: 260px; }
 .smenu-info.warn { border-left-color: #d9822b; background: #fbf3ea; }
 .smenu-info-title { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: #6b7079; margin-bottom: 4px; }

@@ -883,7 +883,8 @@ try {
         await sleep(2200);
         await page.mouse.click(fb.x, fb.y, { button: "right" }); await sleep(250);
         await shot("10k-widow-orphan-menu");
-        check(await page.$eval(".smenu .smenu-info", (e) => /page \d+/i.test(e.textContent) && /^(Widow|Orphan|Runt)$/.test(e.querySelector(".smenu-info-tag")?.textContent ?? "") && !e.closest(".smenu-item")), "the right-click menu's info box names the warning (widow, orphan or runt)");
+        check(await page.$eval(".smenu .smenu-info", (e) => /page \d+/i.test(e.textContent) && /^(Widow|Orphan|Runt)$/.test(e.querySelector(".smenu-info-tag")?.textContent ?? "") && !e.closest(".smenu-item") && !e.closest(".smenu-col")), "the right-click menu's info box names the warning (widow, orphan or runt), beside the options");
+        check(await page.$$eval(".smenu .smenu-col .smenu-item", (els) => els.map((e) => e.textContent.trim()).join("|")).then((t) => /^Show in the preview\|Ignore\|Ignore all/.test(t)), "the options are Show in the preview, Ignore, Ignore all, in that order");
         const ig = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim() === "Ignore"); if (!it) return false; it.click(); return true; });
         await sleep(250);
         check(ig && (await count("#editor .wo-flag")) === nf - 1, "Ignore on a flagged line removes its underline");

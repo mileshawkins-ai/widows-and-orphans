@@ -500,10 +500,12 @@ export function popupMenu(build: () => Item[], at: { x: number; y: number }, onC
 function renderMenu(items: Item[], level: number, at: { x: number; y: number; alignRight?: number }): HTMLElement {
   document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) >= level) m.remove(); });
   const menu = h("div", { class: "smenu", role: "menu", "data-level": String(level) });
+  let aside: HTMLElement | null = null;
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
     if (it.info) {
-      menu.append(h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
+      // Read, not clicked: it goes in a column beside the options (see below).
+      aside = (h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
         h("div", { class: "smenu-info-title" }, it.info.tag ? h("span", { class: "smenu-info-tag" }, it.info.tag) : "", it.info.title ? h("span", { class: "smenu-info-sub" }, it.info.title) : ""),
         h("div", { class: "smenu-info-text" }, it.info.text)));
       continue;
@@ -557,9 +559,20 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     });
     menu.append(row);
   }
+  // With an info box, the options stay at the pointer and the box sits beside them,
+  // on the right, or on the left where the window has no room.
+  let shift = 0;
+  if (aside) {
+    const col = h("div", { class: "smenu-col" });
+    col.append(...menu.childNodes);
+    menu.classList.add("has-aside");
+    menu.append(col, aside);
+    document.body.append(menu);
+    if (at.x + menu.offsetWidth > window.innerWidth - 8) { menu.classList.add("aside-left"); shift = aside.offsetWidth + 6; }
+  }
   document.body.append(menu);
   const w = menu.offsetWidth, hgt = menu.offsetHeight;
-  let x = at.x;
+  let x = at.x - shift;
   if (x + w > window.innerWidth - 8) x = at.alignRight !== undefined ? at.alignRight - w : window.innerWidth - w - 8;
   const y = Math.max(8, Math.min(at.y, window.innerHeight - hgt - 8));
   menu.style.left = `${Math.max(8, x)}px`;

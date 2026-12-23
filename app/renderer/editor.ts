@@ -216,8 +216,7 @@ function flagMenu(e: MouseEvent) {
       title: f ? `Page ${pageName(f)} in print` : "",
       text: `${FLAG_TEXT[kind].what} ${FLAG_TEXT[kind].fix}`,
       tone: kind === "short" ? "note" : "warn" } },
-    ...(f ? [{ label: "Show in the preview", run: () => emit("show-flag", f) }] : []),
-    { label: "", sep: true },
+    ...(f ? [{ label: "Show in the preview", run: () => emit("show-flag", f) }, { label: "", sep: true }] : []),
     { label: "Ignore", run: () => ignore([key]) },
     { label: `Ignore all ${FLAG_TEXT[kind].name.toLowerCase()}s in this chapter`, note: String(same.length), run: () => ignore(same) },
   ], { x: e.clientX, y: e.clientY });
