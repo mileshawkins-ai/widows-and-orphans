@@ -34,6 +34,8 @@ try {
   const nextLayout = () => page.evaluate(() => new Promise((res) => {
     const h = (e) => { if (e.data?.type === "wao-layout-done") { removeEventListener("message", h); res(e.data.pages); } };
     addEventListener("message", h);
+    // An edit that leaves the printed book unchanged lays nothing out.
+    setTimeout(() => { removeEventListener("message", h); res("unchanged"); }, 30000);
   }));
   const pageInfo = () => page.$eval("#pg-label", (e) => e.dataset.info);
 
@@ -72,7 +74,7 @@ try {
     await sleep(400);
     check(await page.$("#editor-scroll .flash-box"), "clicking text in the preview flashes it in the editor");
   }
-  const pframe = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
+  const pframe = async () => { for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await Promise.race([fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false), sleep(3000).then(() => false)])) return fr; };
   check(!(await (await pframe()).$("#wao-side")) && /^[LR]$/.test(await page.$eval("#scrub-thumb", (e) => e.textContent)), "the page's side shows on the scrubber thumb, not beside the page");
   await page.click('#view [data-view="single"]', { button: "right" }); await sleep(200);
   await (await page.evaluateHandle(() => [...document.querySelectorAll(".smenu .smenu-item")].find((r) => r.textContent.includes("Cream")))).click(); await sleep(300);
@@ -102,7 +104,7 @@ try {
   check(/^Page \d+\/\d+$/.test(await pageInfo()), "single-page preview is the default, shown as Page n/total");
   await shot("1-three-panels-single-page");
   const marks = await page.evaluate(() => ({ lines: document.querySelectorAll("#editor .pb-line").length, ticks: document.querySelectorAll("#editor .pb-tick").length }));
-  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
+  for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) {
     console.log("split fragments:", await fr.evaluate(() => [...document.querySelectorAll(".pagedjs_page_content")].map((a) => { const el = a.querySelector("[data-wb]"); return el ? el.dataset.wb + (el.hasAttribute("data-split-from") ? "*" : "") : "-"; }).join(" ")).catch((e) => String(e)));
   }
   check(marks.lines + marks.ticks > 0, `editor marks print page breaks (${marks.ticks} mid-paragraph, ${marks.lines} between paragraphs)`);
@@ -185,10 +187,10 @@ try {
   check(await page.$("#editor .manuscript p[data-ts]"), "a new custom style is created and applied");
   await done; await idle();
   let tsInPreview = false;
-  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) tsInPreview ||= await fr.evaluate(() => !!document.querySelector("[class*='lb-ts-']")).catch(() => false);
+  for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) tsInPreview ||= await fr.evaluate(() => !!document.querySelector("[class*='lb-ts-']")).catch(() => false);
   check(tsInPreview, "the custom style reaches the print preview");
   let monoInPreview = false;
-  for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) monoInPreview ||= await fr.evaluate(() => { const el = document.querySelector(".lb-mono"); return !!el && document.fonts.check("12px 'IBM Plex Mono'"); }).catch(() => false);
+  for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) monoInPreview ||= await fr.evaluate(() => { const el = document.querySelector(".lb-mono"); return !!el && document.fonts.check("12px 'IBM Plex Mono'"); }).catch(() => false);
   check(monoInPreview, "monospaced text reaches the print preview with its font");
   check(await page.$eval("#editor .manuscript p[data-ts]", (p) => getComputedStyle(p).marginLeft) !== "0px", "the custom style's indent shows in the editor");
   await openMenu();
@@ -199,7 +201,7 @@ try {
   // Previous/next bars on the preview and the page strip.
   const pageNo = async () => Number((await pageInfo()).match(/\d+/)[0]);
   const p0 = await pageNo();
-  const navFrame = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.$("#wao-nav-next").catch(() => null) && await fr.evaluate(() => document.querySelector(".wao-on") !== null)) return fr; };
+  const navFrame = async () => { for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await fr.$("#wao-nav-next").catch(() => null) && await fr.evaluate(() => document.querySelector(".wao-on") !== null)) return fr; };
   let nf = await navFrame();
   await (await nf.$("#wao-nav-next")).click(); await sleep(300);
   check(await pageNo() === p0 + 1, "the right-hand bar on the preview goes to the next page");
@@ -219,7 +221,7 @@ try {
 
   // Page strip under the preview: a thumbnail per page, the shown page marked.
   const strip = async () => {
-    for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) {
+    for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) {
       const r = await fr.evaluate(() => { const s = document.getElementById("wao-strip"); return s ? { thumbs: s.querySelectorAll(".wao-th").length, on: s.querySelectorAll(".wao-th-on").length, shown: s.style.display } : null; }).catch(() => null);
       if (r && r.thumbs) return r;
     }
@@ -237,7 +239,8 @@ try {
     await second.click(); await sleep(400);
     const after = await pills();
     check(after === "1,-,2,3", `unnumbering a chapter renumbers the ones after it (${after})`);
-    await (await page.$$("#nav .row.kind-chapter .num-pill"))[1].click(); await sleep(400);
+    await sleep(400);
+    await page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els[1].click()); await sleep(400);
     check(await pills() === "1,2,3,4", "clicking the pill again numbers it again");
   }
 
@@ -249,6 +252,7 @@ try {
   const before = await depthOf(1);
   done = nextLayout();
   const navMenu = async (label) => {
+    await idle(); await sleep(300);
     const r = await (await page.$$("#nav .row.kind-chapter"))[1].boundingBox();
     await page.mouse.click(r.x + 60, r.y + r.height / 2, { button: "right" }); await sleep(250);
     await page.evaluate((label) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes(label)).click(), label);
@@ -279,6 +283,7 @@ try {
   check(n1[0] === n0[1] && n1[1] === n0[0], "dragging the handle moves a chapter up");
   // Drag by the title, across groups: the dedication from front matter into the body, then back.
   {
+    await idle(); await sleep(500);
     const ded = await page.$('#nav .acc[data-matter="front"] .row.kind-dedication .name');
     if (ded) {
       const db = await ded.boundingBox();
@@ -291,7 +296,9 @@ try {
       check(await page.$('#nav .acc[data-matter="body"] .row.kind-dedication') && !(await page.$('#nav .acc[data-matter="front"] .row.kind-dedication')), "dragging an entry by its title moves it from front matter into the body");
       await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(400);
       if (!(await page.$('#nav .acc[data-matter="front"] .row.kind-dedication'))) {
-        const d2 = await (await page.$('#nav .row.kind-dedication .name')).boundingBox();
+        await sleep(600);
+        await page.$eval('#nav .row.kind-dedication', (e) => e.scrollIntoView({ block: "center" }));
+        const d2 = await (await page.waitForSelector('#nav .row.kind-dedication .name', { visible: true })).boundingBox();
         const fr = await page.$$('#nav .acc[data-matter="front"] .row[data-id]');
         const fb = await fr[fr.length - 1].boundingBox();
         await page.mouse.move(d2.x + 20, d2.y + d2.height / 2); await page.mouse.down();
@@ -415,10 +422,10 @@ try {
   await idle();
   await sleep(500);
   done = nextLayout();
-  await page.evaluate(() => { const n = document.querySelector("#book-tab .mslider input[type=number]"); n.value = "11.5"; n.dispatchEvent(new Event("change")); });
-  console.log("pages at 11.5 pt:", await done);
+  await page.evaluate(() => { const n = document.querySelector("#book-tab .mslider input[type=number]"); n.value = "12"; n.dispatchEvent(new Event("change")); });
+  console.log("pages at 12 pt:", await done);
   await idle();
-  check(await page.$eval("#book-tab .mslider input[type=range]", (r) => r.value) === "11.5", "type size slider follows the typed size");
+  check(await page.$eval("#book-tab .mslider input[type=range]", (r) => r.value) === "12", "type size slider follows the typed size");
   await page.evaluate(() => document.querySelector("#book-tab details:nth-of-type(3)")?.scrollIntoView());
   await page.evaluate(() => document.getElementById("book-tab").scrollBy(0, -40));
   check((await page.$$("#book-tab .info")).length >= 8, "Book tab explanations sit behind (i) icons");
@@ -466,7 +473,7 @@ try {
   // Save the project, then export.
   // Copyright page: editable text, ready-made texts, ISBN from the Book tab.
   {
-    const pf = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
+    const pf = async () => { for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await Promise.race([fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false), sleep(3000).then(() => false)])) return fr; };
     await page.click('#tabs [data-tab="book-tab"]'); await sleep(200);
     let d = nextLayout();
     const fill = async (key, v) => { await page.click(`#book-tab [data-key="${key}"]`); await page.keyboard.down("Control"); await page.keyboard.press("a"); await page.keyboard.up("Control"); await page.keyboard.press("Backspace"); if (v) await page.keyboard.type(v); };
@@ -570,7 +577,7 @@ try {
     await shot("10b-text-block-menu");
     await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
     await done; await idle(); await sleep(300);
-    const pf = async () => { for (const fr of page.frames().filter((f) => f.url().includes("book.html"))) if (await fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false)) return fr; };
+    const pf = async () => { for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await Promise.race([fr.evaluate(() => document.querySelector(".wao-on") !== null).catch(() => false), sleep(3000).then(() => false)])) return fr; };
     check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock.lb-align-center") !== null), "a centred text block is centred in the preview");
     check(await page.$('#editor .tblock[data-align="center"]'), "the editor shows the block centred too");
     await page.mouse.click(tbb.x + 30, tbb.y + 6, { button: "right" }); await sleep(250);

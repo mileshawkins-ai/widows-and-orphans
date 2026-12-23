@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Asset, Book } from "../src/model/types.js";
 import { fixDepths } from "../src/model/outline.js";
 import { importDocx } from "../src/import/docx.js";
-import { buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
+import { buildPreviewParts, buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
 import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
@@ -332,6 +332,11 @@ handle("set-book", (doc: BookDoc) => {
 handle("set-dirty", (d: boolean) => { dirty = d; updateTitle(); });
 handle("add-image", () => addImage());
 handle("preview", (mode: PreviewMode) => preview(mode));
+handle("preview-parts", () => {
+  if (!book) throw new Error("No manuscript open.");
+  // One folder for the whole session: each section's document is written once per version.
+  return buildPreviewParts(book, { theme: currentTheme(), trim: TRIM_SIZES[book.settings!.trim], dir: path.join(workDir, "parts"), sharedDir: path.join(workDir, "shared") });
+});
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
 handle("export-all", () => exportAll());

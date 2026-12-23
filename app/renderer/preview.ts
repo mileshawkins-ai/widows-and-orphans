@@ -199,10 +199,126 @@ function setZoom(z: number) {
 }
 
 /** Ask for a fresh layout. While one is being built, at most one more is queued. */
+// ------------------------------------------------------------------ the print preview, a section at a time
+
+/** Laid-out pages of each section, by its key and whether it starts on a left-hand page. */
+const partCache = new Map<string, { pages: string[]; css: string[] }>();
+/** What the preview shows now: unchanged, there is nothing to lay out or put together. */
+let lastSig = "";
+/** Hidden frames that lay sections out, a few at a time. */
+const layoutFrames: HTMLIFrameElement[] = [];
+const freeFrames: HTMLIFrameElement[] = [];
+const frameWaiters: ((f: HTMLIFrameElement) => void)[] = [];
+const POOL = 3;
+/** Layouts under way, so a section asked for twice is laid out once. */
+const pending = new Map<string, Promise<{ pages: string[]; css: string[] }>>();
+
+function takeFrame(): Promise<HTMLIFrameElement> {
+  const f = freeFrames.pop();
+  if (f) return Promise.resolve(f);
+  if (layoutFrames.length < POOL) {
+    // Paged.js needs real layout, so the frame is laid out but kept out of sight.
+    const n = h("iframe", { class: "wao-layout-frame", "aria-hidden": "true", tabindex: "-1" }) as HTMLIFrameElement;
+    document.body.append(n);
+    layoutFrames.push(n);
+    return Promise.resolve(n);
+  }
+  return new Promise((r) => frameWaiters.push(r));
+}
+function giveFrame(f: HTMLIFrameElement) {
+  const w = frameWaiters.shift();
+  if (w) w(f); else freeFrames.push(f);
+}
+
+function layoutPart(url: string, key: string, pad: boolean): Promise<{ pages: string[]; css: string[] }> {
+  const ck = `${key}|${pad ? 1 : 0}`;
+  const cached = partCache.get(ck);
+  if (cached) return Promise.resolve(cached);
+  const busy = pending.get(ck);
+  if (busy) return busy;
+  const job = takeFrame().then((f) => new Promise<{ pages: string[]; css: string[] }>((resolve, reject) => {
+    const done = (e: MessageEvent) => {
+      if (e.source !== f.contentWindow) return;
+      const d = e.data ?? {};
+      if (d.type === "wao-part-done" && d.key === key) { cleanup(); resolve({ pages: d.pages, css: d.css }); }
+    };
+    const timer = window.setTimeout(() => { cleanup(); reject(new Error("A section took too long to lay out.")); }, 60000);
+    const cleanup = () => { window.clearTimeout(timer); window.removeEventListener("message", done); giveFrame(f); pending.delete(ck); };
+    window.addEventListener("message", done);
+    f.src = url + (pad ? "?pad=1" : "");
+  })).then((got) => {
+    partCache.set(ck, got);
+    if (partCache.size > 800) partCache.delete(partCache.keys().next().value!);
+    return got;
+  });
+  pending.set(ck, job);
+  return job;
+}
+
+/**
+ * Lay out only the sections that changed (each is cached by a hash of its content and the
+ * book's styles), put the book together from their pages in the hidden frame, and swap it in.
+ * The first page is a right-hand page; a section that must start on the other side gets a
+ * blank page before it, as in print.
+ */
+async function refreshPrint(my: number) {
+  const { shell, parts } = unwrap(await wao.previewParts());
+  const pages: (string | null)[] = [];
+  const css: string[] = [];
+  const seen = new Set<string>();
+  const sigParts: string[] = [];
+  let work = false;
+  // Start every section that is not cached at once; a section that starts on either side may
+  // turn out to need the other padding, and is then laid out again below.
+  for (const p of parts) {
+    const pad = p.start === "left";
+    if (!partCache.has(`${p.key}|${pad ? 1 : 0}`)) {
+      if (!work) { work = true; $("preview-busy").hidden = false; }
+      layoutPart(p.url, p.key, pad).catch(() => {});
+    }
+  }
+  for (const p of parts) {
+    const rightNow = pages.length % 2 === 0;
+    if ((p.start === "right" && !rightNow) || (p.start === "left" && rightNow)) pages.push(null);
+    const pad = pages.length % 2 === 1;
+    const ck = `${p.key}|${pad ? 1 : 0}`;
+    if (!partCache.has(ck) && !work) { work = true; $("preview-busy").hidden = false; }
+    const got = await layoutPart(p.url, p.key, pad);
+    if (my !== token) return; // a newer refresh has started
+    pages.push(...got.pages);
+    for (const r of got.css) if (!seen.has(r)) { seen.add(r); css.push(r); }
+    sigParts.push(ck);
+  }
+  const sig = shell + "|" + sigParts.join(",");
+  if (sig === lastSig) {
+    // Nothing that prints has changed (a slice, say): keep the preview as it is.
+    rendering = false;
+    $("preview-busy").hidden = true;
+    if (again) refresh();
+    return;
+  }
+  lastSig = sig;
+  $("preview-busy").hidden = false;
+  const next = frames[1 - active];
+  const q = `?view=${S.view}&page=${page}&zoom=${zoom}&strip=${stripHeight()}&paper=${encodeURIComponent(paper().color)}`;
+  next.dataset.token = String(my);
+  lastLayoutError = "";
+  const ready = (e: MessageEvent) => {
+    if (e.source !== next.contentWindow || e.data?.type !== "wao-shell-ready") return;
+    window.removeEventListener("message", ready);
+    next.contentWindow!.postMessage({ type: "wao-assemble", pages, css }, "*");
+  };
+  window.addEventListener("message", ready);
+  next.src = shell + q;
+  window.clearTimeout(watchdog);
+  watchdog = window.setTimeout(() => { if (rendering && token === my) { window.removeEventListener("message", ready); layoutFailed("The preview took too long to put together."); } }, 60000);
+}
+
 let watchdog = 0;
 let lastLayoutError = "";
 function layoutFailed(msg: string) {
   window.clearTimeout(watchdog);
+  lastSig = "";
   rendering = false;
   $("preview-busy").hidden = true;
   toast(`<strong>Preview failed</strong><br/>${esc(msg)}`);
@@ -215,8 +331,11 @@ export async function refresh() {
   rendering = true;
   again = false;
   const my = ++token;
-  $("preview-busy").hidden = false;
+  // The print preview shows the spinner only when there is layout work to do.
+  if (mode() !== "print") $("preview-busy").hidden = false;
   try {
+    if (mode() === "print") { await refreshPrint(my); return; }
+    lastSig = "";
     const url = unwrap(await wao.preview(mode()));
     const next = frames[1 - active];
     const q = mode() === "print" ? `?view=${S.view}&page=${page}&zoom=${zoom}&strip=${stripHeight()}&paper=${encodeURIComponent(paper().color)}` : "";
@@ -228,6 +347,7 @@ export async function refresh() {
     watchdog = window.setTimeout(() => { if (rendering && token === my) layoutFailed(lastLayoutError ? `The layout stopped: ${lastLayoutError}` : "The preview took too long to lay out."); }, 90000);
   } catch (e) {
     rendering = false;
+    lastSig = "";
     $("preview-busy").hidden = true;
     toast(`<strong>Preview failed</strong><br/>${esc((e as Error).message)}`);
   }
@@ -272,7 +392,13 @@ function onMessage(e: MessageEvent) {
   if (d.type === "wao-breaks" || d.type === "wao-sections") {
     if (frames[fromNext].dataset.token !== String(token)) return;
     if (d.type === "wao-breaks") S.pageBreaks = d.breaks;
-    else { S.sectionPages = d.sections; emit("layout"); drawScrub(); }
+    else {
+      // Rebuild the navigator only when a section's pages moved, so hover and menus stay put.
+      const moved = JSON.stringify(d.sections) !== JSON.stringify(S.sectionPages);
+      S.sectionPages = d.sections;
+      if (moved) emit("layout");
+      drawScrub();
+    }
     return;
   }
   if (fromNext !== active) return;

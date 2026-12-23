@@ -649,7 +649,7 @@ export function initEditor() {
     onUpdate: () => {
       if (loading) return;
       clearTimeout(writeTimer);
-      writeTimer = window.setTimeout(writeBack, 350);
+      writeTimer = window.setTimeout(writeBack, 250);
       numberFootnotes();
     },
     onSelectionUpdate: () => { updateToolbar(); followCaret(); },

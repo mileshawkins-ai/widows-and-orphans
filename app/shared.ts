@@ -58,6 +58,8 @@ export interface WaoApi {
   setBook(book: BookDoc): Promise<Result<void>>;
   addImage(): Promise<Result<AssetRef | null>>;
   preview(mode: PreviewMode): Promise<Result<string>>;
+  /** The print preview in parts: one small document per section, and a shell that assembles them. */
+  previewParts(): Promise<Result<{ shell: string; parts: { id: string; key: string; start: "right" | "left" | "either"; url: string }[] }>>;
   exportPdf(): Promise<Result<ExportResult>>;
   exportEpub(): Promise<Result<ExportResult>>;
   /** Print PDF and EPUB in one go: one save dialog, both files side by side. */

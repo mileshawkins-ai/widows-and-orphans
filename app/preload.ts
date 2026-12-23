@@ -11,6 +11,7 @@ const api: WaoApi = {
   setBook: (b) => ipcRenderer.invoke("set-book", b),
   addImage: () => ipcRenderer.invoke("add-image"),
   preview: (mode) => ipcRenderer.invoke("preview", mode),
+  previewParts: () => ipcRenderer.invoke("preview-parts"),
   exportPdf: () => ipcRenderer.invoke("export-pdf"),
   exportEpub: () => ipcRenderer.invoke("export-epub"),
   exportAll: () => ipcRenderer.invoke("export-all"),

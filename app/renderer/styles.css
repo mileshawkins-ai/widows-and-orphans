@@ -957,3 +957,6 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 /* Navigator: drag an entry by any part of it */
 #nav .row[data-id] { cursor: grab; }
 body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-select: none; }
+
+/* The frame that lays out one section at a time for the preview: laid out, never seen */
+.wao-layout-frame { position: fixed; left: -20000px; top: 0; width: 1000px; height: 1400px; border: 0; visibility: hidden; pointer-events: none; }

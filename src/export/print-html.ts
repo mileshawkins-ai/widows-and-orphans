@@ -5,6 +5,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { PDFDocument } from "pdf-lib";
 import type { Book } from "../model/types.js";
@@ -85,7 +87,22 @@ addEventListener("error", (e) => { if (window.parent !== window) window.parent.p
 addEventListener("unhandledrejection", (e) => { if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-error", message: String(e.reason && e.reason.message || e.reason) }, "*"); });
 // Folios: Chrome ignores CSS page-counter resets, so number pages ourselves once layout is done.
 // Body pages count from 1 at the first body section; front matter carries no folio.
-window.PagedConfig = { auto: true, after: () => {
+window.PagedConfig = { auto: true, after: ${AFTER_LAYOUT} };
+</script>
+${opts.preview ? previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96)) : ""}
+<script src="${base}paged.polyfill.js"></script>
+</head>
+<body>
+${sectionsHtml}
+</body>
+</html>`;
+  const htmlPath = path.resolve(dir, "book.html");
+  fs.writeFileSync(htmlPath, html);
+  return htmlPath;
+}
+
+/** Once the pages exist: folios, the preview's own styling and controls, then tell the app. */
+const AFTER_LAYOUT = `() => {
   const pages = Array.from(document.querySelectorAll(".pagedjs_page"));
   const start = Math.max(0, pages.findIndex((p) => p.querySelector(".lb-first-body")));
   pages.forEach((p, i) => p.style.setProperty("--lb-folio", i >= start ? '"' + (i - start + 1) + '"' : '""'));
@@ -100,18 +117,159 @@ window.PagedConfig = { auto: true, after: () => {
   }
   window.__lbDone = true;
   if (window.parent !== window) window.parent.postMessage({ type: "wao-layout-done", pages: pages.length }, "*");
+}`;
+
+// ------------------------------------------------------------------ incremental preview
+
+export interface PreviewPart {
+  id: string;
+  /** Changes whenever the section's laid-out pages could change (its HTML or the book's styles). */
+  key: string;
+  /** The page it must start on in the book. */
+  start: "right" | "left" | "either";
+  /** A document that lays out this section alone and reports its pages. */
+  url: string;
+}
+
+export interface PreviewParts {
+  /** The document that assembles the book from the sections' pages. */
+  shell: string;
+  parts: PreviewPart[];
+}
+
+const sha = (t: string) => createHash("sha1").update(t).digest("hex").slice(0, 16);
+
+/**
+ * The print preview, one section at a time. Every section starts on a new page, so a
+ * section's pages depend only on its own content, the book's styles, and whether it starts
+ * on a left or a right page. Each section gets its own small document (written once per
+ * version, named by a hash of what goes into it), which the app lays out and caches; the
+ * shell document then puts the book together from those pages. An edit lays out only the
+ * sections it changed.
+ */
+export async function buildPreviewParts(input: Book, opts: { theme: Theme; trim: TrimSize; dir: string; sharedDir: string }): Promise<PreviewParts> {
+  const book = prepareBook(input);
+  const { trim, dir, sharedDir } = opts;
+  const theme = withBookFonts(opts.theme, book);
+  fs.mkdirSync(path.join(dir, "images"), { recursive: true });
+  fs.mkdirSync(path.join(sharedDir, "fonts"), { recursive: true });
+  for (const f of theme.fonts) { const to = path.join(sharedDir, "fonts", fontFileName(f)); if (!fs.existsSync(to)) fs.copyFileSync(f.file, to); }
+  for (const a of Object.values(book.assets)) { const to = path.join(dir, "images", a.fileName); if (!fs.existsSync(to)) fs.writeFileSync(to, a.data); }
+  const paged = path.join(sharedDir, "paged.polyfill.js");
+  if (!fs.existsSync(paged)) fs.copyFileSync(path.join(packageDir("pagedjs"), "dist", "paged.polyfill.js"), paged);
+  const base = path.relative(dir, sharedDir).split(path.sep).join("/") + "/";
+
+  const hyphenate = await loadHyphenator(book.meta.language);
+  const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [], traceBlocks: true };
+  const css = `${fontFaceCss(theme.fonts, (f) => `${base}fonts/${fontFileName(f)}`)}
+${baseCss("print")}
+${theme.css("print")}
+${pageCss(book, theme, trim)}
+${settingsCss(book)}
+/* Laid out alone, a section starts at once: the book's start rules are applied when the pages are put together. */
+.wao-pad { break-after: page; height: 1px; }`;
+  const cssKey = sha(css + book.meta.language + book.meta.title);
+  const head = (title: string) => `<!DOCTYPE html>
+<html lang="${esc(book.meta.language)}">
+<head>
+<meta charset="utf-8"/>
+<title>${esc(title)}</title>`;
+
+  let firstBody = true;
+  const parts: PreviewPart[] = book.sections.map((s, i) => {
+    const classes = [sectionClasses(s, "flow" as never)];
+    if (s.matter !== "front" && firstBody) { classes.push("lb-first-body"); firstBody = false; }
+    const runhead = s.matter === "front" ? "" : `<span class="lb-runhead-src">${esc(runningTitle(s, ctx))}</span>`;
+    const verso = isTwoPage(s) ? `<div class="lb-part-verso" aria-hidden="true"></div>\n` : "";
+    const html = `<section id="${s.id}" class="${classes.join(" ")}${verso ? " lb-two-page" : ""}">${runhead}\n${verso}${renderSectionContent(s, ctx)}\n</section>`;
+    const key = sha(cssKey + html);
+    const file = path.join(dir, `part-${key}.html`);
+    if (!fs.existsSync(file)) {
+      fs.writeFileSync(file, `${head(s.title ?? s.kind)}
+<style>
+${css}
+</style>
+<script>
+window.PagedConfig = { auto: true, after: () => {
+  const pad = document.body.dataset.pad === "1";
+  const pages = Array.from(document.querySelectorAll(".pagedjs_page")).slice(pad ? 1 : 0);
+  const css = [];
+  for (const sh of Array.from(document.styleSheets)) { try { for (const r of Array.from(sh.cssRules)) css.push(r.cssText); } catch (e) {} }
+  parent.postMessage({ type: "wao-part-done", key: ${JSON.stringify(key)}, pad, pages: pages.map((p) => p.outerHTML), css }, "*");
 } };
+addEventListener("error", (e) => parent.postMessage({ type: "wao-part-error", key: ${JSON.stringify(key)}, message: String(e.message) }, "*"));
 </script>
-${opts.preview ? previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96)) : ""}
 <script src="${base}paged.polyfill.js"></script>
 </head>
 <body>
-${sectionsHtml}
+<script>if (location.search.indexOf("pad=1") >= 0) { document.body.dataset.pad = "1"; document.write('<div class="wao-pad"></div>'); }</script>
+${html}
 </body>
-</html>`;
-  const htmlPath = path.resolve(dir, "book.html");
-  fs.writeFileSync(htmlPath, html);
-  return htmlPath;
+</html>`);
+    }
+    return { id: s.id, key, start: bookStart(book, i) as PreviewPart["start"], url: pathToFileURL(file).href };
+  });
+
+  const shell = path.join(dir, `shell-${cssKey}.html`);
+  if (!fs.existsSync(shell)) {
+    fs.writeFileSync(shell, `${head(book.meta.title)}
+<template id="wao-preview-css">${PREVIEW_CSS}</template>
+${previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96))}
+<script>
+// Put the book together from the sections' pages, then run the preview as after a full layout.
+addEventListener("message", (e) => {
+  const d = e.data || {};
+  if (d.type !== "wao-assemble") return;
+  const st = document.createElement("style"); st.textContent = d.css.join("\\n"); document.head.appendChild(st);
+  // Contents page numbers: worked out here, as the sections were laid out apart.
+  const fix = document.createElement("style");
+  fix.textContent = 'ol.lb-toc a::after { content: attr(data-wao-page) !important; }';
+  document.head.appendChild(fix);
+  const box = document.createElement("div");
+  box.className = "pagedjs_pages";
+  const tpl = document.createElement("template");
+  tpl.innerHTML = d.pages.filter(Boolean)[0] || "";
+  const sample = tpl.content.firstElementChild;
+  d.pages.forEach((html, i) => {
+    let p;
+    if (html) { const t = document.createElement("template"); t.innerHTML = html; p = t.content.firstElementChild; }
+    else {
+      // A blank page between sections: the page's frame, with nothing on it.
+      p = sample.cloneNode(true);
+      p.querySelectorAll(".pagedjs_margin").forEach((m) => m.remove());
+      const c = p.querySelector(".pagedjs_page_content"); if (c) c.innerHTML = "";
+      const fa = p.querySelector(".pagedjs_footnote_area"); if (fa) fa.remove();
+      Array.from(p.classList).filter((c) => /^pagedjs_.+_(first_)?page$/.test(c) && !/^pagedjs_(left|right)_page$/.test(c)).forEach((c) => p.classList.remove(c));
+      p.classList.add("pagedjs_blank_page");
+    }
+    const right = i % 2 === 0;
+    p.classList.toggle("pagedjs_right_page", right);
+    p.classList.toggle("pagedjs_left_page", !right);
+    if (i > 0) p.classList.remove("pagedjs_first_page");
+    p.id = "page-" + (i + 1);
+    p.dataset.pageNumber = String(i + 1);
+    box.appendChild(p);
+  });
+  document.body.appendChild(box);
+  const pagesEls = Array.from(box.children);
+  box.querySelectorAll('ol.lb-toc a[href^="#"]').forEach((a) => {
+    const t = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    const pg = t && t.closest(".pagedjs_page");
+    a.dataset.waoPage = pg ? String(pagesEls.indexOf(pg) + 1) : "";
+  });
+  // Show the book once its fonts are in, so the text never flashes in a stand-in face.
+  // (The files are local and already cached, so loading every face is quick.)
+  Promise.all(Array.from(document.fonts).map((f) => f.load().catch(() => null))).then(() => window.PagedConfig.after());
+});
+window.PagedConfig = { after: ${AFTER_LAYOUT} };
+parent.postMessage({ type: "wao-shell-ready" }, "*");
+</script>
+</head>
+<body>
+</body>
+</html>`);
+  }
+  return { shell: pathToFileURL(shell).href, parts };
 }
 
 /**

@@ -134,7 +134,7 @@ export function sectionName(s: Section): string {
 /** Record a change: marks the book as edited and (after a pause) syncs it to the main process and refreshes the preview. */
 let syncTimer = 0;
 let syncListeners: (() => void)[] = [];
-export function changed(delay = 700) {
+export function changed(delay = 300) {
   if (!S.book) return;
   if (!S.dirty) { S.dirty = true; wao.setDirty(true); }
   clearTimeout(syncTimer);
