@@ -29,8 +29,7 @@ export function showTocEditor() {
   const pane = $("toc-pane");
   pane.hidden = !isOpen();
   if (pane.hidden) { pane.replaceChildren(); return; }
-  $("ed-above").hidden = false;
-  $("ed-above").replaceChildren(optionsBar());
+  document.getElementById("toc-options")?.replaceChildren(optionsBar());
   drawTable();
 }
 
@@ -270,23 +269,27 @@ function rowMenu(e: TocEntry, at: { x: number; y: number }) {
   ], at);
 }
 
-/** Page numbers as printed, from the last layout: body pages count from 1, front matter has none. */
-function fillPages() {
-  if (!isOpen()) return;
-  const firstBody = S.book!.sections.find((s) => s.matter !== "front");
+/** The page number printed on a section's first page, from the last layout: body pages count from 1, front matter has none. */
+export function folioOf(id: string, page = S.sectionPages[id]?.page): string {
+  const secs = S.book!.sections;
+  const firstBody = secs.find((s) => s.matter !== "front");
   const at = firstBody && S.sectionPages[firstBody.id]?.page;
   // A two-page part counts from its title page, on the right.
   const start = at && isTwoPage(firstBody) ? at + 1 : at;
-  const folio = (p: number | undefined) => (p && start && p >= start ? String(p - start + 1) : "");
+  const own = secs.find((x) => x.id === id);
+  const p = page && own && isTwoPage(own) ? page + 1 : page;
+  return p && start && p >= start ? String(p - start + 1) : "";
+}
+
+function fillPages() {
+  if (!isOpen()) return;
   for (const el of document.querySelectorAll<HTMLElement>("#toc-pane .toc-row")) {
     const cell = el.querySelector<HTMLElement>(".toc-c-page");
     if (!cell) continue;
     const cut = el.dataset.key!.lastIndexOf(":");
     const id = el.dataset.key!.slice(0, cut), block = el.dataset.key!.slice(cut + 1);
-    const s = S.book!.sections.find((x) => x.id === id);
     let page = S.sectionPages[id]?.page;
     if (block !== "") for (const b of S.pageBreaks) if (b.id === id && (b.block < Number(block) || (b.block === Number(block) && b.offset <= 0))) page = b.page;
-    if (page && s && block === "" && isTwoPage(s)) page++;
-    cell.textContent = el.classList.contains("out") ? "" : folio(page);
+    cell.textContent = el.classList.contains("out") ? "" : folioOf(id, page);
   }
 }

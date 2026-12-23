@@ -1,6 +1,6 @@
 /**
- * The copyright page's own controls: above the page its layouts, ready-made texts, position
- * and book details; below it, the parts of the text to tick on and off.
+ * The copyright page's own controls, below the page: ready-made texts, book details to
+ * insert, and the parts of the text to tick on and off. (Its layouts: section-look.ts.)
  *
  * The page is ordinary text. A part counts as ticked when a paragraph with its wording is on
  * the page, so typing, undo and the tick boxes never disagree.
@@ -9,10 +9,9 @@ import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import {
-  COPYRIGHT_LAYOUTS, COPYRIGHT_PARTS, COPYRIGHT_PRESETS, FIELD_NAMES, copyrightLayoutCss, fieldValue, isbnOf, withoutEmptyFields,
-  type CopyrightLayout, type CopyrightPart,
+  COPYRIGHT_PARTS, COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue, isbnOf, type CopyrightPart,
 } from "../../src/model/copyright.js";
-import type { Block, FieldName, Inline, Section } from "../../src/model/types.js";
+import type { Block, FieldName, Inline } from "../../src/model/types.js";
 import { $, S, changed, h, info, toast } from "./state.js";
 
 let deps: { editor: () => Editor; writeBack: () => void; setBlocks: (b: Block[]) => void };
@@ -21,59 +20,17 @@ const page = () => S.book?.sections.find((x) => x.id === S.current && x.kind ===
 
 export function initCopyrightPage(d: typeof deps) {
   deps = d;
-  document.head.append(h("style", {}, copyrightLayoutCss((id) => `:is(.editor-scroll[data-kind="copyright"][data-cr="${id}"] .manuscript, .cr-thumb[data-cr="${id}"] .cr-in)`)));
   document.addEventListener("wao-meta", syncCopyrightBuilder);
 }
 
-// ------------------------------------------------------------------ above the page
-
-function applyLayout() {
-  $("editor-scroll").dataset.cr = page()?.crLayout ?? "classic";
-}
-
-/** "Template": the current layout's name; a click opens a gallery of small pages. */
-function templateRow(): HTMLElement {
-  const name = h("span", {});
-  const btn = h("button", { class: "chip cr-template", type: "button", "aria-expanded": "false", title: "Choose how the copyright page is laid out" }, name, h("span", { class: "tb-caret" }, "\u25BE"));
-  const gallery = h("div", { class: "cr-gallery", hidden: true });
-  const label = () => { name.textContent = COPYRIGHT_LAYOUTS.find((l) => l.id === (page()?.crLayout ?? "classic"))!.name; };
-  label();
-  btn.addEventListener("click", () => {
-    gallery.hidden = !gallery.hidden;
-    btn.setAttribute("aria-expanded", String(!gallery.hidden));
-    drawGallery();
-  });
-  gallery.addEventListener("click", (e) => {
-    const id = (e.target as HTMLElement).closest<HTMLElement>(".cr-thumb")?.dataset.cr as CopyrightLayout | undefined;
-    const s = page();
-    if (!id || !s) return;
-    s.crLayout = id === "classic" ? undefined : id;
-    applyLayout();
-    label();
-    drawGallery();
-    changed();
-  });
-  return h("div", { class: "cr-tpl" }, h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Template"), btn), gallery);
-}
-
-/** Small pages showing this book's own text in each layout. */
-function drawGallery() {
-  const g = document.querySelector<HTMLElement>(".cr-gallery"), s = page(), book = S.book;
-  if (!g || g.hidden || !s || !book) return;
-  const words = (inl: Inline[]) => inl.map((i) => (i.type === "text" ? i.text : i.type === "field" ? fieldValue(book, i.name) : i.type === "line-break" ? "\n" : "")).join("");
-  const paras = (blocks: Block[]): HTMLElement[] => blocks.flatMap((b) => (b.type === "paragraph" || b.type === "heading" ? [h("p", {}, words(b.content))] : b.type === "text-block" ? paras(b.blocks) : []));
-  const now = s.crLayout ?? "classic";
-  g.replaceChildren(...COPYRIGHT_LAYOUTS.map((l) => h("button", { class: "cr-thumb" + (l.id === now ? " on" : ""), type: "button", "data-cr": l.id, title: l.description, "aria-pressed": String(l.id === now) },
-    h("span", { class: "cr-paper", "data-v": s.vAlign ?? "bottom", "aria-hidden": "true" }, h("span", { class: "cr-in" }, ...paras(withoutEmptyFields(book, s.blocks)))),
-    h("span", { class: "cr-name" }, l.name))));
-}
+// ------------------------------------------------------------------ ready-made texts and details
 
 /**
- * Above the copyright page: ready-made texts to start from, and book details to insert
+ * Ready-made texts to start from, and book details to insert
  * (they always show the current value from the Book tab).
  */
 export function copyrightBar(): HTMLElement {
-  const texts = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Text"),
+  const texts = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Wording"),
     ...COPYRIGHT_PRESETS.map((p) => h("button", { class: "chip", type: "button", title: p.description, "data-preset": p.id, onclick: () => usePreset(p.id) }, p.name)));
   const fields = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Insert"),
     ...(Object.keys(FIELD_NAMES) as FieldName[]).map((n) => {
@@ -83,28 +40,7 @@ export function copyrightBar(): HTMLElement {
       return b;
     }),
     info("Grey words such as the ISBN come from the Book tab and change with it. A line whose detail is empty, such as the publisher, is left out of the book."));
-  const s = page();
-  const V: [NonNullable<Section["vAlign"]>, string, string][] = [
-    ["top", "Top", `<path d="M3 2.5h10"/><path d="M5 5h6M5 7h6M5 9h4" opacity="0.7"/>`],
-    ["middle", "Centred", `<path d="M5 6h6M5 8h6M5 10h4" opacity="0.7"/><path d="M3 2.5h10M3 13.5h10" stroke-dasharray="1.4 1.2" opacity="0.5"/>`],
-    ["bottom", "Bottom", `<path d="M5 7h6M5 9h6M5 11h4" opacity="0.7"/><path d="M3 13.5h10"/>`],
-  ];
-  const pos = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Position"),
-    ...V.map(([v, label, d]) => {
-      const on = (s?.vAlign ?? "bottom") === v;
-      const b = h("button", { class: "chip v-chip" + (on ? " on" : ""), type: "button", "data-valign": v, title: `Text at the ${label.toLowerCase()} of the page`,
-        html: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="1" width="12" height="14" rx="1" opacity="0.45"/>${d}</svg><span>${label}</span>` });
-      b.addEventListener("click", () => {
-        if (!s) return;
-        s.vAlign = v === "bottom" ? undefined : v;
-        changed();
-        drawGallery();
-        b.parentElement!.querySelectorAll(".v-chip").forEach((x) => x.classList.toggle("on", x === b));
-      });
-      return b;
-    }));
-    applyLayout();
-  return h("div", { class: "cr-bar" }, templateRow(), texts, pos, fields);
+  return h("div", { class: "cr-bar" }, texts, fields);
 }
 
 function usePreset(id: string) {
@@ -115,7 +51,7 @@ function usePreset(id: string) {
   toast(`Copyright page: ${p.name} text. Ctrl+Z undoes it.`);
 }
 
-// ------------------------------------------------------------------ below the page
+// ------------------------------------------------------------------ parts to tick
 
 /** A paragraph's text, with fields as "{isbn}". */
 function wording(node: PmNode): string {
@@ -237,10 +173,7 @@ export function syncCopyrightBuilder() {
   const el = document.querySelector<HTMLElement>("#ed-below .cr-build");
   if (!el || !page()) return;
   syncInto(el);
-  clearTimeout(galleryTimer);
-  galleryTimer = window.setTimeout(drawGallery, 300); // after the text is written back
 }
-let galleryTimer = 0;
 
 function syncInto(el: HTMLElement) {
   const found = findParts();

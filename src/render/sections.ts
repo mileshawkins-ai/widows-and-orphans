@@ -4,6 +4,7 @@
  */
 import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
 import { renumber } from "../model/outline.js";
+import { isPlaced, lookClasses, lookOf } from "../model/looks.js";
 import { headingAnchor, tocColumns, tocEntries, tocSettings } from "../model/toc.js";
 import { addNotesPage, endnoteGroups, notesPage } from "../model/endnotes.js";
 import { COPYRIGHT_PRESETS, withoutEmptyFields } from "../model/copyright.js";
@@ -55,7 +56,7 @@ export function effectiveStart(s: Section): StartPage {
 
 export function sectionClasses(s: Section, start: StartPage = effectiveStart(s)): string {
   const edge = s.kind === "full-page-image" && (s.image?.bleed || s.image?.spread) ? " lb-edge" : "";
-  return `lb-section lb-${s.kind} lb-${s.matter} lb-start-${start}${edge}`;
+  return [`lb-section lb-${s.kind} lb-${s.matter} lb-start-${start}${edge}`, ...lookClasses(s)].join(" ");
 }
 
 /** Inner HTML for one section (without the outer <section> element). */
@@ -68,7 +69,8 @@ export function renderSectionContent(s: Section, ctx: RenderContext): string {
   ctx.endnotes = new Map(groups.flatMap((g) => g.notes.map((n) => [n.id, { n: n.n, file: (page ?? g.section).id, from: g.section.id }] as const)));
   // Where a section has both kinds of note, its footnotes are lettered, so no mark is used twice.
   ctx.letterNotes = groups.some((g) => g.section.id === s.id);
-  const html = sectionHtml(s, ctx);
+  const inner = sectionHtml(s, ctx);
+  const html = isPlaced(s) ? `<div class="lb-lk"><div class="lb-lk-in">${withOrnament(inner, s, ctx)}</div></div>` : inner;
   // Without a Notes page, a section's endnotes follow its text.
   const own = page ? undefined : groups.find((g) => g.section.id === s.id);
   const tag = ctx.target === "epub" ? "section" : "div";
@@ -80,7 +82,7 @@ export function renderSectionContent(s: Section, ctx: RenderContext): string {
  * The contents list, nested as the outline is (chapters inside parts, parts inside volumes,
  * subheadings inside chapters). Page numbers are filled in once the pages are laid out.
  */
-export function tocList(ctx: RenderContext): string {
+export function tocList(ctx: RenderContext, s?: Section): string {
   const { book, theme } = ctx;
   const t = tocSettings(book);
   const cols = tocColumns(t);
@@ -89,6 +91,7 @@ export function tocList(ctx: RenderContext): string {
   const hasNums = cols.includes("number") && entries.some((e) => !e.heading && chapterNo(e.section));
   const at = (c: "number" | "title" | "page") => cols.indexOf(c) + 1;
   const epub = ctx.target === "epub";
+  const dots = !epub && !!s && lookOf(s).leaders === "dots"; // the title is one item beside its dots
   const style = `--lb-on:${at("number")};--lb-ot:${at("title")};--lb-op:${at("page")};--lb-wn:${t.numberWidth}em;--lb-wp:${t.pageWidth}em`;
   const cls = ["lb-toc", !epub && cols.includes("page") ? "lb-toc-pages" : "", cols[cols.length - 1] === "page" ? "lb-toc-page-last" : ""].filter(Boolean).join(" ");
   let html = "";
@@ -106,7 +109,7 @@ export function tocList(ctx: RenderContext): string {
     const no = heading ? "" : chapterNo(x);
     // In print an empty number still holds its column; ebook navigation allows no empty spans.
     const num = hasNums && !isPart && (no || !epub) ? `<span class="lb-toc-num">${esc(no)}</span>` : "";
-    const title = `<span class="lb-toc-title">${text}</span>`;
+    const title = `<span class="lb-toc-title">${dots ? `<span class="lb-toc-text">${text}</span>` : text}</span>`;
     const id = heading ? headingAnchor(x.id, block!) : x.id;
     const href = epub ? `${x.id}.xhtml${heading ? `#${id}` : ""}` : `#${id}`;
     const inner = at("title") < at("number") ? `${title} ${num}` : `${num} ${title}`;
@@ -131,10 +134,10 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
       ].join("\n");
     case "copyright": {
       const blocks = s.blocks.length ? s.blocks : COPYRIGHT_PRESETS[0].blocks();
-      return `<div class="lb-copyright-text lb-v-${s.vAlign ?? "bottom"}"><div class="lb-cr-in lb-cr-${s.crLayout ?? "classic"}">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div></div>`;
+      return `<div class="lb-copyright-text">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
     }
     case "toc":
-      return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n${tocList(ctx)}`;
+      return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n${tocList(ctx, s)}`;
     case "endnotes":
       return `<header class="lb-chapter-head"><h1 class="lb-title">${esc(s.title || "Notes")}</h1></header>
 <div class="lb-body lb-endnotes">\n${endnoteGroups(book).map((g) => `<h2 class="lb-en-head">${esc(g.section.title || sectionTocTitle(g.section, theme) || "Notes")}</h2>\n${g.notes.map((n) => renderEndnote(n.id, ctx)).join("\n")}`).join("\n")}\n</div>`;
@@ -174,6 +177,15 @@ ${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
       return `<header class="lb-chapter-head">${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}</header>
 <div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
   }
+}
+
+/** The style's ornament, where the look asks for it: under the title of a title page or part, above other texts. */
+function withOrnament(html: string, s: Section, ctx: RenderContext): string {
+  if (lookOf(s).ornament !== "show") return html;
+  const orn = `<div class="lb-lk-orn" aria-hidden="true">${ctx.theme.sceneBreak(ctx.target)}</div>`;
+  if (s.kind === "title-page") return html.replace(/(?=<p class="lb-book-author")/, `${orn}\n`);
+  if (s.kind === "part" || s.kind === "volume") return html.replace("</header>", `</header>\n${orn}`);
+  return s.kind === "half-title" ? `${html}\n${orn}` : `${orn}\n${html}`;
 }
 
 /** Plain text used for the running head on a chapter's pages. */

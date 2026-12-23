@@ -33,7 +33,23 @@ function initTabs() {
   show(localStorage.getItem("tab") ?? "contents-tab");
 }
 
+/** The editor's view buttons stand centred over the editor panel, clear of the name and the actions beside them. */
+function centreViewGroup() {
+  const bar = document.querySelector<HTMLElement>(".topbar")!, group = $("view-group");
+  const pane = document.querySelector<HTMLElement>(".editor-pane")!;
+  const brand = bar.querySelector<HTMLElement>(".brand")!, actions = bar.querySelector<HTMLElement>(".actions")!;
+  const place = () => {
+    const r = pane.getBoundingClientRect(), w = group.offsetWidth, gap = 14;
+    const min = brand.getBoundingClientRect().right + gap, max = actions.getBoundingClientRect().left - gap - w;
+    const x = Math.max(min, Math.min(max, r.left + (r.width - w) / 2));
+    bar.style.setProperty("--view-x", `${Math.round(x - bar.getBoundingClientRect().left)}px`);
+  };
+  const ro = new ResizeObserver(place);
+  for (const el of [pane, bar, group, brand, actions]) ro.observe(el);
+}
+
 function initSplitters() {
+  centreViewGroup();
   const root = document.documentElement;
   const saved = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
   root.style.setProperty("--sidebar-w", `${saved("sidebar-w", 320)}px`);

@@ -28,7 +28,7 @@ export function setStyleEditor(ed: Editor) {
 // ------------------------------------------------------------------ reading the selection
 
 type Kind = "body" | "signature" | "attribution" | "h2" | "h3" | "h4" | "quote" | "verse";
-type Align = NonNullable<BlockFormat["align"]>;
+export type Align = NonNullable<BlockFormat["align"]>;
 
 const KIND_NAMES: Record<Kind, string> = {
   body: "Body", signature: "Signature", attribution: "Attribution",

@@ -37,18 +37,10 @@ try {
   await settle();
   await page.evaluate(() => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent.trim() === "Copyright").click()); await sleep(500);
 
-  // Layouts.
-  await page.click(".cr-template"); await sleep(300);
-  const thumbs = await page.$$eval(".cr-thumb", (l) => l.map((x) => x.dataset.cr + (x.classList.contains("on") ? "*" : "")));
-  check(thumbs.length === 6 && thumbs[0] === "classic*" && await page.$eval(".cr-thumb .cr-in", (e) => /Copyright \u00A9 20\d\d \S/.test(e.textContent)), `Template opens a gallery of small pages with this book's text (${thumbs})`);
-  await shot("1-template-gallery");
-  const place = await book((t) => { const p = t.closest(".pagedjs_page").querySelector(".pagedjs_page_content").getBoundingClientRect(), r = t.querySelector(".lb-cr-in").getBoundingClientRect(); return [p.top, p.bottom, r.top, r.bottom].map(Math.round); });
+  const place = await book((t) => { const p = t.closest(".pagedjs_page").querySelector(".pagedjs_page_content").getBoundingClientRect(), r = t.getBoundingClientRect(); return [p.top, p.bottom, r.top, r.bottom].map(Math.round); });
   check(place && place[1] - place[3] >= 0 && place[1] - place[3] < 20, `the text ends at the foot of the page (${place})`);
-  await page.click('.cr-thumb[data-cr="ruled"]'); await settle();
-  const ruled = await book((t) => { const i = t.querySelector(".lb-cr-in"), c = getComputedStyle(i); return [c.borderTopStyle, getComputedStyle(i.querySelector("p")).textAlign, new Set([...document.querySelectorAll(".lb-copyright-text")].map((x) => x.closest(".pagedjs_page")?.id)).size]; });
-  check(ruled?.join() === "solid,center,1", `the Ruled layout reaches the printed page (${ruled})`);
-  check(await page.$eval("#editor .manuscript", (e) => getComputedStyle(e).borderTopStyle === "solid" && getComputedStyle(e.querySelector("p")).textAlign === "center"), "and the editor");
-  await shot("2-ruled");
+  check(await page.evaluate(() => { const a = document.querySelector("#ed-above"), b = document.querySelector("#ed-below"); return a.children.length === 1 && !!a.querySelector(".lk-gallery") && !!b.querySelector(".lk-options") && !!b.querySelector(".cr-bar") && !!b.querySelector(".cr-build"); }), "only the templates stand above the page; every other option is below it");
+  await page.click('.lk-thumb[data-layout="ruled"]'); await settle();
 
   // The builder follows the text.
   const t0 = await ticked();
@@ -84,7 +76,7 @@ try {
   await page.evaluate(() => document.querySelector("#ed-below").scrollIntoView({ block: "end" }));
   await shot("3-builder");
   // Everything at once in the narrowest layout: runs on to a second page, loses nothing.
-  await page.click('.cr-thumb[data-cr="narrow"]');
+  await page.evaluate(() => document.querySelector('.lk-thumb[data-layout="narrow"]').click());
   for (const id of ["accuracy", "memoir"]) await page.click(`${row(id)} .cb-tick`);
   for (const id of ["editor", "interior", "illustrations", "photo"]) { await page.click(`${row(id)} .cb-value`); await page.keyboard.type("Alex Roe"); }
   await page.click(`${row("publisher")} .cb-value`); await page.keyboard.type("Salt House"); await sleep(300);

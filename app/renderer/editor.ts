@@ -19,6 +19,7 @@ import Typography from "@tiptap/extension-typography";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
 import type { Block, FieldName, Section } from "../../src/model/types.js";
 import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
+import { drawThumbs, hasLooks, initSectionLook, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
 import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
@@ -776,6 +777,7 @@ export function initEditor() {
   });
   on("settings", repaintFields);
   document.addEventListener("wao-meta", repaintFields);
+  initSectionLook();
   initCopyrightPage({ editor: () => editor, writeBack, setBlocks: (b) => editor.chain().focus().setContent(blocksToDoc(b)).run() });
 }
 
@@ -831,16 +833,17 @@ export function openSection(id: string, block?: number) {
   const hidden = (!!generated || s.kind === "copyright" || s.kind === "toc") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;
   $("ed-note").innerHTML = generated ? esc(generated) : "";
-  $("ed-above").hidden = s.kind !== "copyright";
-  $("ed-above").innerHTML = "";
+  // The template library above the page, and what goes with it below.
+  $("ed-above").hidden = $("ed-below").hidden = !hasLooks(s);
+  $("ed-above").replaceChildren(...(hasLooks(s) ? [lookGallery(s)] : []));
+  $("ed-below").replaceChildren(...(hasLooks(s) ? [lookOptions(s)] : []));
+  if (s.kind === "toc") $("ed-below").append(h("div", { id: "toc-options" }));
   if (s.kind === "copyright") {
     // The copyright page is ordinary, editable text: start it from the default text.
     if (s.blocks.length === 0) { s.blocks = COPYRIGHT_PRESETS[0].blocks(); changed(); }
     $("ed-note").hidden = true;
-    $("ed-above").append(copyrightBar());
+    $("ed-below").append(copyrightBar());
   }
-  $("ed-below").hidden = s.kind !== "copyright";
-  $("ed-below").replaceChildren();
   const editable = !(hidden && s.kind !== "copyright");
   showTocEditor(); // the contents page is a table, not text
   $("editor").hidden = !editable;
@@ -852,6 +855,8 @@ export function openSection(id: string, block?: number) {
   numberFootnotes();
   editor.setEditable(editable);
   if (s.kind === "copyright") $("ed-below").append(copyrightBuilder());
+  syncLook();
+  if (hasLooks(s)) { revealChosen(); void drawThumbs(); }
   if (block !== undefined && block >= 0) placeCaret(block);
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot

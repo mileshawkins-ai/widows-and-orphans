@@ -1,5 +1,5 @@
 import type { Target } from "../render/html.js";
-import { copyrightLayoutCss } from "../model/copyright.js";
+import { lookCss } from "../model/looks.js";
 
 /**
  * Structural CSS shared by every theme. Themes override typography and openers.
@@ -87,11 +87,8 @@ figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 .lb-title-page .lb-book-logo + .lb-book-publisher { margin-top: 0.5em; }
 .lb-title-page .lb-book-publisher { margin-top: 3em; font-size: 0.85em; text-indent: 0; text-align: center; }
 
-/* In print the text sits at the foot of the page (or its top or middle), however long it is. */
-.lb-copyright .lb-copyright-text { font-size: 0.78em; line-height: 1.45; ${print ? "display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--pagedjs-pagebox-height) - var(--pagedjs-margin-top) - var(--pagedjs-margin-bottom) - 6pt);" : "margin-top: 2em;"} }
-${print ? ".lb-copyright .lb-copyright-text.lb-v-top { justify-content: flex-start; } .lb-copyright .lb-copyright-text.lb-v-middle { justify-content: center; }" : ""}
+.lb-copyright .lb-copyright-text { font-size: 0.78em; line-height: 1.45; }
 .lb-copyright .lb-copyright-text p { text-indent: 0; text-align: left; margin-bottom: 0.7em; hyphens: none; }
-${copyrightLayoutCss((id) => `.lb-copyright .lb-copyright-text .lb-cr-${id}`)}
 .lb-dedication-text, .lb-epigraph-text { ${print ? "padding-top: 30%;" : "margin-top: 3em;"} text-align: center; font-style: italic; }
 .lb-dedication-text p, .lb-epigraph-text p { text-indent: 0; text-align: center; hyphens: none; }
 .lb-epigraph-text blockquote.lb-quote { margin: 0 1.5em; font-size: 1em; }
@@ -133,6 +130,7 @@ figure.lb-fullpage img { max-width: 100%; ${print ? "" : "max-height: 95vh;"} }
 .lb-part-head .lb-title { margin-top: 0.6em; font-size: 1.8em; }
 .lb-volume .lb-part-head .lb-label { font-size: 1.35em; }
 
+${lookCss(print)}
 /* --- notes --- */
 .lb-noteref { font-size: 0.7em; vertical-align: super; line-height: 0; }
 aside.lb-note { font-size: 0.85em; margin: 0.4em 0; }

@@ -59,6 +59,8 @@ export interface WaoApi {
   addImage(): Promise<Result<AssetRef | null>>;
   preview(mode: PreviewMode): Promise<Result<string>>;
   /** The print preview in parts: one small document per section, and a shell that assembles them. */
+  /** The section's text in each of its layouts, for the template library. */
+  lookThumbs(sectionId: string): Promise<Result<import("../src/render/look-thumbs.js").LookThumbs>>;
   previewParts(): Promise<Result<{ shell: string; parts: { id: string; key: string; start: "right" | "left" | "either"; url: string }[] }>>;
   exportPdf(): Promise<Result<ExportResult>>;
   exportEpub(): Promise<Result<ExportResult>>;

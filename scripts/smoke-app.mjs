@@ -629,22 +629,22 @@ try {
     await page.click('#tabs [data-tab="contents-tab"]'); await sleep(200);
     const row = await page.evaluateHandle(() => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent.trim() === "Copyright"));
     await row.asElement().click(); await sleep(500);
-    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#ed-above .cr-bar"), "the copyright page opens as editable text with ready-made texts above it");
+    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#ed-below .cr-bar"), "the copyright page opens as editable text with ready-made texts below it");
     check(await page.$eval('#editor .ed-field[data-field="isbn"]', (e) => e.textContent.includes("978-1-23456-789-7")), "the ISBN on the copyright page comes from the Book tab");
     await d.catch(() => {}); await idle(); await sleep(400);
     d = nextLayout();
-    await page.click('#ed-above .chip[data-preset="memoir"]'); await sleep(300);
-    check(await page.$eval("#editor", (e) => /recollections/.test(e.textContent)) && (await page.$$("#ed-above .chip[data-preset]")).length === 3, "the copyright texts are Fiction (the default), Nonfiction and Memoir");
-    await page.click('#ed-above .chip[data-preset="fiction"]'); await sleep(300);
+    await page.click('#ed-below .chip[data-preset="memoir"]'); await sleep(300);
+    check(await page.$eval("#editor", (e) => /recollections/.test(e.textContent)) && (await page.$$("#ed-below .chip[data-preset]")).length === 3, "the copyright texts are Fiction (the default), Nonfiction and Memoir");
+    await page.click('#ed-below .chip[data-preset="fiction"]'); await sleep(300);
     check(await page.$eval("#editor", (e) => /work of fiction/.test(e.textContent)), "choosing the Fiction text replaces the copyright page");
     await d; await idle(); await sleep(400);
     const text = (await (await pf()).evaluate(() => document.querySelector(".lb-copyright-text")?.textContent ?? "")).replace(/\u00AD/g, "");
     check(/ISBN 978-1-23456-789-7/.test(text) && /Also available as an ebook\./.test(text) && !/ebook: ISBN/.test(text), `the preview shows the print ISBN and the plain ebook line (${text.slice(-160)})`);
     await shot("12-copyright-page");
     d = nextLayout();
-    await page.click('#ed-above .v-chip[data-valign="middle"]');
+    await page.click('#ed-below [data-field="place"] [data-value="middle"]');
     await d; await idle(); await sleep(300);
-    check(await (await pf()).evaluate(() => !!document.querySelector(".lb-copyright-text.lb-v-middle")), "the copyright text can sit at the top, centre or bottom of its page");
+    check(await (await pf()).evaluate(() => !!document.querySelector(".lk-place-middle .lb-copyright-text")), "the copyright text can sit at the top, centre or bottom of its page");
     await shot("12b-copyright-centred");
   }
   // Cover: the entry above front matter opens the cover page; the EPUB carries the picture.

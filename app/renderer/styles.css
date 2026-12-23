@@ -695,7 +695,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .ed-field.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 /* The copyright page is set as small, unindented paragraphs, as in print. */
 .editor-scroll[data-kind="copyright"] .manuscript { font-size: 15.6px; min-height: 0; }
-.editor-scroll[data-kind="copyright"] .manuscript p { text-indent: 0; margin-bottom: 0.7em; }
+.editor-scroll[data-kind="copyright"] .manuscript p { margin-bottom: 0.7em; }
 .editor-scroll[data-kind="copyright"] .sheet:not(.ed-peek) { min-height: 0; }
 
 /* Chapter number pill in Contents: click to number or unnumber. */
@@ -1039,8 +1039,10 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .ed-close-x:hover { background: #e5484d; border-color: #e5484d; color: #fff; }
 
 /* Editor view buttons in the top bar: brackets on/off, Chapter or Continuous, Zen */
-.view-group { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.view-group + .actions { margin-left: 18px; }
+/* Centred over the editor panel (centreViewGroup in app.ts). */
+.view-group { display: flex; align-items: center; gap: 6px; position: absolute; left: var(--view-x, 50%); }
+.topbar { position: relative; }
+.topbar .actions { margin-left: auto; }
 .view-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
 .view-seg button { border: 0; border-radius: 0; background: transparent; padding: 4px 10px; font-size: 12px; color: var(--muted, #6b6b6b); cursor: pointer; }
 .view-seg button + button { border-left: 1px solid var(--line); }
@@ -1121,21 +1123,42 @@ body.show-marks .sheet .ed-head.blk, body.show-marks .manuscript > blockquote, b
 /* Text blocks stacked with no space between them share one dotted line (brackets shown). */
 body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; }
 
-/* Copyright page: gallery of layouts above the page, parts to tick below it */
-.cr-template { display: inline-flex; align-items: center; gap: 6px; }
-.cr-template[aria-expanded="true"] { border-color: #4c9bff; color: #2f6fd6; }
-.cr-gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 10px 0 6px; }
-.cr-gallery[hidden] { display: none; }
-.cr-thumb { padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 3px; }
-.cr-paper { display: flex; flex-direction: column; justify-content: flex-end; width: 92px; height: 142px; padding: 11px 10px; overflow: hidden; box-sizing: border-box; background: #fff; border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 1px 2px rgba(40, 30, 10, 0.08); text-align: left; }
-.cr-paper[data-v="top"] { justify-content: flex-start; } .cr-paper[data-v="middle"] { justify-content: center; }
-.cr-in { display: block; font: 3px/1.45 "WAO Garamond", Georgia, serif; color: #1f1f1f; }
-.cr-in p { margin: 0 0 0.7em; }
-.cr-thumb .cr-in { border-width: 0.5px !important; }
-.cr-name { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.cr-thumb:hover .cr-paper { border-color: #b3ab99; }
-.cr-thumb.on .cr-paper { border-color: #4c9bff; box-shadow: 0 0 0 1px #4c9bff; }
-.cr-thumb.on .cr-name { color: #2f6fd6; }
+/* Special sections: the template library above the page, its choices below */
+.lk-gallery { display: flex; align-items: center; gap: 4px; }
+.lk-row { flex: 1; min-width: 0; display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 3px 2px; position: relative; }
+.lk-gallery.fits .lk-row { justify-content: center; }
+.lk-gallery.fits .lk-arrow { display: none; }
+.lk-arrow { flex: none; width: 24px; height: 96px; margin-bottom: 18px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: #8d8677; }
+.lk-arrow:hover:not(:disabled) { background: #ece6d9; color: var(--accent); }
+.lk-thumb { flex: none; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 3px; }
+.lk-paper { display: block; position: relative; width: 92px; height: 142px; overflow: hidden; background: #fff; border-radius: 2px; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(40, 30, 10, 0.12); }
+.lk-host { position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; pointer-events: none; }
+.lk-name { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.lk-thumb:hover .lk-paper { box-shadow: 0 0 0 1px #b3ab99, 0 1px 3px rgba(40, 30, 10, 0.12); }
+.lk-thumb.on .lk-paper { box-shadow: 0 0 0 2px #4c9bff; }
+.lk-thumb.on .lk-name { color: #2f6fd6; }
+.lk-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 22px; }
+.lk-fields .cr-label { width: 74px; }
+.lk-options .chip { min-height: 24px; }
+.icon-chip { padding: 3px 7px; }
+.lk-point { animation: lk-point 1.4s ease-out; border-radius: 6px; }
+@keyframes lk-point { 0%, 40% { box-shadow: 0 0 0 6px rgba(76, 155, 255, 0.22); } 100% { box-shadow: 0 0 0 6px transparent; } }
+.ed-below > * + * { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+/* The editor's page follows the look. */
+.editor-scroll:is([data-kind="dedication"], [data-kind="epigraph"], [data-kind="copyright"]) .manuscript p { text-indent: 0; }
+#editor:is(.ek-align-left) .manuscript p:not([data-align]) { text-align: left; }
+#editor.ek-align-center .manuscript p:not([data-align]) { text-align: center; text-indent: 0; }
+#editor.ek-align-right .manuscript p:not([data-align]) { text-align: right; text-indent: 0; }
+#editor.ek-width-narrow .manuscript { max-width: 64%; margin-left: auto; margin-right: auto; }
+#editor.ek-width-narrow.ek-align-left .manuscript { margin-left: 0; }
+#editor.ek-width-narrow.ek-align-right .manuscript { margin-right: 0; }
+#editor.ek-size-small .manuscript { font-size: 15px; }
+#editor.ek-size-large .manuscript { font-size: 19px; }
+#editor.ek-letter-italic .manuscript { font-style: italic; }
+#editor.ek-letter-italic .manuscript em { font-style: normal; }
+#editor.ek-letter-caps .manuscript { font-variant: small-caps; letter-spacing: 0.05em; }
+#editor.ek-lead-caps .manuscript > p:first-child { font-variant: small-caps; letter-spacing: 0.06em; font-size: 1.12em; }
+.editor-scroll:is([data-kind="dedication"], [data-kind="epigraph"], [data-kind="copyright"]) #editor.ek-rules-lines .manuscript { border-top: 1px solid #555; border-bottom: 1px solid #555; padding: 1em 0 0.3em; }
 .ed-below { margin: 12px auto; }
 .cb-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
 .cb-head .cr-label { width: auto; }

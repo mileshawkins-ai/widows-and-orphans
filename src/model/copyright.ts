@@ -86,30 +86,6 @@ export const COPYRIGHT_PRESETS: CopyrightPreset[] = [
   },
 ];
 
-// ------------------------------------------------------------------ layouts
-
-export type CopyrightLayout = "classic" | "centred" | "ruled" | "caps" | "narrow" | "fine";
-
-export const COPYRIGHT_LAYOUTS: { id: CopyrightLayout; name: string; description: string }[] = [
-  { id: "classic", name: "Classic", description: "Small type, aligned left." },
-  { id: "centred", name: "Centred", description: "Every line centred on the page." },
-  { id: "ruled", name: "Ruled", description: "Centred between two thin rules." },
-  { id: "caps", name: "Small capitals", description: "The copyright line in small capitals, the rest aligned left." },
-  { id: "narrow", name: "Narrow column", description: "A narrow column on the left, with white space beside it." },
-  { id: "fine", name: "Fine print", description: "Smaller, tighter type for long texts." },
-];
-
-/** CSS for the layouts, shared by the books, the editor and the gallery. `sel` gives the element around the paragraphs. */
-export function copyrightLayoutCss(sel: (id: CopyrightLayout) => string): string {
-  return `
-${sel("centred")} p, ${sel("ruled")} p { text-align: center; }
-${sel("ruled")} { border-top: 0.5pt solid currentColor; border-bottom: 0.5pt solid currentColor; padding-top: 1em; padding-bottom: 0.3em; }
-${sel("caps")} > p:first-child { font-variant: small-caps; letter-spacing: 0.06em; font-size: 1.12em; }
-${sel("narrow")} p { margin-right: 36%; }
-${sel("fine")} p { font-size: 0.86em; line-height: 1.35; margin-bottom: 0.45em; text-align: justify; }
-`;
-}
-
 // ------------------------------------------------------------------ parts to tick
 
 /** One line or paragraph the author can tick on or off. It is found in the page by its wording. */

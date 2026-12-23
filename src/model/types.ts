@@ -98,6 +98,22 @@ export function defaultStart(kind: SectionKind): StartPage {
   return kind === "copyright" ? "left" : "right";
 }
 
+export type LookAlign = "left" | "center" | "right" | "justify";
+
+/** Choices for how a special section is set; which ones apply depends on its kind. */
+export interface SectionLook {
+  place?: "top" | "upper" | "middle" | "bottom";
+  head?: "left" | "center" | "right";
+  align?: LookAlign;
+  width?: "full" | "narrow";
+  size?: "small" | "normal" | "large";
+  letter?: "style" | "roman" | "italic" | "caps";
+  lead?: "none" | "caps";
+  leaders?: "none" | "dots";
+  rules?: "none" | "lines" | "frame";
+  ornament?: "none" | "show";
+}
+
 export interface Section {
   id: string;
   kind: SectionKind;
@@ -117,10 +133,12 @@ export interface Section {
   start?: StartPage;
   /** A part's two-page opening: a left-hand page facing its title page. Missing = on for parts. */
   twoPage?: boolean;
-  /** Copyright page: where its text sits on the page (default bottom). */
+  /** Copyright page: where its text sits, in books saved before `layout` and `look`. */
   vAlign?: "top" | "middle" | "bottom";
-  /** Copyright page: its layout (see COPYRIGHT_LAYOUTS); missing = classic. */
-  crLayout?: "classic" | "centred" | "ruled" | "caps" | "narrow" | "fine";
+  /** How a special section is set: a layout's id, or "custom" (see src/model/looks.ts). Missing = as the book style sets it. */
+  layout?: string;
+  /** The author's own choices, used when layout is "custom" and kept while another is tried. */
+  look?: SectionLook;
   /**
    * Nesting level in the outline (0 = top). A section at depth n belongs to the
    * nearest earlier section at depth n-1, e.g. a chapter inside a part.

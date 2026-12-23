@@ -18,6 +18,7 @@ import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
 import { prepareBook } from "../src/render/sections.js";
+import { lookThumbs } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
@@ -336,6 +337,10 @@ handle("preview-parts", () => {
   if (!book) throw new Error("No manuscript open.");
   // One folder for the whole session: each section's document is written once per version.
   return buildPreviewParts(book, { theme: currentTheme(), trim: TRIM_SIZES[book.settings!.trim], dir: path.join(workDir, "parts"), sharedDir: path.join(workDir, "shared") });
+});
+handle("look-thumbs", (id: string) => {
+  if (!book) throw new Error("No manuscript open.");
+  return lookThumbs(book, id, currentTheme(), TRIM_SIZES[book.settings!.trim]);
 });
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
