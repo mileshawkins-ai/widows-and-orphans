@@ -376,7 +376,10 @@ function onMessage(e: MessageEvent) {
       frames[fromNext].classList.remove("back");
       const old = frames[active];
       active = fromNext;
-      setTimeout(() => { old.src = "about:blank"; }, 50);
+      // Free the old layout, unless the next one is already being built in that frame:
+      // blanking it then would leave the preview waiting for a layout that never comes.
+      const was = old.dataset.token;
+      setTimeout(() => { if (old.dataset.token === was) old.src = "about:blank"; }, 50);
     }
     rendering = false;
     $("preview-busy").hidden = true;

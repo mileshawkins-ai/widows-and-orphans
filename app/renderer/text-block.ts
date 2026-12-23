@@ -6,6 +6,7 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
+import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { Editor, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
@@ -57,8 +58,6 @@ const HOLDS = ["paragraph", "heading"];
 export const ICON_TEXT_BLOCK = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.6"/></svg>`;
 /** The text block's type: an asterisk inside the blue square brackets. */
 export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M8 4.8v6.4M5.3 6.4l5.4 3.2M10.7 6.4 5.3 9.6" stroke-width="1.1"/></svg>`;
-const EYE_OFF = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/><path d="M2.5 13.5 13.5 2.5"/></svg>`;
-const EYE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/></svg>`;
 
 const SC_NAME: Record<string, string> = { false: "None", true: "First line", line: "First line", clause: "First clause", words: "First words" };
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified", "justify-center": "justified, last line centred", "justify-right": "justified, last line right" };

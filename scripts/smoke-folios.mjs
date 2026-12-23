@@ -35,7 +35,7 @@ try {
     const p = document.querySelector(".pagedjs_page.wao-on"), f = p.querySelector(".wao-fol");
     if (!f) return null;
     const o = frameElement.getBoundingClientRect(), r = f.querySelector(".wao-fol-no").getBoundingClientRect(), b = f.querySelector("button").getBoundingClientRect(), k = o.width / innerWidth, pr = p.getBoundingClientRect();
-    return { no: f.textContent, hidden: f.classList.contains("wao-fol-hid"), x: o.x + (r.x + r.width / 2) * k, y: o.y + (r.y + r.height / 2) * k, bx: o.x + (b.x + b.width / 2) * k, by: o.y + (b.y + b.height / 2) * k,
+    return { no: f.textContent.trim(), tip: f.querySelector("button").title.split(":")[0], strokes: f.querySelectorAll("button svg path").length, hidden: f.classList.contains("wao-fol-hid"), x: o.x + (r.x + r.width / 2) * k, y: o.y + (r.y + r.height / 2) * k, bx: o.x + (b.x + b.width / 2) * k, by: o.y + (b.y + b.height / 2) * k,
       brackets: getComputedStyle(f.querySelector(".wao-fol-no"), "::before").opacity, colour: getComputedStyle(f.querySelector(".wao-fol-no"), "::before").borderLeftColor, inside: b.left >= pr.left && b.right <= pr.right, ink: getComputedStyle(f.querySelector(".wao-fol-no")).color, shown: p.style.getPropertyValue("--lb-folio-shown") };
   });
   /** Screenshots drop the pointer inside the preview; keyboard focus shows the same controls. */
@@ -50,7 +50,7 @@ try {
   check(t && t.no.startsWith("3") && !t.hidden && t.brackets === "0", `a page number shows no controls until pointed at (${JSON.stringify(t)})`);
   await page.mouse.move(t.x, t.y); await sleep(250);
   t = await tool();
-  check(t.brackets === "1" && t.colour === "rgb(76, 155, 255)" && t.no === "3Hide", "pointing at it draws blue brackets and offers Hide");
+  check(t.brackets === "1" && t.colour === "rgb(76, 155, 255)" && t.no === "3" && t.tip === "Hide" && t.strokes === 1, "pointing at it draws blue brackets and an eye icon to hide it");
   await focused("1-page-number-hover");
   await press();
   check((await tool()).hidden, "Hide takes the number off at once");
@@ -60,7 +60,7 @@ try {
   await shot("2-page-number-hidden");
   await page.mouse.move(t.x, t.y); await sleep(250);
   t = await tool();
-  check(t.no === "3Unhide" && t.brackets === "1", "pointing at the empty spot offers Unhide");
+  check(t.no === "3" && t.tip === "Unhide" && t.strokes === 2 && t.brackets === "1", "pointing at the empty spot shows a crossed-out eye to bring it back");
   await focused("3-page-number-unhide");
   await go(first + 1);
   check((await tool()).no.startsWith("4") && !(await tool()).hidden, "the next page is still 4");
@@ -76,7 +76,7 @@ try {
   await settle();
   await page.evaluate(() => [...document.querySelectorAll("#nav .row[data-id]")].find((x) => /Aldwick/.test(x.textContent)).click()); await sleep(600);
   t = await tool();
-  check(t.hidden && t.no !== ald.replace("Hide", "Unhide"), `when the chapter moves, its first page keeps its number hidden (${ald} -> ${t.no})`);
+  check(t.hidden && t.no !== ald, `when the chapter moves, its first page keeps its number hidden (${ald} -> ${t.no})`);
   // The PDF.
   await page.click("#export-all"); 
   const pdf = path.join(outDir, "The Salt Road.pdf");

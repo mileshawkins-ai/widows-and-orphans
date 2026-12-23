@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { PDFDocument } from "pdf-lib";
 import type { Book, Section } from "../model/types.js";
 import { esc, type RenderContext } from "../render/html.js";
+import { EYE, EYE_OFF } from "../render/eye-icons.js";
 import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
@@ -614,14 +615,15 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     const btn = document.createElement("button"); btn.type = "button";
     const paint = (hid) => {
       f.classList.toggle("wao-fol-hid", hid);
-      btn.textContent = hid ? "Unhide" : "Hide";
-      btn.title = hid ? "Print this page number again" : "Leave the number off this page; the page still counts";
+      btn.innerHTML = hid ? ${JSON.stringify(EYE_OFF)} : ${JSON.stringify(EYE)};
+      btn.title = hid ? "Unhide: print this page number again" : "Hide: leave the number off this page; the page still counts";
+      btn.setAttribute("aria-label", btn.title);
     };
     paint((p.style.getPropertyValue("--lb-folio-shown") || "").replace(/"/g, "").trim() === "");
     f.append(num, btn);
     f.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (e.target !== btn) return;
+      if (!btn.contains(e.target)) return;
       const hide = !f.classList.contains("wao-fol-hid");
       paint(hide);
       p.style.setProperty("--lb-folio-shown", hide ? '""' : '"' + no + '"');
@@ -728,9 +730,10 @@ const PREVIEW_CSS = `
   .wao-fol-hid .wao-fol-no { color: transparent; }
   .wao-fol:is(:hover, :focus-within:has(:focus-visible)) .wao-fol-no::before, .wao-fol:is(:hover, :focus-within:has(:focus-visible)) .wao-fol-no::after { opacity: 1; }
   .wao-fol-hid:is(:hover, :focus-within:has(:focus-visible)) .wao-fol-no { color: #b9b2a4; }
-  .wao-fol button { position: absolute; top: 50%; left: calc(100% + 12px); transform: translateY(-50%); padding: 2px 6px; border: 0; border-radius: 4px; background: #eaf3ff; color: #2f6fd6; font: 600 10px/1.3 "Segoe UI", system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant: normal; white-space: nowrap; cursor: pointer; opacity: 0; pointer-events: none; z-index: 7; }
+  .wao-fol button { position: absolute; top: 50%; left: calc(100% + 12px); transform: translateY(-50%); padding: 2px 3px; border: 0; border-radius: 4px; background: #eaf3ff; color: #2f6fd6; line-height: 0; cursor: pointer; opacity: 0; pointer-events: none; z-index: 7; }
   .wao-fol-right button { left: auto; right: calc(100% + 12px); }
   .wao-fol:is(:hover, :focus-within:has(:focus-visible)) button { opacity: 1; pointer-events: auto; }
+  .wao-fol button svg { display: block; }
   .wao-fol button:hover { background: #4c9bff; color: #fff; }
   .wao-fol button:focus-visible { outline: 1px solid #4c9bff; outline-offset: 0; }
   .wao-ring { position: absolute; z-index: 6; pointer-events: none; border-radius: 4px; border: 2px solid rgba(217, 130, 43, 0.9); background: rgba(240, 170, 80, 0.18); animation: wao-ring 2.4s ease-out forwards; }
