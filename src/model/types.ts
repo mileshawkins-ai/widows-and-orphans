@@ -167,6 +167,8 @@ export interface BookSettings {
   chapterStart: ChapterStartRule;
   /** Margins in inches; undefined = the trim size's defaults. */
   margins?: { top: number; bottom: number; inside: number; outside: number };
+  /** Facing pages end on the same line; undefined = on. */
+  balance?: boolean;
   /** Renumber chapters, parts and volumes in reading order. */
   autoNumber: boolean;
   /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */

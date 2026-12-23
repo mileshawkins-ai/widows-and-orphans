@@ -3,6 +3,7 @@
  * Used both by the command line (headless Chrome via puppeteer) and the desktop app
  * (Electron's own Chromium), so print output is identical in both.
  */
+import { BALANCE_SCRIPT, HYPHEN_SCRIPT } from "./balance.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -95,6 +96,8 @@ window.PagedConfig = { auto: true, after: ${AFTER_LAYOUT} };
 </script>
 ${opts.preview ? previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96)) : ""}
 <script src="${base}paged.polyfill.js"></script>
+${HYPHEN_SCRIPT}
+${book.settings?.balance === false ? "" : BALANCE_SCRIPT}
 </head>
 <body>
 ${sectionsHtml}
@@ -191,7 +194,7 @@ ${pageCss(book, theme, trim)}
 ${settingsCss(book)}
 /* Laid out alone, a section starts at once: the book's start rules are applied when the pages are put together. */
 .wao-pad { break-after: page; height: 1px; }`;
-  const cssKey = sha(css + book.meta.language + book.meta.title);
+  const cssKey = sha(HYPHEN_SCRIPT + (book.settings?.balance === false ? "" : BALANCE_SCRIPT) + css + book.meta.language + book.meta.title);
   const head = (title: string) => `<!DOCTYPE html>
 <html lang="${esc(book.meta.language)}">
 <head>
@@ -223,6 +226,8 @@ window.PagedConfig = { auto: true, after: () => {
 addEventListener("error", (e) => parent.postMessage({ type: "wao-part-error", key: ${JSON.stringify(key)}, message: String(e.message) }, "*"));
 </script>
 <script src="${base}paged.polyfill.js"></script>
+${HYPHEN_SCRIPT}
+${book.settings?.balance === false ? "" : BALANCE_SCRIPT}
 </head>
 <body>
 <script>if (location.search.indexOf("pad=1") >= 0) { document.body.dataset.pad = "1"; document.write('<div class="wao-pad"></div>'); }</script>

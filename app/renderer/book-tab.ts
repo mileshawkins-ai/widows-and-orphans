@@ -164,6 +164,8 @@ function render() {
   const m = st.margins ?? t.margins;
   const mAuto = h("input", { type: "checkbox", checked: !st.margins }) as HTMLInputElement;
   mAuto.onchange = () => { st.margins = mAuto.checked ? undefined : { ...t.margins }; render(); changed(); };
+  const level = h("input", { type: "checkbox", id: "balance-pages", checked: st.balance !== false }) as HTMLInputElement;
+  level.onchange = () => { st.balance = level.checked ? undefined : false; changed(); };
   const marginInput = (k: keyof typeof m, label: string) => {
     const el = h("input", { type: "number", min: 0.25, max: 2, step: 0.025, value: m[k], disabled: !st.margins, class: "narrow" }) as HTMLInputElement;
     el.onchange = () => { const v = Number(el.value); if (st.margins && v > 0 && v < 3) { st.margins[k] = v; marginCheck(); drawMargins(); changed(); } };
@@ -182,6 +184,7 @@ function render() {
       h("div", { class: "margin-diagram", id: "margin-diagram", title: "The margins on a two-page spread. Point at a margin box to see which edge it sets." }),
       h("div", { class: "pf-row four" }, marginInput("top", "Top"), marginInput("bottom", "Bottom"), marginInput("inside", "Inside"), marginInput("outside", "Outside")),
       h("small", { id: "margin-check" })),
+    h("label", { class: "check" }, level, " Balance facing pages", info("The two pages of a spread end on the same line. Where they would not, space round headings and scene breaks opens a little, or both pages end a line or two early. Pages with footnotes are left as they are.")),
   ));
 
   // ---------------- book-wide preferences

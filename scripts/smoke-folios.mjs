@@ -101,6 +101,15 @@ try {
     check(t.inside, `at the top corner the button stays on the page (${t.no})`);
     await focused(name);
   }
+
+  // Balancing facing pages is on, and can be turned off in the print settings.
+  await page.evaluate(() => document.querySelector('#tabs [data-tab="book-tab"]').click()); await sleep(300);
+  const pagesNow = () => page.$eval("#pg-input", (e) => e.parentElement.textContent.trim());
+  const count = await pagesNow();
+  check(await page.$eval("#balance-pages", (e) => e.checked), "balancing facing pages is on to begin with");
+  await page.evaluate(() => document.querySelector("#balance-pages").scrollIntoView({ block: "center" })); await shot("9-balance-setting");
+  await page.evaluate(() => document.querySelector("#balance-pages").click()); await settle();
+  check(await live() && await pagesNow() === count && !(await page.$eval("#balance-pages", (e) => e.checked)), `the book is laid out afresh without it (${count})`);
 } finally {
   await browser.disconnect();
   proc.kill();
