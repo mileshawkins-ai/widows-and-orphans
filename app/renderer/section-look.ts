@@ -10,8 +10,10 @@ import { alignIcon, type Align } from "./style-menu.js";
 import { folioOf } from "./toc-editor.js";
 import { $, S, changed, h, onSynced, unwrap, wao } from "./state.js";
 
-const open = () => S.book?.sections.find((x) => x.id === S.current && layoutsOf(x.kind).length > 0);
-export const hasLooks = (s: Section) => layoutsOf(s.kind).length > 0;
+/** A blank page (an untitled section without text) has nothing to lay out. */
+const isBlank = (s: Section) => s.kind === "uncategorized" && !s.title && s.blocks.every((b) => b.type === "page-break");
+export const hasLooks = (s: Section) => layoutsOf(s.kind).length > 0 && !isBlank(s);
+const open = () => S.book?.sections.find((x) => x.id === S.current && hasLooks(x));
 
 const PAPER = 92; // width of a small page, in pixels
 

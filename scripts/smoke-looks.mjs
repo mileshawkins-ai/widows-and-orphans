@@ -116,6 +116,17 @@ try {
   const parts = await (async () => { for (const f of page.frames()) { const r = await f.evaluate((x) => { if (innerWidth < 100 || getComputedStyle(frameElement).visibility === "hidden") return null; const l = [...document.querySelectorAll(".pagedjs_pages section")].filter((s) => (s.dataset.id || s.id) === x && !s.closest("#wao-strip")); return l.length ? [l.length, [...Array(24).keys()].filter((i) => !l.some((s) => s.textContent.replace(/\u00AD/g, "").includes(`line${i} `))).length] : null; }, id("epigraph")).catch(() => null); if (r) return r; } return null; })();
   check(parts && parts[0] >= 2 && parts[1] === 0, `a long epigraph runs on to further pages and loses nothing (${parts})`);
 
+  // Kinds the sample book has none of, added fresh: sample wording stands in until there is text.
+  for (const [label, kind] of [["Half title", "half-title"], ["Testimonials", "testimonials"], ["Volume", "volume"], ["Section", "uncategorized"], ["Blank page", "blank"]]) {
+    await page.click("#nav-add"); await sleep(250);
+    const clicked = await page.evaluate((l) => { const it = [...document.querySelectorAll(".smenu .smenu-label")].find((x) => x.textContent.trim() === l); it?.closest("button, .smenu-item").click(); return !!it; }, label);
+    await settle(); await sleep(400);
+    const t = await thumbs();
+    if (kind === "blank") { check(clicked && t.length === 0, "a blank page has no template library"); continue; }
+    check(clicked && t.length >= 6 && t[t.length - 1].id === "custom" && t.every((x) => x.text.length > 3), `a new ${label}: ${t.length} templates, none of them empty`);
+    await shot(`n-${kind}`);
+  }
+
   // The ebook carries the looks.
   await page.click("#export-all");
   const file = path.join(outDir, "The Salt Road.epub");
