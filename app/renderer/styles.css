@@ -1072,7 +1072,9 @@ body.show-marks .sheet .ed-head.blk, body.show-marks .manuscript > blockquote, b
 .sheet.ed-peek { display: block; width: 100%; min-height: 0; height: 22px; padding: 0; margin: 0 auto; cursor: pointer; position: relative; }
 .sheet.ed-peek-prev { margin-top: -18px; margin-bottom: 12px; border-top: 0; border-radius: 0 0 4px 4px; box-shadow: 0 2px 3px rgba(0,0,0,0.05); }
 .sheet.ed-peek:hover { border-color: var(--line-soft); background: #fff; }
-.sheet.ed-peek-next { margin-top: 12px; margin-bottom: -80px; border-bottom: 0; border-radius: 4px 4px 0 0; }
+/* The next page runs off the bottom of the window, as the previous one does at the top. */
+.editor-scroll:has(> .ed-peek-next:not([hidden])) { padding-bottom: 0; }
+.sheet.ed-peek-next { margin-top: 12px; margin-bottom: 0; border-bottom: 0; border-radius: 4px 4px 0 0; }
 .sheet.ed-peek[hidden] { display: none; }
 
 /* ---- contents editor ---- */

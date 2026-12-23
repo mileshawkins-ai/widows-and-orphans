@@ -169,6 +169,13 @@ try {
   await openNav(chapters[0].title); await settle(); await shot("7-notes-after-chapter");
   check(new Set(after).size === 2 && after.some((t) => /1\. Harbour records/.test(t)), `with the Notes page deleted, each chapter's notes follow its text (${after.join(" | ")})`);
 
+  // The next page's sliver runs off the bottom edge, plain and unlabelled.
+  await page.$eval("#editor-scroll", (e) => { e.scrollTop = e.scrollHeight; }); await sleep(300);
+  await page.hover("#ed-peek-next");
+  await shot("8-next-page-sliver");
+  const gap = await page.evaluate(() => { const c = document.getElementById("editor-scroll"); return Math.round(c.getBoundingClientRect().top + c.clientHeight - document.getElementById("ed-peek-next").getBoundingClientRect().bottom); });
+  check(Math.abs(gap) <= 1 && await page.$eval("#ed-peek-next", (b) => b.title === "Chapter 2: Aldwick" && !b.textContent), `the next page's sliver sits on the bottom edge, its name only a tooltip (gap ${gap})`);
+
   // Dotted line between stacked text blocks.
   await openNav(chapters[1].title);
   for (const i of [3, 4]) { await page.evaluate((k) => { const el = document.querySelectorAll("#editor .manuscript > *")[k]; const g = document.createRange(); g.selectNodeContents(el); g.collapse(true); const x = getSelection(); x.removeAllRanges(); x.addRange(g); el.closest(".manuscript").focus(); }, i); await sleep(150); await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250); }
