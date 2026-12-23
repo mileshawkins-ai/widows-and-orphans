@@ -291,7 +291,9 @@ async function refreshPrint(my: number) {
   }
   const sig = shell + "|" + sigParts.join(",");
   if (sig === lastSig) {
-    // Nothing that prints has changed (a slice, say): keep the preview as it is.
+    // Nothing that prints has changed (a slice, say): keep the preview as it is, but redraw
+    // the editor's warnings, which an undo may have dropped with the text they sat on.
+    emit("flags");
     rendering = false;
     $("preview-busy").hidden = true;
     if (again) refresh();
@@ -430,6 +432,12 @@ function onMessage(e: MessageEvent) {
 }
 
 /** Bring the preview to the caret (section and block). */
+/** Turn to a widow, orphan or short last line in the preview and draw the eye to it. */
+on("show-flag", (f) => {
+  if (mode() === "ebook") return;
+  post({ type: "wao-show-flag", id: f.id, block: f.block, kind: f.kind, page: f.page, text: f.text });
+});
+
 export function reveal(id: string, block: number, force = false, flash = false) {
   target = { id, block };
   post({ type: "wao-reveal", id, block, force, flash });

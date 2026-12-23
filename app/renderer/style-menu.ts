@@ -379,6 +379,8 @@ export interface Item {
   /** Shown greyed out; does nothing. */
   disabled?: boolean;
   sep?: boolean;
+  /** A box of information at the top of a menu (a diagnosis, say): read, not clicked. */
+  info?: { title: string; text: string; tone?: "warn" | "note" };
 }
 
 export const SEP: Item = { label: "", sep: true };
@@ -500,6 +502,11 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
   const menu = h("div", { class: "smenu", role: "menu", "data-level": String(level) });
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
+    if (it.info) {
+      menu.append(h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
+        h("div", { class: "smenu-info-title" }, it.info.title), h("div", { class: "smenu-info-text" }, it.info.text)));
+      continue;
+    }
     if (it.segs) {
       const sw = h("div", { class: "smenu-switch" + (it.disabled ? " disabled" : ""), role: "radiogroup", "aria-label": it.label });
       it.segs.forEach((sg, i) => {

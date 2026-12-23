@@ -873,9 +873,17 @@ try {
       if (nf) {
         await page.$eval("#editor .wo-flag", (e) => e.scrollIntoView({ block: "center" })); await sleep(200);
         const fb = await page.$eval("#editor .wo-flag", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + Math.min(8, r.width / 2), y: r.y + r.height / 2 }; });
-        await shot("10k0-widow-orphan-underline");
+        await shot("10k0-widow-orphan-colour");
+        check(await page.$eval("#editor .wo-flag", (e) => { const cs = getComputedStyle(e); return !/wavy/.test(cs.textDecorationStyle + cs.textDecoration) && cs.color !== getComputedStyle(e.closest("p, .manuscript")).color; }), "flagged words are coloured, not underlined");
+        await page.mouse.click(fb.x, fb.y); await sleep(450);
+        let ring = false;
+        for (const fr of page.frames().filter((f) => /book\.html|shell-/.test(f.url()))) if (await Promise.race([fr.evaluate(() => !!document.querySelector(".wao-on .wao-ring")).catch(() => false), sleep(3000).then(() => false)])) ring = true;
+        await shot("10k1-widow-shown-in-preview");
+        check(ring, "clicking a flagged word turns the preview to it and rings the line");
+        await sleep(2200);
         await page.mouse.click(fb.x, fb.y, { button: "right" }); await sleep(250);
         await shot("10k-widow-orphan-menu");
+        check(await page.$eval(".smenu .smenu-info", (e) => /page \d+/.test(e.textContent) && !e.closest(".smenu-item")), "the right-click menu explains the warning in an info box");
         const ig = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim() === "Ignore"); if (!it) return false; it.click(); return true; });
         await sleep(250);
         check(ig && (await count("#editor .wo-flag")) === nf - 1, "Ignore on a flagged line removes its underline");

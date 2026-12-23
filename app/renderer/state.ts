@@ -23,7 +23,7 @@ export const S = {
   pages: 0,
   /** From the last print layout: each section's first page, its side and how many pages it fills. */
   /** From the last print layout: where each page begins in the manuscript. */
-  layoutFlags: [] as { id: string; block: number; offset: number; length: number; kind: "widow" | "orphan" | "short"; page: number; text: string }[],
+  layoutFlags: [] as { id: string; block: number; offset: number; length: number; kind: "widow" | "orphan" | "short"; page: number; folio?: string; text: string }[],
   pageBreaks: [] as { page: number; side: "left" | "right"; id: string; block: number; offset: number }[],
   sectionPages: {} as Record<string, { page: number; side: "left" | "right"; pages: number; blankBefore?: boolean; last?: boolean }>,
   /** Pages in the print layout last shown. */
@@ -47,6 +47,8 @@ type Events = {
   select: [id: string, block?: number];
   /** Text in the open section changed (after the editor has written it to S.book). */
   content: [];
+  /** Show a widow, orphan or short last line in the preview. */
+  "show-flag": [flag: (typeof S.layoutFlags)[number]];
   /** The print layout found widows, orphans or short last lines (S.layoutFlags). */
   flags: [];
   /** A print layout finished (S.pages is up to date). */

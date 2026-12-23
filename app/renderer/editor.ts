@@ -128,7 +128,7 @@ const PageMarkers = Extension.create({
 // ------------------------------------------------------------------ widow and orphan warnings
 
 const flagKey = new PluginKey<DecorationSet>("layoutFlags");
-/** A wavy underline, like a spell check, on text the print layout leaves alone on a line. */
+/** Coloured text on words the print layout leaves alone on a line (a widow, orphan or short last line). */
 const LayoutFlags = Extension.create({
   name: "layoutFlags",
   addProseMirrorPlugins() {
@@ -148,6 +148,8 @@ const FLAG_TEXT: Record<string, { name: string; why: string }> = {
   orphan: { name: "Orphan", why: "The paragraph's first line sits alone at the foot of page" },
   short: { name: "Short last line", why: "The paragraph ends on one short word, on page" },
 };
+/** The page as printed on it (its folio), or its place in the book on an unnumbered page. */
+const pageName = (f: { page: number; folio?: string }) => f.folio || `${f.page} of the book`;
 const flagKeyOf = (f: { kind: string; text: string }) => `${f.kind}:${f.text}`;
 
 /** The document position `offset` characters into top-level block `block`. */
@@ -188,7 +190,7 @@ export function drawLayoutFlags() {
     if (to - trail <= from + lead) continue;
     decos.push(Decoration.inline(from + lead, to - trail, {
       class: `wo-flag wo-${f.kind}`, "data-flag": flagKeyOf(f),
-      title: `${FLAG_TEXT[f.kind].name}: ${FLAG_TEXT[f.kind].why} ${f.page} in print. Right-click to ignore.`,
+      title: `${FLAG_TEXT[f.kind].name}: ${FLAG_TEXT[f.kind].why} ${pageName(f)} in print. Click to see it; right-click for more.`,
     }));
   }
   editor.view.dispatch(editor.state.tr.setMeta(flagKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
@@ -209,8 +211,11 @@ function flagMenu(e: MouseEvent) {
   };
   const same = S.layoutFlags.filter((x) => x.id === S.current && x.kind === kind).map(flagKeyOf);
   popupMenu(() => [
-    { label: `${FLAG_TEXT[kind].name}${f ? ` on page ${f.page}` : ""}`, disabled: true },
-    { label: kind === "short" ? "Tighten or reword the paragraph" : "Add or cut a few words nearby", disabled: true, css: "font-size:13px" },
+    { label: "", info: {
+      title: `${FLAG_TEXT[kind].name}${f ? ` \u00B7 page ${pageName(f)}` : ""}`,
+      text: `${FLAG_TEXT[kind].why}${f ? ` ${pageName(f)}` : ""} in print. ${kind === "short" ? "Tighten or reword the paragraph to fix it." : "Add or cut a few words nearby to fix it."}`,
+      tone: kind === "short" ? "note" : "warn" } },
+    ...(f ? [{ label: "Show in the preview", run: () => emit("show-flag", f) }] : []),
     { label: "", sep: true },
     { label: "Ignore", run: () => ignore([key]) },
     { label: `Ignore all ${FLAG_TEXT[kind].name.toLowerCase()}s in this chapter`, note: String(same.length), run: () => ignore(same) },
@@ -693,6 +698,14 @@ export function initEditor() {
   on("layout", () => drawPageMarkers());
   on("flags", () => drawLayoutFlags());
   editor.view.dom.addEventListener("contextmenu", flagMenu, true);
+  // A click on a flagged word shows it in the preview (the caret still goes where clicked).
+  editor.view.dom.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
+    if (!el) return;
+    const f = S.layoutFlags.find((x) => x.id === S.current && flagKeyOf(x) === el.dataset.flag);
+    if (f) emit("show-flag", f);
+  });
   on("settings", repaintFields);
   document.addEventListener("wao-meta", repaintFields);
 }

@@ -398,7 +398,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       const area = p.querySelector(".pagedjs_page_content") || p;
       for (const el of area.querySelectorAll("p[data-wb]")) {
         if (!frags.has(el.dataset.wb)) frags.set(el.dataset.wb, []);
-        frags.get(el.dataset.wb).push({ el, page: i + 1 });
+        frags.get(el.dataset.wb).push({ el, page: i + 1, folio: (p.style.getPropertyValue("--lb-folio") || "").replace(/"/g, "").trim() });
       }
     });
     const flags = [];
@@ -410,8 +410,8 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       const full = fs.map((f) => textOf(f.el)).join("");
       if (fs.length > 1) {
         const first = fs[0], last = fs[fs.length - 1];
-        if (lines(first.el) === 1) { const t = textOf(first.el); flags.push({ id, block, offset: 0, length: t.length, kind: "orphan", page: first.page, text: t.trim() }); }
-        if (lines(last.el) === 1) { const t = textOf(last.el); flags.push({ id, block, offset: full.length - t.length, length: t.length, kind: "widow", page: last.page, text: t.trim() }); }
+        if (lines(first.el) === 1) { const t = textOf(first.el); flags.push({ id, block, offset: 0, length: t.length, kind: "orphan", page: first.page, folio: first.folio, text: t.trim() }); }
+        if (lines(last.el) === 1) { const t = textOf(last.el); flags.push({ id, block, offset: full.length - t.length, length: t.length, kind: "widow", page: last.page, folio: last.folio, text: t.trim() }); }
       }
       const last = fs[fs.length - 1];
       if (fs.length === 1 && lines(last.el) < 2) continue;
@@ -420,7 +420,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       const word = clean(ll).trim();
       // One word alone, or a few letters (e.g. "it." or "of it."), counts as a short last line.
       if (word && (!word.includes(" ") || word.length <= 8) && word.replace(/[^A-Za-z\u00C0-\u024F0-9]/g, "").length <= 10) {
-        flags.push({ id, block, offset: full.trimEnd().length - word.length, length: word.length, kind: "short", page: last.page, text: word });
+        flags.push({ id, block, offset: full.trimEnd().length - word.length, length: word.length, kind: "short", page: last.page, folio: last.folio, text: word });
       }
     }
     post({ type: "wao-flags", flags });
@@ -608,6 +608,36 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     } else st.index = Math.max(0, Math.min(st.pages.length - 1, st.index + delta));
     show();
   }
+  /** Turn to the flagged line and ring it with a short, fading highlight. */
+  function showFlag(d) {
+    const i = d.page - 1, pg = st.pages[i];
+    if (!pg) return;
+    const el = [...pg.querySelectorAll('p[data-wb="' + d.id + ':' + d.block + '"]')][0];
+    if (!el) return;
+    if (!visible().includes(i)) { st.index = i; show(); }
+    // The words' boxes: the whole fragment for a widow or orphan, the last words for a short line.
+    let rects = [];
+    const want = (d.text || "").replace(/\s+/g, " ").trim();
+    if (d.kind === "short" && want) {
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const ns = []; let n;
+      while ((n = tw.nextNode())) ns.push(n);
+      let acc = "", map = [];
+      for (const t of ns) for (let k = 0; k < t.data.length; k++) { if (t.data[k] === "\u00AD") continue; acc += t.data[k]; map.push([t, k]); }
+      const at = acc.replace(/\s/g, " ").lastIndexOf(want);
+      if (at >= 0) { const r = document.createRange(); r.setStart(map[at][0], map[at][1]); const e2 = map[at + want.length - 1]; r.setEnd(e2[0], e2[1] + 1); rects = [...r.getClientRects()].filter((x) => x.width > 0.5); }
+    }
+    if (!rects.length) { const r = document.createRange(); r.selectNodeContents(el); rects = [...r.getClientRects()].filter((x) => x.width > 0.5); }
+    if (!rects.length) rects = [el.getBoundingClientRect()];
+    const pr = pg.getBoundingClientRect(), k = pr.width / (pg.offsetWidth || pr.width);
+    pg.querySelectorAll(".wao-ring").forEach((x) => x.remove());
+    const l = Math.min(...rects.map((x) => x.left)), t = Math.min(...rects.map((x) => x.top));
+    const r2 = Math.max(...rects.map((x) => x.right)), b = Math.max(...rects.map((x) => x.bottom));
+    const ring = document.createElement("div");
+    ring.className = "wao-ring wao-ring-" + (d.kind === "short" ? "short" : "wo");
+    ring.style.cssText = "left:" + ((l - pr.left) / k - 4) + "px;top:" + ((t - pr.top) / k - 2) + "px;width:" + ((r2 - l) / k + 8) + "px;height:" + ((b - t) / k + 4) + "px";
+    pg.append(ring);
+    setTimeout(() => ring.remove(), 2400);
+  }
   function pageOf(el) { const p = el && el.closest(".pagedjs_page"); return p ? st.pages.indexOf(p) : -1; }
   window.addEventListener("message", (e) => {
     const d = e.data || {};
@@ -616,6 +646,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     else if (d.type === "wao-view") { st.view = d.view; show(); }
     else if (d.type === "wao-paper") document.documentElement.style.setProperty("--wao-paper", d.color);
     else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
+    else if (d.type === "wao-show-flag") showFlag(d);
     else if (d.type === "wao-reveal" || d.type === "wao-scroll") {
       let el = d.block >= 0 ? document.querySelector('[data-wb="' + d.id + ':' + d.block + '"]') : null;
       if (!el) el = document.getElementById(d.id) || document.querySelector('[data-id="' + d.id + '"]');
@@ -637,6 +668,9 @@ const PREVIEW_CSS = `
   #wao-sizer { position: absolute; left: 0; top: 0; pointer-events: none; }
   .pagedjs_pages { position: absolute; display: flex; align-items: flex-start; transform-origin: 0 0; }
   .wao-flash { animation: wao-flash 1.3s ease-out; }
+  .wao-ring { position: absolute; z-index: 6; pointer-events: none; border-radius: 4px; border: 2px solid rgba(217, 130, 43, 0.9); background: rgba(240, 170, 80, 0.18); animation: wao-ring 2.4s ease-out forwards; }
+  .wao-ring-short { border-color: rgba(61, 104, 184, 0.85); background: rgba(61, 104, 184, 0.12); }
+  @keyframes wao-ring { 0% { opacity: 0; transform: scale(1.6); } 18% { opacity: 1; transform: scale(1); } 30% { transform: scale(1.06); } 42% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
   @keyframes wao-flash { 0%, 40% { background: rgba(240, 190, 70, 0.5); } 100% { background: transparent; } }
   #wao-side { position: absolute; z-index: 5; pointer-events: auto; cursor: help; }
   .pagedjs_page { display: none; background: var(--wao-paper, #fff); box-shadow: 0 1px 4px rgba(0,0,0,0.22), 0 8px 24px rgba(0,0,0,0.08); position: relative; margin: 0 !important; cursor: text; }
