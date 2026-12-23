@@ -120,7 +120,7 @@ export const KIND_NAMES: Record<string, string> = {
   "half-title": "Half title", "title-page": "Title page", copyright: "Copyright", dedication: "Dedication", epigraph: "Epigraph",
   testimonials: "Testimonials", toc: "Contents", volume: "Volume", part: "Part", chapter: "Chapter", uncategorized: "Section",
   "full-page-image": "Full-page image", acknowledgements: "Acknowledgements", "about-author": "About the author",
-  "also-by": "Also by", index: "Index", generic: "Section",
+  "also-by": "Also by", endnotes: "Notes", index: "Index", generic: "Section",
 };
 
 /** The name a section goes by in the navigator. */

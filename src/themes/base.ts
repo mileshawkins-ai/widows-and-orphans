@@ -104,8 +104,19 @@ ol.lb-toc li.lb-toc-part > a { font-variant: small-caps; letter-spacing: 0.06em;
 ol.lb-toc ol { list-style: none; margin: 0.35em 0 0; padding: 0 0 0 1.2em; }
 ol.lb-toc li.lb-toc-volume { margin-top: 1.3em; }
 ol.lb-toc li.lb-toc-volume > a { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.9em; }
-ol.lb-toc a { display: block; }
-${print ? `ol.lb-toc a::after { content: target-counter(attr(href), page); float: right; }` : ""}
+ol.lb-toc li.lb-toc-h2, ol.lb-toc li.lb-toc-h3 { font-size: 0.94em; margin: 0.2em 0; }
+${print ? `/* Columns: number, title, page, in the order chosen. The page number is filled in after layout; its width is kept free. */
+ol.lb-toc a { display: flex; align-items: baseline; }
+ol.lb-toc .lb-toc-num { flex: none; width: var(--lb-wn, 2em); order: var(--lb-on, 1); font-variant: normal; }
+/* Only titles step in with nesting, so the number columns stay flush. */
+ol.lb-toc ol { padding: 0; }
+ol.lb-toc ol .lb-toc-title { padding-left: 1.2em; }
+ol.lb-toc ol ol .lb-toc-title { padding-left: 2.4em; }
+ol.lb-toc ol ol ol .lb-toc-title { padding-left: 3.6em; }
+ol.lb-toc .lb-toc-title { flex: 1; min-width: 0; order: var(--lb-ot, 2); hyphens: none; text-align: left; }
+ol.lb-toc-pages a::after { content: attr(data-wao-page); flex: none; width: var(--lb-wp, 2.5em); order: var(--lb-op, 3); text-align: left; font-variant: normal; letter-spacing: 0; }
+ol.lb-toc-page-last a::after { text-align: right; }` : `ol.lb-toc a { display: block; }
+ol.lb-toc .lb-toc-num { display: inline-block; min-width: var(--lb-wn, 2em); }`}
 
 /* --- half title, testimonials, full-page images --- */
 h1.lb-half-title { text-align: center; font-size: 1.5em; ${print ? "margin-top: 30%;" : "margin-top: 4em;"} }
@@ -124,6 +135,10 @@ figure.lb-fullpage img { max-width: 100%; ${print ? "" : "max-height: 95vh;"} }
 .lb-noteref { font-size: 0.7em; vertical-align: super; line-height: 0; }
 aside.lb-note { font-size: 0.85em; margin: 0.4em 0; }
 aside.lb-note p { text-indent: 0; }
+h2.lb-en-head { font-size: 1em; font-weight: normal; font-style: italic; text-align: left; margin: 1.4em 0 0.5em; ${print ? "break-after: avoid;" : ""} }
+.lb-en { font-size: 0.88em; line-height: 1.4; margin: 0 0 0.35em; text-indent: 0; text-align: left; }
+.lb-en-n { text-decoration: none; margin-right: 0.25em; }
+.lb-en-after { margin-top: 2em; }
 section.lb-notes { margin-top: 2em; border-top: 0.5pt solid currentColor; padding-top: 0.6em; }
 `;
 }

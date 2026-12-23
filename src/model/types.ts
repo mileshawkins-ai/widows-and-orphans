@@ -66,6 +66,7 @@ export type SectionKind =
   | "acknowledgements"
   | "about-author"
   | "also-by"
+  | "endnotes" // the Notes page: every endnote, by chapter
   | "index";
 
 /** Which page a section begins on in print. */
@@ -85,6 +86,7 @@ export const SECTION_KINDS: { kind: SectionKind; name: string }[] = [
   { kind: "half-title", name: "Half title page" },
   { kind: "full-page-image", name: "Full-page image" },
   { kind: "toc", name: "Contents" },
+  { kind: "endnotes", name: "Notes (endnotes)" },
   { kind: "acknowledgements", name: "Acknowledgements" },
   { kind: "about-author", name: "About the author" },
   { kind: "also-by", name: "Also by" },
@@ -149,6 +151,28 @@ export interface BookSettings {
   template?: unknown;
   /** Custom text styles used in this book (made in the editor's style menu). */
   textStyles?: TextStyle[];
+  /** What the contents page lists, and how. */
+  toc?: TocSettings;
+}
+
+export type TocColumn = "number" | "title" | "page";
+
+/** Missing values are the defaults in src/model/toc.ts. */
+export interface TocSettings {
+  volumes?: boolean;
+  parts?: boolean;
+  chapters?: boolean;
+  /** Subheadings (level 2) and sub-subheadings (level 3) inside chapters. */
+  subheadings?: boolean;
+  subsubheadings?: boolean;
+  /** Show the chapter-number and page-number columns. */
+  numbers?: boolean;
+  pages?: boolean;
+  /** Column order. */
+  columns?: TocColumn[];
+  /** Column widths, in em. */
+  numberWidth?: number;
+  pageWidth?: number;
 }
 
 export interface SectionImage {
@@ -204,6 +228,8 @@ export interface Heading extends BlockFormat {
   /** 2..4: level 1 is reserved for section (chapter) titles. Shown as Subheading 1..3. */
   level: 2 | 3 | 4;
   content: Inline[];
+  /** Left out of the contents page even when it lists subheadings. */
+  noToc?: boolean;
 }
 
 /** What a custom text style builds on. */
@@ -370,6 +396,8 @@ export interface IndexTerm {
 
 export interface Footnote {
   id: string;
+  /** An endnote: printed on the Notes page (or after its chapter) instead of the foot of the page. */
+  end?: boolean;
   blocks: Block[];
 }
 

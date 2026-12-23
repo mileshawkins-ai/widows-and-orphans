@@ -112,13 +112,13 @@ try {
     check(await page.evaluate(() => document.body.classList.contains("show-marks")), "the brackets button shows every text block and slice");
     // Chapter mode: slivers of the previous and next pages go there.
     {
-      check(!(await page.$eval("#ed-peek-next", (b) => b.hidden)) && (await page.$eval("#ed-peek-next", (b) => b.title)).startsWith("Next: "), "a sliver of the next page shows below the chapter, naming it on hover");
-      const nextName = (await page.$eval("#ed-peek-next", (b) => b.title)).slice(6);
+      check(!(await page.$eval("#ed-peek-next", (b) => b.hidden)) && await page.$eval("#ed-peek-next", (b) => !!b.title && !b.textContent && !!b.querySelector(".page-side") && !!b.querySelector(".page-edge")), "a blank sliver of the next page, with its gutter and outer edge, shows below the chapter; its name is a tooltip");
+      const nextName = (await page.$eval("#ed-peek-next", (b) => b.title));
       await page.$eval("#ed-peek-next", (b) => b.scrollIntoView({ block: "center" })); await sleep(150);
       await page.hover("#ed-peek-next"); await sleep(250);
       await shot("1h2-next-page-sliver");
       await page.click("#ed-peek-next"); await sleep(700);
-      check(!(await page.$eval("#ed-peek-prev", (b) => b.hidden)) && (await page.$eval("#ed-peek-prev", (b) => b.title)).startsWith("Previous: "), `clicking it opens the next part (${nextName}), which has a sliver of the previous page above`);
+      check(!(await page.$eval("#ed-peek-prev", (b) => b.hidden)) && (await page.$eval("#ed-peek-prev", (b) => !!b.title && !b.textContent)), `clicking it opens the next part (${nextName}), which has a sliver of the previous page above`);
       await page.click("#ed-peek-prev"); await sleep(700);
       check(await page.$eval("#ed-title", (i) => i.value) === startTitle, "the previous-page sliver goes back");
     }

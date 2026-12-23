@@ -65,7 +65,7 @@ export function blockToPm(b: Block): JSONContent {
     case "paragraph": return para(b.content, b.role, b);
     case "heading": {
       const c = inlinesToPm(b.content);
-      return { type: "heading", attrs: { level: b.level, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
+      return { type: "heading", attrs: { level: b.level, noToc: !!b.noToc, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
     }
     case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain, ornament: b.ornament ?? null } };
     case "page-break": return { type: "pageBreak" };
@@ -156,6 +156,7 @@ export function pmToBlock(n: JSONContent): Block | null {
     case "heading": {
       const hd: Block = { type: "heading", level: Math.min(4, Math.max(2, n.attrs?.level ?? 2)) as 2 | 3 | 4, content: pmToInlines(n.content) };
       readFmt(n.attrs, hd);
+      if (n.attrs?.noToc) hd.noToc = true;
       return hd;
     }
     case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : n.attrs?.ornament ? { type: "scene-break", ornament: n.attrs.ornament } : { type: "scene-break" };

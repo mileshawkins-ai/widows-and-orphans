@@ -4,6 +4,9 @@
  * breaks, verse, figures, footnotes and index markers. Changes are written back to
  * the book model a moment after typing stops.
  */
+import { noteLetter } from "../../src/render/html.js";
+import { addNotesPage } from "../../src/model/endnotes.js";
+import { showTocEditor } from "./toc-editor.js";
 import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { DOMSerializer, Node as PmNode } from "@tiptap/pm/model";
@@ -575,6 +578,12 @@ const Figure = Node.create({
   },
 });
 
+/** Subheadings left out of the contents page keep that choice while they are edited. */
+const HeadingToc = Extension.create({
+  name: "headingToc",
+  addGlobalAttributes: () => [{ types: ["heading"], attributes: { noToc: { default: false, parseHTML: (el: HTMLElement) => el.hasAttribute("data-no-toc"), renderHTML: (a: Record<string, unknown>) => (a.noToc ? { "data-no-toc": "" } : {}) } } }],
+});
+
 const FootnoteRef = Node.create({
   name: "footnoteRef",
   group: "inline",
@@ -645,7 +654,16 @@ function writeBack() {
 
 /** Show footnote numbers in the editor (they restart in every section, as in print). */
 function numberFootnotes() {
-  document.querySelectorAll<HTMLElement>("#editor .fn-ref").forEach((el, i) => { el.textContent = String(i + 1); });
+  let foot = 0, end = 0;
+  const refs = [...document.querySelectorAll<HTMLElement>("#editor .fn-ref")];
+  // With endnotes in the same section, footnotes are lettered, as in the book.
+  const letters = refs.some((el) => S.book?.footnotes[el.dataset.fn!]?.end);
+  refs.forEach((el) => {
+    const isEnd = !!S.book?.footnotes[el.dataset.fn!]?.end;
+    el.textContent = isEnd ? String(++end) : letters ? noteLetter(++foot) : String(++foot);
+    el.classList.toggle("en-ref", isEnd);
+    el.title = `${isEnd ? "Endnote" : "Footnote"}: click to edit`;
+  });
 }
 
 /**
@@ -693,7 +711,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -742,7 +760,7 @@ export function initEditor() {
     setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
   });
   on("outline", () => renderHead());
-  on("layout", () => drawPageMarkers());
+  on("layout", () => { drawPageMarkers(); renderPeeks(); });
   on("flags", () => drawLayoutFlags());
   editor.view.dom.addEventListener("contextmenu", flagMenu, true);
   initCloseX();
@@ -780,7 +798,7 @@ export function flushEditor() {
 const GENERATED_NOTE: Record<string, string> = {
   "title-page": "The title page is made from the book's title, subtitle, author and publisher. Change them under Book details.",
   "half-title": "The half title page shows the book's title on its own. Change the title under Book details.",
-  toc: "The contents page is made from the navigator. Untick \u201CInclude in contents\u201D in an entry's settings to leave it out.",
+  endnotes: "The book's endnotes are gathered here, chapter by chapter. Edit a note by clicking its number in the text. Delete this page to print each chapter's notes after the chapter instead.",
   "full-page-image": "This page shows a single picture. Choose it, and whether it bleeds or spans two pages, in the entry's settings in the navigator.",
 };
 
@@ -807,7 +825,7 @@ export function openSection(id: string, block?: number) {
   renderHead();
   $("ed-head").querySelector(".blk-label")!.textContent = `${KIND_NAMES[s.kind] ?? "Section"} heading`;
   const generated = GENERATED_NOTE[s.kind];
-  const hidden = (!!generated || s.kind === "copyright") && s.blocks.length === 0;
+  const hidden = (!!generated || s.kind === "copyright" || s.kind === "toc") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;
   $("ed-note").innerHTML = generated ? esc(generated) : "";
   $("ed-above").hidden = s.kind !== "copyright";
@@ -819,6 +837,7 @@ export function openSection(id: string, block?: number) {
     $("ed-above").append(copyrightBar());
   }
   const editable = !(hidden && s.kind !== "copyright");
+  showTocEditor(); // the contents page is a table, not text
   $("editor").hidden = !editable;
   lastBlock = -1;
   $("toolbar").classList.toggle("disabled", !editable);
@@ -855,10 +874,15 @@ function renderPeeks() {
     const b = $(id) as HTMLButtonElement;
     b.hidden = continuous || i < 0 || !other;
     if (b.hidden || !other) continue;
-    const name = sectionName(other);
-    b.title = `${dir}: ${name}`;
-    b.setAttribute("aria-label", `Go to the ${dir.toLowerCase()} part: ${name}`);
-    b.querySelector(".ed-peek-name")!.textContent = `${dir === "Previous" ? "\u2191" : "\u2193"} ${name}`;
+    // A blank hint of the page, nothing more; its name shows on hover only.
+    const name = other.kind === "chapter" && other.label && other.title ? `Chapter ${other.label}: ${other.title}` : sectionName(other);
+    b.title = name;
+    b.setAttribute("aria-label", `${dir} section: ${name}`);
+    // The gutter and outer edge of the page it shows: the last page before, or the first page after.
+    const at = S.sectionPages[other.id];
+    const flip = dir === "Previous" && at && at.pages % 2 === 0;
+    const side = !at ? "right" : flip ? (at.side === "right" ? "left" : "right") : at.side;
+    b.replaceChildren(h("div", { class: `page-side ${side}`, style: "top:0;height:100%" }), h("div", { class: `page-edge ${side}`, style: "top:0;height:100%" }));
     b.onclick = () => emit("select", other.id);
   }
 }
@@ -973,10 +997,14 @@ function editFootnote(id: string, anchor: HTMLElement) {
   pop.innerHTML = "";
   const ta = h("textarea", { rows: 4, class: "fn-text" }) as HTMLTextAreaElement;
   ta.value = text;
+  let end = !!note?.end;
   const save = () => {
     const paras = ta.value.split(/\n+/).map((t) => t.trim()).filter(Boolean);
-    book.footnotes[id] = { id, blocks: paras.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })) };
+    const same = ta.value === text && note; // untouched text keeps its italics
+    book.footnotes[id] = { id, blocks: same ? note.blocks : paras.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })), ...(end ? { end: true } : {}) };
     pop.hidden = true;
+    numberFootnotes();
+    if (end && addNotesPage(book)) emit("outline");
     changed();
   };
   const remove = () => {
@@ -989,7 +1017,11 @@ function editFootnote(id: string, anchor: HTMLElement) {
     pop.hidden = true;
   };
   pop.append(
-    h("div", { class: "pop-title" }, "Footnote"),
+    h("div", { class: "seg view-seg fn-kind", role: "radiogroup", "aria-label": "Where the note goes" }, ...([[false, "Footnote", "At the foot of its page"], [true, "Endnote", "On the Notes page, at the back of the book"]] as const).map(([v, label, tip]) => {
+      const b = h("button", { type: "button", role: "radio", "aria-checked": String(end === v), title: tip }, label);
+      b.onclick = () => { end = v; b.parentElement!.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b))); ta.focus(); };
+      return b;
+    })),
     ta,
     h("div", { class: "pop-actions" },
       h("button", { class: "small danger", onclick: remove }, "Remove"),
@@ -1036,8 +1068,8 @@ function insertMenu() {
     { label: "Table", lead: ICONS.table, run: tableMenu },
     { label: "Link\u2026", lead: ICONS.link, run: setLink },
     { label: "", sep: true },
-    { label: "Footnote", lead: ICONS.footnote, run: insertFootnote },
-    { label: "Endnote", lead: ICONS.footnote, note: "not available yet", disabled: true },
+    { label: "Footnote", lead: ICONS.footnote, run: () => insertFootnote() },
+    { label: "Endnote", lead: ICONS.endnote, run: () => insertFootnote(true) },
   ], { x: r.left, y: r.bottom + 4 }, updateToolbar);
 }
 
@@ -1089,12 +1121,13 @@ function initCloseX() {
   });
 }
 
-function insertFootnote() {
+function insertFootnote(end = false) {
   const book = S.book!;
   let n = Object.keys(book.footnotes).length + 1;
   while (book.footnotes[`fn${n}`]) n++;
   const id = `fn${n}`;
-  book.footnotes[id] = { id, blocks: [] };
+  book.footnotes[id] = { id, blocks: [], ...(end ? { end: true } : {}) };
+  if (end && addNotesPage(book)) { emit("outline"); toast("Added a Notes page at the back of the book for the endnotes."); }
   editor.chain().focus().insertContent({ type: "footnoteRef", attrs: { id } }).run();
   setTimeout(() => {
     const el = document.querySelector<HTMLElement>(`#editor .fn-ref[data-fn="${id}"]`);

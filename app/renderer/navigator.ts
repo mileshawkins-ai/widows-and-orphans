@@ -18,7 +18,7 @@ import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectio
 const GROUPS: { matter: Matter; name: string; add: SectionKind[] }[] = [
   { matter: "front", name: "Front matter", add: ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc"] },
   { matter: "body", name: "Body", add: ["chapter", "part", "volume"] },
-  { matter: "back", name: "Back matter", add: ["acknowledgements", "about-author", "also-by"] },
+  { matter: "back", name: "Back matter", add: ["endnotes", "acknowledgements", "about-author", "also-by"] },
 ];
 
 const FRONT_ONLY: SectionKind[] = ["half-title", "title-page", "copyright", "testimonials", "toc"];
@@ -63,6 +63,7 @@ function pageDetail(kind: SectionKind, x: number): string {
     case "copyright": return [9.5, 11, 12.5].map((y, i) => `<path d="M${cx - (i === 1 ? 3 : 2.5)} ${y}h${i === 1 ? 6 : 5}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
     case "part": case "volume": return `<path d="M${cx - 1.5} 6.5h3M${cx - 3} 8.5h6" stroke="currentColor" stroke-width="1"/>`;
     case "epigraph": case "dedication": return `<path d="M${cx - 2.5} 5h5M${cx - 2} 6.6h4" stroke="currentColor" stroke-width="0.7" opacity="0.75"/>`;
+    case "endnotes": return [4.5, 6.5, 8.5, 10.5].map((y) => `<path d="M${x + 1.8} ${y}h.8M${x + 3.6} ${y}h4.2" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
     case "toc": return [4.5, 6.5, 8.5, 10.5].map((y) => `<path d="M${x + 1.8} ${y}h4M${x + 7} ${y}h.8" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
     case "full-page-image": return `<rect x="${x + 1.5}" y="${T + 1.5}" width="${W - 3}" height="${H - 3}" fill="currentColor" fill-opacity="0.35"/>`;
     case "chapter": case "uncategorized": return `<path d="M${cx - 2} 5.5h4" stroke="currentColor" stroke-width="1.1"/>` + lines(x, 8.5, 4);
@@ -547,7 +548,7 @@ function typeItems(sec: () => Section, done: () => void): Item[] {
   ];
 }
 const FRONT_KINDS: SectionKind[] = ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc"];
-const BACK_KINDS: SectionKind[] = ["acknowledgements", "about-author", "also-by"];
+const BACK_KINDS: SectionKind[] = ["endnotes", "acknowledgements", "about-author", "also-by"];
 
 /** Change an entry's type, moving it to the group that type belongs in. */
 function setKind(sec: Section, k: SectionKind) {

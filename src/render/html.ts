@@ -5,6 +5,7 @@
  */
 import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../model/types.js";
 import { plainText } from "../model/types.js";
+import { headingAnchor } from "../model/toc.js";
 import { fieldValue } from "../model/copyright.js";
 import type { Theme } from "../themes/theme.js";
 import { BUILT_IN_COMPONENTS, type SceneBreakComponent } from "../themes/templates.js";
@@ -23,6 +24,12 @@ export interface RenderContext {
   traceBlocks?: boolean;
   /** Set while rendering a section's own blocks (internal). */
   trace?: string;
+  /** The section being rendered: its subheadings get ids the contents page can point to. */
+  sectionId?: string;
+  /** Footnotes marked a, b, c instead of 1, 2, 3 (the section also has endnotes). */
+  letterNotes?: boolean;
+  /** Endnote numbers by note id, and the file their text is in (EPUB). */
+  endnotes?: Map<string, { n: number; file: string; from: string }>;
 }
 
 export function esc(s: string | undefined | null): string {
@@ -62,14 +69,25 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
 function renderNoteRef(id: string, ctx: RenderContext): string {
   const note = ctx.book.footnotes[id];
   if (!note) return "";
+  if (note.end) {
+    const e = ctx.endnotes?.get(id);
+    if (!e) return "";
+    const href = ctx.target === "epub" && e.file !== e.from ? `${e.file}.xhtml#${id}` : `#${id}`;
+    return `<a class="lb-noteref lb-endref"${ctx.target === "epub" ? ` epub:type="noteref" role="doc-noteref"` : ""} id="ref-${esc(id)}" href="${esc(href)}">${e.n}</a>`;
+  }
   const n = ctx.notes.length + 1;
   ctx.notes.push({ id, n });
   if (ctx.target === "print") {
     // Paged.js moves elements with `float: footnote` to the bottom of the page and numbers them.
     const inner = note.blocks.map((b) => (b.type === "paragraph" ? renderInlines(b.content, ctx) : renderBlock(b, ctx))).join(" ");
-    return `<span class="lb-footnote">${inner}</span>`;
+    return `<span class="lb-footnote${ctx.letterNotes ? " lb-fn-letters" : ""}">${inner}</span>`;
   }
-  return `<a class="lb-noteref" epub:type="noteref" role="doc-noteref" id="ref-${esc(id)}" href="#${esc(id)}">${n}</a>`;
+  return `<a class="lb-noteref" epub:type="noteref" role="doc-noteref" id="ref-${esc(id)}" href="#${esc(id)}">${ctx.letterNotes ? noteLetter(n) : n}</a>`;
+}
+
+/** 1, 2, 3... as a, b, c... z, aa, ab... */
+export function noteLetter(n: number): string {
+  return (n > 26 ? noteLetter(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(97 + ((n - 1) % 26));
 }
 
 /** EPUB: footnote bodies as <aside> at the end of the section (pop-up notes in most readers). */
@@ -78,12 +96,27 @@ export function renderNoteAsides(ctx: RenderContext): string {
   const items = ctx.notes.map(({ id, n }) => {
     const note = ctx.book.footnotes[id];
     const body = note.blocks.map((b, idx) => {
-      if (b.type === "paragraph" && idx === 0) return `<p><a href="#ref-${esc(id)}">${n}.</a> ${renderInlines(b.content, ctx)}</p>`;
+      if (b.type === "paragraph" && idx === 0) return `<p><a href="#ref-${esc(id)}">${ctx.letterNotes ? noteLetter(n) : n}.</a> ${renderInlines(b.content, ctx)}</p>`;
       return renderBlock(b, ctx);
     }).join("\n");
     return `<aside class="lb-note" epub:type="footnote" role="doc-footnote" id="${esc(id)}">\n${body}\n</aside>`;
   });
   return `<section class="lb-notes" epub:type="footnotes">\n${items.join("\n")}\n</section>`;
+}
+
+/** One endnote's text, numbered, linking back to its place in the text (EPUB). */
+export function renderEndnote(id: string, ctx: RenderContext): string {
+  const e = ctx.endnotes?.get(id);
+  const note = ctx.book.footnotes[id];
+  if (!e || !note) return "";
+  const back = ctx.target === "epub" ? (e.file !== e.from ? `${e.from}.xhtml#ref-${id}` : `#ref-${id}`) : "";
+  const num = back ? `<a class="lb-en-n" href="${esc(back)}">${e.n}.</a>` : `<span class="lb-en-n">${e.n}.</span>`;
+  const paras = note.blocks.length ? note.blocks : [{ type: "paragraph", content: [] } as Block];
+  return paras.map((b, i) => {
+    const inner = b.type === "paragraph" ? renderInlines(b.content, ctx) : "";
+    if (i === 0) return `<div class="lb-en" id="${esc(id)}"${ctx.target === "epub" ? ` epub:type="endnote"` : ""}>${num} ${inner}</div>`;
+    return b.type === "paragraph" ? `<div class="lb-en">${inner}</div>` : renderBlock(b, ctx);
+  }).join("\n");
 }
 
 // ------------------------------------------------------------------ blocks
@@ -105,7 +138,9 @@ export function cssId(id: string | undefined): string {
 
 export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   const trace = ctx.trace;
+  const sid = ctx.sectionId;
   ctx.trace = undefined; // nested blocks (quotes, lists) are not traced
+  ctx.sectionId = undefined;
   const out: string[] = [];
   const push = (html: string, i: number) => html && out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
   let inum = 0; // internal numbers count up within the section
@@ -133,11 +168,13 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
       first = true;
       return;
     }
-    push(renderBlock(b, ctx), i);
+    const html = renderBlock(b, ctx);
+    push(b.type === "heading" && sid ? html.replace(/^<(\w+)/, `<$1 id="${esc(headingAnchor(sid, i))}"`) : html, i);
     if (b.type === "scene-break" || b.type === "heading" || b.type === "blockquote" || b.type === "verse" || b.type === "figure" || b.type === "table" || b.type === "list") first = true;
     if (b.type === "paragraph" || b.type === "blockquote") opening = false;
   });
   ctx.trace = trace;
+  ctx.sectionId = sid;
   return out.join("\n");
 }
 

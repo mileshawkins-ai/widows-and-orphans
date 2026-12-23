@@ -104,8 +104,18 @@ ${sectionsHtml}
 /** Once the pages exist: folios, the preview's own styling and controls, then tell the app. */
 const AFTER_LAYOUT = `() => {
   const pages = Array.from(document.querySelectorAll(".pagedjs_page"));
-  const start = Math.max(0, pages.findIndex((p) => p.querySelector(".lb-first-body")));
+  // Page 1 is the first body page; when the body opens with a two-page part, it is the part's
+  // right-hand title page, so right-hand pages keep odd numbers.
+  const start = Math.max(0, pages.findIndex((p) => p.querySelector(".lb-first-body.lb-two-page") ? p.querySelector(".lb-first-body.lb-two-page .lb-part-head") : p.querySelector(".lb-first-body")));
   pages.forEach((p, i) => p.style.setProperty("--lb-folio", i >= start ? '"' + (i - start + 1) + '"' : '""'));
+  // Contents page numbers: the folio printed on each entry's page (a two-page part counts from its title page).
+  document.querySelectorAll('ol.lb-toc a[href^="#"]').forEach((a) => {
+    const id = decodeURIComponent(a.getAttribute("href").slice(1));
+    const head = document.querySelector('.lb-two-page[data-id="' + CSS.escape(id) + '"] .lb-part-head');
+    const t = head || document.getElementById(id) || document.querySelector('[data-id="' + CSS.escape(id) + '"]');
+    const pg = t && t.closest(".pagedjs_page");
+    a.dataset.waoPage = pg ? (pg.style.getPropertyValue("--lb-folio") || "").replace(/"/g, "").trim() : "";
+  });
   // On-screen preview styling is added after layout so Paged.js leaves it alone.
   const previewCss = document.getElementById("wao-preview-css");
   if (previewCss) {
@@ -221,10 +231,6 @@ addEventListener("message", (e) => {
   const d = e.data || {};
   if (d.type !== "wao-assemble") return;
   const st = document.createElement("style"); st.textContent = d.css.join("\\n"); document.head.appendChild(st);
-  // Contents page numbers: worked out here, as the sections were laid out apart.
-  const fix = document.createElement("style");
-  fix.textContent = 'ol.lb-toc a::after { content: attr(data-wao-page) !important; }';
-  document.head.appendChild(fix);
   const box = document.createElement("div");
   box.className = "pagedjs_pages";
   const tpl = document.createElement("template");
@@ -251,12 +257,6 @@ addEventListener("message", (e) => {
     box.appendChild(p);
   });
   document.body.appendChild(box);
-  const pagesEls = Array.from(box.children);
-  box.querySelectorAll('ol.lb-toc a[href^="#"]').forEach((a) => {
-    const t = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
-    const pg = t && t.closest(".pagedjs_page");
-    a.dataset.waoPage = pg ? String(pagesEls.indexOf(pg) + 1) : "";
-  });
   // Show the book once its fonts are in, so the text never flashes in a stand-in face.
   // (The files are local and already cached, so loading every face is quick.)
   Promise.all(Array.from(document.fonts).map((f) => f.load().catch(() => null))).then(() => window.PagedConfig.after());
@@ -773,7 +773,6 @@ section.lb-start-right { break-before: right; }
 section.lb-start-left { break-before: left; }
 section.lb-start-either { break-before: page; }
 .lb-part-verso { break-after: right; height: 1px; margin: 0; }
-section.lb-first-body { counter-reset: page 1; } /* keeps contents page numbers in step with the folios */
 .lb-runhead-src { string-set: chapter content(text); display: block; height: 0; overflow: hidden; font-size: 0; }
 
 .lb-fullpage { height: ${(textAreaH - 0.02).toFixed(3)}in; display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -790,6 +789,8 @@ section.lb-first-body { counter-reset: page 1; } /* keeps contents page numbers 
 .lb-footnote { float: footnote; font-size: 0.8rem; line-height: 1.3; text-align: left; text-indent: 0; hyphens: manual; }
 .lb-footnote::footnote-call { content: counter(footnote); font-size: 0.65em; vertical-align: super; line-height: 0; }
 .lb-footnote::footnote-marker { content: counter(footnote) ". "; }
+.lb-fn-letters::footnote-call { content: counter(footnote, lower-alpha); }
+.lb-fn-letters::footnote-marker { content: counter(footnote, lower-alpha) ". "; }
 @page { @footnote { border-top: 0.4pt solid; padding-top: 0.5em; margin-top: 0.8em; } }
 `;
 }

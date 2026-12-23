@@ -13,6 +13,7 @@ import { initStylesTab } from "./styles-tab.js";
 import { initPreview, refresh, reveal, setView } from "./preview.js";
 import { initFind, openFind } from "./find.js";
 import { initCover } from "./cover.js";
+import { initTocEditor } from "./toc-editor.js";
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -192,6 +193,7 @@ async function init() {
   initSplitters();
   initEditor();
   initNavigator();
+  initTocEditor();
   initBookTab();
   initStylesTab();
   initPreview();

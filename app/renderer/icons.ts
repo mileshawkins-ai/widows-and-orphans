@@ -26,6 +26,7 @@ export const ICONS = {
   pageBreak: svg(`<path d="M3.5 2v3.5h9V2M3.5 14v-3.5h9V14"/><path d="M1.5 8h2M5.5 8h2M9.5 8h2M13 8h1.5" stroke="${A}"/>`),
   divider: svg(`<path d="M2 8h12" stroke="${A}"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
   footnote: svg(`<path d="M2.5 12.5h6M2.5 9.5h4"/><path d="M11 3.5h1.2v4M10.4 7.5h2.6" stroke="${A}"/>`),
+  endnote: svg(`<path d="M2.5 3.5h7M2.5 6.5h4.5"/><path d="M2.5 9.5h11" opacity="0.45"/><path d="M3 11.8h1v2.7M6.5 13.5h7M11.4 3h1.2v3.6" stroke="${A}"/>`),
   picture: svg(`<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="m2.5 12 3.8-3.6 2.6 2.4 1.8-1.6L13.5 12"/>`),
   table: svg(`<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 9.8h12M6.5 3v10M10 3v10"/>`),
   link: svg(`<path d="M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.7.7"/><path d="M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.7-.7"/>`),
