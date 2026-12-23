@@ -117,6 +117,8 @@ export interface Section {
   twoPage?: boolean;
   /** Copyright page: where its text sits on the page (default bottom). */
   vAlign?: "top" | "middle" | "bottom";
+  /** Copyright page: its layout (see COPYRIGHT_LAYOUTS); missing = classic. */
+  crLayout?: "classic" | "centred" | "ruled" | "caps" | "narrow" | "fine";
   /**
    * Nesting level in the outline (0 = top). A section at depth n belongs to the
    * nearest earlier section at depth n-1, e.g. a chapter inside a part.

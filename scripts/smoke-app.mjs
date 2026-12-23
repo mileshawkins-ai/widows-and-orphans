@@ -1042,8 +1042,9 @@ try {
       await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; });
       // Widows, orphans and runts get a thin grey underline; a click shows them in the preview; right-click ignores one.
       let nf = 0;
-      for (let i = 0; i < 40 && !nf; i++) { await sleep(300); nf = await count("#editor .wo-flag"); }
-      console.log(`layout flags in this chapter: ${nf}`, await page.$$eval("#editor .wo-flag", (e) => e.map((x) => x.textContent).join(" | ")), await page.evaluate(() => JSON.stringify((window.__waoFlags ?? "none").slice?.(0, 4) ?? "none") + " of " + (window.__waoFlags?.length ?? "?")));
+      for (let i = 0; i < 120 && !nf; i++) { await sleep(300); nf = await count("#editor .wo-flag"); }
+      console.log(`layout flags in this chapter: ${nf}`, await page.$eval("#ed-title", (e) => e.value), await page.$$eval("#editor .wo-flag", (e) => e.map((x) => x.textContent).join(" | ")), await page.evaluate(() => JSON.stringify((window.__waoFlags ?? "none").slice?.(0, 4) ?? "none") + " of " + (window.__waoFlags?.length ?? "?")));
+      check(nf > 0, "the sample chapter has a flagged line to test");
       if (nf) {
         await page.$eval("#editor .wo-flag", (e) => e.scrollIntoView({ block: "center" })); await sleep(200);
         const fb = await page.$eval("#editor .wo-flag", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + Math.min(8, r.width / 2), y: r.y + r.height / 2 }; });

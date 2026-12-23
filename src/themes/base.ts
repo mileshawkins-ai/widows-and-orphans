@@ -1,4 +1,5 @@
 import type { Target } from "../render/html.js";
+import { copyrightLayoutCss } from "../model/copyright.js";
 
 /**
  * Structural CSS shared by every theme. Themes override typography and openers.
@@ -86,10 +87,11 @@ figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 .lb-title-page .lb-book-logo + .lb-book-publisher { margin-top: 0.5em; }
 .lb-title-page .lb-book-publisher { margin-top: 3em; font-size: 0.85em; text-indent: 0; text-align: center; }
 
-.lb-copyright .lb-copyright-text { font-size: 0.78em; line-height: 1.45; ${print ? "padding-top: 95%;" : "margin-top: 2em;"} }
-${print ? ".lb-copyright .lb-copyright-text.lb-v-top { padding-top: 0; } .lb-copyright .lb-copyright-text.lb-v-middle { padding-top: 45%; }" : ""}
+/* In print the text sits at the foot of the page (or its top or middle), however long it is. */
+.lb-copyright .lb-copyright-text { font-size: 0.78em; line-height: 1.45; ${print ? "display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--pagedjs-pagebox-height) - var(--pagedjs-margin-top) - var(--pagedjs-margin-bottom) - 6pt);" : "margin-top: 2em;"} }
+${print ? ".lb-copyright .lb-copyright-text.lb-v-top { justify-content: flex-start; } .lb-copyright .lb-copyright-text.lb-v-middle { justify-content: center; }" : ""}
 .lb-copyright .lb-copyright-text p { text-indent: 0; text-align: left; margin-bottom: 0.7em; hyphens: none; }
-
+${copyrightLayoutCss((id) => `.lb-copyright .lb-copyright-text .lb-cr-${id}`)}
 .lb-dedication-text, .lb-epigraph-text { ${print ? "padding-top: 30%;" : "margin-top: 3em;"} text-align: center; font-style: italic; }
 .lb-dedication-text p, .lb-epigraph-text p { text-indent: 0; text-align: center; hyphens: none; }
 .lb-epigraph-text blockquote.lb-quote { margin: 0 1.5em; font-size: 1em; }

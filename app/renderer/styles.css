@@ -684,7 +684,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 /* Copyright page: ready-made texts and book-detail fields */
 .cr-bar { display: flex; flex-direction: column; gap: 6px; }
 .cr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.cr-label { width: 58px; flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.cr-label { width: 68px; flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 11px; background: #fff; font-size: 12px; color: var(--ink); }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
 .field-chip { background: #f1ede4; }
@@ -692,7 +692,9 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .ed-field.empty { background: transparent; color: #b3541e; border: 1px dashed #d9a88a; }
 .manuscript .ed-field.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 /* The copyright page is set as small, unindented paragraphs, as in print. */
-.editor-scroll[data-kind="copyright"] .manuscript p { text-indent: 0; margin-bottom: 0.7em; font-size: 0.92em; }
+.editor-scroll[data-kind="copyright"] .manuscript { font-size: 15.6px; min-height: 0; }
+.editor-scroll[data-kind="copyright"] .manuscript p { text-indent: 0; margin-bottom: 0.7em; }
+.editor-scroll[data-kind="copyright"] .sheet:not(.ed-peek) { min-height: 0; }
 
 /* Chapter number pill in Contents: click to number or unnumber. */
 .row .num-pill { flex: none; min-width: 18px; height: 16px; padding: 0 5px; border: 0; border-radius: 8px; background: #ebe7df; font: 600 10.5px/16px "Segoe UI", system-ui, sans-serif; color: #7d7567; font-variant-numeric: tabular-nums; cursor: pointer; }
@@ -1112,3 +1114,29 @@ body.show-marks .sheet .ed-head.blk, body.show-marks .manuscript > blockquote, b
 
 /* Text blocks stacked with no space between them share one dotted line (brackets shown). */
 body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; }
+
+/* Copyright page: gallery of layouts above the page, parts to tick below it */
+.cr-template { display: inline-flex; align-items: center; gap: 6px; }
+.cr-template[aria-expanded="true"] { border-color: #4c9bff; color: #2f6fd6; }
+.cr-gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 10px 0 6px; }
+.cr-gallery[hidden] { display: none; }
+.cr-thumb { padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 3px; }
+.cr-paper { display: flex; flex-direction: column; justify-content: flex-end; width: 92px; height: 142px; padding: 11px 10px; overflow: hidden; box-sizing: border-box; background: #fff; border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 1px 2px rgba(40, 30, 10, 0.08); text-align: left; }
+.cr-paper[data-v="top"] { justify-content: flex-start; } .cr-paper[data-v="middle"] { justify-content: center; }
+.cr-in { display: block; font: 3px/1.45 "WAO Garamond", Georgia, serif; color: #1f1f1f; }
+.cr-in p { margin: 0 0 0.7em; }
+.cr-thumb .cr-in { border-width: 0.5px !important; }
+.cr-name { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.cr-thumb:hover .cr-paper { border-color: #b3ab99; }
+.cr-thumb.on .cr-paper { border-color: #4c9bff; box-shadow: 0 0 0 1px #4c9bff; }
+.cr-thumb.on .cr-name { color: #2f6fd6; }
+.ed-below { margin: 12px auto; }
+.cb-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.cb-head .cr-label { width: auto; }
+.cb-grid { columns: 2; column-gap: 26px; }
+.cb-row { display: flex; align-items: center; gap: 5px; min-height: 28px; break-inside: avoid; }
+.cb-row.nested { padding-left: 20px; }
+.cb-tick { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.cb-tick input { margin: 0; accent-color: #4c9bff; }
+.cb-value { flex: 1; min-width: 60px; margin-left: 4px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+.cb-value:focus { outline: none; border-color: #4c9bff; }

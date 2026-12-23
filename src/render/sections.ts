@@ -131,7 +131,7 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
       ].join("\n");
     case "copyright": {
       const blocks = s.blocks.length ? s.blocks : COPYRIGHT_PRESETS[0].blocks();
-      return `<div class="lb-copyright-text lb-v-${s.vAlign ?? "bottom"}">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
+      return `<div class="lb-copyright-text lb-v-${s.vAlign ?? "bottom"}"><div class="lb-cr-in lb-cr-${s.crLayout ?? "classic"}">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div></div>`;
     }
     case "toc":
       return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n${tocList(ctx)}`;

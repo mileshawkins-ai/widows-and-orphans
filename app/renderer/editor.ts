@@ -19,6 +19,7 @@ import Typography from "@tiptap/extension-typography";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
 import type { Block, FieldName, Section } from "../../src/model/types.js";
 import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
+import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
@@ -721,6 +722,7 @@ export function initEditor() {
       clearTimeout(writeTimer);
       writeTimer = window.setTimeout(writeBack, 250);
       numberFootnotes();
+      syncCopyrightBuilder();
     },
     onSelectionUpdate: () => { updateToolbar(); followCaret(); },
     onTransaction: () => { updateToolbar(); requestAnimationFrame(placeTicks); },
@@ -774,6 +776,7 @@ export function initEditor() {
   });
   on("settings", repaintFields);
   document.addEventListener("wao-meta", repaintFields);
+  initCopyrightPage({ editor: () => editor, writeBack, setBlocks: (b) => editor.chain().focus().setContent(blocksToDoc(b)).run() });
 }
 
 let caretListener: (block: number) => void = () => {};
@@ -836,6 +839,8 @@ export function openSection(id: string, block?: number) {
     $("ed-note").hidden = true;
     $("ed-above").append(copyrightBar());
   }
+  $("ed-below").hidden = s.kind !== "copyright";
+  $("ed-below").replaceChildren();
   const editable = !(hidden && s.kind !== "copyright");
   showTocEditor(); // the contents page is a table, not text
   $("editor").hidden = !editable;
@@ -846,6 +851,7 @@ export function openSection(id: string, block?: number) {
   loading = false;
   numberFootnotes();
   editor.setEditable(editable);
+  if (s.kind === "copyright") $("ed-below").append(copyrightBuilder());
   if (block !== undefined && block >= 0) placeCaret(block);
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot
@@ -930,51 +936,6 @@ function placeCaret(block: number) {
   editor.chain().focus(null, { scrollIntoView: !quietCaret }).setTextSelection(pos + 1).run();
   const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
   if (!quietCaret) dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-}
-
-/**
- * Above the copyright page: ready-made texts to start from, and book details to insert
- * (they always show the current value from the Book tab).
- */
-function copyrightBar(): HTMLElement {
-  const texts = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Text"),
-    ...COPYRIGHT_PRESETS.map((p) => h("button", { class: "chip", type: "button", title: p.description, "data-preset": p.id, onclick: () => usePreset(p.id) }, p.name)));
-  const fields = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Insert"),
-    ...(Object.keys(FIELD_NAMES) as FieldName[]).map((n) => {
-      const b = h("button", { class: "chip field-chip", type: "button", title: `Insert the ${FIELD_NAMES[n].toLowerCase()} from the Book tab`, "data-field": n }, FIELD_NAMES[n]);
-      b.addEventListener("mousedown", (e) => e.preventDefault());
-      b.addEventListener("click", () => editor.chain().focus().insertContent({ type: "field", attrs: { name: n } }).run());
-      return b;
-    }),
-    info("Grey words such as the ISBN come from the Book tab and change with it. A line whose detail is empty, such as the publisher, is left out of the book."));
-  const s = S.book!.sections.find((x) => x.id === S.current);
-  const V: [NonNullable<Section["vAlign"]>, string, string][] = [
-    ["top", "Top", `<path d="M3 2.5h10"/><path d="M5 5h6M5 7h6M5 9h4" opacity="0.7"/>`],
-    ["middle", "Centred", `<path d="M5 6h6M5 8h6M5 10h4" opacity="0.7"/><path d="M3 2.5h10M3 13.5h10" stroke-dasharray="1.4 1.2" opacity="0.5"/>`],
-    ["bottom", "Bottom", `<path d="M5 7h6M5 9h6M5 11h4" opacity="0.7"/><path d="M3 13.5h10"/>`],
-  ];
-  const pos = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Position"),
-    ...V.map(([v, label, d]) => {
-      const on = (s?.vAlign ?? "bottom") === v;
-      const b = h("button", { class: "chip v-chip" + (on ? " on" : ""), type: "button", "data-valign": v, title: `Text at the ${label.toLowerCase()} of the page`,
-        html: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="1" width="12" height="14" rx="1" opacity="0.45"/>${d}</svg><span>${label}</span>` });
-      b.addEventListener("click", () => {
-        if (!s) return;
-        s.vAlign = v === "bottom" ? undefined : v;
-        changed();
-        b.parentElement!.querySelectorAll(".v-chip").forEach((x) => x.classList.toggle("on", x === b));
-      });
-      return b;
-    }));
-  return h("div", { class: "cr-bar" }, texts, fields, pos);
-}
-
-function usePreset(id: string) {
-  const p = COPYRIGHT_PRESETS.find((x) => x.id === id);
-  if (!p) return;
-  editor.chain().focus().setContent(blocksToDoc(p.blocks())).run(); // Ctrl+Z brings the old text back
-  writeBack();
-  toast(`Copyright page: ${p.name} text. Ctrl+Z undoes it.`);
 }
 
 /** Open the Book tab at the detail a field shows. */

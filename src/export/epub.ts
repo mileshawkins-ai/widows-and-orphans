@@ -3,6 +3,7 @@
  * document that doubles as the in-book Contents page, landmarks, and an NCX for
  * older readers. Output is checked with EPUBCheck in the sample build.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import JSZip from "jszip";
 import type { Book, Section } from "../model/types.js";
@@ -39,6 +40,8 @@ const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }
 
 export async function exportEpub(input: Book, opts: EpubOptions): Promise<Uint8Array> {
   const book = prepareBook(input);
+  // An ebook must have an identifier, even when the ISBN box was emptied.
+  if (!book.meta.identifier) book.meta = { ...book.meta, identifier: `urn:uuid:${randomUUID()}` };
   const theme = withBookFonts(opts.theme, book);
   const embed = opts.embedFonts !== false;
   const lang = book.meta.language;
