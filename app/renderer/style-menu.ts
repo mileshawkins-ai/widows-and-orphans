@@ -380,7 +380,7 @@ export interface Item {
   disabled?: boolean;
   sep?: boolean;
   /** A box of information at the top of a menu (a diagnosis, say): read, not clicked. */
-  info?: { title: string; text: string; tone?: "warn" | "note" };
+  info?: { title: string; text: string; tone?: "warn" | "note"; tag?: string };
 }
 
 export const SEP: Item = { label: "", sep: true };
@@ -504,7 +504,8 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
     if (it.info) {
       menu.append(h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
-        h("div", { class: "smenu-info-title" }, it.info.title), h("div", { class: "smenu-info-text" }, it.info.text)));
+        h("div", { class: "smenu-info-title" }, it.info.tag ? h("span", { class: "smenu-info-tag" }, it.info.tag) : "", it.info.title ? h("span", { class: "smenu-info-sub" }, it.info.title) : ""),
+        h("div", { class: "smenu-info-text" }, it.info.text)));
       continue;
     }
     if (it.segs) {

@@ -128,7 +128,7 @@ const PageMarkers = Extension.create({
 // ------------------------------------------------------------------ widow and orphan warnings
 
 const flagKey = new PluginKey<DecorationSet>("layoutFlags");
-/** Coloured text on words the print layout leaves alone on a line (a widow, orphan or short last line). */
+/** Coloured text on words the print layout leaves alone on a line (a widow, orphan or runt: a very short last line). */
 const LayoutFlags = Extension.create({
   name: "layoutFlags",
   addProseMirrorPlugins() {
@@ -143,10 +143,10 @@ const LayoutFlags = Extension.create({
   },
 });
 
-const FLAG_TEXT: Record<string, { name: string; why: string }> = {
-  widow: { name: "Widow", why: "The paragraph's last line sits alone at the top of page" },
-  orphan: { name: "Orphan", why: "The paragraph's first line sits alone at the foot of page" },
-  short: { name: "Short last line", why: "The paragraph ends on one short word, on page" },
+const FLAG_TEXT: Record<string, { name: string; what: string; why: string; fix: string }> = {
+  widow: { name: "Widow", what: "A paragraph's last line, left alone at the top of a page.", why: "The paragraph's last line sits alone at the top of page", fix: "Add or cut a few words nearby to fix it." },
+  orphan: { name: "Orphan", what: "A paragraph's first line, left alone at the foot of a page.", why: "The paragraph's first line sits alone at the foot of page", fix: "Add or cut a few words nearby to fix it." },
+  short: { name: "Runt", what: "A very short last line: the paragraph ends on one short word.", why: "The paragraph ends on one short word, on page", fix: "Tighten or reword the paragraph to fix it." },
 };
 /** The page as printed on it (its folio), or its place in the book on an unnumbered page. */
 const pageName = (f: { page: number; folio?: string }) => f.folio || `${f.page} of the book`;
@@ -212,8 +212,9 @@ function flagMenu(e: MouseEvent) {
   const same = S.layoutFlags.filter((x) => x.id === S.current && x.kind === kind).map(flagKeyOf);
   popupMenu(() => [
     { label: "", info: {
-      title: `${FLAG_TEXT[kind].name}${f ? ` \u00B7 page ${pageName(f)}` : ""}`,
-      text: `${FLAG_TEXT[kind].why}${f ? ` ${pageName(f)}` : ""} in print. ${kind === "short" ? "Tighten or reword the paragraph to fix it." : "Add or cut a few words nearby to fix it."}`,
+      tag: FLAG_TEXT[kind].name,
+      title: f ? `Page ${pageName(f)} in print` : "",
+      text: `${FLAG_TEXT[kind].what} ${FLAG_TEXT[kind].fix}`,
       tone: kind === "short" ? "note" : "warn" } },
     ...(f ? [{ label: "Show in the preview", run: () => emit("show-flag", f) }] : []),
     { label: "", sep: true },

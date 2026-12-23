@@ -866,7 +866,7 @@ try {
       check((await count("#editor .manuscript > .tblock")) === t0 + 1, "the text block tool dropped on a paragraph makes it a text block");
       await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; });
-      // Widows, orphans and short last lines are underlined like a spell check; right-click ignores one.
+      // Widows, orphans and runts are coloured; a click shows them in the preview; right-click ignores one.
       let nf = 0;
       for (let i = 0; i < 40 && !nf; i++) { await sleep(300); nf = await count("#editor .wo-flag"); }
       console.log(`layout flags in this chapter: ${nf}`, await page.$$eval("#editor .wo-flag", (e) => e.map((x) => x.textContent).join(" | ")), await page.evaluate(() => JSON.stringify((window.__waoFlags ?? "none").slice?.(0, 4) ?? "none") + " of " + (window.__waoFlags?.length ?? "?")));
@@ -883,7 +883,7 @@ try {
         await sleep(2200);
         await page.mouse.click(fb.x, fb.y, { button: "right" }); await sleep(250);
         await shot("10k-widow-orphan-menu");
-        check(await page.$eval(".smenu .smenu-info", (e) => /page \d+/.test(e.textContent) && !e.closest(".smenu-item")), "the right-click menu explains the warning in an info box");
+        check(await page.$eval(".smenu .smenu-info", (e) => /page \d+/i.test(e.textContent) && /^(Widow|Orphan|Runt)$/.test(e.querySelector(".smenu-info-tag")?.textContent ?? "") && !e.closest(".smenu-item")), "the right-click menu's info box names the warning (widow, orphan or runt)");
         const ig = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.trim() === "Ignore"); if (!it) return false; it.click(); return true; });
         await sleep(250);
         check(ig && (await count("#editor .wo-flag")) === nf - 1, "Ignore on a flagged line removes its underline");
