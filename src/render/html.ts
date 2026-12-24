@@ -186,15 +186,19 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
  * unless the block sets its own indent, drop cap or small-caps lead-in.
  */
 function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
-  const cls = ["lb-tblock", b.callout ? "lb-callout" : "", ...formatClasses(b),
+  const cls = ["lb-tblock", b.callout ? "lb-callout" : "", b.look ? `lb-look-${b.look}` : "", ...formatClasses(b),
     b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
     b.smallCaps === true || b.smallCaps === "line" ? "lb-tb-sc" : b.smallCaps === undefined ? "" : "lb-tb-nosc"].filter(Boolean).join(" ");
   const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
   const inner = b.blocks.map((x, j) => {
+    if (b.look === "chat" && x.type === "paragraph") {
+      const c = ["lb-msg", x.align === "right" ? "lb-msg-out" : "", x.role === "attribution" ? "lb-msg-name" : ""].filter(Boolean).join(" ");
+      return `<p class="${c}">${renderInlines(x.content, ctx)}</p>`;
+    }
     if (x.type !== "paragraph" || x.role) return renderBlock(x, ctx);
     const prev = b.blocks[j - 1];
     const isFirst = j === 0 ? (b.firstIndent === undefined ? first : !b.firstIndent) : prev?.type === "heading";
-    const c = [isFirst ? "lb-first" : "", j === 0 && opening && b.dropCap !== false ? "lb-opening" : "", ...formatClasses(x)].filter(Boolean).join(" ");
+    const c = [isFirst ? "lb-first" : "", j === 0 && opening && b.dropCap !== false && !b.look ? "lb-opening" : "", ...formatClasses(x)].filter(Boolean).join(" ");
     const content = j === 0 && (b.smallCaps === "clause" || b.smallCaps === "words") ? leadIn(x.content, b.smallCaps, ctx) : renderInlines(x.content, ctx);
     return `<p${c ? ` class="${c}"` : ""}>${content}</p>`;
   }).join("\n");

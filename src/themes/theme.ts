@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { Section } from "../model/types.js";
 import type { Target } from "../render/html.js";
+import type { BlockStyles } from "./block-styles.js";
 import { packageDir } from "../util/pkg.js";
 
 
@@ -33,6 +34,8 @@ export interface Theme {
   formatLabel(section: Section): string;
   /** Scene break ornament markup. */
   sceneBreak(target: Target): string;
+  /** How lists, tables and set-apart blocks look; missing = the defaults. */
+  blocks?: Partial<BlockStyles>;
   /** Theme CSS, layered over the shared base CSS. */
   css(target: Target): string;
 }

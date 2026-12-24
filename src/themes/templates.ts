@@ -11,6 +11,8 @@
  * main process (turning a template into a Theme, see template-theme.ts).
  */
 
+import type { BlockStyles } from "./block-styles.js";
+
 export type FontId = "eb-garamond" | "crimson-pro" | "cormorant-garamond" | "lora" | "libre-baskerville" | "source-sans-3";
 
 export const FONTS: { id: FontId; family: string; fallback: string; note: string }[] = [
@@ -92,6 +94,8 @@ export interface TemplateSpec {
     /** Largest width, as a percentage of the text block. */
     width: 100 | 75 | 50;
   };
+  /** Lists, tables, call-outs, notes, letters and conversations; missing = the defaults. */
+  blocks?: Partial<BlockStyles>;
 }
 
 // ---------------------------------------------------------------- built-in components

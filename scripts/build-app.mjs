@@ -13,6 +13,7 @@ for (const f of ["index.html", "styles.css"]) fs.copyFileSync(`app/renderer/${f}
 fs.mkdirSync(`${out}/renderer/fonts`, { recursive: true });
 // Fonts for the window (wordmark, editor, template samples): a few weights of each bundled family.
 const uiFonts = {
+  caveat: ["400-normal"],
   "eb-garamond": ["400-normal", "400-italic", "600-normal"],
   "crimson-pro": ["300-normal", "400-normal", "400-italic", "600-normal"],
   "cormorant-garamond": ["300-normal", "500-normal", "400-italic", "600-normal"],

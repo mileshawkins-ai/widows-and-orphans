@@ -30,7 +30,7 @@ import { Figure, patchFigure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, ChatKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -728,7 +728,7 @@ export function initEditor() {
       }),
       BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
-      Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+      ChatKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
     onUpdate: () => {

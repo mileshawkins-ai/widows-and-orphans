@@ -58,9 +58,6 @@ h4.lb-h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; mar
 .lb-divider.lb-w-23 { width: 66.667%; margin-left: auto; margin-right: auto; }
 .lb-divider.lb-w-half { width: 50%; margin-left: auto; margin-right: auto; }
 .lb-slice { height: 0; margin: 0; }
-.lb-callout { background: #ececec; padding: 0.7em 0.9em; border-radius: 2pt; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-${print ? "" : ".lb-callout { margin: 1em 0; }"}
-.lb-callout > p:first-child { margin-top: 0; }
 .lb-inum { text-align: center; margin: 3.2em 0 1.6em; font-size: 1.4em; line-height: 1.2; break-after: avoid; page-break-after: avoid; text-indent: 0; }
 .lb-inum span { display: inline-block; min-width: 2.2em; padding: 0.2em 0.6em; border-top: 0.75pt solid #000; border-bottom: 0.75pt solid #000; font-variant-numeric: lining-nums; letter-spacing: 0.06em; }
 
@@ -70,9 +67,6 @@ blockquote.lb-quote p + p { text-indent: 1.2em; }
 .lb-verse { margin: 0.9em 0 0.9em 2em; }
 .lb-verse p.lb-line { text-indent: -1em; padding-left: 1em; text-align: left; }
 .lb-verse p.lb-stanza-break { height: 0.7em; }
-ul.lb-list, ol.lb-list { margin: 0.6em 0 0.6em 1.6em; padding: 0; }
-table.lb-table { border-collapse: collapse; margin: 1em auto; font-size: 0.88em; page-break-inside: avoid; break-inside: avoid; }
-table.lb-table th, table.lb-table td { border-top: 0.5pt solid currentColor; border-bottom: 0.5pt solid currentColor; padding: 0.25em 0.6em; text-align: left; vertical-align: top; }
 table.lb-table th { font-weight: 600; }
 figure.lb-figure { margin: 1em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
 figure.lb-figure img { max-width: 100%; ${print ? "max-height: 70%;" : ""} }

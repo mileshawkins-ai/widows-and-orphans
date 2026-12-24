@@ -4,6 +4,7 @@
  */
 import type { Section } from "../model/types.js";
 import { labelToNumber, esc, type Target } from "../render/html.js";
+import { blockStyleCss } from "./block-styles.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
 import { harbour } from "./harbour.js";
 import { meridian } from "./meridian.js";
@@ -124,6 +125,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       if (im.caption === "plain-left") parts.push(`figure.lb-figure figcaption { font-style: normal; text-align: left; }`);
       if (im.width !== 100) parts.push(`figure.lb-figure img { max-width: ${im.width}%; }`);
     }
+    parts.push(blockStyleCss(spec.blocks, { target }));
     if (spec.layout) parts.push(`body { line-height: ${spec.layout.lineHeight}; }`);
     if (sceneChanged) parts.push(`.lb-glyph-break { letter-spacing: 0.3em; } .lb-blank-break { display: inline-block; height: 0.6em; }`);
     return parts.join("\n");
@@ -146,6 +148,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       if (!s.label) return "";
       return formatChapterLabel(heading, labelToNumber(s.label), s.label);
     },
+    blocks: spec.blocks,
     sceneBreak: (t: Target) => (sceneChanged ? sceneBreakMarkup(scene) : base.sceneBreak(t)),
     css,
   };

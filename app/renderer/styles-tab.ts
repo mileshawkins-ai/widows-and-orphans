@@ -19,6 +19,8 @@ import {
 import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js";
 import { TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
+import { refreshStyleCss } from "./style-menu.js";
+import { blockStyleCss, blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
 
 let editingComponent: string | null = null;
 let designing = false;
@@ -79,6 +81,7 @@ function apply(spec: TemplateSpec) {
     const used = S.library.components.filter((c) => c.id === spec.heading || c.id === spec.sceneBreak);
     st.template = { spec, components: used };
   }
+  refreshStyleCss();
   changed(300);
 }
 
@@ -129,6 +132,7 @@ const SECTIONS: { id: string; name: string; summary: (t: TemplateSpec) => string
   { id: "headings", name: "Chapter headings", summary: (t) => `${heading(t.heading).name}, ${fontFamily(t.headingFont)}` },
   { id: "breaks", name: "Scene breaks", summary: (t) => allComponents().find((c) => c.id === t.sceneBreak)?.name ?? "" },
   { id: "images", name: "Pictures", summary: (t) => { const im = t.images; return im ? `${im.border === "none" ? "No border" : im.border === "frame" ? "Framed" : "Hairline border"}, ${im.width}% wide` : "Style default"; } },
+  { id: "blocks", name: "Lists, tables and blocks", summary: (t) => { const b = blockStyles(t.blocks); return `${b.callout === "shade" ? "Shaded" : b.callout === "box" ? "Boxed" : b.callout === "bar" ? "Side-ruled" : "Ruled"} call-outs, ${b.note === "hand" ? "handwritten" : b.note === "card" ? "boxed" : "italic"} notes`; } },
   { id: "pages", name: "Page headers and numbers", summary: (t) => `${t.runningHeads.folio === "top-outside" ? "Numbers top outside" : "Numbers bottom centre"}` },
   { id: "components", name: "My components", summary: () => { const n = S.library.components.length; return n ? `${n} of your own` : "None yet"; } },
 ];
@@ -246,6 +250,40 @@ function renderDesigner() {
   const pic = (border: string, width = 100) => h("div", { class: `sd-pic b-${border}`, style: `--w: ${width}%` }, h("div", { class: "sd-pic-img" }));
   const cap = (style: string) => h("div", { class: "sd-pic-cap-pv" }, pic(im.border), h("div", { class: `sd-cap c-${style}`, style: `font-family: "${bf}", serif` }, "The harbour at low water, 1903"));
 
+  // ---- lists, tables and blocks
+  const bs = blockStyles(t.blocks);
+  const setBs = (part: Partial<BlockStyles>) => edit((s) => { s.blocks = { ...s.blocks, ...part }; });
+  /** One look, drawn by the same rules as the book: `part` is what this tile would change. */
+  let samples = "";
+  const blk = (html: string, part: Partial<BlockStyles>) => {
+    const id = `sd-blk-${samples.split("/*").length}`;
+    samples += `/* ${id} */\n${blockStyleCss({ ...bs, ...part }, { target: "print", scope: `.${id}` })}\n`;
+    return h("div", { class: `sd-blk ${id}`, style: `font-family: "${bf}", serif`, html });
+  };
+  const UL = `<ul class="lb-list"><li>A lantern</li><li>Two days\u2019 bread</li><li>The ledger</li></ul>`, OL = UL.replace(/ul/g, "ol");
+  const TABLE = `<table class="lb-table"><thead><tr><th>Tide</th><th>Time</th></tr></thead><tbody><tr><td>High</td><td>05.40</td></tr><tr><td>Low</td><td>11.52</td></tr><tr><td>High</td><td>18.06</td></tr></tbody></table>`;
+  const CALL = `<div class="lb-callout"><p>Never cross after the second bell.</p></div>`;
+  const NOTE = `<div class="lb-look-note"><p>Gone to the island. Don\u2019t wait up.</p></div>`;
+  const LETTER = `<div class="lb-look-letter"><p>Dear Mara,</p><p>The house is yours now, and so is the ledger.</p></div>`;
+  const CHAT = `<div class="lb-look-chat"><p class="lb-msg lb-msg-name">Tomas</p><p class="lb-msg">Where are you?</p><p class="lb-msg lb-msg-out">On the road</p></div>`;
+  const opts = <K extends keyof BlockStyles>(key: K, html: string, list: [BlockStyles[K], string][]) =>
+    tiles(list.map(([value, label]) => ({ value, label, preview: blk(html, { [key]: value } as Partial<BlockStyles>) })), bs[key], (v) => setBs({ [key]: v } as Partial<BlockStyles>));
+  const listOpts = <K extends keyof BlockStyles["list"]>(key: K, html: string, list: [BlockStyles["list"][K], string][]) =>
+    tiles(list.map(([value, label]) => ({ value, label, preview: blk(html, { list: { ...bs.list, [key]: value } }) })), bs.list[key], (v) => setBs({ list: { ...bs.list, [key]: v } }));
+  const tableOpts = <K extends keyof BlockStyles["table"]>(key: K, list: [BlockStyles["table"][K], string][]) =>
+    tiles(list.map(([value, label]) => ({ value, label, preview: blk(TABLE, { table: { ...bs.table, [key]: value } }) })), bs.table[key], (v) => setBs({ table: { ...bs.table, [key]: v } }));
+  const blocksSec = sec("blocks", "Lists, tables and blocks", "How lists, tables, call-outs, written notes, letters and text conversations look wherever they are used in the book.",
+    h("h3", {}, "Bulleted lists"), listOpts("bullet", UL, [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]]),
+    h("h3", {}, "Numbered lists"), listOpts("number", OL, [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]]),
+    h("h3", {}, "Space between list items"), listOpts("spacing", UL, [["tight", "None"], ["open", "Half a line"]]),
+    h("h3", {}, "Tables"), tableOpts("look", [["lines", "Line under each row"], ["rules", "Top, heading and foot"], ["grid", "Grid"], ["stripes", "Shaded rows"]]),
+    h("h3", {}, "Table width"), tableOpts("width", [["auto", "As wide as needed"], ["full", "Full width"]]),
+    h("h3", {}, "Call-outs"), opts("callout", CALL, [["shade", "Shaded"], ["box", "Box"], ["bar", "Rule at the side"], ["rules", "Rules above and below"]]),
+    h("h3", {}, "Written notes"), opts("note", NOTE, [["hand", "Handwriting"], ["italic", "Italic"], ["card", "Card"]]),
+    h("h3", {}, "Letters"), opts("letter", LETTER, [["plain", "Plain"], ["italic", "Italic"], ["hand", "Handwriting"]]),
+    h("h3", {}, "Text conversations"), opts("chat", CHAT, [["bubbles", "Bubbles"], ["outline", "Outlined bubbles"], ["plain", "Plain text"]]));
+  blocksSec.prepend(h("style", {}, samples));
+
   // ---- page headers
   const heads: [TemplateSpec["runningHeads"]["verso"], string][] = [["author", "Author"], ["title", "Book title"], ["chapter", "Chapter title"], ["none", "Nothing"]];
 
@@ -301,6 +339,8 @@ function renderDesigner() {
       ], im.caption, setIm("caption")),
       h("h3", {}, "Largest width"),
       tiles([100, 75, 50].map((w) => ({ value: w as 100 | 75 | 50, label: w === 100 ? "Full width" : `${w}%`, preview: pic(im.border, w) })), im.width, setIm("width"))),
+
+    blocksSec,
 
     sec("pages", "Page headers and numbers", "What runs along the top of left and right pages, and where page numbers go.",
       h("div", { class: "pf-row two" },

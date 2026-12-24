@@ -9,16 +9,22 @@
 import { figureMenu } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
-import { Editor, Node } from "@tiptap/core";
+import { Editor, Extension, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { S, changed, h, toast } from "./state.js";
-import { ACTION, alignIcon, indentIcon, popupMenu, SEP, type Item } from "./style-menu.js";
+import { ACTION, alignIcon, bodyStyleItems, indentIcon, popupMenu, SEP, type Item } from "./style-menu.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const LEAD = {
   callout: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.2" fill="currentColor" fill-opacity="0.18"/><path d="M4.5 6.5h7M4.5 9.5h5" stroke-width="1" opacity="0.7"/></svg>`,
+  note: ico(`<path d="M3 2h10v8.5L9.8 14H3Z"/><path d="M13 10.5H9.8V14"/><path d="M5 6.2c1-1.6 1.6-1.4 1.6-.2s.9 1 1.5 0 1.3-.9 1.5 0 .9.6 1.4.2" stroke="${ACTION}"/>`),
+  letter: ico(`<rect x="1.8" y="3.5" width="12.4" height="9.2" rx="1"/><path d="m2.2 4.3 5.8 4.5 5.8-4.5" stroke="${ACTION}"/>`),
+  chat: ico(`<path d="M2 2.8h7.5v4.4H4.6L2.8 8.8V7.2H2Z"/><path d="M6.5 8.8H14v4.4h-.8v1.6l-1.8-1.6H6.5Z" stroke="${ACTION}"/>`),
+  chatIn: ico(`<path d="M2 4h9v6H5.2L3 12v-2H2Z" stroke="${ACTION}"/>`),
+  chatOut: ico(`<path d="M5 4h9v6h-1v2l-2.2-2H5Z" stroke="${ACTION}"/>`),
+  chatName: ico(`<path d="M3 4.5h6" stroke="${ACTION}"/><path d="M2.5 7h9v5H5.5L3.5 13.6V12h-1Z"/>`),
   cut: ico(`<circle cx="4.5" cy="12" r="2"/><circle cx="11.5" cy="12" r="2"/><path d="M5.9 10.6 11 2.5M10.1 10.6 5 2.5"/>`),
   copy: ico(`<rect x="5.5" y="5.5" width="8" height="8.5" rx="1.2"/><path d="M10.5 5.5V3.2a1.2 1.2 0 0 0-1.2-1.2H3.7a1.2 1.2 0 0 0-1.2 1.2v6.1a1.2 1.2 0 0 0 1.2 1.2h1.8"/>`),
   paste: ico(`<rect x="3" y="3" width="10" height="11.5" rx="1.2"/><path d="M6 3V2h4v1"/><path d="M5.5 7.5h5M5.5 10h3.5"/>`),
@@ -70,14 +76,20 @@ export const SPACES: { v: number; label: string }[] = [
 ];
 
 /** What a text block is for: each type is a starting set of the block's own settings. */
-export type BlockType = "body" | "callout" | "inset" | "centred";
+export type BlockType = "body" | "callout" | "inset" | "centred" | "note" | "letter" | "chat";
+/** Blocks that stand apart from the text, with space above and below. */
+const SET_APART: BlockType[] = ["callout", "note", "letter", "chat"];
 export const BLOCK_TYPES: { id: BlockType; name: string; note: string; icon: string }[] = [
   { id: "body", name: "Body block", note: "as the text around it", icon: ico(`<path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.7"/>`) },
   { id: "callout", name: "Callout block", note: "grey box, set apart", icon: LEAD.callout },
   { id: "inset", name: "Inset block", note: "indented both sides", icon: ico(`<path d="M2 2v12M14 2v12" opacity="0.4" stroke-width="0.9"/><path d="M5 2.5H4v11h1M11 2.5h1v11h-1" stroke="${ACTION}"/><path d="M6 6h4M6 8.5h4M6 11h2.5" stroke-width="1" opacity="0.7"/>`) },
   { id: "centred", name: "Centred block", note: "lines centred", icon: ico(`<path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5 6h6M6.2 8.5h3.6M5.6 11h4.8" stroke-width="1" opacity="0.7"/>`) },
+  { id: "note", name: "Written note", note: "handwriting", icon: LEAD.note },
+  { id: "letter", name: "Letter", note: "a letter or email", icon: LEAD.letter },
+  { id: "chat", name: "Text conversation", note: "message bubbles", icon: LEAD.chat },
 ];
 export function blockTypeOf(a: Record<string, any>): BlockType {
+  if (a.look) return a.look;
   if (a.callout) return "callout";
   if (a.indent >= 1 && a.indentRight >= 1) return "inset";
   if (a.align === "center") return "centred";
@@ -85,10 +97,11 @@ export function blockTypeOf(a: Record<string, any>): BlockType {
 }
 /** The block's settings for a type, from its current ones. */
 function typeAttrs(a: Record<string, any>, t: BlockType): Record<string, unknown> {
-  const base: Record<string, unknown> = { ...a, callout: false };
+  const base: Record<string, unknown> = { ...a, callout: false, look: null };
   if (blockTypeOf(a) === "inset") { base.indent = 0; base.indentRight = 0; }
   if (blockTypeOf(a) === "centred") base.align = null;
   if (t === "callout") return { ...base, callout: true, firstIndent: false };
+  if (t === "note" || t === "letter" || t === "chat") return { ...base, look: t, firstIndent: false, dropCap: null };
   if (t === "inset") return { ...base, indent: 1, indentRight: 1 };
   if (t === "centred") return { ...base, align: "center", firstIndent: false };
   return base;
@@ -134,7 +147,7 @@ export function setSpaceBeside(editor: Editor, pos: number, side: "above" | "bel
 function labelFor(n: PMNode): string {
   const a = n.attrs;
   const firstKind = n.firstChild?.type.name === "heading" ? `Subheading ${Number(n.firstChild.attrs.level) - 1}` : "Body";
-  const bits = [a.hidden ? "Hidden" : a.callout ? "Callout" : firstKind];
+  const bits = [a.hidden ? "Hidden" : a.look || a.callout ? BLOCK_TYPES.find((x) => x.id === blockTypeOf(a))!.name.replace(" block", "") : firstKind];
   if (a.align) bits.push(ALIGN_NAME[a.align]);
   if (a.indent || a.indentRight) bits.push("indented");
   if (a.spaceAbove || a.spaceBelow) bits.push("spaced");
@@ -151,7 +164,7 @@ function marginLabel(n: PMNode): string {
   const a = n.attrs;
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const t = blockTypeOf(a);
-  const kind = a.hidden ? "Hidden" : n.firstChild?.type.name === "heading" && t === "body" ? `Sub ${Number(n.firstChild.attrs.level) - 1}` : BLOCK_TYPES.find((x) => x.id === t)!.name.replace(" block", "");
+  const kind = a.hidden ? "Hidden" : n.firstChild?.type.name === "heading" && t === "body" ? `Sub ${Number(n.firstChild.attrs.level) - 1}` : BLOCK_TYPES.find((x) => x.id === t)!.name.replace(/ block|Text |Written /, "").replace(/^./, (c) => c.toUpperCase());
   const MINUS = `<svg viewBox="0 0 10 10" width="9" height="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 5h5"/></svg>`;
   const fx = (key: string, html: string, name = html) => `<span class="tb-l tb-fx" data-fx="${key}"><button type="button" class="tb-fx-rm" data-rm="${key}" title="Remove ${esc(name.toLowerCase())}" aria-label="Remove ${esc(name.toLowerCase())}">${MINUS}</button><span>${html}</span></span>`;
   const lines = [`<button type="button" class="tb-l tb-l-kind" data-act="type" title="Change the block type" aria-haspopup="menu">${esc(kind)}<span class="tb-l-caret">\u25BE</span></button>`];
@@ -178,7 +191,7 @@ export const TextBlockNode = Node.create({
   defining: true,
   addAttributes: () => ({
     ...attr("align"), ...attr("indent", 0), ...attr("indentRight", 0), ...attr("spaceAbove", 0), ...attr("spaceBelow", 0),
-    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false),
+    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false), ...attr("look"),
   }),
   parseHTML: () => [{ tag: "div.tblock" }],
   renderHTML: () => ["div", { class: "tblock" }, 0],
@@ -302,6 +315,7 @@ export const TextBlockNode = Node.create({
         below.hidden = !a.spaceBelow; below.style.bottom = `-${a.spaceBelow || 0}em`; below.style.height = `${a.spaceBelow || 0}em`;
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-callout", !!a.callout);
+        for (const l of ["note", "letter", "chat"]) dom.classList.toggle(`tb-look-${l}`, a.look === l);
         dom.classList.toggle("tb-noindent", a.firstIndent === false);
         dom.classList.toggle("tb-indent", a.firstIndent === true);
         label.innerHTML = marginLabel(n);
@@ -586,6 +600,11 @@ export function textItems(editor: Editor): Item[] {
 /** The text block types; picking one keeps the block's other settings. A callout gets a spacer above and below. */
 /** The block types for the toolbar's [*] button: they make the selection a block of that type. */
 /** Insert > Text block: a new, empty block of each type after the caret's block. */
+function insertAfter(editor: Editor, json: Record<string, unknown>) {
+  const { $from } = editor.state.selection;
+  const at = $from.depth >= 1 ? $from.after(1) : editor.state.doc.content.size;
+  editor.chain().focus().insertContentAt(at, json).setTextSelection(at + 2).run();
+}
 export function insertBlockItems(editor: Editor): Item[] {
   return BLOCK_TYPES.map((t, i) => ({ label: t.name, note: t.note, lead: t.icon, run: () => {
     const { $from } = editor.state.selection;
@@ -593,7 +612,9 @@ export function insertBlockItems(editor: Editor): Item[] {
     editor.chain().focus().insertContentAt(at, { type: "paragraph" }).setTextSelection(at + 1).run();
     toggleTextBlock(editor);
     if (t.id !== "body") typeItems(editor, refSelection(editor))[i].run?.();
-  } }));
+  } } as Item)).concat([SEP,
+    { label: "Block quotation", lead: LEAD.quote, run: () => insertAfter(editor, { type: "blockquote", content: [{ type: "paragraph" }] }) },
+    { label: "Verse", lead: LEAD.verse, run: () => insertAfter(editor, { type: "verse", content: [{ type: "verseLine" }] }) }]);
 }
 export function blockTypeItems(editor: Editor): Item[] {
   return typeItems(editor, refSelection(editor));
@@ -603,17 +624,75 @@ function typeItems(editor: Editor, ref: BlockRef): Item[] {
   const $f = editor.state.selection.$from, d0 = tbDepth($f);
   const p0 = d0 ? $f.before(d0) : undefined;
   const cur = p0 === undefined ? "body" : blockTypeOf(editor.state.doc.nodeAt(p0)?.attrs ?? {});
-  return BLOCK_TYPES.map((t) => ({ label: t.name, note: t.note, lead: t.icon, checked: inTextBlockAt(editor, p0) && cur === t.id, run: () => {
+  const types = BLOCK_TYPES.map((t): Item => ({ label: t.name, note: t.note, lead: t.icon, checked: inTextBlockAt(editor, p0) && cur === t.id, run: () => {
     const p = ref();
     if (p === undefined) return;
     const n = editor.state.doc.nodeAt(p);
     if (!n || n.type.name !== TB) return;
     setBlockAttrs(editor, p, typeAttrs(n.attrs, t.id));
-    if (t.id === "callout") {
+    if (SET_APART.includes(t.id)) {
       if (!spaceBeside(editor, p, "below")) setSpaceBeside(editor, p, "below", 1);
       if (!spaceBeside(editor, p, "above")) setSpaceBeside(editor, p, "above", 1);
     }
   } }));
+  /** Quotations and verse are kinds of their own: the block's paragraphs become one. */
+  const become = (make: (kids: PMNode[]) => PMNode) => () => {
+    const p = ref();
+    const n = p === undefined ? null : editor.state.doc.nodeAt(p);
+    if (p === undefined || !n || n.type.name !== TB) return;
+    const kids: PMNode[] = [];
+    n.forEach((c) => kids.push(c));
+    editor.view.dispatch(editor.state.tr.replaceWith(p, p + n.nodeSize, make(kids)));
+    editor.commands.setTextSelection(p + 2);
+  };
+  const N = editor.state.schema.nodes;
+  return [...types, SEP,
+    { label: "Block quotation", lead: LEAD.quote, run: become((kids) => N.blockquote.create(null, kids.map((c) => N.paragraph.create({ ...c.attrs, align: null, indent: 0, indentRight: 0 }, c.content)))) },
+    { label: "Verse", note: "a line for each paragraph", lead: LEAD.verse, run: become((kids) => N.verse.create(null, kids.map((c) => N.verseLine.create(null, c.content)))) },
+    { label: "Custom style", lead: GEAR, sub: () => {
+      const p = ref();
+      const n = p === undefined ? null : editor.state.doc.nodeAt(p);
+      if (p !== undefined && n) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(editor.state.doc.resolve(p + 1), editor.state.doc.resolve(p + n.nodeSize - 1))));
+      return bodyStyleItems();
+    } },
+  ];
+}
+/** Who sent the message the caret is in, in a text conversation. */
+function messageItems(editor: Editor): Item[] {
+  const { $from } = editor.state.selection;
+  const d = tbDepth($from);
+  if (!d || $from.node(d).attrs.look !== "chat" || $from.parent.type.name !== "paragraph") return [];
+  const set = (attrs: Record<string, unknown>) => () => { editor.chain().focus().updateAttributes("paragraph", attrs).run(); };
+  const a = $from.parent.attrs, out = a.align === "right";
+  return [
+    { label: "Message received", note: "on the left", lead: LEAD.chatIn, checked: !out, run: set({ align: null }) },
+    { label: "Message sent", note: "on the right \u00B7 Tab", lead: LEAD.chatOut, checked: out, run: set({ align: "right" }) },
+    { label: "Name or time", note: "small, above a message", lead: LEAD.chatName, checked: a.role === "attribution", run: set({ role: a.role === "attribution" ? null : "attribution" }) },
+    SEP,
+  ];
+}
+/** Its own extension, so that these keys come before the general ones for indents and new paragraphs. */
+export const ChatKeys = Extension.create({
+  name: "chatKeys",
+  priority: 300,
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => chatKey(this.editor, "Tab"),
+      "Shift-Tab": () => chatKey(this.editor, "Tab"),
+      Enter: () => chatKey(this.editor, "Enter"),
+    };
+  },
+});
+/** In a conversation Tab changes who sent the message, and Enter goes on to the other person's. */
+function chatKey(editor: Editor, key: "Tab" | "Enter"): boolean {
+  const { $from, empty } = editor.state.selection;
+  const d = tbDepth($from);
+  if (!d || $from.node(d).attrs.look !== "chat" || $from.parent.type.name !== "paragraph") return false;
+  const a = $from.parent.attrs, out = a.align === "right";
+  if (key === "Tab") return editor.chain().updateAttributes("paragraph", { align: out ? null : "right" }).run();
+  if (!empty || !$from.parent.content.size || $from.parentOffset !== $from.parent.content.size) return false;
+  const name = a.role === "attribution";
+  return editor.chain().splitBlock({ keepMarks: false }).updateAttributes("paragraph", { role: null, align: out === name ? "right" : null }).run();
 }
 function inTextBlockAt(editor: Editor, pos: number | undefined) {
   return pos !== undefined && editor.state.doc.nodeAt(pos)?.type.name === TB;
@@ -817,7 +896,7 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
   const items: Item[] = [...emptyLineItems(editor)];
   const hyph = word ? hyphenItem(word) : null;
   if (d) {
-    items.push(...blockItems(editor, $from.before(d)));
+    items.push(...messageItems(editor), ...blockItems(editor, $from.before(d)));
   } else {
     items.push({ label: "Text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
@@ -950,6 +1029,10 @@ function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMe
       editor.chain().focus().insertContentAt({ from: pos, to: pos + size }, [{ type: "spacer", attrs: { size: 1 } }, { type: TB, attrs: { callout: true, firstIndent: false }, content: [para()] }, { type: "spacer", attrs: { size: 1 } }]).run();
       editor.commands.setTextSelection(Math.min(pos + 4, editor.state.doc.content.size));
     } },
+    ...(["note", "letter", "chat"] as const).map((l): Item => ({ label: BLOCK_TYPES.find((t) => t.id === l)!.name, lead: LEAD[l], run: () => {
+      editor.chain().focus().insertContentAt({ from: pos, to: pos + size }, [{ type: "spacer", attrs: { size: 1 } }, { type: TB, attrs: { look: l, firstIndent: false }, content: [para()] }, { type: "spacer", attrs: { size: 1 } }]).run();
+      editor.commands.setTextSelection(Math.min(pos + 4, editor.state.doc.content.size));
+    } })),
     { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [2, 3, 4].map((lv, i) => ({ label: `Subheading ${i + 1}`, run: () => put({ type: "heading", attrs: { level: lv } }) })) },
     { label: "Quote block", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [para()] }), sub: () => [
       { label: "Quotation", run: () => put({ type: "blockquote", content: [para()] }) },

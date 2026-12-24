@@ -19,6 +19,7 @@
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
 @font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Caveat"; src: url("fonts/caveat-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
 @font-face { font-family: "Source Sans 3"; src: url("fonts/source-sans-3-latin-300-normal.woff2") format("woff2"); font-weight: 300; }
 @font-face { font-family: "Source Sans 3"; src: url("fonts/source-sans-3-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
@@ -1011,9 +1012,6 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 .scrub-track.dragging .scrub-thumb { transition: none; }
 .scrub-tip { position: absolute; bottom: 100%; transform: translateX(-50%); margin-left: 12px; padding: 2px 6px; border-radius: 4px; background: #1f2430; color: #fff; font: 11px "Segoe UI", system-ui, sans-serif; white-space: nowrap; pointer-events: none; z-index: 5; }
 
-/* Callout block: light grey, full width, padded */
-.manuscript .tblock.tb-callout { background: #ececec; padding: 0.7em 0.9em; border-radius: 3px; }
-
 /* Navigator: drag an entry by any part of it */
 #nav .row[data-id] { cursor: grab; }
 body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-select: none; }
@@ -1214,3 +1212,10 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 #nav .row.drop-into { box-shadow: inset 0 0 0 1.5px #4c9bff; background: #eaf3ff; border-radius: 6px; }
 /* A heading left out of the book's pages. */
 .ed-head.off .ed-title, .ed-head.off .ed-subtitle { opacity: 0.4; text-decoration: line-through; text-decoration-color: #b9b2a4; text-decoration-thickness: 1px; }
+
+/* Samples of lists, tables and blocks in the style designer: drawn by the book's own rules. */
+.sd-blk { font-size: 12px; line-height: 1.35; }
+.sd-blk p { margin: 0; }
+.sd-blk .lb-look-note, .sd-blk .lb-look-letter { margin-left: 0 !important; margin-right: 0 !important; }
+/* A letter, a note or a conversation in the editor. */
+.manuscript .tb-look-chat p[data-align="right"] { text-indent: 0; }

@@ -297,6 +297,8 @@ export interface TextStyle {
   firstLine?: number;
 }
 
+export type TextBlockLook = "note" | "letter" | "chat";
+
 /**
  * A text block (Ctrl+T in the editor): one or more paragraphs held together as an object
  * with formatting of its own, apart from the text around it. With no settings it looks
@@ -316,6 +318,13 @@ export interface TextBlock extends BlockFormat {
   smallCaps?: boolean | "line" | "clause" | "words";
   /** A callout: a full-width box with a light grey background, set apart from the text. */
   callout?: boolean;
+  /**
+   * What the block stands for in the story, when it is set apart as a thing of its own: a
+   * handwritten note, a letter, or a conversation by text message. In a conversation each
+   * paragraph is a message; `align: "right"` marks the ones sent, and the role "attribution"
+   * a line with a name or a time.
+   */
+  look?: TextBlockLook;
   /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
   hidden?: boolean;
 }

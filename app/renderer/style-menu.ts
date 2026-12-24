@@ -16,7 +16,8 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import type { BlockFormat, TextStyle, TextStyleBase } from "../../src/model/types.js";
 import { TEXT_STYLE_BASES, textStyleDeclarations } from "../../src/themes/text-styles.js";
-import { newId } from "../../src/themes/templates.js";
+import { newId, type TemplateSpec } from "../../src/themes/templates.js";
+import { blockStyleCss } from "../../src/themes/block-styles.js";
 import { $, S, changed, h, info, wao } from "./state.js";
 import { showPopover } from "./editor.js";
 
@@ -193,13 +194,21 @@ function applyTextStyle(t: TextStyle) {
   changed();
 }
 
-/** Show custom text styles in the editor as they will print (fonts aside). */
+/** The template the book uses: its own copy, one from the user's library, or a built-in one. */
+function currentTemplate(): TemplateSpec | undefined {
+  const st = S.book?.settings;
+  const own = (st?.template as { spec?: TemplateSpec } | undefined)?.spec;
+  return own?.id === st?.style ? own : [...S.library.templates, ...S.options.library].find((t) => t.id === st?.style);
+}
+
+/** Show lists, tables, set-apart blocks and custom text styles in the editor as they will print (fonts aside). */
 export function refreshStyleCss() {
   let el = document.getElementById("ts-editor-css") as HTMLStyleElement | null;
   if (!el) { el = document.createElement("style"); el.id = "ts-editor-css"; document.head.append(el); }
   const fonts = { body: "inherit", heading: "inherit" };
   el.textContent = (S.book?.settings?.textStyles ?? []).map((t) =>
-    `.manuscript [data-ts="${t.id}"] { ${textStyleDeclarations(t, fonts)}; }\n.manuscript [data-ts="${t.id}"] p { font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; }`).join("\n");
+    `.manuscript [data-ts="${t.id}"] { ${textStyleDeclarations(t, fonts)}; }\n.manuscript [data-ts="${t.id}"] p { font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; }`).join("\n")
+    + "\n" + blockStyleCss(currentTemplate()?.blocks, "editor");
 }
 
 /** Inline CSS for a menu preview of a text style (no margins; very large sizes capped). */
@@ -408,6 +417,12 @@ function customItems(base: TextStyleBase, cur: ReturnType<typeof current>): Item
     run: () => applyTextStyle(style),
     edit: inBook ? () => { closeMenu(); styleDialog(style.base, style); } : undefined,
   }));
+}
+
+/** The user's own body styles, and a way to make one: for the text blocks' types. */
+export function bodyStyleItems(): Item[] {
+  const mine = customItems("body", current());
+  return [...mine, ...(mine.length ? [SEP] : []), addItem("body", "New body style\u2026")];
 }
 
 function addItem(base: TextStyleBase, label: string, preset: Partial<TextStyle> = {}): Item {

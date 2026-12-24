@@ -17,6 +17,7 @@
   "author": "Paul",
   "license": "UNLICENSED",
   "dependencies": {
+    "@fontsource/caveat": "^5.3.1",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@fontsource/crimson-pro": "^5.3.1",
     "@fontsource/eb-garamond": "^5.3.1",
