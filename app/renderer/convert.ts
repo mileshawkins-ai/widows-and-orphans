@@ -25,6 +25,7 @@ function inlinesToPm(inlines: Inline[]): JSONContent[] {
     } else if (i.type === "line-break") out.push({ type: "hardBreak" });
     else if (i.type === "footnote-ref") out.push({ type: "footnoteRef", attrs: { id: i.id } });
     else if (i.type === "index-term") out.push({ type: "indexTerm", attrs: { term: i.term, subterm: i.subterm ?? null } });
+    else if (i.type === "field") out.push({ type: "field", attrs: { name: i.name } });
   }
   return out;
 }
@@ -64,10 +65,13 @@ export function blockToPm(b: Block): JSONContent {
     case "paragraph": return para(b.content, b.role, b);
     case "heading": {
       const c = inlinesToPm(b.content);
-      return { type: "heading", attrs: { level: b.level, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
+      return { type: "heading", attrs: { level: b.level, noToc: !!b.noToc, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
     }
-    case "scene-break": return { type: "sceneBreak" };
+    case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain, ornament: b.ornament ?? null } };
     case "page-break": return { type: "pageBreak" };
+    case "divider": return { type: "divider", attrs: { look: b.look ?? "line", width: b.width ?? "full" } };
+    case "spacer": return { type: "spacer", attrs: { size: b.size } };
+    case "internal-number": return { type: "internalNumber" };
     case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
     case "verse": return {
       type: "verse",
@@ -92,7 +96,18 @@ export function blockToPm(b: Block): JSONContent {
         })),
       })),
     };
-    case "figure": return { type: "figure", attrs: { assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null } };
+    case "figure": return { type: "figure", attrs: { assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null, credit: b.credit ?? null, width: b.width ?? null, align: b.align ?? null, wrap: b.wrap ?? null, page: (b.page as unknown) === true ? "next" : b.page ?? null, noCaption: !!b.noCaption } };
+    case "text-block": {
+      const inner = b.blocks.filter((x) => x.type === "paragraph" || x.type === "heading").map(blockToPm);
+      return {
+        type: "textBlock",
+        attrs: {
+          align: b.align ?? null, indent: b.indent ?? 0, indentRight: b.indentRight ?? 0, spaceAbove: b.spaceAbove ?? 0, spaceBelow: b.spaceBelow ?? 0,
+          firstIndent: b.firstIndent ?? null, dropCap: b.dropCap ?? null, smallCaps: b.smallCaps ?? null, hidden: !!b.hidden, callout: !!b.callout,
+        },
+        content: inner.length ? inner : [para([])],
+      };
+    }
   }
 }
 
@@ -118,6 +133,7 @@ function pmToInlines(nodes: JSONContent[] | undefined): Inline[] {
       else out.push(t);
     } else if (n.type === "hardBreak") out.push({ type: "line-break" });
     else if (n.type === "footnoteRef") out.push({ type: "footnote-ref", id: n.attrs!.id });
+    else if (n.type === "field") out.push({ type: "field", name: n.attrs!.name });
     else if (n.type === "indexTerm") out.push({ type: "index-term", term: n.attrs!.term, ...(n.attrs!.subterm ? { subterm: n.attrs!.subterm } : {}) });
   }
   return out;
@@ -140,10 +156,17 @@ export function pmToBlock(n: JSONContent): Block | null {
     case "heading": {
       const hd: Block = { type: "heading", level: Math.min(4, Math.max(2, n.attrs?.level ?? 2)) as 2 | 3 | 4, content: pmToInlines(n.content) };
       readFmt(n.attrs, hd);
+      if (n.attrs?.noToc) hd.noToc = true;
       return hd;
     }
-    case "sceneBreak": return { type: "scene-break" };
+    case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : n.attrs?.ornament ? { type: "scene-break", ornament: n.attrs.ornament } : { type: "scene-break" };
     case "pageBreak": return { type: "page-break" };
+    case "spacer": return { type: "spacer", size: Number(n.attrs?.size) || 0.35 };
+    case "internalNumber": return { type: "internal-number" };
+    case "divider": {
+      const w = n.attrs?.width as "full" | "two-thirds" | "half" | undefined;
+      return { type: "divider", look: (n.attrs?.look as "slice" | "line" | "dotted" | "dashed" | "dashdot") ?? "line", ...(w && w !== "full" ? { width: w } : {}) };
+    }
     case "blockquote": return { type: "blockquote", blocks: pmToBlocks(n.content), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
     case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
     case "bulletList":
@@ -169,7 +192,27 @@ export function pmToBlock(n: JSONContent): Block | null {
       assetId: n.attrs!.assetId,
       alt: n.attrs!.alt ?? "",
       ...(n.attrs!.caption ? { caption: JSON.parse(n.attrs!.caption) as Inline[] } : {}),
+      ...(typeof n.attrs!.credit === "string" ? { credit: n.attrs!.credit } : {}),
+      ...(n.attrs!.width ? { width: Number(n.attrs!.width) } : {}),
+      ...(n.attrs!.align ? { align: n.attrs!.align } : {}),
+      ...(n.attrs!.wrap ? { wrap: n.attrs!.wrap } : {}),
+      ...(n.attrs!.page ? { page: n.attrs!.page } : {}),
+      ...(n.attrs!.noCaption ? { noCaption: true } : {}),
     };
+    case "textBlock": {
+      const a = n.attrs ?? {};
+      const tb: Block = { type: "text-block", blocks: pmToBlocks(n.content) };
+      if (a.align) tb.align = a.align;
+      if (a.indent) tb.indent = Math.min(4, Number(a.indent)) as 1 | 2 | 3 | 4;
+      if (a.indentRight) tb.indentRight = Math.min(4, Number(a.indentRight)) as 1 | 2 | 3 | 4;
+      if (a.spaceAbove) tb.spaceAbove = Number(a.spaceAbove);
+      if (a.spaceBelow) tb.spaceBelow = Number(a.spaceBelow);
+      for (const k of ["firstIndent", "dropCap"] as const) if (typeof a[k] === "boolean") tb[k] = a[k];
+      if (typeof a.smallCaps === "boolean" || ["line", "clause", "words"].includes(a.smallCaps)) tb.smallCaps = a.smallCaps;
+      if (a.hidden) tb.hidden = true;
+      if (a.callout) tb.callout = true;
+      return tb;
+    }
     default: return null;
   }
 }

@@ -3,12 +3,13 @@
  * document that doubles as the in-book Contents page, landmarks, and an NCX for
  * older readers. Output is checked with EPUBCheck in the sample build.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import JSZip from "jszip";
 import type { Book, Section } from "../model/types.js";
-import { esc, type RenderContext } from "../render/html.js";
-import { sectionDepths } from "../model/outline.js";
-import { prepareBook, renderSectionContent, sectionClasses } from "../render/sections.js";
+import { esc, plainText, type RenderContext } from "../render/html.js";
+import { tocEntries, headingAnchor, type TocEntry } from "../model/toc.js";
+import { prepareBook, renderSectionContent, sectionClasses, tocList } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
@@ -33,11 +34,14 @@ const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }
   acknowledgements: { epub: "acknowledgments", role: "doc-acknowledgments" },
   "about-author": { epub: "backmatter" },
   "also-by": { epub: "backmatter" },
+  endnotes: { epub: "endnotes", role: "doc-endnotes" },
   index: { epub: "index", role: "doc-index" },
 };
 
 export async function exportEpub(input: Book, opts: EpubOptions): Promise<Uint8Array> {
   const book = prepareBook(input);
+  // An ebook must have an identifier, even when the ISBN box was emptied.
+  if (!book.meta.identifier) book.meta = { ...book.meta, identifier: `urn:uuid:${randomUUID()}` };
   const theme = withBookFonts(opts.theme, book);
   const embed = opts.embedFonts !== false;
   const lang = book.meta.language;
@@ -71,19 +75,32 @@ nav#landmarks { display: none; }
       manifest.push(`<item id="font${i}" href="fonts/${fontFileName(f)}" media-type="font/woff2"/>`);
     });
   }
+  const cover = book.meta.cover ? book.assets[book.meta.cover] : undefined;
   Object.values(book.assets).forEach((a) => {
     zip.file(`OEBPS/images/${a.fileName}`, a.data);
-    manifest.push(`<item id="${esc(a.id)}" href="images/${esc(a.fileName)}" media-type="${esc(a.mediaType)}"/>`);
+    manifest.push(`<item id="${esc(a.id)}" href="images/${esc(a.fileName)}" media-type="${esc(a.mediaType)}"${a === cover ? ` properties="cover-image"` : ""}/>`);
   });
+  if (cover) {
+    // The cover as the book's first page, as well as its cover-image.
+    zip.file("OEBPS/cover.xhtml", xhtml(lang, "Cover", `<body class="lb-cover" epub:type="cover">
+<section epub:type="cover" style="margin:0;padding:0;text-align:center;">
+<img role="doc-cover" src="images/${esc(cover.fileName)}" alt="${esc(`Cover of ${book.meta.title}`)}" style="max-width:100%;max-height:100vh;"/>
+</section>
+</body>`));
+    manifest.push(`<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>`);
+    spine.push(`<itemref idref="cover"/>`);
+  }
 
-  const tocItems = book.sections.filter((s) => s.inToc && s.kind !== "title-page");
+  let tocItems = tocEntries(book);
   const firstChapter = book.sections.find((s) => s.matter === "body");
+  // Readers need at least one entry to move by.
+  if (!tocItems.length) tocItems = [{ section: firstChapter ?? book.sections[0], depth: 0, included: true }];
 
   for (const s of book.sections) {
     if (s.kind === "toc") {
       manifest.push(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`);
       spine.push(`<itemref idref="nav"/>`);
-      zip.file("OEBPS/nav.xhtml", navDoc(book, theme, tocItems, firstChapter, s.title ?? "Contents"));
+      zip.file("OEBPS/nav.xhtml", navDoc(book, ctx, firstChapter, s.title ?? "Contents"));
       continue;
     }
     const body = renderSectionContent(s, ctx);
@@ -100,6 +117,11 @@ ${body}
     spine.push(`<itemref idref="${s.id}"${s.kind === "title-page" ? ` linear="yes"` : ""}/>`);
   }
 
+  if (!book.sections.some((s) => s.kind === "toc")) {
+    // No contents page in the book: readers still need the navigation file.
+    manifest.push(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`);
+    zip.file("OEBPS/nav.xhtml", navDoc(book, ctx, firstChapter, "Contents"));
+  }
   manifest.push(`<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>`);
   zip.file("OEBPS/toc.ncx", ncx(book, theme, tocItems));
 
@@ -130,6 +152,7 @@ ${body}
     <meta property="schema:accessibilityHazard">none</meta>
     <meta property="schema:accessibilitySummary">Reflowable text with a structured table of contents and semantic chapter markup.</meta>
     <meta name="generator" content="Widows and Orphans"/>
+    ${cover ? `<meta name="cover" content="${esc(cover.id)}"/>` : ""}
   </metadata>
   <manifest>
     ${manifest.join("\n    ")}
@@ -161,32 +184,21 @@ function tocLabel(s: Section, theme: Theme): string {
   return s.title || label;
 }
 
-function navDoc(book: Book, theme: Theme, items: Section[], firstBody: Section | undefined, heading: string): string {
-  // Nest sections as the outline does (chapters inside parts, parts inside volumes), as readers show it.
-  const depths = sectionDepths(book.sections);
-  const lis: string[] = [];
-  let level = -1;
-  for (const s of items) {
-    const target = Math.min(depths[book.sections.indexOf(s)], level + 1);
-    if (target > level) { if (level >= 0) lis.push("<ol>"); level = target; }
-    else { lis.push("</li>"); while (level > target) { lis.push("</ol></li>"); level--; } }
-    lis.push(`<li class="lb-toc-${s.kind === "volume" ? "part" : s.kind}"><a href="${s.id}.xhtml">${esc(tocLabel(s, theme))}</a>`);
-  }
-  if (level >= 0) { lis.push("</li>"); while (level > 0) { lis.push("</ol></li>"); level--; } }
+function navDoc(book: Book, ctx: RenderContext, firstBody: Section | undefined, heading: string): string {
+  const first = firstBody ?? book.sections[0];
+  const list = tocList(ctx) || `<ol class="lb-toc"><li><a href="${first.id}.xhtml">${esc(first.title || book.meta.title)}</a></li></ol>`;
   const titlePage = book.sections.find((s) => s.kind === "title-page");
   return xhtml(book.meta.language, heading, `<body class="lb-front" epub:type="frontmatter">
 <section class="lb-section lb-toc lb-front">
 <nav epub:type="toc" role="doc-toc" id="toc" aria-labelledby="toc-heading">
 <h1 class="lb-section-title" id="toc-heading">${esc(heading)}</h1>
-<ol class="lb-toc">
-${lis.join("\n")}
-</ol>
+${list}
 </nav>
 <nav epub:type="landmarks" id="landmarks" hidden="hidden">
 <h2>Landmarks</h2>
 <ol>
 ${titlePage ? `<li><a epub:type="titlepage" href="${titlePage.id}.xhtml">Title Page</a></li>` : ""}
-<li><a epub:type="toc" href="nav.xhtml">${esc(heading)}</a></li>
+${book.sections.some((s) => s.kind === "toc") ? `<li><a epub:type="toc" href="nav.xhtml">${esc(heading)}</a></li>` : ""}
 ${firstBody ? `<li><a epub:type="bodymatter" href="${firstBody.id}.xhtml">Start Reading</a></li>` : ""}
 </ol>
 </nav>
@@ -194,8 +206,8 @@ ${firstBody ? `<li><a epub:type="bodymatter" href="${firstBody.id}.xhtml">Start 
 </body>`);
 }
 
-function ncx(book: Book, theme: Theme, items: Section[]): string {
-  const points = items.map((s, i) => `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${esc(tocLabel(s, theme))}</text></navLabel><content src="${s.id}.xhtml"/></navPoint>`);
+function ncx(book: Book, theme: Theme, items: TocEntry[]): string {
+  const points = items.map(({ section: s, heading, block }, i) => `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${esc(heading ? plainText(heading.content) : tocLabel(s, theme))}</text></navLabel><content src="${s.id}.xhtml${heading ? `#${headingAnchor(s.id, block!)}` : ""}"/></navPoint>`);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="${esc(book.meta.language)}">
 <head><meta name="dtb:uid" content="${esc(book.meta.identifier)}"/><meta name="dtb:depth" content="1"/><meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>

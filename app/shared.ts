@@ -58,12 +58,18 @@ export interface WaoApi {
   setBook(book: BookDoc): Promise<Result<void>>;
   addImage(): Promise<Result<AssetRef | null>>;
   preview(mode: PreviewMode): Promise<Result<string>>;
+  /** The print preview in parts: one small document per section, and a shell that assembles them. */
+  /** The section's text in each of its layouts, for the template library. */
+  lookThumbs(sectionId: string): Promise<Result<import("../src/render/look-thumbs.js").LookThumbs>>;
+  previewParts(): Promise<Result<{ shell: string; parts: { id: string; key: string; start: "right" | "left" | "either"; url: string }[] }>>;
   exportPdf(): Promise<Result<ExportResult>>;
   exportEpub(): Promise<Result<ExportResult>>;
   /** Print PDF and EPUB in one go: one save dialog, both files side by side. */
   exportAll(): Promise<Result<ExportResult[]>>;
   setDirty(dirty: boolean): Promise<Result<void>>;
   showFile(path: string): Promise<Result<void>>;
+  /** Open a cover template tool (KDP, IngramSpark) in the browser. */
+  openExternal(url: string): Promise<Result<void>>;
   /** The window is ready; returns a file the app was opened with, if any. */
   ready(): Promise<Result<string | null>>;
   /** The current style's type size (pt) and line spacing for the book's trim size. */

@@ -11,6 +11,7 @@
  * makes a text style (a component) that travels with the book and is offered in
  * the user's other books.
  */
+import { ICONS } from "./icons.js";
 import type { Editor } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import type { BlockFormat, TextStyle, TextStyleBase } from "../../src/model/types.js";
@@ -28,13 +29,13 @@ export function setStyleEditor(ed: Editor) {
 // ------------------------------------------------------------------ reading the selection
 
 type Kind = "body" | "signature" | "attribution" | "h2" | "h3" | "h4" | "quote" | "verse";
-type Align = NonNullable<BlockFormat["align"]>;
+export type Align = NonNullable<BlockFormat["align"]>;
 
 const KIND_NAMES: Record<Kind, string> = {
   body: "Body", signature: "Signature", attribution: "Attribution",
   h2: "Subheading 1", h3: "Subheading 2", h4: "Subheading 3", quote: "Block quotation", verse: "Verse",
 };
-const ALIGN_NAMES: Record<Align, string> = { left: "Left", center: "Centre", right: "Right", justify: "Justify" };
+const ALIGN_NAMES: Record<Align, string> = { left: "Left", center: "Centre", right: "Right", justify: "Justify", "justify-center": "Justify, centred last line", "justify-right": "Justify, right last line" };
 
 /** The nearest enclosing node of a type around the selection start, with its position. */
 function ancestor(name: string): { node: PmNode; pos: number } | null {
@@ -342,17 +343,24 @@ export function alignIcon(a: Align): string {
   const rows: [number, number][] = a === "left" ? [[1, 14], [1, 10], [1, 12], [1, 7]]
     : a === "right" ? [[2, 15], [6, 15], [4, 15], [9, 15]]
     : a === "center" ? [[1.5, 14.5], [4, 12], [2.5, 13.5], [5, 11]]
+    : a === "justify-center" ? [[1, 15], [1, 15], [1, 15], [4.5, 11.5]]
+    : a === "justify-right" ? [[1, 15], [1, 15], [1, 15], [8, 15]]
     : [[1, 15], [1, 15], [1, 15], [1, 9]];
   return svg(rows.map(([x1, x2], i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join(""));
 }
-/** Indent icon: the margin as a faint rule, the text block stepped in by one or two. */
-function indentIcon(side: "left" | "right" | "none", deep = false): string {
-  const step = side === "none" ? 0 : deep ? 7 : 4;
+/** Light blue for the part of an icon that shows what the tool does. */
+export const ACTION = "#4c9bff";
+/**
+ * Indent icon: the text lines stepped in, and one blue square bracket whose upright is the
+ * new margin and whose arms run back to the old one (the nudge). Outdent turns it round.
+ */
+export function indentIcon(side: "left" | "right" | "none", deep = false, out = false): string {
+  const step = side === "none" ? 0 : deep ? 6 : 4;
   const x1 = side === "left" ? 2 + step : 2, x2 = side === "right" ? 14 - step : 14;
-  const lines = [0, 1, 2, 3].map((i) => `<path d="M${x1} ${2 + i * 3.3}H${x2}"/>`).join("");
-  const rule = side === "left" ? `<path d="M0.6 0.5V13.5" stroke-width="0.8" opacity="0.6"/>` : side === "right" ? `<path d="M15.4 0.5V13.5" stroke-width="0.8" opacity="0.6"/>` : "";
-  const arrow = side === "left" ? `<path d="M${x1 - 3.2} 7h2.2M${x1 - 2} 5.6 ${x1 - 0.8} 7 ${x1 - 2} 8.4" stroke-width="1"/>` : side === "right" ? `<path d="M${x2 + 3.2} 7h-2.2M${x2 + 2} 5.6 ${x2 + 0.8} 7 ${x2 + 2} 8.4" stroke-width="1"/>` : "";
-  return svg(rule + arrow + lines);
+  const lines = [0, 1, 2, 3].map((i) => `<path d="M${x1 + 1.2 * (side === "left" ? 1 : 0)} ${2.5 + i * 3}H${x2 - 1.2 * (side === "right" ? 1 : 0)}"/>`).join("");
+  const old = side === "left" ? (out ? x1 : 1) : (out ? x2 : 15), now = side === "left" ? (out ? 1 : x1) : (out ? 15 : x2);
+  const bracket = side === "none" ? "" : `<path d="M${old} 1H${now}V13H${old}" stroke="${ACTION}" stroke-width="1.1" stroke-linejoin="round"/>`;
+  return svg(lines + bracket);
 }
 /** How each built-in subheading is aligned in print (see base.ts). */
 const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "center", h4: "left" };
@@ -361,8 +369,9 @@ export interface Item {
   label: string;
   /** CSS for the label, so the entry previews the style. */
   css?: string;
+  /** On or off, or the current choice: a tick at the right. Never say "On" or "Off" in words. */
   checked?: boolean;
-  /** Radio-like groups show a dot instead of a tick. */
+  /** A short value or hotkey, before the tick. */
   note?: string;
   run?: () => void;
   /** Toggles keep the menu open so several can be combined. */
@@ -370,18 +379,28 @@ export interface Item {
   sub?: () => Item[];
   edit?: () => void;
   add?: boolean;
-  /** A small drawing at the right, e.g. the style's alignment. */
-  icon?: string;
+  /** A warning sign after the name; the text says why, when the pointer rests on it. */
+  warn?: string;
+  /** A subtle icon before the label. */
+  lead?: string;
+  /** A two-way switch drawn in the row, e.g. [icon] Ragged | Justified [icon]. */
+  segs?: { label: string; icon: string; on: boolean; run: () => void }[];
+  /** Called when the pointer reaches the item, e.g. to show in the page where something will go. */
+  hover?: () => void;
+  /** An explanation, shown when the pointer rests on the row. */
+  tip?: string;
   /** Shown greyed out; does nothing. */
   disabled?: boolean;
   sep?: boolean;
+  /** A box of information at the top of a menu (a diagnosis, say): read, not clicked. */
+  info?: { title: string; text: string; tone?: "warn" | "note"; tag?: string };
 }
 
 export const SEP: Item = { label: "", sep: true };
 
 function customItems(base: TextStyleBase, cur: ReturnType<typeof current>): Item[] {
   return stylesFor(base).map(({ style, inBook }) => ({
-    icon: base === "h2" || base === "h3" || base === "h4" ? alignIcon(style.align ?? BUILT_IN_ALIGN[base]) : undefined,
+    lead: base === "h2" || base === "h3" || base === "h4" ? alignIcon(style.align ?? BUILT_IN_ALIGN[base]) : undefined,
     label: style.name,
     css: previewCss(style),
     checked: cur.textStyle === style.id,
@@ -413,10 +432,10 @@ function menuItems(): Item[] {
     {
       label: "Subheading", css: BUILT_IN_PREVIEW.h3, checked: cur.kind.startsWith("h"), run: () => applyKind("h2"),
       sub: () => [
-        { label: "Subheading 1", css: BUILT_IN_PREVIEW.h2, icon: alignIcon("center"), checked: is("h2") && !cur.align, run: () => applyKind("h2") }, ...customItems("h2", cur),
-        { label: "Subheading 2", css: BUILT_IN_PREVIEW.h3, icon: alignIcon("center"), checked: is("h3") && !cur.align, run: () => applyKind("h3") }, ...customItems("h3", cur),
-        { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, icon: alignIcon("left"), checked: is("h4") && !cur.align, run: () => applyKind("h4") },
-        { label: "Subheading 3, centred", css: BUILT_IN_PREVIEW.h4, icon: alignIcon("center"), checked: is("h4") && cur.align === "center", run: () => { applyKind("h4"); applyAlign("center", true); } },
+        { label: "Subheading 1", css: BUILT_IN_PREVIEW.h2, lead: alignIcon("center"), checked: is("h2") && !cur.align, run: () => applyKind("h2") }, ...customItems("h2", cur),
+        { label: "Subheading 2", css: BUILT_IN_PREVIEW.h3, lead: alignIcon("center"), checked: is("h3") && !cur.align, run: () => applyKind("h3") }, ...customItems("h3", cur),
+        { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, lead: alignIcon("left"), checked: is("h4") && !cur.align, run: () => applyKind("h4") },
+        { label: "Subheading 3, centred", css: BUILT_IN_PREVIEW.h4, lead: alignIcon("center"), checked: is("h4") && cur.align === "center", run: () => { applyKind("h4"); applyAlign("center", true); } },
         ...customItems("h4", cur),
         SEP, addItem(cur.kind.startsWith("h") ? baseOfCur : "h2", "New subheading style\u2026"),
       ],
@@ -440,18 +459,18 @@ function menuItems(): Item[] {
       label: "Alignment", note: cur.align ? ALIGN_NAMES[cur.align] : "As style", run: () => applyAlign(null), keepOpen: true,
       sub: () => [
         { label: "As the book style", checked: !cur.align, run: () => applyAlign(null), keepOpen: true },
-        ...(Object.keys(ALIGN_NAMES) as Align[]).map((a) => ({ label: ALIGN_NAMES[a], icon: alignIcon(a), checked: cur.align === a, run: () => applyAlign(a), keepOpen: true })),
+        ...(Object.keys(ALIGN_NAMES) as Align[]).map((a) => ({ label: ALIGN_NAMES[a], lead: alignIcon(a), checked: cur.align === a, run: () => applyAlign(a), keepOpen: true })),
         SEP, addItem(baseOfCur, "New style with this alignment\u2026", fmtPreset),
       ],
     },
     {
       label: "Indent", note: indentNote(cur), run: () => applyIndent("left", 1), keepOpen: true,
       sub: () => [
-        { label: "Left", icon: indentIcon("left"), checked: cur.indentL === 1, run: () => applyIndent("left", 1), keepOpen: true },
-        { label: "Right", icon: indentIcon("right"), checked: cur.indentR === 1, run: () => applyIndent("right", 1), keepOpen: true },
-        { label: "Deep inset left", icon: indentIcon("left", true), checked: cur.indentL >= 2, run: () => applyIndent("left", 2), keepOpen: true },
-        { label: "Deep inset right", icon: indentIcon("right", true), checked: cur.indentR >= 2, run: () => applyIndent("right", 2), keepOpen: true },
-        { label: "No indent", icon: indentIcon("none"), checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
+        { label: "Left", lead: indentIcon("left"), checked: cur.indentL === 1, run: () => applyIndent("left", 1), keepOpen: true },
+        { label: "Right", lead: indentIcon("right"), checked: cur.indentR === 1, run: () => applyIndent("right", 1), keepOpen: true },
+        { label: "Deep inset left", lead: indentIcon("left", true), checked: cur.indentL >= 2, run: () => applyIndent("left", 2), keepOpen: true },
+        { label: "Deep inset right", lead: indentIcon("right", true), checked: cur.indentR >= 2, run: () => applyIndent("right", 2), keepOpen: true },
+        { label: "No indent", lead: indentIcon("none"), checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
         SEP, addItem(baseOfCur, "New indentation style\u2026", { ...fmtPreset, indentLeft: fmtPreset.indentLeft ?? 2 }),
       ],
     },
@@ -462,7 +481,7 @@ function menuItems(): Item[] {
 
 let openTimer = 0;
 /** The open menu: how to build its items (rebuilt after a toggle) and where it sits. */
-let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void } | null = null;
+let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void; onLeaveItem?: () => void } | null = null;
 
 export function closeMenu() {
   document.querySelectorAll(".smenu").forEach((m) => m.remove());
@@ -478,13 +497,36 @@ function outside(e: MouseEvent) {
 }
 
 function keys(e: KeyboardEvent) {
-  if (e.key === "Escape") { e.preventDefault(); closeMenu(); }
+  const used = () => { e.preventDefault(); e.stopPropagation(); };
+  if (e.key === "Escape") { used(); closeMenu(); return; }
+  // Arrows walk the open menu, Right and Left go in and out of a submenu, Enter chooses.
+  const menus = [...document.querySelectorAll<HTMLElement>(".smenu")];
+  const at = document.querySelector<HTMLElement>(".smenu-item.at");
+  const menu = at?.closest<HTMLElement>(".smenu") ?? menus[0];
+  if (!menu) return;
+  const rows = (m: HTMLElement) => [...m.querySelectorAll<HTMLElement>(".smenu-item:not(.disabled)")];
+  const go = (r?: HTMLElement) => { if (!r) return; at?.classList.remove("at"); r.classList.add("at"); r.scrollIntoView({ block: "nearest" }); };
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    used();
+    const l = rows(menu), i = at ? l.indexOf(at) : -1, start = l.findIndex((r) => r.classList.contains("checked"));
+    go(at ? l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length] : l[Math.max(0, start)]);
+  } else if (e.key === "ArrowRight" && at?.getAttribute("aria-haspopup")) {
+    used();
+    at.dispatchEvent(new MouseEvent("mouseenter"));
+    window.setTimeout(() => { const s = [...document.querySelectorAll<HTMLElement>(".smenu")].pop(); if (s && s !== menu) go(rows(s)[0]); }, 170);
+  } else if (e.key === "ArrowLeft" && at && Number(menu.dataset.level) > 0) {
+    used();
+    const up = menus.find((m) => Number(m.dataset.level) === Number(menu.dataset.level) - 1);
+    go(up?.querySelector<HTMLElement>(".smenu-item.open") ?? undefined);
+    menu.remove();
+  } else if (e.key === "Enter" && at) { used(); at.click(); }
 }
 
 /** Open a menu (with hover submenus) at a point: the style menu, or a right-click menu. */
-export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void) {
+export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void, onLeaveItem?: () => void) {
+  (window as unknown as { __lastMenuAt?: { x: number; y: number } }).__lastMenuAt = at;
   closeMenu();
-  active = { build, at, onClose };
+  active = { build, at, onClose, onLeaveItem };
   renderMenu(build(), 0, at);
   document.addEventListener("mousedown", outside, true);
   document.addEventListener("keydown", keys, true);
@@ -493,24 +535,52 @@ export function popupMenu(build: () => Item[], at: { x: number; y: number }, onC
 function renderMenu(items: Item[], level: number, at: { x: number; y: number; alignRight?: number }): HTMLElement {
   document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) >= level) m.remove(); });
   const menu = h("div", { class: "smenu", role: "menu", "data-level": String(level) });
+  // Every row has the same columns, so icons, ticks and arrows each stand in one line:
+  // icon, name, value or hotkey, tick, arrow. A menu leaves out a column that none of its rows needs.
+  const has = { lead: items.some((i) => i.lead !== undefined || i.add), check: items.some((i) => i.checked !== undefined), arrow: items.some((i) => i.sub) };
+  let aside: HTMLElement | null = null;
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
-    const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", "aria-haspopup": it.sub ? "menu" : null });
+    if (it.info) {
+      // Read, not clicked: it goes in a column beside the options (see below).
+      aside = (h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
+        h("div", { class: "smenu-info-title" }, it.info.tag ? h("span", { class: "smenu-info-tag" }, it.info.tag) : "", it.info.title ? h("span", { class: "smenu-info-sub" }, it.info.title) : ""),
+        h("div", { class: "smenu-info-text" }, it.info.text)));
+      continue;
+    }
+    if (it.segs) {
+      const sw = h("div", { class: "smenu-switch" + (it.disabled ? " disabled" : ""), role: "radiogroup", "aria-label": it.label });
+      it.segs.forEach((sg, i) => {
+        const b = h("button", { type: "button", class: "smenu-seg" + (sg.on ? " on" : ""), role: "radio", "aria-checked": String(sg.on), disabled: it.disabled ? true : null,
+          html: i === 0 ? `<span class="seg-ico">${sg.icon}</span><span>${sg.label}</span>` : `<span>${sg.label}</span><span class="seg-ico">${sg.icon}</span>` });
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", (e) => { e.stopPropagation(); if (!sg.on) sg.run(); reopen(); });
+        sw.append(b);
+        if (i === 0) sw.append(h("span", { class: "smenu-seg-div", "aria-hidden": "true" }));
+      });
+      sw.addEventListener("mouseenter", () => document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) > level) m.remove(); }));
+      menu.append(sw);
+      continue;
+    }
+    const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", title: it.tip ?? null, "aria-haspopup": it.sub ? "menu" : null });
     row.append(
-      h("span", { class: "smenu-check", "aria-hidden": "true" }, it.add ? "+" : it.checked ? "\u2713" : ""),
+      has.lead ? h("span", { class: "smenu-lead", "aria-hidden": "true", html: it.add ? "+" : it.lead ?? "" }) : "",
       h("span", { class: "smenu-label" }, h("span", { style: it.css ?? "" }, it.label)),
+      it.warn ? h("span", { class: "smenu-warn", title: it.warn, "aria-label": it.warn, html: ICONS.warning }) : "",
       it.note ? h("span", { class: "smenu-note" }, it.note) : "",
-      it.icon ? h("span", { class: "smenu-icon", html: it.icon }) : "",
     );
+    if (it.checked !== undefined) { row.setAttribute("role", "menuitemcheckbox"); row.setAttribute("aria-checked", String(it.checked)); }
     if (it.edit) {
       const e = h("button", { class: "smenu-edit", title: "Edit this style", "aria-label": `Edit ${it.label}` }, "\u270E");
       e.addEventListener("click", (ev) => { ev.stopPropagation(); it.edit!(); });
       row.append(e);
     }
-    if (it.sub) row.append(h("span", { class: "smenu-arrow", "aria-hidden": "true" }, "\u203A"));
+    if (has.check) row.append(h("span", { class: "smenu-check", "aria-hidden": "true" }, it.checked ? "\u2713" : ""));
+    if (has.arrow) row.append(h("span", { class: "smenu-arrow", "aria-hidden": "true" }, it.sub ? "\u203A" : ""));
     row.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     if (it.disabled) row.classList.add("disabled");
     row.addEventListener("mouseenter", () => {
+      if (it.hover) it.hover(); else active?.onLeaveItem?.();
       clearTimeout(openTimer);
       menu.querySelectorAll(".smenu-item.open").forEach((x) => x.classList.remove("open"));
       if (it.sub) {
@@ -521,15 +591,28 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     });
     row.addEventListener("click", () => {
       if (it.disabled) return;
+      // A row with a submenu and nothing of its own to do opens the submenu.
+      if (it.sub && !it.run) { clearTimeout(openTimer); openSub(row, it, level); return; }
       it.run?.();
       if (it.keepOpen) { reopen(); return; }
       closeMenu();
     });
     menu.append(row);
   }
+  // With an info box, the options stay at the pointer and the box sits beside them,
+  // on the right, or on the left where the window has no room.
+  let shift = 0;
+  if (aside) {
+    const col = h("div", { class: "smenu-col" });
+    col.append(...menu.childNodes);
+    menu.classList.add("has-aside");
+    menu.append(col, aside);
+    document.body.append(menu);
+    if (at.x + menu.offsetWidth > window.innerWidth - 8) { menu.classList.add("aside-left"); shift = aside.offsetWidth + 6; }
+  }
   document.body.append(menu);
   const w = menu.offsetWidth, hgt = menu.offsetHeight;
-  let x = at.x;
+  let x = at.x - shift;
   if (x + w > window.innerWidth - 8) x = at.alignRight !== undefined ? at.alignRight - w : window.innerWidth - w - 8;
   const y = Math.max(8, Math.min(at.y, window.innerHeight - hgt - 8));
   menu.style.left = `${Math.max(8, x)}px`;
@@ -538,6 +621,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
 }
 
 function openSub(row: HTMLElement, it: Item, level: number) {
+  if (!row.isConnected) return;
   row.classList.add("open");
   const r = row.getBoundingClientRect();
   renderMenu(it.sub!(), level + 1, { x: r.right + 2, y: r.top - 5, alignRight: r.left - 2 });
@@ -578,4 +662,47 @@ export function updatePicker() {
   $("sp-name").textContent = custom?.name ?? KIND_NAMES[cur.kind];
   const extra = [cur.align ? ALIGN_NAMES[cur.align] : "", cur.indentL || cur.indentR ? `Indent: ${indentNote(cur).toLowerCase()}` : ""].filter(Boolean);
   $("sp-extra").textContent = extra.join(" \u00B7 ");
+}
+
+/**
+ * Drop-down lists open the same menu as everything else: the tick at the right shows the
+ * current choice. The list itself stays a normal form field, so its value and events do too.
+ */
+export function initSelectMenus() {
+  let openFor: HTMLSelectElement | null = null;
+  const show = (sel: HTMLSelectElement) => {
+    if (openFor === sel && document.querySelector(".smenu")) { closeMenu(); return; }
+    const r = sel.getBoundingClientRect();
+    sel.focus();
+    popupMenu(() => {
+      const items: Item[] = [];
+      let group: Element | null = null;
+      for (const o of sel.options) {
+        const g = o.parentElement instanceof HTMLOptGroupElement ? o.parentElement : null;
+        if (items.length && g !== group) items.push(SEP);
+        group = g;
+        items.push({ label: o.text, checked: o.selected, disabled: o.disabled, run: () => {
+          if (sel.value === o.value) return;
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+        } });
+      }
+      return items;
+    }, { x: r.left, y: r.bottom + 2 }, () => { openFor = null; });
+    openFor = sel;
+    const menu = document.querySelector<HTMLElement>(".smenu");
+    if (!menu) return;
+    menu.style.minWidth = `${Math.max(120, r.width)}px`;
+    // Above the field when there is no room below it.
+    if (menu.getBoundingClientRect().top < r.bottom && r.top > menu.offsetHeight + 8) menu.style.top = `${r.top - menu.offsetHeight - 2}px`;
+    const cur = menu.querySelector<HTMLElement>(".smenu-item.checked");
+    if (cur) menu.scrollTop = cur.offsetTop - menu.clientHeight / 2;
+  };
+  const field = (e: Event) => { const t = e.target; return t instanceof HTMLSelectElement && !t.disabled && !t.multiple ? t : null; };
+  document.addEventListener("mousedown", (e) => { const s = field(e); if (s && e.button === 0) { e.preventDefault(); show(s); } }, true);
+  document.addEventListener("keydown", (e) => {
+    const s = field(e);
+    if (s && !document.querySelector(".smenu") && (e.key === "Enter" || e.key === " " || e.key === "F4" || (e.altKey && e.key === "ArrowDown"))) { e.preventDefault(); show(s); }
+  }, true);
 }

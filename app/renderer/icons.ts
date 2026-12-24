@@ -1,18 +1,32 @@
 /** Small line icons (16 px, currentColor), drawn for this app. */
 const svg = (d: string, extra = "") => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 
+/** Light blue: the part of an icon that shows what the tool does. */
+const A = "#4c9bff";
+
 export const ICONS = {
+  search: svg(`<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.6 3.6"/>`),
+  /** Book shapes for trim sizes: a thin paperback and a hardcover with heavier boards, each lettered (Pb, Hc) beside its spine. */
+  paperback: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-pb" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10.5v11H3z" stroke-width="0.9"/><path d="M4.8 2.5v11" stroke-width="0.9"/><text x="9.15" y="10.1" text-anchor="middle" font-size="5.6" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor" stroke="none">Pb</text></svg>`,
+  hardcover: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-hc" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 1.8h10.8a.6.6 0 0 1 .6.6v11.2a.6.6 0 0 1-.6.6H2.6z" stroke-width="1.5"/><path d="M4.9 1.8v12.4" stroke-width="0.9"/><text x="9.5" y="10.1" text-anchor="middle" font-size="5.6" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor" stroke="none">Hc</text></svg>`,
+  /** An empty 16 px slot, so icon columns line up. */
+  blank: `<svg viewBox="0 0 16 16" width="16" height="16" class="ico-blank" aria-hidden="true"></svg>`,
+  tick: svg(`<circle cx="8" cy="8" r="6"/><path d="M5.3 8.2 7.2 10l3.5-4"/>`),
+  warning: svg(`<path d="M8 2.2 14.3 13.3H1.7z"/><path d="M8 6.5v3.2M8 11.6v.1"/>`),
   undo: svg(`<path d="M5.5 4.5 2.5 7.5l3 3"/><path d="M2.5 7.5h7a4 4 0 0 1 0 8h-2"/>`),
   redo: svg(`<path d="M10.5 4.5l3 3-3 3"/><path d="M13.5 7.5h-7a4 4 0 0 0 0 8h2"/>`),
   alignCenter: svg(`<path d="M3 4h10M5 7h6M3 10h10M5 13h6"/>`),
   alignRight: svg(`<path d="M3 4h10M7 7h6M3 10h10M7 13h6"/>`),
-  indent: svg(`<path d="M7 4h7M7 8h7M7 12h7M2 5.5 4.5 8 2 10.5"/>`),
-  outdent: svg(`<path d="M7 4h7M7 8h7M7 12h7M4.5 5.5 2 8l2.5 2.5"/>`),
-  bullets: svg(`<circle cx="3.5" cy="4.5" r=".8" fill="currentColor"/><circle cx="3.5" cy="8" r=".8" fill="currentColor"/><circle cx="3.5" cy="11.5" r=".8" fill="currentColor"/><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
-  numbers: svg(`<path d="M2.6 3.5h1v3M2.4 6.5h1.6M2.4 9.6c.3-.5 1.6-.6 1.6.3 0 .8-1.6 1.4-1.6 2.1h1.7"/><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
+  // Indent and outdent: one light blue bracket; its upright is the new margin, its arms the nudge from the old one.
+  indent: svg(`<path d="M7 4h7M7 8h7M7 12h7"/><path d="M1.5 2H5.5V14H1.5" stroke="${A}" stroke-width="1.1"/>`),
+  outdent: svg(`<path d="M3.5 4h10.5M3.5 8h10.5M3.5 12h10.5"/><path d="M6 2H2V14H6" stroke="${A}" stroke-width="1.1"/>`),
+  bullets: svg(`<g stroke="${A}" fill="${A}"><circle cx="3.5" cy="4.5" r=".9"/><circle cx="3.5" cy="8" r=".9"/><circle cx="3.5" cy="11.5" r=".9"/></g><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
+  numbers: svg(`<path d="M2.6 3.5h1v3M2.4 6.5h1.6M2.4 9.6c.3-.5 1.6-.6 1.6.3 0 .8-1.6 1.4-1.6 2.1h1.7" stroke="${A}"/><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
   scene: svg(`<path d="M2 8h3.5M10.5 8H14"/><path d="M8 5.5 10.5 8 8 10.5 5.5 8Z" fill="currentColor"/>`),
-  pageBreak: svg(`<path d="M3.5 2v3.5h9V2M3.5 14v-3.5h9V14"/><path d="M1.5 8h2M5.5 8h2M9.5 8h2M13 8h1.5"/>`),
-  footnote: svg(`<path d="M2.5 12.5h6M2.5 9.5h4"/><path d="M11 3.5h1.2v4M10.4 7.5h2.6"/>`),
+  pageBreak: svg(`<path d="M3.5 2v3.5h9V2M3.5 14v-3.5h9V14"/><path d="M1.5 8h2M5.5 8h2M9.5 8h2M13 8h1.5" stroke="${A}"/>`),
+  divider: svg(`<path d="M2 8h12" stroke="${A}"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
+  footnote: svg(`<path d="M2.5 12.5h6M2.5 9.5h4"/><path d="M11 3.5h1.2v4M10.4 7.5h2.6" stroke="${A}"/>`),
+  endnote: svg(`<path d="M2.5 3.5h7M2.5 6.5h4.5"/><path d="M2.5 9.5h11" opacity="0.45"/><path d="M3 11.8h1v2.7M6.5 13.5h7M11.4 3h1.2v3.6" stroke="${A}"/>`),
   picture: svg(`<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="m2.5 12 3.8-3.6 2.6 2.4 1.8-1.6L13.5 12"/>`),
   table: svg(`<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 9.8h12M6.5 3v10M10 3v10"/>`),
   link: svg(`<path d="M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.7.7"/><path d="M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.7-.7"/>`),

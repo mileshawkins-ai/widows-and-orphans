@@ -6,11 +6,16 @@
  */
 import type { OpenResult } from "../shared.js";
 import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } from "./state.js";
-import { initEditor, openSection, flushEditor, onCaretMove } from "./editor.js";
+import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous } from "./editor.js";
 import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
+import { ICONS } from "./icons.js";
+import { initSelectMenus, popupMenu } from "./style-menu.js";
 import { initStylesTab } from "./styles-tab.js";
 import { initPreview, refresh, reveal, setView } from "./preview.js";
+import { initFind, openFind } from "./find.js";
+import { initCover } from "./cover.js";
+import { initTocEditor } from "./toc-editor.js";
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -30,7 +35,23 @@ function initTabs() {
   show(localStorage.getItem("tab") ?? "contents-tab");
 }
 
+/** The editor's view buttons stand centred over the editor panel, clear of the name and the actions beside them. */
+function centreViewGroup() {
+  const bar = document.querySelector<HTMLElement>(".topbar")!, group = $("view-group");
+  const pane = document.querySelector<HTMLElement>(".editor-pane")!;
+  const brand = bar.querySelector<HTMLElement>(".brand")!, actions = bar.querySelector<HTMLElement>(".actions")!;
+  const place = () => {
+    const r = pane.getBoundingClientRect(), w = group.offsetWidth, gap = 14;
+    const min = brand.getBoundingClientRect().right + gap, max = actions.getBoundingClientRect().left - gap - w;
+    const x = Math.max(min, Math.min(max, r.left + (r.width - w) / 2));
+    bar.style.setProperty("--view-x", `${Math.round(x - bar.getBoundingClientRect().left)}px`);
+  };
+  const ro = new ResizeObserver(place);
+  for (const el of [pane, bar, group, brand, actions]) ro.observe(el);
+}
+
 function initSplitters() {
+  centreViewGroup();
   const root = document.documentElement;
   const saved = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
   root.style.setProperty("--sidebar-w", `${saved("sidebar-w", 320)}px`);
@@ -141,30 +162,14 @@ async function doExport(kind: "pdf" | "epub" | "all") {
 
 /** The small menu under Export's arrow. */
 function exportMenu() {
-  const pop = $("popover");
   const btn = $("export-menu");
-  pop.innerHTML = "";
-  const item = (label: string, note: string, keys: string, kind: "all" | "pdf" | "epub") => {
-    const b = document.createElement("button");
-    b.className = "menu-item";
-    b.setAttribute("role", "menuitem");
-    b.innerHTML = `<kbd>${keys}</kbd>${esc(label)}<small>${esc(note)}</small>`;
-    b.onclick = () => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); doExport(kind); };
-    return b;
-  };
-  pop.setAttribute("role", "menu");
-  pop.append(
-    item("Export all", "Print PDF and ebook, saved side by side", "Ctrl+Shift+E", "all"),
-    item("Export print PDF", "Print-ready PDF at the chosen trim size", "Ctrl+P", "pdf"),
-    item("Export ebook", "EPUB 3 for Kindle, Apple Books, Kobo\u2026", "Ctrl+E", "epub"),
-  );
-  pop.hidden = false;
-  pop.style.width = "300px";
   const r = btn.getBoundingClientRect();
-  pop.style.left = `${Math.max(12, r.right - 300)}px`;
-  pop.style.top = `${r.bottom + 6}px`;
+  popupMenu(() => [
+    { label: "Export all", lead: ICONS.spread, note: "Ctrl+Shift+E", tip: "Print PDF and ebook, saved side by side", run: () => doExport("all") },
+    { label: "Export print PDF", lead: ICONS.book, note: "Ctrl+P", tip: "Print-ready PDF at the chosen trim size", run: () => doExport("pdf") },
+    { label: "Export ebook", lead: ICONS.phone, note: "Ctrl+E", tip: "EPUB 3 for Kindle, Apple Books, Kobo\u2026", run: () => doExport("epub") },
+  ], { x: r.right - 240, y: r.bottom + 6 }, () => btn.setAttribute("aria-expanded", "false"));
   btn.setAttribute("aria-expanded", "true");
-  (pop.querySelector("button") as HTMLButtonElement).focus();
 }
 
 function command(cmd: string) {
@@ -176,6 +181,9 @@ function command(cmd: string) {
   else if (cmd === "export-epub") doExport("epub");
   else if (cmd === "export-all") doExport("all");
   else if (cmd.startsWith("view-")) setView(cmd.slice(5) as View);
+  else if (cmd === "find") openFind(false);
+  else if (cmd === "replace") openFind(true);
+  else if (cmd === "zen") toggleZen();
 }
 
 // ------------------------------------------------------------------ wiring
@@ -187,13 +195,27 @@ async function init() {
   initSplitters();
   initEditor();
   initNavigator();
+  initTocEditor();
   initBookTab();
   initStylesTab();
   initPreview();
+  initFind();
+  initCover();
+  $("zen").onclick = () => toggleZen();
+  // Editor view: brackets on/off, Chapter or Continuous.
+  const marks = (on: boolean) => { document.body.classList.toggle("show-marks", on); $("view-marks").setAttribute("aria-pressed", String(on)); localStorage.setItem("wao-marks", on ? "1" : "0"); };
+  marks(localStorage.getItem("wao-marks") === "1");
+  $("view-marks").onclick = () => marks(!document.body.classList.contains("show-marks"));
+  const mode = (cont: boolean) => { $("view-chapter").setAttribute("aria-checked", String(!cont)); $("view-continuous").setAttribute("aria-checked", String(cont)); };
+  mode(isContinuous());
+  $("view-chapter").onclick = () => { mode(false); setContinuous(false); };
+  $("view-continuous").onclick = () => { mode(true); setContinuous(true); };
 
   // The preview follows the section and caret; edits refresh it after a pause.
   on("select", (id, block) => { if (S.book) reveal(id, block ?? -1, true); });
   onCaretMove((block) => { if (S.book) reveal(S.current, block); });
+  // Ctrl+click in the manuscript: show that spot in the preview, and flash it there.
+  $("editor").addEventListener("click", (e) => { if ((e.ctrlKey || e.metaKey) && S.book && S.current) setTimeout(() => reveal(S.current!, caretBlock(), true, true), 30); });
   onSynced(() => refresh());
 
   $("open").onclick = () => open("docx");
@@ -208,12 +230,16 @@ async function init() {
   const first = unwrap(await wao.ready());
   if (first) open(/\.wao$/i.test(first) ? "project" : "docx", first);
 
+  initSelectMenus();
   // Close popovers when clicking elsewhere or pressing Escape.
   document.addEventListener("pointerdown", (e) => {
     const pop = $("popover");
-    if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest(".gear, .icon-btn, #toolbar")) pop.hidden = true;
+    if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest(".gear, .icon-btn, #toolbar, .smenu")) pop.hidden = true;
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("popover").hidden = true; });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { $("popover").hidden = true; if (document.body.classList.contains("zen") && $("find-bar").hidden) toggleZen(false); }
+    if (e.key === "F9") { e.preventDefault(); toggleZen(); }
+  });
 
   // Drag and drop a manuscript or project anywhere in the window.
   document.body.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); document.body.classList.add("dragging"); } });
@@ -229,3 +255,11 @@ async function init() {
 }
 
 init();
+
+/** Zen mode: only the manuscript; sidebar, preview and status bar step away (F9 or Esc to leave). */
+function toggleZen(on = !document.body.classList.contains("zen")) {
+  if (!S.book) return;
+  document.body.classList.toggle("zen", on);
+  $("zen").setAttribute("aria-pressed", String(on));
+  $("zen").title = on ? "Leave Zen mode (F9 or Esc)" : "Zen mode: hide everything but the manuscript (F9)";
+}

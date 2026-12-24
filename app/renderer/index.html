@@ -9,6 +9,13 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="mark" aria-hidden="true"></span><span class="wordmark">Widows <i>&amp;</i> Orphans</span></div>
+  <div class="view-group needs-book" id="view-group" role="group" aria-label="Editor view">
+    <button class="ghost icon-only" id="view-marks" title="Show all text blocks and slices: brackets around every block, slices drawn in blue" aria-label="Show text block and slice brackets" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5H2.5v11H4M12 2.5h1.5v11H12"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3.5" opacity="0.6"/></svg></button>
+    <div class="seg view-seg" role="radiogroup" aria-label="Editor shows">
+      <button type="button" id="view-chapter" role="radio" aria-checked="true" title="Chapter mode: the editor shows one chapter at a time">Chapter</button><button type="button" id="view-continuous" role="radio" aria-checked="false" title="Continuous mode: the whole book in one scroll; click any part to edit it">Continuous</button>
+    </div>
+    <button class="ghost icon-only needs-book" id="zen" title="Zen mode: a calm page, nothing but the manuscript (F9)" aria-label="Zen mode" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2c1.6 1.5 2.2 3.3 2.2 4.8S9.3 10.9 8 11.5C6.7 10.9 5.8 9.5 5.8 8S6.4 4.7 8 3.2z"/><path d="M5.9 6.4C4.3 6 2.8 6.3 1.8 6.9c.4 2.6 2.9 4.6 6.2 4.6M10.1 6.4c1.6-.4 3.1-.1 4.1.5-.4 2.6-2.9 4.6-6.2 4.6"/><path d="M4 13.6h8"/></svg></button>
+  </div>
   <div class="actions">
     <button class="ghost" id="open">Open manuscript&hellip;</button>
     <button class="ghost needs-book" id="save">Save</button>
@@ -37,42 +44,59 @@
   <section class="editor-pane">
     <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting"></div>
     <div class="editor-scroll" id="editor-scroll">
+      <button type="button" class="sheet ed-peek ed-peek-prev" id="ed-peek-prev" hidden></button>
+      <div class="cont-part" id="ed-before" hidden></div>
+      <div class="ed-above" id="ed-above" hidden></div>
       <div class="sheet">
-        <div class="ed-head">
+        <div class="ed-head blk" id="ed-head">
+          <span class="blk-label" aria-hidden="true">Chapter heading</span>
+          <button class="blk-star" id="ed-head-star" type="button" title="Chapter heading style" aria-label="Chapter heading style">&#10033;</button>
           <div class="ed-kind" id="ed-kind"></div>
           <input class="ed-title" id="ed-title" placeholder="Title" aria-label="Section title" />
           <input class="ed-subtitle" id="ed-subtitle" placeholder="Subtitle (optional)" aria-label="Section subtitle" />
         </div>
         <p class="ed-note" id="ed-note" hidden></p>
+        <div class="toc-pane" id="toc-pane" hidden></div>
         <div id="editor"></div>
       </div>
+      <div class="ed-above ed-below" id="ed-below" hidden></div>
+      <button type="button" class="sheet ed-peek ed-peek-next" id="ed-peek-next" hidden></button>
+      <div class="cont-part" id="ed-after" hidden></div>
     </div>
     <div class="style-designer scroll" id="style-designer" hidden></div>
+    <div class="cover-pane scroll" id="cover-pane" hidden></div>
   </section>
   <div class="splitter" id="split-right" aria-hidden="true"></div>
 
   <!-- ============ right: live preview ============ -->
   <section class="preview-pane">
     <div class="preview-bar">
-      <div class="segmented" id="view" role="tablist" aria-label="Preview">
-        <button role="tab" data-view="single" title="Single page (Ctrl+1)">Page</button>
-        <button role="tab" data-view="spread" title="Two-page spread (Ctrl+2)">Spread</button>
-        <button role="tab" data-view="ebook" title="Ebook (Ctrl+3)">Ebook</button>
+      <div class="view-modes" id="view" role="tablist" aria-label="Preview">
+        <span class="pill-seg view-seg" id="print-pill">
+          <button role="tab" class="seg-ico ebook-ico" data-view="ebook" title="Ebook preview (Ctrl+3)" aria-label="Ebook preview"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="0.8" width="11.2" height="14.4" rx="1.7"/><rect class="screen" x="4.5" y="2.9" width="7" height="8.6" rx="0.3" stroke-width="0.8"/><path d="M6 5.2h4M6 7.2h4M6 9.2h2.4" stroke-width="0.8" opacity="0.7"/><path d="M7.2 13.3h1.6" stroke-linecap="round"/></svg></button>
+          <button role="tab" class="seg-ico" data-view="single" title="Print, one page of the spread (Ctrl+1). Right-click for the paper colour." aria-label="Print preview, one page"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><rect x="1.4" y="2.4" width="6.6" height="11.2" rx="0.6" stroke-dasharray="1.2 1.1" stroke-width="0.9" opacity="0.6"/><rect class="pg" x="8" y="2.4" width="6.6" height="11.2" rx="0.6"/><path d="M9.6 5.2h3.4M9.6 7.2h3.4M9.6 9.2h3.4M9.6 11.2h2" stroke-width="0.8" opacity="0.7"/></svg></button>
+          <button role="tab" class="seg-ico" data-view="spread" title="Print, two-page spread (Ctrl+2). Right-click for the paper colour." aria-label="Print preview, spread"><svg viewBox="0 0 18 16" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><rect class="pg" x="1.5" y="2.2" width="7.5" height="11.6" rx="0.6"/><rect class="pg" x="9" y="2.2" width="7.5" height="11.6" rx="0.6"/><path d="M3.2 5h4M3.2 7h4M3.2 9h4M10.8 5h4M10.8 7h4M10.8 9h4" stroke-width="0.8" opacity="0.7"/></svg></button>
+        </span>
       </div>
       <div class="pager" id="pager">
+        <button class="icon-btn" id="pg-prev-ch" title="Previous chapter" aria-label="Previous chapter">&#171;</button>
         <button class="icon-btn" id="pg-prev" title="Previous page" aria-label="Previous page">&#8249;</button>
-        <span id="pg-label">&nbsp;</span>
+        <span id="pg-label"><span id="pg-word">Page</span> <input id="pg-input" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" aria-label="Go to page (type a number, or two numbers like 4-5 for a spread, then Enter)" title="Type a page number, or a spread like 4-5, then press Enter"><span id="pg-total"></span></span>
         <button class="icon-btn" id="pg-next" title="Next page" aria-label="Next page">&#8250;</button>
-        <span class="side" id="pg-side"></span>
+        <button class="icon-btn" id="pg-next-ch" title="Next chapter" aria-label="Next chapter">&#187;</button>
+        <span class="side" id="pg-side" hidden></span>
       </div>
-      <button class="icon-btn strip-btn" id="strip-toggle" title="Show or hide the page strip" aria-label="Page strip" aria-pressed="true">
-        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M1.5 9.5h13M5 9.5V13M8 9.5V13M11 9.5V13"/></svg>
-      </button>
       <div class="zoom">
         <button class="icon-btn" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
-        <button class="icon-btn fit" id="zoom-fit" title="Fit to panel"><span id="zoom-label">Fit</span></button>
-        <button class="icon-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <input id="zoom-label" class="zoom-input" type="text" inputmode="numeric" maxlength="4" spellcheck="false" autocomplete="off" value="100" title="Zoom: type a percentage and press Enter" aria-label="Zoom percentage" /><span class="zoom-pct" aria-hidden="true">%</span>
+        <button class="icon-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button class="icon-btn fit" id="zoom-fit" title="Fit the page to the panel" aria-label="Fit to panel"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.6" opacity="0.55"/><rect x="5.5" y="4" width="5" height="8" rx="0.6"/><path d="M3.5 8h1.3M11.2 8h1.3M8 2.6v.9M8 12.5v.9" stroke-width="1"/></svg></button>
       </div>
+    </div>
+    <div class="scrub" id="scrub" title="Drag to move through the book; the marks are where chapters and sections begin">
+      <div class="scrub-nums scrub-parts" id="scrub-parts" hidden></div>
+      <div class="scrub-track"><div class="scrub-ticks" id="scrub-ticks"></div><div class="scrub-thumb" id="scrub-thumb"></div></div>
+      <div class="scrub-tip" id="scrub-tip" hidden></div>
+      <div class="scrub-nums" id="scrub-nums"></div>
     </div>
     <div class="stage" id="stage">
       <iframe id="preview-a" title="Book preview"></iframe>
@@ -86,7 +110,7 @@
   <div class="welcome" id="welcome">
     <div class="drop" id="drop">
       <div class="drop-mark" aria-hidden="true"></div>
-      <h1>Turn a manuscript into a book</h1>
+      <h1>From Manuscript to Marketable Book</h1>
       <p>Drop a Word document (.docx) or a saved project (.wao) here, or</p>
       <div class="drop-actions">
         <button class="primary large" id="open-big">Open manuscript&hellip;</button>
@@ -98,8 +122,15 @@
 </main>
 
 <footer class="statusbar">
-  <span id="status">Ready.</span>
-  <span id="stats"></span>
+  <div class="sb-cell" id="sb-book" title="Whole book"></div>
+  <span></span>
+  <div class="sb-cell sb-mid"><span id="status">Ready.</span><span id="sb-section" title="This section"></span></div>
+  <span></span>
+  <div class="sb-cell sb-right"><span id="stats"></span>
+    <button class="icon-btn strip-btn" id="strip-toggle" title="Show or hide the page strip (timeline)" aria-label="Page strip" aria-pressed="true">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1"/><path d="M1.5 9.5h13M5 9.5V13M8 9.5V13M11 9.5V13"/></svg>
+      </button>
+  </div>
 </footer>
 
 <div class="popover" id="popover" hidden></div>

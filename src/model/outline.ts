@@ -109,9 +109,15 @@ export function renumber(sections: Section[]): Section[] {
  * Page a section opens on in print: its own choice, else the book's chapter rule
  * (for chapters), else the convention for its kind.
  */
+/** A part opens on two pages by default: a left-hand page facing its title on the right. */
+export function isTwoPage(s: Section): boolean {
+  return s.kind === "part" && s.twoPage !== false;
+}
+
 export function bookStart(book: Book, index: number): StartPage {
   const s = book.sections[index];
   if (s.kind === "full-page-image" && s.image?.spread) return "left";
+  if (isTwoPage(s)) return "left";
   if (s.start) return s.start;
   const rule = book.settings?.chapterStart;
   if (s.kind !== "chapter" || !rule) return defaultStart(s.kind);
@@ -147,6 +153,34 @@ export function moveTo(sections: Section[], index: number, beforeId: string | nu
   if ((before?.matter ?? d[s].matter) !== d[s].matter && (after?.matter ?? d[s].matter) !== d[s].matter) return null;
   const out = [...rest.slice(0, at), ...block, ...rest.slice(at)];
   if (out.every((x, i) => x.id === d[i].id && x.depth === d[i].depth)) return null;
+  return fixDepths(out);
+}
+
+/**
+ * Move a section (with its children) to any group of the book: just before another
+ * section, or (before = null) at the end of the group `matter`. The moved entries take
+ * that group's matter. Used by drag and drop across front matter, body and back matter.
+ */
+export function moveAcross(sections: Section[], index: number, beforeId: string | null, depth: number, matter: Section["matter"]): Section[] | null {
+  const d = fixDepths(sections);
+  const [s, e] = subtreeRange(d, index);
+  const moving = d.slice(s, e);
+  if (beforeId && moving.some((x) => x.id === beforeId)) return null;
+  const shift = depth - d[s].depth!;
+  const block = moving.map((x) => ({ ...x, matter, depth: Math.max(0, x.depth! + shift) }));
+  const rest = [...d.slice(0, s), ...d.slice(e)];
+  const order = ["front", "body", "back"];
+  let at: number;
+  if (beforeId) at = rest.findIndex((x) => x.id === beforeId);
+  else {
+    // The end of that group, or where it would begin if it is empty.
+    at = -1;
+    rest.forEach((x, i) => { if (x.matter === matter) at = i + 1; });
+    if (at < 0) { at = rest.findIndex((x) => order.indexOf(x.matter) > order.indexOf(matter)); if (at < 0) at = rest.length; }
+  }
+  if (at < 0) return null;
+  const out = [...rest.slice(0, at), ...block, ...rest.slice(at)];
+  if (out.every((x, i) => x.id === d[i].id && x.depth === d[i].depth && x.matter === d[i].matter)) return null;
   return fixDepths(out);
 }
 

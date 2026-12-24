@@ -34,9 +34,15 @@ export interface BookMeta {
   date?: string; // ISO date
   /** Asset id of the publisher's logo, shown on the title page. */
   publisherLogo?: string;
+  /** Asset id of the ebook cover picture. */
+  cover?: string;
   /** ISBN of the ebook edition, when it differs from the print identifier. */
   ebookIsbn?: string;
+  /** Choices for the print cover template (binding and paper), from the Print cover page. */
+  printCover?: { binding?: "paperback" | "hardcover"; paper?: PrintPaper };
 }
+
+export type PrintPaper = "white" | "cream" | "colour-standard" | "colour-premium";
 
 /** Where a section lives in the book; drives page numbering, running heads and EPUB landmarks. */
 export type Matter = "front" | "body" | "back";
@@ -60,6 +66,7 @@ export type SectionKind =
   | "acknowledgements"
   | "about-author"
   | "also-by"
+  | "endnotes" // the Notes page: every endnote, by chapter
   | "index";
 
 /** Which page a section begins on in print. */
@@ -79,6 +86,7 @@ export const SECTION_KINDS: { kind: SectionKind; name: string }[] = [
   { kind: "half-title", name: "Half title page" },
   { kind: "full-page-image", name: "Full-page image" },
   { kind: "toc", name: "Contents" },
+  { kind: "endnotes", name: "Notes (endnotes)" },
   { kind: "acknowledgements", name: "Acknowledgements" },
   { kind: "about-author", name: "About the author" },
   { kind: "also-by", name: "Also by" },
@@ -88,6 +96,22 @@ export const SECTION_KINDS: { kind: SectionKind; name: string }[] = [
  *  which conventionally sits on the back of the title page. */
 export function defaultStart(kind: SectionKind): StartPage {
   return kind === "copyright" ? "left" : "right";
+}
+
+export type LookAlign = "left" | "center" | "right" | "justify";
+
+/** Choices for how a special section is set; which ones apply depends on its kind. */
+export interface SectionLook {
+  place?: "top" | "upper" | "middle" | "bottom";
+  head?: "left" | "center" | "right";
+  align?: LookAlign;
+  width?: "full" | "narrow";
+  size?: "small" | "normal" | "large";
+  letter?: "style" | "roman" | "italic" | "caps";
+  lead?: "none" | "caps";
+  leaders?: "none" | "dots";
+  rules?: "none" | "lines" | "frame";
+  ornament?: "none" | "show";
 }
 
 export interface Section {
@@ -101,8 +125,20 @@ export interface Section {
   subtitle?: string;
   /** Show in table of contents / EPUB nav. */
   inToc: boolean;
+  /** Widow and orphan warnings the author chose to ignore ("kind:text"). */
+  ignoreFlags?: string[];
+  /** Pages of this section printed without their page number, counted from 0 at its first page. They still count. */
+  hiddenFolios?: number[];
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
+  /** A part's two-page opening: a left-hand page facing its title page. Missing = on for parts. */
+  twoPage?: boolean;
+  /** Copyright page: where its text sits, in books saved before `layout` and `look`. */
+  vAlign?: "top" | "middle" | "bottom";
+  /** How a special section is set: a layout's id, or "custom" (see src/model/looks.ts). Missing = as the book style sets it. */
+  layout?: string;
+  /** The author's own choices, used when layout is "custom" and kept while another is tried. */
+  look?: SectionLook;
   /**
    * Nesting level in the outline (0 = top). A section at depth n belongs to the
    * nearest earlier section at depth n-1, e.g. a chapter inside a part.
@@ -131,12 +167,36 @@ export interface BookSettings {
   chapterStart: ChapterStartRule;
   /** Margins in inches; undefined = the trim size's defaults. */
   margins?: { top: number; bottom: number; inside: number; outside: number };
+  /** Facing pages end on the same line; undefined = on. */
+  balance?: boolean;
   /** Renumber chapters, parts and volumes in reading order. */
   autoNumber: boolean;
   /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */
   template?: unknown;
   /** Custom text styles used in this book (made in the editor's style menu). */
   textStyles?: TextStyle[];
+  /** What the contents page lists, and how. */
+  toc?: TocSettings;
+}
+
+export type TocColumn = "number" | "title" | "page";
+
+/** Missing values are the defaults in src/model/toc.ts. */
+export interface TocSettings {
+  volumes?: boolean;
+  parts?: boolean;
+  chapters?: boolean;
+  /** Subheadings (level 2) and sub-subheadings (level 3) inside chapters. */
+  subheadings?: boolean;
+  subsubheadings?: boolean;
+  /** Show the chapter-number and page-number columns. */
+  numbers?: boolean;
+  pages?: boolean;
+  /** Column order. */
+  columns?: TocColumn[];
+  /** Column widths, in em. */
+  numberWidth?: number;
+  pageWidth?: number;
 }
 
 export interface SectionImage {
@@ -159,14 +219,19 @@ export type Block =
   | List
   | Table
   | Figure
-  | PageBreak;
+  | PageBreak
+  | Divider
+  | Spacer
+  | InternalNumber
+  | TextBlock;
 
 /**
  * Formatting that adds to a block's style rather than replacing it: a paragraph can
  * be body text, justified, indented both sides and in a custom style all at once.
  */
 export interface BlockFormat {
-  align?: "left" | "center" | "right" | "justify";
+  /** "justify" is justified with a ragged-left last line; "justify-center" and "justify-right" set the last line centred or to the right. */
+  align?: "left" | "center" | "right" | "justify" | "justify-center" | "justify-right";
   /** Left indent in steps (about 2em each). */
   indent?: 1 | 2 | 3 | 4;
   /** Right indent in steps. */
@@ -187,6 +252,8 @@ export interface Heading extends BlockFormat {
   /** 2..4: level 1 is reserved for section (chapter) titles. Shown as Subheading 1..3. */
   level: 2 | 3 | 4;
   content: Inline[];
+  /** Left out of the contents page even when it lists subheadings. */
+  noToc?: boolean;
 }
 
 /** What a custom text style builds on. */
@@ -205,7 +272,7 @@ export interface TextStyle {
   smallCaps: boolean;
   /** Spaced capitals. */
   caps: boolean;
-  align?: "left" | "center" | "right" | "justify";
+  align?: BlockFormat["align"];
   /** Space above and below in lines (em). */
   spaceAbove: number;
   spaceBelow: number;
@@ -216,8 +283,61 @@ export interface TextStyle {
   firstLine?: number;
 }
 
+/**
+ * A text block (Ctrl+T in the editor): one or more paragraphs held together as an object
+ * with formatting of its own, apart from the text around it. With no settings it looks
+ * exactly like its paragraphs would on their own.
+ */
+export interface TextBlock extends BlockFormat {
+  type: "text-block";
+  /** Paragraphs and subheadings. */
+  blocks: Block[];
+  /** Extra space above and below, in lines. */
+  spaceAbove?: number;
+  spaceBelow?: number;
+  /** How its first paragraph begins; missing = as the text around it would. */
+  firstIndent?: boolean;
+  dropCap?: boolean;
+  /** Small-caps lead-in: the first line, the first clause (to the first comma, stop or dash) or the first few words. */
+  smallCaps?: boolean | "line" | "clause" | "words";
+  /** A callout: a full-width box with a light grey background, set apart from the text. */
+  callout?: boolean;
+  /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
+  hidden?: boolean;
+}
+
 export interface SceneBreak {
   type: "scene-break";
+  /** Blank space only, no ornament. */
+  plain?: boolean;
+  /** A particular ornament (a scene-break component id); missing = the template's. */
+  ornament?: string;
+}
+
+/** Empty vertical space, in lines (em). */
+export interface Spacer {
+  type: "spacer";
+  size: number;
+}
+
+/**
+ * A number inside a chapter or part (1, 2, 3... counted within the section), set like a
+ * small chapter number: centred between short rules, more space above than below. Lets
+ * short chapters run on inside one section instead of each starting a new page.
+ */
+export interface InternalNumber {
+  type: "internal-number";
+}
+
+/**
+ * A slice between blocks. "slice": an invisible placeholder (nothing prints); "line": a thin
+ * rule across the text measure; "dotted": a dotted rule. Missing = "line" (older files).
+ */
+export interface Divider {
+  type: "divider";
+  look?: "slice" | "line" | "dotted" | "dashed" | "dashdot";
+  /** How much of the text measure a line spans, centred. Missing = full. */
+  width?: "full" | "two-thirds" | "half";
 }
 
 export interface BlockQuote {
@@ -250,11 +370,33 @@ export interface TableCell {
   rowSpan?: number;
 }
 
+/**
+ * Where a full-page image prints: the next page, the next left or right page, or the page after the
+ * section's last text, with the text running on to fill the pages before it; or "here", exactly
+ * where it stands in the text, which ends the page before it early.
+ */
+export type ImagePage = "next" | "left" | "right" | "end" | "here";
+
 export interface Figure {
   type: "figure";
   assetId: string;
   alt: string;
   caption?: Inline[];
+  /** The caption is kept but not shown. */
+  noCaption?: boolean;
+  /** Who made the picture, on a line of its own; missing = no such line. */
+  credit?: string;
+  /** Percent of the text width; missing = the picture's own size, at most the text width. */
+  width?: number;
+  /** Missing = centred. */
+  align?: "left" | "right";
+  /**
+   * With `align`: the text runs beside the picture, which sits against the margin ("in") or
+   * hangs half outside it ("out"; in print only as far as is safe, in ebooks not at all).
+   */
+  wrap?: "in" | "out";
+  /** In print, a page of its own, out to the trimmed edges (adds bleed to the PDF). In ebooks it stays where it is. */
+  page?: ImagePage;
 }
 
 export interface PageBreak {
@@ -263,7 +405,7 @@ export interface PageBreak {
 
 // ---------------------------------------------------------------- inlines
 
-export type Inline = Text | FootnoteRef | LineBreak | IndexTerm;
+export type Inline = Text | FootnoteRef | LineBreak | IndexTerm | Field;
 
 export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike" | "sans" | "mono";
 
@@ -283,6 +425,14 @@ export interface LineBreak {
   type: "line-break";
 }
 
+/** A book detail that always shows its current value, e.g. the ISBN on the copyright page. */
+export type FieldName = "isbn" | "ebook-isbn" | "year" | "author" | "title" | "publisher";
+
+export interface Field {
+  type: "field";
+  name: FieldName;
+}
+
 /** Invisible marker for a future index generator. */
 export interface IndexTerm {
   type: "index-term";
@@ -292,6 +442,8 @@ export interface IndexTerm {
 
 export interface Footnote {
   id: string;
+  /** An endnote: printed on the Notes page (or after its chapter) instead of the foot of the page. */
+  end?: boolean;
   blocks: Block[];
 }
 

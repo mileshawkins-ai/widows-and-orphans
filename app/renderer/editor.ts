@@ -4,8 +4,12 @@
  * breaks, verse, figures, footnotes and index markers. Changes are written back to
  * the book model a moment after typing stops.
  */
+import { noteLetter } from "../../src/render/html.js";
+import { addNotesPage } from "../../src/model/endnotes.js";
+import { showTocEditor } from "./toc-editor.js";
 import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { DOMSerializer, Node as PmNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Paragraph from "@tiptap/extension-paragraph";
@@ -13,11 +17,20 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import Typography from "@tiptap/extension-typography";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
-import type { Block, Section } from "../../src/model/types.js";
+import type { Block, FieldName, Section } from "../../src/model/types.js";
+import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
+import { drawThumbs, hasLooks, initSectionLook, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
+import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
-import { $, KIND_NAMES, S, changed, emit, esc, h, on, section, sectionName, wao, toast, unwrap } from "./state.js";
+import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
-import { alignIcon, applyAlign, refreshStyleCss, setStyleEditor, stylePicker, updatePicker } from "./style-menu.js";
+import { FindHighlight } from "./find.js";
+import { Figure, patchFigure } from "./figure.js";
+import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
+const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
+import { TRIM_SIZES } from "../../src/export/trims.js";
+import { setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -67,6 +80,34 @@ const IndentKeys = Extension.create({
   },
 });
 
+/**
+ * Enter at the end of a subheading, or of a paragraph with its own alignment, indent or
+ * style, starts a plain body paragraph: the formatting stays with the block it was set on.
+ */
+const PlainAfterEnter = Extension.create({
+  name: "plainAfterEnter",
+  priority: 200,
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { state } = this.editor;
+        const { $from, empty } = state.selection;
+        if (!empty || this.editor.isActive("table") || this.editor.isActive("listItem")) return false;
+        const node = $from.parent;
+        if (node.type.name !== "heading" && node.type.name !== "paragraph") return false;
+        if ($from.parentOffset !== node.content.size || node.content.size === 0) return false;
+        const a = node.attrs;
+        const formatted = node.type.name === "heading" || a.align || a.indent || a.indentRight || a.textStyle || (a.role && a.role !== "body");
+        if (!formatted) return false;
+        // Inside a quotation or verse, Enter keeps to the usual behaviour (new line of the same block).
+        for (let d = $from.depth - 1; d > 0; d--) if (["blockquote", "verse"].includes($from.node(d).type.name)) return false;
+        return this.editor.chain().splitBlock({ keepMarks: false })
+          .setNode("paragraph", { role: null, align: null, indent: 0, indentRight: 0, textStyle: null }).run();
+      },
+    };
+  },
+});
+
 // ------------------------------------------------------------------ page-break markers
 
 const pageKey = new PluginKey<DecorationSet>("pageBreaks");
@@ -90,6 +131,105 @@ const PageMarkers = Extension.create({
     })];
   },
 });
+
+// ------------------------------------------------------------------ widow and orphan warnings
+
+const flagKey = new PluginKey<DecorationSet>("layoutFlags");
+/** A thin grey underline on words the print layout leaves alone on a line (a widow, orphan or runt: a very short last line). */
+const LayoutFlags = Extension.create({
+  name: "layoutFlags",
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: flagKey,
+      state: {
+        init: () => DecorationSet.empty,
+        apply: (tr, set) => (tr.getMeta(flagKey) as DecorationSet | undefined) ?? set.map(tr.mapping, tr.doc),
+      },
+      props: { decorations: (state) => flagKey.getState(state) },
+    })];
+  },
+});
+
+const FLAG_TEXT: Record<string, { name: string; what: string; why: string; fix: string }> = {
+  widow: { name: "Widow", what: "A paragraph's last line, left alone at the top of a page.", why: "The paragraph's last line sits alone at the top of page", fix: "Add or cut a few words nearby to fix it." },
+  orphan: { name: "Orphan", what: "A paragraph's first line, left alone at the foot of a page.", why: "The paragraph's first line sits alone at the foot of page", fix: "Add or cut a few words nearby to fix it." },
+  short: { name: "Runt", what: "A very short last line: the paragraph ends on one short word.", why: "The paragraph ends on one short word, on page", fix: "Tighten or reword the paragraph to fix it." },
+};
+/** The page as printed on it (its folio), or its place in the book on an unnumbered page. */
+const pageName = (f: { page: number; folio?: string }) => f.folio || `${f.page} of the book`;
+const flagKeyOf = (f: { kind: string; text: string }) => `${f.kind}:${f.text}`;
+
+/** The document position `offset` characters into top-level block `block`. */
+function posInBlock(block: number, offset: number) {
+  const doc = editor.state.doc;
+  let start = 0;
+  for (let i = 0; i < block; i++) start += doc.child(i).nodeSize;
+  let left = offset, at = -1;
+  doc.child(block).descendants((n, p) => {
+    if (at >= 0) return false;
+    if (n.isText) { const t = n.text ?? ""; if (left <= t.length) { at = start + 1 + p + left; return false; } left -= t.length; }
+    return true;
+  });
+  return at < 0 ? start + 1 : at;
+}
+
+export function drawLayoutFlags() {
+  if (!editor) return;
+  const doc = editor.state.doc;
+  const ignored = new Set(section()?.ignoreFlags ?? []);
+  const decos: Decoration[] = [];
+  for (const f of S.layoutFlags) {
+    if (f.id !== S.current || f.block >= doc.childCount || ignored.has(flagKeyOf(f))) continue;
+    // Find the flagged words in the block's text (the layout's character count can drift
+    // where a paragraph runs over a page), falling back on the offset.
+    const plain = doc.child(f.block).textContent;
+    let idx = f.kind === "orphan" ? plain.indexOf(f.text) : plain.lastIndexOf(f.text);
+    if (idx < 0) idx = f.offset;
+    let from = posInBlock(f.block, idx);
+    const to = posInBlock(f.block, idx + f.text.length);
+    // Start at the beginning of the word (the layout may count from inside it).
+    const bStart = posInBlock(f.block, 0);
+    while (from > bStart && /[\p{L}\p{N}'\u2019]/u.test(doc.textBetween(from - 1, from, " ", " "))) from--;
+    if (to <= from) continue;
+    // Underline only the words, not trailing spaces.
+    const txt = doc.textBetween(from, to, " ", " ");
+    const lead = txt.length - txt.trimStart().length, trail = txt.length - txt.trimEnd().length;
+    if (to - trail <= from + lead) continue;
+    decos.push(Decoration.inline(from + lead, to - trail, {
+      class: `wo-flag wo-${f.kind}`, "data-flag": flagKeyOf(f),
+      title: `${FLAG_TEXT[f.kind].name}: ${FLAG_TEXT[f.kind].why} ${pageName(f)} in print. Click to see it; right-click for more.`,
+    }));
+  }
+  editor.view.dispatch(editor.state.tr.setMeta(flagKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+}
+
+const IGNORE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 11.5h7" stroke="#c4c8ce"/><path d="M10 4l4 4M14 4l-4 4" stroke="#4c9bff"/></svg>`;
+const IGNORE_ALL_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 7.5h6M2.5 10.5h6M2.5 13.5h6" stroke="#c4c8ce"/><path d="M10 2.5l4 4M14 2.5l-4 4" stroke="#4c9bff"/></svg>`;
+/** Right-click on an underlined widow or orphan: what it is, and Ignore (like a spell check). */
+function flagMenu(e: MouseEvent) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
+  if (!el) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const key = el.dataset.flag!;
+  const kind = key.split(":")[0];
+  const f = S.layoutFlags.find((x) => x.id === S.current && flagKeyOf(x) === key);
+  const ignore = (keys: string[]) => {
+    const s = section(); if (!s) return;
+    s.ignoreFlags = [...new Set([...(s.ignoreFlags ?? []), ...keys])];
+    drawLayoutFlags(); changed();
+  };
+  const same = S.layoutFlags.filter((x) => x.id === S.current && x.kind === kind).map(flagKeyOf);
+  popupMenu(() => [
+    { label: "", info: {
+      tag: FLAG_TEXT[kind].name,
+      title: f ? `page ${pageName(f)}` : "",
+      text: `${FLAG_TEXT[kind].what} ${FLAG_TEXT[kind].fix}`,
+      tone: kind === "short" ? "note" : "warn" } },
+    ...(f ? [{ label: "Show in Previewer", lead: ICONS.page, run: () => emit("show-flag", f) }, { label: "", sep: true }] : []),
+    { label: "Ignore", lead: IGNORE_ICON, run: () => ignore([key]) },
+    { label: `Ignore all ${FLAG_TEXT[kind].name.toLowerCase()}s in this chapter`, lead: IGNORE_ALL_ICON, note: String(same.length), run: () => ignore(same) },
+  ], { x: e.clientX, y: e.clientY });
+}
 
 function markerDom(page: number, side: string, inline: boolean) {
   const el = document.createElement("span");
@@ -132,7 +272,7 @@ export function placeTicks() {
  * each page break.
  */
 function drawPageSides() {
-  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet");
+  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet:not(.ed-peek)");
   if (!sheet) return;
   let layer = sheet.querySelector<HTMLElement>(".page-sides");
   if (!layer) { layer = h("div", { class: "page-sides", "aria-hidden": "true" }); sheet.prepend(layer); }
@@ -149,10 +289,61 @@ function drawPageSides() {
   let y = 0, side = first.side;
   const band = (from: number, to: number, s: string) => {
     if (to - from < 2) return;
-    layer!.append(h("div", { class: `page-side ${s}`, style: `top:${from}px;height:${to - from}px`, title: `${s === "right" ? "Right" : "Left"}-hand page` }));
+    // As in the preview: the spine shadow on the inside edge, and the edges of the other pages on the outside.
+    const title = `${s === "right" ? "Right" : "Left"}-hand page`;
+    layer!.append(h("div", { class: `page-side ${s}`, style: `top:${from}px;height:${to - from}px`, title }),
+      h("div", { class: `page-edge ${s}`, style: `top:${from}px;height:${to - from}px`, title }));
   };
   for (const c of cuts) { band(y, c.y, side); y = c.y; side = c.side as typeof side; }
   band(y, sheet.offsetHeight, side);
+}
+
+/**
+ * A small split-square page icon at a fixed spot beside the sheet's top-right corner:
+ * the half for the page the section opens on is white and lettered, the page number sits
+ * under it, aligned to that side. Clicking it switches the section between a left and a
+ * right start, and the icon itself stays put.
+ */
+function drawPageTag(first: { page: number; side: string } | undefined) {
+  const sheet = document.querySelector<HTMLElement>("#editor-scroll .sheet:not(.ed-peek)");
+  if (!sheet) return;
+  let tag = sheet.querySelector<HTMLButtonElement>(".page-tag");
+  if (!tag) {
+    tag = h("button", { class: "page-tag", type: "button" }) as HTMLButtonElement;
+    tag.onmousedown = (e) => e.preventDefault();
+    tag.onclick = () => {
+      const s = section();
+      const now = S.sectionPages[S.current];
+      if (!s || !now || tag!.disabled) return;
+      s.start = now.side === "right" ? "left" : "right";
+      emit("outline");
+      changed();
+    };
+    sheet.append(tag);
+  }
+  tag.hidden = !first;
+  if (!first) return;
+  const right = first.side === "right";
+  const s = section();
+  const locked = (s?.kind === "full-page-image" && !!s.image?.spread) || (s?.kind === "part" && s.twoPage !== false);
+  tag.disabled = locked;
+  tag.className = `page-tag ${right ? "on-right" : "on-left"}`;
+  tag.title = locked
+    ? `Starts on a left-hand page (page ${first.page}): ${s?.kind === "part" ? "a two-page part opening" : "a double-page image"} always does`
+    : `Starts on ${right ? "a right" : "a left"}-hand page (page ${first.page}). Click to start on ${right ? "a left" : "a right"}-hand page.`;
+  tag.setAttribute("aria-label", tag.title);
+  // Drawn as in the Navigator: the start page white with a darker border, the facing page shaded.
+  const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
+  const st = right ? R : L, fc = right ? L : R;
+  const lines = [5.5, 7.5, 9.5, 11.5].map((y, i) => `<path d="M${st + 1.8} ${y}h${i === 3 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
+  // On hover, a blue arrow in the facing page points to where the start would move: click to switch.
+  const ax = fc + W / 2, d = right ? -1 : 1;
+  const swap = locked ? "" : `<path class="swap" d="M${ax - 2.4 * d} 8h${4.8 * d}M${ax + 0.6 * d} 6.1 ${ax + 2.4 * d} 8l${-1.8 * d} 1.9" stroke="#4c9bff" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  tag.innerHTML = `<svg viewBox="0 0 22 16" width="26" height="19" aria-hidden="true">` +
+    (locked ? `<rect x="${fc}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#e2dbcd" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.3"/>`
+      // Dotted, like a place to move to.
+      : `<rect class="target" x="${fc}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="1.2 1" opacity="0.6"/>`) +
+    `<rect x="${st}" y="${T}" width="${W}" height="${H}" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="0.8"/>${lines}${swap}</svg><span class="pg">${first.page}</span>`;
 }
 
 /** Redraw the markers for the open section from S.pageBreaks. */
@@ -192,6 +383,7 @@ export function drawPageMarkers() {
   }
   const first = S.sectionPages[S.current];
   $("ed-kind").dataset.page = first ? `${first.side === "right" ? "Right" : "Left"} page ${first.page}` : "";
+  drawPageTag(first);
   editor.view.dispatch(editor.state.tr.setMeta(pageKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
   requestAnimationFrame(placeTicks);
 }
@@ -231,8 +423,111 @@ const SceneBreak = Node.create({
   group: "block",
   atom: true,
   selectable: true,
+  addAttributes: () => ({ plain: { default: false, rendered: false }, ornament: { default: null, rendered: false } }),
   parseHTML: () => [{ tag: "div.scene-break" }],
-  renderHTML: () => ["div", { class: "scene-break", contenteditable: "false", title: "Scene break" }, ["span", {}, "\u2042"]],
+  renderHTML: ({ node }) => node.attrs.plain
+    ? ["div", { class: "scene-break plain", contenteditable: "false", title: "Scene break (blank space)" }, ["span", {}, "Scene break"]]
+    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, ORNAMENT_GLYPH[node.attrs.ornament as string] ?? "* * *"]],
+});
+const ORNAMENT_GLYPH: Record<string, string> = { "diamond-rule": "\u2014\u25C6\u2014", "three-dots": "\u00B7 \u00B7 \u00B7", sprig: "\u2767", "short-rule": "\u2014", asterisks: "* * *", "blank-line": "\u00A0" };
+
+/** An internal number: counted by CSS in the editor, by the renderer in the book. */
+const InternalNumber = Node.create({
+  name: "internalNumber",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML: () => [{ tag: "div.ed-inum" }],
+  renderHTML: () => ["div", { class: "ed-inum", contenteditable: "false", title: "Internal number: numbered automatically within this chapter or part" }, ["span", {}]],
+});
+
+/**
+ * A slice between blocks: at first an invisible placeholder (a faint dashed line in the editor,
+ * nothing in print). Right-click turns it into a spacer, a break, a divider (line, dotted line,
+ * ornament) or another element.
+ */
+/**
+ * Up and down arrows stop on a slice (or other break) between paragraphs: it is selected,
+ * blue and ready for its shortcuts, and the next arrow goes on into the paragraph beyond,
+ * keeping the caret's place across the line as if the slice were a waypoint.
+ */
+const STOPS = ["divider", "spacer", "sceneBreak", "pageBreak"];
+let goalX: number | null = null;
+const ArrowWaypoints = Extension.create({
+  name: "arrowWaypoints",
+  addKeyboardShortcuts() {
+    const go = (dir: 1 | -1) => () => {
+      const ed = this.editor, view = ed.view, state = ed.state, sel = state.selection;
+      if (sel instanceof NodeSelection && STOPS.includes(sel.node.type.name)) {
+        // On a stop: into the next block with text, at the same place across.
+        const $at = state.doc.resolve(dir > 0 ? sel.to : sel.from);
+        const next = dir > 0 ? $at.nodeAfter : $at.nodeBefore;
+        if (!next || STOPS.includes(next.type.name)) { goalX = goalX ?? view.coordsAtPos(sel.from).left; return false; }
+        const el = (dir > 0 ? view.nodeDOM(sel.to) : view.nodeDOM(sel.from - next.nodeSize)) as HTMLElement | null;
+        const r = el?.getBoundingClientRect?.();
+        if (!r) return false;
+        const x = goalX ?? r.left + 2;
+        const hit = view.posAtCoords({ left: Math.min(Math.max(x, r.left + 1), r.right - 1), top: dir > 0 ? r.top + 6 : r.bottom - 6 });
+        if (!hit) return false;
+        view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(hit.pos), dir)).scrollIntoView());
+        goalX = null;
+        return true;
+      }
+      if (!(sel instanceof TextSelection) || !sel.empty) return false;
+      const $h = sel.$head;
+      if ($h.depth < 1 || !view.endOfTextblock(dir > 0 ? "down" : "up")) return false;
+      // Only at the very top or bottom of the top-level block (not between paragraphs inside a text block).
+      if (dir > 0 ? $h.after($h.depth) + ($h.depth - 1) !== $h.after(1) : $h.before($h.depth) - ($h.depth - 1) !== $h.before(1)) return false;
+      const edge = dir > 0 ? $h.after(1) : $h.before(1);
+      const $e = state.doc.resolve(edge);
+      const stop = dir > 0 ? $e.nodeAfter : $e.nodeBefore;
+      if (!stop || !STOPS.includes(stop.type.name)) return false;
+      goalX = view.coordsAtPos($h.pos).left;
+      view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, dir > 0 ? edge : edge - stop.nodeSize)).scrollIntoView());
+      return true;
+    };
+    return { ArrowDown: go(1), ArrowUp: go(-1) };
+  },
+});
+
+const Divider = Node.create({
+  name: "divider",
+  group: "block",
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({ look: { default: "line", parseHTML: (el) => (el as HTMLElement).dataset.look ?? "line", renderHTML: (a) => ({ "data-look": a.look }) },
+    width: { default: "full", parseHTML: (el) => (el as HTMLElement).dataset.width ?? "full", renderHTML: (a) => ({ "data-width": a.width }) } }),
+  parseHTML: () => [{ tag: "div.ed-divider" }],
+  renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-divider", contenteditable: "false", title: node.attrs.look === "slice" ? "Slice: an invisible placeholder; right-click to turn it into a spacer, break, divider or element" : "Divider: right-click to change it" }), ["hr"]],
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey("dividerPaste"),
+      props: {
+        // A copied divider or break pasted at the end of a paragraph goes below it; at the start, above it.
+        handlePaste: (view, _e, slice) => {
+          const n = slice.content.childCount === 1 ? slice.content.firstChild : null;
+          if (!n || !["divider", "sceneBreak", "pageBreak", "spacer"].includes(n.type.name)) return false;
+          // With a divider or spacer selected, the copy goes right after it, so pasting stacks them.
+          const sel = view.state.selection as NodeSelection;
+          if (sel.node && ["divider", "sceneBreak", "pageBreak", "spacer"].includes(sel.node.type.name)) {
+            const tr = view.state.tr.insert(sel.to, n.type.create(n.attrs));
+            view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, sel.to)).scrollIntoView());
+            return true;
+          }
+          const { $from, empty } = view.state.selection;
+          if (!empty || !$from.parent.isTextblock) return false;
+          const d = $from.depth;
+          let at: number;
+          if ($from.parentOffset === $from.parent.content.size) at = $from.after(1);
+          else if ($from.parentOffset === 0) at = $from.before(1);
+          else return false;
+          view.dispatch(view.state.tr.insert(at, n.type.create(n.attrs)).scrollIntoView());
+          void d;
+          return true;
+        },
+      },
+    })];
+  },
 });
 
 const PageBreak = Node.create({
@@ -260,30 +555,10 @@ const VerseLine = Node.create({
   renderHTML: () => ["p", { class: "verse-line" }, 0],
 });
 
-const Figure = Node.create({
-  name: "figure",
-  group: "block",
-  atom: true,
-  draggable: true,
-  addAttributes: () => ({ assetId: { default: "" }, alt: { default: "" }, caption: { default: null } }),
-  parseHTML: () => [{ tag: "figure[data-asset]" }],
-  renderHTML: ({ node }) => ["figure", { "data-asset": node.attrs.assetId }],
-  addNodeView() {
-    return ({ node, getPos, editor }) => {
-      const url = S.book?.assets[node.attrs.assetId]?.url ?? "";
-      let captionText = "";
-      try { captionText = node.attrs.caption ? (JSON.parse(node.attrs.caption) as { text?: string }[]).map((i) => i.text ?? "").join("") : ""; } catch { /* keep empty */ }
-      const input = h("input", { class: "fig-caption", placeholder: "Caption (optional)", value: captionText });
-      input.addEventListener("change", () => {
-        const pos = typeof getPos === "function" ? getPos() : undefined;
-        if (pos === undefined) return;
-        const caption = input.value.trim() ? JSON.stringify([{ type: "text", text: input.value.trim() }]) : null;
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, caption, alt: node.attrs.alt || input.value.trim() }));
-      });
-      const dom = h("figure", { class: "fig", contenteditable: "false" }, url ? h("img", { src: url, alt: node.attrs.alt }) : h("div", { class: "fig-missing" }, "Picture missing"), input);
-      return { dom, stopEvent: (e: Event) => e.target === input, ignoreMutation: () => true };
-    };
-  },
+/** Subheadings left out of the contents page keep that choice while they are edited. */
+const HeadingToc = Extension.create({
+  name: "headingToc",
+  addGlobalAttributes: () => [{ types: ["heading"], attributes: { noToc: { default: false, parseHTML: (el: HTMLElement) => el.hasAttribute("data-no-toc"), renderHTML: (a: Record<string, unknown>) => (a.noToc ? { "data-no-toc": "" } : {}) } } }],
 });
 
 const FootnoteRef = Node.create({
@@ -295,6 +570,39 @@ const FootnoteRef = Node.create({
   parseHTML: () => [{ tag: "sup[data-fn]" }],
   renderHTML: ({ node }) => ["sup", { "data-fn": node.attrs.id, class: "fn-ref", title: "Footnote: click to edit" }],
 });
+
+/** A book detail (ISBN, year, author...) shown with its current value; see src/model/copyright.ts. */
+const FieldNode = Node.create({
+  name: "field",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ name: { default: "isbn" } }),
+  parseHTML: () => [{ tag: "span[data-field]", getAttrs: (el) => ({ name: (el as HTMLElement).dataset.field }) }],
+  renderHTML: ({ node }) => ["span", { "data-field": node.attrs.name, class: "ed-field" }],
+  addNodeView() {
+    return ({ node }) => {
+      const dom = h("span", { class: "ed-field", "data-field": node.attrs.name, contenteditable: "false" });
+      paintField(dom);
+      return { dom };
+    };
+  },
+});
+
+function paintField(el: HTMLElement) {
+  const name = el.dataset.field as FieldName;
+  const v = S.book ? fieldValue(S.book, name) : "";
+  el.textContent = v || `[${FIELD_NAMES[name] ?? name}]`;
+  el.classList.toggle("empty", !v);
+  el.title = v
+    ? `${FIELD_NAMES[name]}, from the Book tab. Click to change it there.`
+    : `${FIELD_NAMES[name]} is empty, so this line is left out of the book. Click to fill it in on the Book tab.`;
+}
+
+/** Fields follow the Book tab. */
+function repaintFields() {
+  document.querySelectorAll<HTMLElement>("#editor .ed-field").forEach(paintField);
+}
 
 const IndexTerm = Node.create({
   name: "indexTerm",
@@ -323,7 +631,43 @@ function writeBack() {
 
 /** Show footnote numbers in the editor (they restart in every section, as in print). */
 function numberFootnotes() {
-  document.querySelectorAll<HTMLElement>("#editor .fn-ref").forEach((el, i) => { el.textContent = String(i + 1); });
+  let foot = 0, end = 0;
+  const refs = [...document.querySelectorAll<HTMLElement>("#editor .fn-ref")];
+  // With endnotes in the same section, footnotes are lettered, as in the book.
+  const letters = refs.some((el) => S.book?.footnotes[el.dataset.fn!]?.end);
+  refs.forEach((el) => {
+    const isEnd = !!S.book?.footnotes[el.dataset.fn!]?.end;
+    el.textContent = isEnd ? String(++end) : letters ? noteLetter(++foot) : String(++foot);
+    el.classList.toggle("en-ref", isEnd);
+    el.title = `${isEnd ? "Endnote" : "Footnote"}: click to edit`;
+  });
+}
+
+/**
+ * Split the open section at the caret: everything from the caret on moves into a new
+ * section of the same kind straight after it, which then opens.
+ */
+function splitSectionAtCaret(atBlock?: number) {
+  const s = section();
+  const book = S.book;
+  if (!s || !book) return;
+  const { $from } = editor.state.selection;
+  // Split the paragraph at the caret unless the caret is at its start (or a block was named).
+  if (atBlock === undefined && $from.depth >= 1 && $from.parentOffset > 0 && $from.parent.isTextblock) editor.chain().focus().splitBlock({ keepMarks: false }).run();
+  const at = atBlock ?? editor.state.selection.$from.index(0);
+  writeBack();
+  if (at <= 0 || at >= s.blocks.length) { toast("Put the caret inside the text, after the first paragraph, to split the chapter there."); return; }
+  const tail = s.blocks.splice(at);
+  const kind = s.kind === "chapter" || s.kind === "uncategorized" ? s.kind : "uncategorized";
+  const next = { id: newSectionId(), kind, matter: s.matter, depth: s.depth, title: kind === "chapter" ? undefined : "New section", inToc: s.inToc, blocks: tail } as typeof s;
+  book.sections.splice(book.sections.indexOf(s) + 1, 0, next);
+  loading = true;
+  editor.commands.setContent(blocksToDoc(s.blocks));
+  loading = false;
+  emit("outline");
+  emit("select", next.id);
+  changed();
+  toast(atBlock === undefined ? "Split: the text after the caret is now a new chapter." : "Split: the text from there on is now a new chapter.");
 }
 
 /** Top-level block index of the caret, used by the preview to follow along. */
@@ -344,16 +688,17 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, IndentKeys, PageMarkers, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
-      SceneBreak, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
     onUpdate: () => {
       if (loading) return;
       clearTimeout(writeTimer);
-      writeTimer = window.setTimeout(writeBack, 350);
+      writeTimer = window.setTimeout(writeBack, 250);
       numberFootnotes();
+      syncCopyrightBuilder();
     },
     onSelectionUpdate: () => { updateToolbar(); followCaret(); },
     onTransaction: () => { updateToolbar(); requestAnimationFrame(placeTicks); },
@@ -361,8 +706,18 @@ export function initEditor() {
   editor.view.dom.addEventListener("click", (e) => {
     const ref = (e.target as HTMLElement).closest<HTMLElement>(".fn-ref");
     if (ref) editFootnote(ref.dataset.fn!, ref);
+    const field = (e.target as HTMLElement).closest<HTMLElement>(".ed-field");
+    if (field) goToField(field.dataset.field as FieldName);
   });
   setStyleEditor(editor);
+  setTableLimits(() => {
+    const t = TRIM_SIZES[S.book?.settings?.trim ?? ""] ?? Object.values(TRIM_SIZES)[0];
+    const m = S.book?.settings?.margins ?? t.margins;
+    const text = t.widthIn - m.inside - m.outside;
+    // About 0.6 in a column at the least; rows up to about a page of short rows.
+    return { cols: Math.max(2, Math.min(10, Math.floor(text / 0.6))), rows: Math.max(4, Math.min(30, Math.floor((t.heightIn - m.top - m.bottom) / 0.3))) };
+  });
+  initEditorMenus(editor, { splitSection: splitSectionAtCaret, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
@@ -377,8 +732,28 @@ export function initEditor() {
     });
   }
   on("select", (id, block) => openSection(id, block));
+  // The chapter heading block: its asterisk opens the heading styles.
+  $("ed-head-star").addEventListener("click", () => {
+    document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
+    setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
+  });
   on("outline", () => renderHead());
-  on("layout", () => drawPageMarkers());
+  on("layout", () => { drawPageMarkers(); renderPeeks(); });
+  on("flags", () => drawLayoutFlags());
+  editor.view.dom.addEventListener("contextmenu", flagMenu, true);
+  initCloseX();
+  // A click on a flagged word shows it in the preview (the caret still goes where clicked).
+  editor.view.dom.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
+    if (!el) return;
+    const f = S.layoutFlags.find((x) => x.id === S.current && flagKeyOf(x) === el.dataset.flag);
+    if (f) emit("show-flag", f);
+  });
+  on("settings", repaintFields);
+  document.addEventListener("wao-meta", repaintFields);
+  initSectionLook();
+  initCopyrightPage({ editor: () => editor, writeBack, setBlocks: (b) => editor.chain().focus().setContent(blocksToDoc(b)).run() });
 }
 
 let caretListener: (block: number) => void = () => {};
@@ -403,7 +778,7 @@ export function flushEditor() {
 const GENERATED_NOTE: Record<string, string> = {
   "title-page": "The title page is made from the book's title, subtitle, author and publisher. Change them under Book details.",
   "half-title": "The half title page shows the book's title on its own. Change the title under Book details.",
-  toc: "The contents page is made from the navigator. Untick \u201CInclude in contents\u201D in an entry's settings to leave it out.",
+  endnotes: "The book's endnotes are gathered here, chapter by chapter. Edit a note by clicking its number in the text. Delete this page to print each chapter's notes after the chapter instead.",
   "full-page-image": "This page shows a single picture. Choose it, and whether it bleeds or spans two pages, in the entry's settings in the navigator.",
 };
 
@@ -426,51 +801,131 @@ export function openSection(id: string, block?: number) {
   if (S.current !== id) flushEditor();
   S.current = id;
   refreshStyleCss();
+  $("editor-scroll").dataset.kind = s.kind;
   renderHead();
+  $("ed-head").querySelector(".blk-label")!.textContent = `${KIND_NAMES[s.kind] ?? "Section"} heading`;
   const generated = GENERATED_NOTE[s.kind];
-  const hidden = (!!generated || s.kind === "copyright") && s.blocks.length === 0;
+  const hidden = (!!generated || s.kind === "copyright" || s.kind === "toc") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;
   $("ed-note").innerHTML = generated ? esc(generated) : "";
-  if (s.kind === "copyright" && s.blocks.length === 0) {
-    $("ed-note").hidden = false;
-    $("ed-note").innerHTML = "This copyright page is written for you from the book details. ";
-    $("ed-note").append(h("button", { class: "link", onclick: () => customiseCopyright(s) }, "Write your own instead"));
+  // The template library above the page, and what goes with it below.
+  $("ed-above").hidden = $("ed-below").hidden = !hasLooks(s);
+  $("ed-above").replaceChildren(...(hasLooks(s) ? [lookGallery(s)] : []));
+  $("ed-below").replaceChildren(...(hasLooks(s) ? [lookOptions(s)] : []));
+  if (s.kind === "toc") $("ed-below").append(h("div", { id: "toc-options" }));
+  if (s.kind === "copyright") {
+    // The copyright page is ordinary, editable text: start it from the default text.
+    if (s.blocks.length === 0) { s.blocks = COPYRIGHT_PRESETS[0].blocks(); changed(); }
+    $("ed-note").hidden = true;
+    $("ed-below").append(copyrightBar());
   }
-  $("editor").hidden = hidden;
+  const editable = !(hidden && s.kind !== "copyright");
+  showTocEditor(); // the contents page is a table, not text
+  $("editor").hidden = !editable;
   lastBlock = -1;
-  $("toolbar").classList.toggle("disabled", hidden);
+  $("toolbar").classList.toggle("disabled", !editable);
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
   loading = false;
   numberFootnotes();
-  editor.setEditable(!hidden);
+  editor.setEditable(editable);
+  if (s.kind === "copyright") $("ed-below").append(copyrightBuilder());
+  syncLook();
+  if (hasLooks(s)) { revealChosen(); void drawThumbs(); }
   if (block !== undefined && block >= 0) placeCaret(block);
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot
   drawPageMarkers();
+  drawLayoutFlags();
+  renderContinuous();
 }
 
+/** Continuous mode: the whole book in one scroll. The section being edited is live; the others are drawn read-only around it. */
+let continuous = localStorage.getItem("wao-continuous") === "1";
+export function isContinuous() { return continuous; }
+export function setContinuous(on: boolean) {
+  continuous = on;
+  localStorage.setItem("wao-continuous", on ? "1" : "0");
+  const sc = $("editor-scroll");
+  const keep = $("editor").getBoundingClientRect().top;
+  renderContinuous();
+  // Keep the chapter being edited where it was on screen.
+  sc.scrollTop += $("editor").getBoundingClientRect().top - keep;
+}
+/** Chapter mode: a sliver of the previous and next sections' pages, as buttons that go there. */
+function renderPeeks() {
+  const secs = S.book?.sections ?? [];
+  const i = secs.findIndex((x) => x.id === S.current);
+  for (const [id, other, dir] of [["ed-peek-prev", secs[i - 1], "Previous"], ["ed-peek-next", secs[i + 1], "Next"]] as const) {
+    const b = $(id) as HTMLButtonElement;
+    b.hidden = continuous || i < 0 || !other;
+    if (b.hidden || !other) continue;
+    // A blank hint of the page, nothing more; its name shows on hover only.
+    const name = other.kind === "chapter" && other.label && other.title ? `Chapter ${other.label}: ${other.title}` : sectionName(other);
+    b.title = name;
+    b.setAttribute("aria-label", `${dir} section: ${name}`);
+    // The gutter and outer edge of the page it shows: the last page before, or the first page after.
+    const at = S.sectionPages[other.id];
+    const flip = dir === "Previous" && at && at.pages % 2 === 0;
+    const side = !at ? "right" : flip ? (at.side === "right" ? "left" : "right") : at.side;
+    b.replaceChildren(h("div", { class: `page-side ${side}`, style: "top:0;height:100%" }), h("div", { class: `page-edge ${side}`, style: "top:0;height:100%" }));
+    b.onclick = () => emit("select", other.id);
+  }
+}
+function renderContinuous() {
+  renderPeeks();
+  const before = $("ed-before"), after = $("ed-after");
+  before.replaceChildren(); after.replaceChildren();
+  $("editor-scroll").classList.toggle("continuous", continuous);
+  before.hidden = after.hidden = !continuous || !S.book;
+  if (!continuous || !S.book) return;
+  const ser = DOMSerializer.fromSchema(editor.schema);
+  let past = false;
+  for (const sec of S.book.sections) {
+    if (sec.id === S.current) { past = true; continue; }
+    const body = h("div", { class: "manuscript" });
+    try {
+      const doc = PmNode.fromJSON(editor.schema, blocksToDoc(sec.blocks));
+      body.append(ser.serializeFragment(doc.content));
+    } catch { /* a section the editor cannot draw stays as its title only */ }
+    const part = h("div", { class: "cont-sec", "data-id": sec.id, title: "Click to edit this part" },
+      h("span", { class: "cont-kind" }, KIND_NAMES[sec.kind] ?? "Section"),
+      sec.title ? h("h2", { class: "cont-title" }, sec.title) : "", body);
+    part.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      let el = e.target as HTMLElement | null;
+      while (el && el.parentElement !== body) el = el.parentElement;
+      const idx = el ? [...body.children].indexOf(el) : 0;
+      const y = part.getBoundingClientRect().top;
+      quietCaret = true;
+      emit("select", sec.id, Math.max(0, idx));
+      quietCaret = false;
+      const sc = $("editor-scroll");
+      sc.scrollTop += $("ed-head").getBoundingClientRect().top - y;
+    });
+    (past ? after : before).append(part);
+  }
+}
+
+let quietCaret = false;
 function placeCaret(block: number) {
   const doc = editor.state.doc;
   if (block >= doc.childCount) return;
   let pos = 0;
   for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
-  editor.chain().focus().setTextSelection(pos + 1).run();
+  editor.chain().focus(null, { scrollIntoView: !quietCaret }).setTextSelection(pos + 1).run();
   const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
-  dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  if (!quietCaret) dom?.scrollIntoView?.({ block: "center", behavior: "smooth" });
 }
 
-function customiseCopyright(s: Section) {
-  const b = S.book!;
-  const year = (b.meta.date ?? new Date().toISOString()).slice(0, 4);
-  const p = (text: string): Block => ({ type: "paragraph", content: [{ type: "text", text }] });
-  s.blocks = [
-    p(b.meta.rights ?? `Copyright \u00A9 ${year} ${b.meta.author}`),
-    p("All rights reserved. No part of this book may be reproduced in any form without written permission from the author, except for brief quotations in a review."),
-    p("This is a work of fiction. Names, characters, places and incidents are products of the author\u2019s imagination."),
-  ];
-  openSection(s.id);
-  changed();
+/** Open the Book tab at the detail a field shows. */
+function goToField(name: FieldName) {
+  document.querySelector<HTMLElement>('#tabs [data-tab="book-tab"]')?.click();
+  const key = { isbn: "identifier", "ebook-isbn": "ebookIsbn", year: "date", author: "author", title: "title", publisher: "publisher" }[name];
+  setTimeout(() => {
+    const el = document.querySelector<HTMLInputElement>(`#book-tab [data-key="${key}"]`);
+    el?.focus(); el?.scrollIntoView({ block: "center" });
+  }, 60);
 }
 
 // ------------------------------------------------------------------ footnotes
@@ -483,10 +938,14 @@ function editFootnote(id: string, anchor: HTMLElement) {
   pop.innerHTML = "";
   const ta = h("textarea", { rows: 4, class: "fn-text" }) as HTMLTextAreaElement;
   ta.value = text;
+  let end = !!note?.end;
   const save = () => {
     const paras = ta.value.split(/\n+/).map((t) => t.trim()).filter(Boolean);
-    book.footnotes[id] = { id, blocks: paras.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })) };
+    const same = ta.value === text && note; // untouched text keeps its italics
+    book.footnotes[id] = { id, blocks: same ? note.blocks : paras.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })), ...(end ? { end: true } : {}) };
     pop.hidden = true;
+    numberFootnotes();
+    if (end && addNotesPage(book)) emit("outline");
     changed();
   };
   const remove = () => {
@@ -499,7 +958,11 @@ function editFootnote(id: string, anchor: HTMLElement) {
     pop.hidden = true;
   };
   pop.append(
-    h("div", { class: "pop-title" }, "Footnote"),
+    h("div", { class: "seg view-seg fn-kind", role: "radiogroup", "aria-label": "Where the note goes" }, ...([[false, "Footnote", "At the foot of its page"], [true, "Endnote", "On the Notes page, at the back of the book"]] as const).map(([v, label, tip]) => {
+      const b = h("button", { type: "button", role: "radio", "aria-checked": String(end === v), title: tip }, label);
+      b.onclick = () => { end = v; b.parentElement!.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b))); ta.focus(); };
+      return b;
+    })),
     ta,
     h("div", { class: "pop-actions" },
       h("button", { class: "small danger", onclick: remove }, "Remove"),
@@ -522,12 +985,88 @@ export function showPopover(anchor: HTMLElement, width = 320) {
   pop.style.top = `${top}px`;
 }
 
-function insertFootnote() {
+/** The Insert button: special objects and features, each with its icon. */
+function insertMenu() {
+  const r = document.getElementById("tb-insert")!.getBoundingClientRect();
+  const ORN = ([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const);
+  const put = (json: Record<string, unknown>) => insertAfterBlock(json);
+  popupMenu(() => [
+    { label: "Text block", lead: ICON_TEXT_BLOCK, run: () => insertBlockItems(editor)[0].run?.(), sub: () => insertBlockItems(editor) },
+    { label: "Break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () => [
+      { label: "Ornamental break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
+        ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:12px;color:#4c9bff">${id ? ORNAMENT_GLYPH[id] : "***"}</span>`, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },
+      { label: "Scene break", note: "blank space", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: true, ornament: null } }) },
+      { label: "Page break", lead: ICONS.pageBreak, run: () => put({ type: "pageBreak" }) },
+      { label: "Horizontal line", lead: ICONS.divider, run: () => put({ type: "divider", attrs: { look: "line", width: "full" } }) },
+    ] },
+    { label: "Spacer", lead: ICON_SPACER, sub: spacerItems },
+    { label: "", sep: true },
+    { label: "Picture\u2026", lead: ICONS.picture, run: insertPicture },
+    { label: "Table", lead: ICONS.table, run: tableMenu },
+    { label: "Link\u2026", lead: ICONS.link, run: setLink },
+    { label: "", sep: true },
+    { label: "Footnote", lead: ICONS.footnote, run: () => insertFootnote() },
+    { label: "Endnote", lead: ICONS.endnote, run: () => insertFootnote(true) },
+  ], { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
+}
+
+/**
+ * An X at the top right of anything the editor draws in brackets: a text block (the X turns
+ * the block back into body text) or a spacer, divider, break, picture or table (the X deletes it).
+ */
+const CLOSABLE = ".tblock, .ed-spacer, .ed-divider, .scene-break, .page-break, .manuscript > figure, .manuscript > .tableWrapper, .manuscript > table";
+function initCloseX() {
+  const scroll = document.getElementById("editor-scroll")!;
+  const x = h("button", { class: "ed-close-x", type: "button", hidden: true, title: "Remove", "aria-label": "Remove",
+    html: `<svg viewBox="0 0 10 10" width="9" height="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>` }) as HTMLButtonElement;
+  document.body.append(x);
+  let target: HTMLElement | null = null;
+  const place = () => {
+    if (!target || !target.isConnected) { x.hidden = true; target = null; return; }
+    // On a picture it sits inside the corner, clear of the resize handle.
+    const pic = target.querySelector(":scope > .fig-box");
+    const r = (pic ?? target).getBoundingClientRect();
+    const inset = pic ? -8 : target.classList.contains("tblock") || target.classList.contains("ed-spacer") ? 11 : 4;
+    x.style.left = `${r.right + inset - 15}px`;
+    x.style.top = `${r.top + (pic ? 8 : -7)}px`;
+    x.hidden = false;
+  };
+  scroll.addEventListener("mousemove", (e) => {
+    if ((e.target as HTMLElement).closest(".ed-close-x")) return;
+    const t = (e.target as HTMLElement).closest<HTMLElement>(CLOSABLE);
+    const el = t && t.closest("#editor") ? (t.closest<HTMLElement>(".tblock") ?? t) : null;
+    if (el !== target) {
+      target = el;
+      x.title = target?.classList.contains("tblock") ? "Turn the text block off (back to body text)" : "Delete";
+      x.setAttribute("aria-label", x.title);
+    }
+    place();
+  });
+  scroll.addEventListener("scroll", place);
+  scroll.addEventListener("mouseleave", (e) => { if (!x.contains(e.relatedTarget as globalThis.Node | null)) { x.hidden = true; target = null; } });
+  x.addEventListener("mouseleave", (e) => { if (!scroll.contains(e.relatedTarget as globalThis.Node | null)) { x.hidden = true; target = null; } });
+  x.addEventListener("mousedown", (e) => e.preventDefault());
+  x.addEventListener("click", () => {
+    if (!target) return;
+    // The top-level node drawn by this element.
+    let top = -1, off = 0;
+    editor.state.doc.forEach((child, o) => { if (top < 0) { const d = editor.view.nodeDOM(o); if (d === target || (d instanceof HTMLElement && d.contains(target))) top = o; } off = o; });
+    void off;
+    const n = top >= 0 ? editor.state.doc.nodeAt(top) : null;
+    if (!n) return;
+    if (n.type.name === "textBlock") { editor.commands.setTextSelection(top + 2); toggleTextBlock(editor); }
+    else editor.chain().focus().deleteRange({ from: top, to: top + n.nodeSize }).run();
+    x.hidden = true; target = null;
+  });
+}
+
+function insertFootnote(end = false) {
   const book = S.book!;
   let n = Object.keys(book.footnotes).length + 1;
   while (book.footnotes[`fn${n}`]) n++;
   const id = `fn${n}`;
-  book.footnotes[id] = { id, blocks: [] };
+  book.footnotes[id] = { id, blocks: [], ...(end ? { end: true } : {}) };
+  if (end && addNotesPage(book)) { emit("outline"); toast("Added a Notes page at the back of the book for the endnotes."); }
   editor.chain().focus().insertContent({ type: "footnoteRef", attrs: { id } }).run();
   setTimeout(() => {
     const el = document.querySelector<HTMLElement>(`#editor .fn-ref[data-fn="${id}"]`);
@@ -537,7 +1076,123 @@ function insertFootnote() {
 
 // ------------------------------------------------------------------ toolbar
 
-type Tool = { id: string; title: string; icon: string; run: () => void; active?: () => boolean };
+type Tool = { id: string; title: string; icon: string; run: () => void; active?: () => boolean; drag?: DragSpec };
+
+// Settings chosen with a long press on a toolbar tool; the next click or drag uses them.
+let spacerSize = 0.35;
+let sceneAttrs: { plain: boolean; ornament: string | null } = { plain: false, ornament: null };
+let dragAlign: string | null = null;
+const ICON_SPACER = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12" opacity="0.5"/><path d="M8 4.5v7M6.4 6.1 8 4.5l1.6 1.6M6.4 9.9 8 11.5l1.6-1.6" stroke="#4c9bff"/></svg>`;
+
+/** Insert a node between blocks, after the block that holds the caret. */
+function insertAfterBlock(json: Record<string, unknown>) {
+  const { $from } = editor.state.selection;
+  const at = $from.depth >= 1 ? $from.after(1) : $from.pos;
+  editor.chain().focus().insertContentAt(at, json).run();
+}
+
+/** The whole text of a block, selected, so a mark tool covers all of it. */
+function selectBlock(from: number, to: number) {
+  editor.chain().focus().setTextSelection({ from: from + 1, to: to - 1 }).run();
+}
+
+/** The block holding the caret (a whole text block, when inside one), and its edges in the document. */
+function caretEdges() {
+  const { $from, from } = editor.state.selection;
+  const at = $from.depth >= 1 ? $from.before(1) : from;
+  const node = editor.state.doc.nodeAt(at);
+  return node ? { node, above: at, below: at + node.nodeSize } : null;
+}
+
+/** A line across the page where a new spacer will go: above or below the caret's block. */
+function spacerLine(side: "above" | "below" | null) {
+  document.querySelector(".spacer-line")?.remove();
+  const e = side && caretEdges();
+  const dom = e && editor.view.nodeDOM(e.above);
+  if (!e || !(dom instanceof HTMLElement)) return;
+  const pane = $("editor-scroll"), view = pane.getBoundingClientRect();
+  const y = () => {
+    // Midway between the block and its neighbour.
+    const r = dom.getBoundingClientRect();
+    const near = side === "above" ? dom.previousElementSibling : dom.nextElementSibling;
+    const n = near?.getBoundingClientRect();
+    return side === "above" ? (n ? (n.bottom + r.top) / 2 : r.top - 4) : n ? (r.bottom + n.top) / 2 : r.bottom + 4;
+  };
+  // Scroll only if that spot is out of sight.
+  if (y() < view.top + 20) pane.scrollTop += y() - view.top - 80;
+  else if (y() > view.bottom - 20) pane.scrollTop += y() - view.bottom + 80;
+  const s = $("editor").getBoundingClientRect();
+  document.body.append(h("div", { class: "drop-line spacer-line", "data-side": side, style: `left:${s.left}px;width:${s.width}px;top:${y() - 1}px` }));
+}
+
+const SIDE_ICON = (side: "above" | "below") => {
+  const flip = side === "below" ? ' transform="matrix(1 0 0 -1 0 16)"' : "";
+  return `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g${flip}><path d="M3 9h10M3 11.5h10M3 14h6" opacity="0.55"/><path d="M2 5.5h12M8 1v2.6M6.7 2.4 8 3.7l1.3-1.3" stroke="#4c9bff"/></g></svg>`;
+};
+
+/** Adding a spacer: first above or below the caret's block, then its size. The line follows the choice. */
+function spacerItems(): Item[] {
+  const name = caretEdges()?.node.type.name;
+  const what = name === "paragraph" ? "paragraph" : name === "heading" ? "subheading" : "block";
+  const add = (side: "above" | "below", size: number) => {
+    const e = caretEdges();
+    if (!e) return;
+    // The caret stays where it is in the text.
+    editor.view.dispatch(editor.state.tr.insert(e[side], editor.schema.nodes.spacer.create({ size })));
+    editor.view.focus();
+  };
+  return (["above", "below"] as const).map((side): Item => {
+    const hover = () => spacerLine(side);
+    return {
+      label: `${side === "above" ? "Above" : "Below"} this ${what}`, lead: SIDE_ICON(side), hover,
+      sub: () => [
+        ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, hover, run: () => add(side, sp.v) })),
+        { label: "", sep: true },
+        { label: "Custom\u2026", lead: ICON_SPACER, hover, run: () => { setTimeout(() => { spacerLine(side); customSpacer((v) => add(side, v)); }, 0); } },
+      ],
+    };
+  });
+}
+
+function spacerMenu() {
+  const b = document.getElementById("tb-spacer")!.getBoundingClientRect();
+  const r = b.width ? b : document.getElementById("tb-insert")!.getBoundingClientRect();
+  popupMenu(spacerItems, { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
+}
+
+/** Custom spacer height: a small box under the spacer tool, in lines. With `use`, the height goes there (Enter) instead of being kept for the tool. */
+function customSpacer(use?: (size: number) => void) {
+  document.querySelector(".tb-custom-size")?.remove();
+  const tool = $("tb-spacer").getBoundingClientRect();
+  const r = tool.width ? tool : $("tb-insert").getBoundingClientRect();
+  const input = h("input", { type: "number", min: "0.05", max: "40", step: "0.05", value: String(spacerSize), "aria-label": "Spacer height in lines" }) as HTMLInputElement;
+  const box = h("div", { class: "tb-custom-size", style: `left:${r.left - 40}px;top:${r.bottom + 4}px` }, h("span", {}, "Height"), input, h("span", {}, "lines"));
+  let closed = false; // removing the box also blurs it
+  const done = (ok: boolean) => {
+    if (closed) return;
+    closed = true;
+    const v = Math.round(Number(input.value) * 100) / 100;
+    box.remove();
+    if (use) spacerLine(null);
+    if (!ok || !(v > 0 && v <= 40)) { if (use) editor.view.focus(); return; }
+    if (use) use(v);
+    else { spacerSize = v; setSpacerTip(); }
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault(); // the editor has the focus next, and must not get this key
+    done(e.key === "Enter");
+  });
+  input.addEventListener("blur", () => done(!use)); // clicking away adds nothing
+  document.body.append(box);
+  input.focus(); input.select();
+}
+
+function setSpacerTip() {
+  const b = document.getElementById("tb-spacer");
+  if (!b) return;
+  b.title = `Spacer, ${SPACES.find((s) => s.v === spacerSize)?.label.toLowerCase() ?? spacerSize + " lines"}: click to add above or below this paragraph, drag to drop between blocks, hold to change the size it drops`;
+}
 
 /** Indent: in a list, nest the item; otherwise move the paragraph in one step (up to four). */
 function indentBy(delta: 1 | -1) {
@@ -569,6 +1224,19 @@ async function insertPicture() {
   }
 }
 
+/** Another file in the same place: size, position, caption and attribution stay. */
+async function replacePicture(pos: number) {
+  const old = editor.state.doc.nodeAt(pos);
+  try {
+    const a = unwrap(await wao.addImage());
+    if (!a || !old || editor.state.doc.nodeAt(pos) !== old) return;
+    S.book!.assets[a.id] = a;
+    patchFigure(editor, pos, { assetId: a.id });
+  } catch (e) {
+    toast(`<strong>Couldn't replace the picture</strong><br/>${esc((e as Error).message)}`);
+  }
+}
+
 function setLink() {
   const prev = editor.getAttributes("link").href ?? "";
   const pop = $("popover");
@@ -588,62 +1256,127 @@ function setLink() {
 }
 
 function tableMenu() {
-  const pop = $("popover");
-  pop.innerHTML = "";
-  const item = (label: string, fn: () => void) => h("button", { class: "menu-item", onclick: () => { fn(); pop.hidden = true; } }, label);
-  const inTable = editor.isActive("table");
-  pop.append(h("div", { class: "pop-title" }, "Table"),
-    ...(inTable
-      ? [
-        item("Add row below", () => editor.chain().focus().addRowAfter().run()),
-        item("Add column to the right", () => editor.chain().focus().addColumnAfter().run()),
-        item("Delete row", () => editor.chain().focus().deleteRow().run()),
-        item("Delete column", () => editor.chain().focus().deleteColumn().run()),
-        item("Header row on/off", () => editor.chain().focus().toggleHeaderRow().run()),
-        item("Delete table", () => editor.chain().focus().deleteTable().run()),
-      ]
-      : [item("Insert a 3 \u00D7 3 table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())]));
-  showPopover($("tb-table"), 220);
+  const r = $("tb-insert").getBoundingClientRect();
+  const at = { x: r.left, y: r.bottom + 4 };
+  const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
+  const row = `<rect x="2" y="2.5" width="12" height="5" rx="0.8"/><path d="M8 2.5v5"/>`, col = `<rect x="2" y="2" width="5" height="12" rx="0.8"/><path d="M2 8h5"/>`;
+  const plus = (x: number, y: number) => `<path d="M${x - 2} ${y}h4M${x} ${y - 2}v4" stroke="#4c9bff" stroke-width="1.4"/>`, minus = (x: number, y: number) => `<path d="M${x - 2} ${y}h4" stroke="#4c9bff" stroke-width="1.4"/>`;
+  /** The first row of the table that the caret is in holds headings. */
+  const headed = () => {
+    const { $from } = editor.state.selection;
+    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === "table") return $from.node(d).firstChild?.firstChild?.type.name === "tableHeader";
+    return false;
+  };
+  const c = () => editor.chain().focus();
+  popupMenu((): Item[] => (editor.isActive("table")
+    ? [
+      { label: "Add row below", lead: ico(row + plus(8, 11.5)), run: () => c().addRowAfter().run() },
+      { label: "Add column to the right", lead: ico(col + plus(11.5, 8)), run: () => c().addColumnAfter().run() },
+      { label: "Delete row", lead: ico(row + minus(8, 11.5)), run: () => c().deleteRow().run() },
+      { label: "Delete column", lead: ico(col + minus(11.5, 8)), run: () => c().deleteColumn().run() },
+      { label: "", sep: true },
+      { label: "Header row", lead: ico(`<rect x="2" y="2.5" width="12" height="11" rx="0.8"/><path d="M2 6h12M8 6v7.5"/><path d="M2.5 4.2h11" stroke="#4c9bff" stroke-width="2.4"/>`), checked: headed(), keepOpen: true, run: () => c().toggleHeaderRow().run() },
+      { label: "", sep: true },
+      { label: "Delete table", lead: ICONS.trash, run: () => c().deleteTable().run() },
+    ]
+    : [{ label: "Insert a 3 \u00D7 3 table", lead: ICONS.table, run: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() }]), at);
+}
+
+/** The typefaces, at the top of the T menu: each "Ag" is drawn in its own face. */
+function fontItems(): Item[] {
+  const names = { serif: "Serif", sans: "Sans serif", mono: "Monospaced" } as const;
+  const on = { serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono") };
+  return (["serif", "sans", "mono"] as const).map((f) => ({ label: names[f], note: f === "serif" ? "the book's typeface" : "", lead: `<span class="tb-ff ${f}">Ag</span>`, checked: on[f](), run: () => setFont(f) }));
+}
+
+/**
+ * One row, as tall as the sidebar's tabs: tools that do not fit at the right-hand end go
+ * into a "more" menu at the end of the row.
+ */
+function fitToolbar() {
+  const tb = $("toolbar");
+  const right = tb.querySelector<HTMLElement>(".tb-right");
+  const more = document.getElementById("tb-more");
+  if (!right || !more) return;
+  const tabs = document.querySelector<HTMLElement>(".sidebar .tabs, .tabs");
+  if (tabs?.offsetHeight) tb.style.height = `${tabs.offsetHeight}px`;
+  const tools = [...right.querySelectorAll<HTMLElement>(":scope > button.tb:not(#tb-more), :scope > .tb-sep")];
+  tools.forEach((t) => (t.hidden = false));
+  more.hidden = true;
+  if (tb.scrollWidth <= tb.clientWidth + 1) return;
+  more.hidden = false;
+  for (let i = tools.length - 1; i >= 0 && tb.scrollWidth > tb.clientWidth + 1; i--) tools[i].hidden = true;
+  // No separator left dangling at the end.
+  for (let i = tools.length - 1; i >= 0 && tools[i].hidden; i--);
+  const vis = tools.filter((t) => !t.hidden);
+  if (vis.length && vis[vis.length - 1].classList.contains("tb-sep")) vis[vis.length - 1].hidden = true;
 }
 
 function buildToolbar() {
   const tb = $("toolbar");
   // Three areas: character formatting on the left, the style menu in the centre,
   // paragraph tools and inserts on the right.
-  const groups: (Tool | "style" | "|" | "right")[] = [
-    { id: "undo", title: "Undo (Ctrl+Z)", icon: ICONS.undo, run: () => editor.chain().focus().undo().run() },
-    { id: "redo", title: "Redo (Ctrl+Y)", icon: ICONS.redo, run: () => editor.chain().focus().redo().run() },
+  const groups: (Tool | "style" | "textblock" | "|" | "right")[] = [
+    "textblock",
+    { id: "blocktype", title: "Text block type: make the paragraph, or turn the selection into, a body, callout, inset or centred block", icon: ICON_BLOCK_TYPE,
+      run: () => { const r = document.getElementById("tb-blocktype")!.getBoundingClientRect(); popupMenu(() => blockTypeItems(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar); } },
     "|",
-    { id: "bold", title: "Bold (Ctrl+B)", icon: "<b>B</b>", run: () => editor.chain().focus().toggleBold().run(), active: () => editor.isActive("bold") },
-    { id: "italic", title: "Italic (Ctrl+I)", icon: "<i>I</i>", run: () => editor.chain().focus().toggleItalic().run(), active: () => editor.isActive("italic") },
-    { id: "underline", title: "Underline (Ctrl+U)", icon: "<u>U</u>", run: () => editor.chain().focus().toggleUnderline().run(), active: () => editor.isActive("underline") },
-    { id: "strike", title: "Strikethrough", icon: "<s>S</s>", run: () => editor.chain().focus().toggleStrike().run(), active: () => editor.isActive("strike") },
-    { id: "smallcaps", title: "Small capitals (Ctrl+Shift+K)", icon: `<span class="tb-sc">Sc</span>`, run: () => editor.chain().focus().toggleMark("smallCaps").run(), active: () => editor.isActive("smallCaps") },
-    { id: "sup", title: "Superscript", icon: "x<sup>2</sup>", run: () => editor.chain().focus().toggleSuperscript().run(), active: () => editor.isActive("superscript") },
-    { id: "sub", title: "Subscript", icon: "x<sub>2</sub>", run: () => editor.chain().focus().toggleSubscript().run(), active: () => editor.isActive("subscript") },
+    { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
+      run: () => { editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
+    { id: "slice", title: "Slice tool: click to turn it on, then click between paragraphs or blocks to slice there (click a slice again to remove it); Esc or click again to stop. Or drag it into a gap.", icon: ICON_SCALPEL,
+      run: () => toggleSliceTool(editor, $("tb-slice")), active: () => isSlicing(), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
     "|",
-    { id: "serif", title: "Serif (the book's typeface)", icon: `<span class="tb-ff serif">Ag</span>`, run: () => setFont("serif"), active: () => !editor.isActive("fontSans") && !editor.isActive("fontMono") },
-    { id: "sans", title: "Sans serif", icon: `<span class="tb-ff sans">Ag</span>`, run: () => setFont("sans"), active: () => editor.isActive("fontSans") },
-    { id: "mono", title: "Monospaced", icon: `<span class="tb-ff mono">Ag</span>`, run: () => setFont("mono"), active: () => editor.isActive("fontMono") },
+    { id: "text", title: "Text: typeface (serif, sans serif, monospaced), bold, italic, underline, strikethrough, small caps, superscript, subscript", icon: `<span class="tb-t">T</span><span class="tb-caret">\u25BE</span>`,
+      run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => [...fontItems(), { label: "", sep: true }, ...textItems(editor)], { x: r.left, y: r.bottom + 4 }, updateToolbar); },
+      active: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)) },
     "style", "right",
-    { id: "left", title: "Align left (click again for the style's own)", icon: alignIcon("left"), run: () => applyAlign("left"), active: () => alignIs("left") },
-    { id: "center", title: "Centre", icon: alignIcon("center"), run: () => applyAlign("center"), active: () => alignIs("center") },
-    { id: "right", title: "Align right", icon: alignIcon("right"), run: () => applyAlign("right"), active: () => alignIs("right") },
-    { id: "justify", title: "Justify", icon: alignIcon("justify"), run: () => applyAlign("justify"), active: () => alignIs("justify") },
-    { id: "outdent", title: "Decrease indent (Shift+Tab)", icon: ICONS.outdent, run: () => indentBy(-1) },
-    { id: "indent", title: "Increase indent (Tab)", icon: ICONS.indent, run: () => indentBy(1) },
+    { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
+      drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
+        options: () => ([["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Justified"]] as const).map(([a, label]) => ({ label, lead: alignIcon(a), checked: dragAlign === a,
+          run: () => { dragAlign = a; if (!alignIs(a)) applyAlign(a); updateToolbar(); } })) } },
+    { id: "outdent", title: "Decrease indent (Shift+Tab); drag onto a paragraph", icon: ICONS.outdent, run: () => indentBy(-1), drag: { kind: "apply" } },
+    { id: "indent", title: "Increase indent (Tab); drag onto a paragraph", icon: ICONS.indent, run: () => indentBy(1), drag: { kind: "apply" } },
     "|",
-    { id: "bullets", title: "Bulleted list", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList") },
-    { id: "numbers", title: "Numbered list", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList") },
+    { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
+    { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "scene", title: "Scene break", icon: ICONS.scene, run: () => editor.chain().focus().insertContent({ type: "sceneBreak" }).run() },
-    { id: "pagebreak", title: "Page break", icon: ICONS.pageBreak, run: () => editor.chain().focus().insertContent({ type: "pageBreak" }).run() },
-    { id: "footnote", title: "Footnote", icon: ICONS.footnote, run: insertFootnote },
-    { id: "picture", title: "Picture", icon: ICONS.picture, run: insertPicture },
-    { id: "table", title: "Table", icon: ICONS.table, run: tableMenu, active: () => editor.isActive("table") },
-    { id: "link", title: "Link", icon: ICONS.link, run: setLink, active: () => editor.isActive("link") },
+    { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: spacerMenu,
+      drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
+        options: () => [
+          ...SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerTip(); } })),
+          { label: "", sep: true },
+          { label: "Custom\u2026", note: SPACES.some((sp) => sp.v === spacerSize) ? "" : `${spacerSize} lines`, checked: !SPACES.some((sp) => sp.v === spacerSize), run: () => customSpacer() },
+        ] } },
+    "|",
+    { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.plus}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
   ];
   const left = h("div", { class: "tb-area tb-left" });
+  const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_TEXT_BLOCK}</span>` });
+  tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  tbBtn.addEventListener("click", () => toggleTextBlock(editor));
+  tbBtn.title = "Text block (Ctrl+T): click to make this paragraph, or the selection, a block; drag onto a paragraph to make it one";
+  makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => toggleTextBlock(editor));
+  // The text block button shows whether the caret is in a block; a click turns the paragraph
+  // into a block, or the block back into body text.
+  tbBtn.title = "Text block on/off (Ctrl+T): blue when the caret is in a text block; click to make this paragraph a block, or the block body text again";
+  tbBtn.setAttribute("aria-label", "Toggle text block on/off");
+  // An outline drawn over the paragraph (not a class on it, which the editor would undo).
+  const hintBox = h("div", { class: "tb-would-block", hidden: true });
+  document.body.append(hintBox);
+  const hint = (on: boolean) => {
+    hintBox.hidden = true;
+    if (!on || inTextBlock(editor)) return;
+    const { $from } = editor.state.selection;
+    if ($from.depth < 1) return;
+    const dom = editor.view.nodeDOM($from.before(1)) as HTMLElement | null;
+    if (!dom?.getBoundingClientRect) return;
+    const r = dom.getBoundingClientRect();
+    Object.assign(hintBox.style, { left: `${r.left - 11}px`, top: `${r.top}px`, width: `${r.width + 22}px`, height: `${r.height}px` });
+    hintBox.hidden = false;
+  };
+  tbBtn.addEventListener("mouseenter", () => hint(true));
+  tbBtn.addEventListener("mouseleave", () => hint(false));
+  tbBtn.addEventListener("click", () => hint(false));
   const centre = h("div", { class: "tb-area tb-centre" }, stylePicker());
   const right = h("div", { class: "tb-area tb-right" });
   tb.append(left, centre, right);
@@ -651,12 +1384,25 @@ function buildToolbar() {
   for (const g of groups) {
     if (g === "|") { area.append(h("span", { class: "tb-sep" })); continue; }
     if (g === "style") continue;
+    if (g === "textblock") { area.append(tbBtn); continue; }
     if (g === "right") { area = right; continue; }
     const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: `<span class="tb-i">${g.icon}</span>` });
     b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     b.addEventListener("click", () => g.run());
+    if (g.drag) { makeDraggable(b, () => editor, g.drag, g.run); b.classList.add("tb-drag"); }
     area.append(b);
   }
+  const more = h("button", { id: "tb-more", class: "tb", title: "More tools", "aria-label": "More tools", hidden: true, html: `<span class="tb-i"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></span>` });
+  more.addEventListener("mousedown", (e) => e.preventDefault());
+  more.addEventListener("click", () => {
+    const r = more.getBoundingClientRect();
+    const hiddenTools = [...right.querySelectorAll<HTMLButtonElement>(":scope > button.tb[hidden]:not(#tb-more)")];
+    popupMenu(() => hiddenTools.map((b) => ({ label: (b.title.split(/[:;(]/)[0] || b.title).trim(), lead: b.querySelector(".tb-i")?.innerHTML ?? "", run: () => b.click() })), { x: r.right - 220, y: r.bottom + 4 });
+  });
+  right.append(more);
+  new ResizeObserver(() => fitToolbar()).observe(tb);
+  requestAnimationFrame(fitToolbar);
+  setSpacerTip();
 }
 
 function updateToolbar() {
@@ -665,15 +1411,30 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      bold: () => editor.isActive("bold"), italic: () => editor.isActive("italic"), underline: () => editor.isActive("underline"),
-      strike: () => editor.isActive("strike"), smallcaps: () => editor.isActive("smallCaps"), sup: () => editor.isActive("superscript"),
-      sub: () => editor.isActive("subscript"), center: () => alignIs("center"),
-      right: () => alignIs("right"), left: () => alignIs("left"), justify: () => alignIs("justify"),
-      serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono"), bullets: () => editor.isActive("bulletList"),
+      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
+subheading: () => editor.isActive("heading"), blocktype: () => inTextBlock(editor), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());
   });
+  const ab = document.getElementById("tb-align");
+  if (ab) {
+    const a = curAlign();
+    ab.innerHTML = `<span class="tb-i">${alignIcon((a ?? "left") as never)}</span>`;
+    ab.title = `Alignment: ${a ? ({ left: "left", center: "centred", right: "right", justify: "justified" } as Record<string, string>)[a] : "the style's own"} (click for the next)`;
+  }
+}
+
+const ALIGN_CYCLE = ["left", "center", "right", "justify"] as const;
+function curAlign(): string | null {
+  return ALIGN_CYCLE.find((a) => alignIs(a)) ?? null;
+}
+/** One alignment button: left, centred, right, justified, then back to the style's own. */
+function cycleAlign() {
+  const cur = curAlign();
+  if (cur === "justify") applyAlign("justify"); // the same again: back to the style's own
+  else applyAlign(ALIGN_CYCLE[cur ? ALIGN_CYCLE.indexOf(cur as never) + 1 : 0]);
+  updateToolbar();
 }
 
 /** Alignment of the block at the caret (older files kept it in the role). */

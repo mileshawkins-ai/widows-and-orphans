@@ -3,9 +3,12 @@
  * Styles (themes) only add CSS and a few layout choices; the markup is the same,
  * so what you see in print and in the ebook always comes from one rendering.
  */
-import type { Block, BlockFormat, Book, Inline, Section } from "../model/types.js";
+import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../model/types.js";
 import { plainText } from "../model/types.js";
+import { headingAnchor } from "../model/toc.js";
+import { fieldValue } from "../model/copyright.js";
 import type { Theme } from "../themes/theme.js";
+import { BUILT_IN_COMPONENTS, type SceneBreakComponent } from "../themes/templates.js";
 
 export type Target = "print" | "epub";
 
@@ -21,10 +24,16 @@ export interface RenderContext {
   traceBlocks?: boolean;
   /** Set while rendering a section's own blocks (internal). */
   trace?: string;
+  /** The section being rendered: its subheadings get ids the contents page can point to. */
+  sectionId?: string;
+  /** Footnotes marked a, b, c instead of 1, 2, 3 (the section also has endnotes). */
+  letterNotes?: boolean;
+  /** Endnote numbers by note id, and the file their text is in (EPUB). */
+  endnotes?: Map<string, { n: number; file: string; from: string }>;
 }
 
-export function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export function esc(s: string | undefined | null): string {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // ------------------------------------------------------------------ inlines
@@ -35,6 +44,7 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
     if (i.type === "line-break") html += "<br/>";
     else if (i.type === "index-term") html += `<span class="lb-ix" data-term="${esc(i.term)}"></span>`;
     else if (i.type === "footnote-ref") html += renderNoteRef(i.id, ctx);
+    else if (i.type === "field") html += esc(fieldValue(ctx.book, i.name));
     else {
       let t = esc(i.text);
       if (ctx.hyphenate && !i.href) t = ctx.hyphenate(t);
@@ -59,14 +69,25 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
 function renderNoteRef(id: string, ctx: RenderContext): string {
   const note = ctx.book.footnotes[id];
   if (!note) return "";
+  if (note.end) {
+    const e = ctx.endnotes?.get(id);
+    if (!e) return "";
+    const href = ctx.target === "epub" && e.file !== e.from ? `${e.file}.xhtml#${id}` : `#${id}`;
+    return `<a class="lb-noteref lb-endref"${ctx.target === "epub" ? ` epub:type="noteref" role="doc-noteref"` : ""} id="ref-${esc(id)}" href="${esc(href)}">${e.n}</a>`;
+  }
   const n = ctx.notes.length + 1;
   ctx.notes.push({ id, n });
   if (ctx.target === "print") {
     // Paged.js moves elements with `float: footnote` to the bottom of the page and numbers them.
     const inner = note.blocks.map((b) => (b.type === "paragraph" ? renderInlines(b.content, ctx) : renderBlock(b, ctx))).join(" ");
-    return `<span class="lb-footnote">${inner}</span>`;
+    return `<span class="lb-footnote${ctx.letterNotes ? " lb-fn-letters" : ""}">${inner}</span>`;
   }
-  return `<a class="lb-noteref" epub:type="noteref" role="doc-noteref" id="ref-${esc(id)}" href="#${esc(id)}">${n}</a>`;
+  return `<a class="lb-noteref" epub:type="noteref" role="doc-noteref" id="ref-${esc(id)}" href="#${esc(id)}">${ctx.letterNotes ? noteLetter(n) : n}</a>`;
+}
+
+/** 1, 2, 3... as a, b, c... z, aa, ab... */
+export function noteLetter(n: number): string {
+  return (n > 26 ? noteLetter(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(97 + ((n - 1) % 26));
 }
 
 /** EPUB: footnote bodies as <aside> at the end of the section (pop-up notes in most readers). */
@@ -75,12 +96,27 @@ export function renderNoteAsides(ctx: RenderContext): string {
   const items = ctx.notes.map(({ id, n }) => {
     const note = ctx.book.footnotes[id];
     const body = note.blocks.map((b, idx) => {
-      if (b.type === "paragraph" && idx === 0) return `<p><a href="#ref-${esc(id)}">${n}.</a> ${renderInlines(b.content, ctx)}</p>`;
+      if (b.type === "paragraph" && idx === 0) return `<p><a href="#ref-${esc(id)}">${ctx.letterNotes ? noteLetter(n) : n}.</a> ${renderInlines(b.content, ctx)}</p>`;
       return renderBlock(b, ctx);
     }).join("\n");
     return `<aside class="lb-note" epub:type="footnote" role="doc-footnote" id="${esc(id)}">\n${body}\n</aside>`;
   });
   return `<section class="lb-notes" epub:type="footnotes">\n${items.join("\n")}\n</section>`;
+}
+
+/** One endnote's text, numbered, linking back to its place in the text (EPUB). */
+export function renderEndnote(id: string, ctx: RenderContext): string {
+  const e = ctx.endnotes?.get(id);
+  const note = ctx.book.footnotes[id];
+  if (!e || !note) return "";
+  const back = ctx.target === "epub" ? (e.file !== e.from ? `${e.from}.xhtml#ref-${id}` : `#ref-${id}`) : "";
+  const num = back ? `<a class="lb-en-n" href="${esc(back)}">${e.n}.</a>` : `<span class="lb-en-n">${e.n}.</span>`;
+  const paras = note.blocks.length ? note.blocks : [{ type: "paragraph", content: [] } as Block];
+  return paras.map((b, i) => {
+    const inner = b.type === "paragraph" ? renderInlines(b.content, ctx) : "";
+    if (i === 0) return `<div class="lb-en" id="${esc(id)}"${ctx.target === "epub" ? ` epub:type="endnote"` : ""}>${num} ${inner}</div>`;
+    return b.type === "paragraph" ? `<div class="lb-en">${inner}</div>` : renderBlock(b, ctx);
+  }).join("\n");
 }
 
 // ------------------------------------------------------------------ blocks
@@ -96,15 +132,18 @@ export function formatClasses(b: BlockFormat): string[] {
 }
 
 /** A text-style id made safe for a class name. */
-export function cssId(id: string): string {
-  return id.replace(/[^A-Za-z0-9_-]/g, "_");
+export function cssId(id: string | undefined): string {
+  return String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   const trace = ctx.trace;
+  const sid = ctx.sectionId;
   ctx.trace = undefined; // nested blocks (quotes, lists) are not traced
+  ctx.sectionId = undefined;
   const out: string[] = [];
-  const push = (html: string, i: number) => out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
+  const push = (html: string, i: number) => html && out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
+  let inum = 0; // internal numbers count up within the section
   let first = true; // first paragraph after a heading or scene break: no indent
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
   blocks.forEach((b, i) => {
@@ -115,12 +154,81 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
       opening = false;
       return;
     }
-    push(renderBlock(b, ctx), i);
+    if (b.type === "text-block") {
+      if (b.hidden || !b.blocks.length) return;
+      push(renderTextBlock(b, ctx, first, opening), i);
+      const lead = b.blocks[0];
+      if (lead.type === "paragraph") { first = false; opening = false; }
+      const last = b.blocks[b.blocks.length - 1];
+      if (last.type === "heading") first = true;
+      return;
+    }
+    if (b.type === "internal-number") {
+      push(`<div class="lb-inum" role="heading" aria-level="3"><span>${++inum}</span></div>`, i);
+      first = true;
+      return;
+    }
+    const html = renderBlock(b, ctx);
+    push(b.type === "heading" && sid ? html.replace(/^<(\w+)/, `<$1 id="${esc(headingAnchor(sid, i))}"`) : html, i);
+    // Text runs straight on past an image that takes a later page.
+    if (b.type === "figure" && b.page && b.page !== "here" && ctx.target === "print") return;
     if (b.type === "scene-break" || b.type === "heading" || b.type === "blockquote" || b.type === "verse" || b.type === "figure" || b.type === "table" || b.type === "list") first = true;
     if (b.type === "paragraph" || b.type === "blockquote") opening = false;
   });
   ctx.trace = trace;
+  ctx.sectionId = sid;
   return out.join("\n");
+}
+
+/**
+ * A text block: its paragraphs inside a div carrying the block's own formatting. The first
+ * paragraph begins as the text flow says (no indent after a heading, drop cap at the opening)
+ * unless the block sets its own indent, drop cap or small-caps lead-in.
+ */
+function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
+  const cls = ["lb-tblock", b.callout ? "lb-callout" : "", ...formatClasses(b),
+    b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
+    b.smallCaps === true || b.smallCaps === "line" ? "lb-tb-sc" : b.smallCaps === undefined ? "" : "lb-tb-nosc"].filter(Boolean).join(" ");
+  const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
+  const inner = b.blocks.map((x, j) => {
+    if (x.type !== "paragraph" || x.role) return renderBlock(x, ctx);
+    const prev = b.blocks[j - 1];
+    const isFirst = j === 0 ? (b.firstIndent === undefined ? first : !b.firstIndent) : prev?.type === "heading";
+    const c = [isFirst ? "lb-first" : "", j === 0 && opening && b.dropCap !== false ? "lb-opening" : "", ...formatClasses(x)].filter(Boolean).join(" ");
+    const content = j === 0 && (b.smallCaps === "clause" || b.smallCaps === "words") ? leadIn(x.content, b.smallCaps, ctx) : renderInlines(x.content, ctx);
+    return `<p${c ? ` class="${c}"` : ""}>${content}</p>`;
+  }).join("\n");
+  return `<div class="${cls}"${style ? ` style="${style}"` : ""}>\n${inner}\n</div>`;
+}
+
+/**
+ * A paragraph's inlines with its opening in small capitals: up to the first comma, colon,
+ * stop or dash ("clause"), or the first four words ("words").
+ */
+function leadIn(inlines: Inline[], mode: "clause" | "words", ctx: RenderContext): string {
+  const text = inlines.map((i) => (i.type === "text" ? i.text : i.type === "line-break" ? "\n" : "")).join("");
+  let end: number;
+  if (mode === "clause") {
+    const m = text.slice(1).search(/[,;:.!?\u2014\u2013\n]/);
+    end = m < 0 ? text.length : m + 1;
+  } else {
+    const re = /\S+/g;
+    let n = 0, m: RegExpExecArray | null;
+    end = text.length;
+    while ((m = re.exec(text))) if (++n === 4) { end = m.index + m[0].length; break; }
+  }
+  if (end <= 0) return renderInlines(inlines, ctx);
+  // Split the inlines at `end` characters.
+  const head: Inline[] = [], tail: Inline[] = [];
+  let left = end;
+  for (const i of inlines) {
+    if (left <= 0) { tail.push(i); continue; }
+    if (i.type === "text") {
+      if (i.text.length <= left) { head.push(i); left -= i.text.length; }
+      else { head.push({ ...i, text: i.text.slice(0, left) }); tail.push({ ...i, text: i.text.slice(left) }); left = 0; }
+    } else { head.push(i); if (i.type === "line-break") left -= 1; }
+  }
+  return `<span class="lb-leadin">${renderInlines(head, ctx)}</span>${renderInlines(tail, ctx)}`;
 }
 
 export function renderBlock(b: Block, ctx: RenderContext): string {
@@ -133,7 +241,22 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
     case "heading":
       return `<h${b.level} class="${[`lb-h${b.level}`, ...formatClasses(b)].join(" ")}">${renderInlines(b.content, ctx)}</h${b.level}>`;
     case "scene-break":
-      return `<div class="lb-scene-break" role="separator" aria-label="Scene break">${ctx.theme.sceneBreak(ctx.target)}</div>`;
+      return b.plain
+        ? `<div class="lb-scene-break lb-scene-plain" role="separator" aria-label="Scene break"></div>`
+        : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${b.ornament ? ornamentMarkup(b.ornament) ?? ctx.theme.sceneBreak(ctx.target) : ctx.theme.sceneBreak(ctx.target)}</div>`;
+    case "divider":
+      // A slice is only a placeholder in the editor: nothing at all goes into the book, so
+      // the paragraphs either side keep their usual spacing and indents.
+      if (b.look === "slice") return "";
+      {
+        const w = b.width === "half" ? " lb-w-half" : b.width === "two-thirds" ? " lb-w-23" : "";
+        const k = b.look === "dotted" || b.look === "dashed" || b.look === "dashdot" ? ` lb-${b.look}` : "";
+        return `<hr class="lb-divider${k}${w}" />`;
+      }
+    case "internal-number":
+      return `<div class="lb-inum"><span>#</span></div>`;
+    case "spacer":
+      return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":
       return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
     case "verse":
@@ -154,10 +277,24 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       const asset = ctx.book.assets[b.assetId];
       if (!asset) return "";
       const src = `images/${asset.fileName}`;
-      return `<figure class="lb-figure"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${b.caption ? `<figcaption>${renderInlines(b.caption, ctx)}</figcaption>` : ""}</figure>`;
+      const page = b.page && ctx.target === "print";
+      const wrap = !b.page && b.align ? b.wrap : undefined;
+      const cls = ["lb-figure", page ? `lb-fig-page ${b.page === "here" ? "lb-fig-stop" : "lb-fig-float"}` : b.align ? `lb-fig-${b.align}` : "", wrap ? "lb-fig-wrap" : ""].filter(Boolean).join(" ");
+      const lines = page ? "" : (b.caption && !b.noCaption ? renderInlines(b.caption, ctx) : "") + (b.credit ? `<span class="lb-credit">${esc(b.credit)}</span>` : "");
+      const width = b.page ? 100 : b.width;
+      if (wrap) {
+        // Beside text the width is the whole figure's, so the caption keeps to it. How far a picture
+        // may hang depends on the side of the spread: see --lb-hang in the print document.
+        const w = width ?? 33;
+        const hang = wrap === "out" && ctx.target === "print" ? ` margin-${b.align}: calc(-1 * min(${w / 2}%, var(--lb-hang-${b.align}, 0in)));` : "";
+        return `<figure class="${cls}" style="width: ${w}%;${hang}"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
+      }
+      return `<figure class="${cls}"${page && b.page !== "here" ? ` data-float="${b.page}"` : ""}><img src="${esc(src)}" alt="${esc(b.alt)}"${width && !page ? ` style="width: ${width}%; max-width: 100%;"` : ""}/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
     }
     case "page-break":
       return `<div class="lb-page-break"></div>`;
+    case "text-block":
+      return b.hidden ? "" : renderTextBlock(b, ctx, false, false);
   }
 }
 
@@ -201,3 +338,12 @@ export function sectionTocTitle(s: Section, theme: Theme): string {
 }
 
 export { plainText };
+
+/** A chosen ornament for one scene break, from the built-in scene-break components. */
+function ornamentMarkup(id: string): string | undefined {
+  const c = BUILT_IN_COMPONENTS.find((x) => x.kind === "scene-break" && x.id === id) as SceneBreakComponent | undefined;
+  if (!c) return undefined;
+  if (c.svg) return c.svg;
+  if (!c.glyph.trim()) return `<span class="lb-blank-break">\u00A0</span>`;
+  return `<span class="lb-glyph-break" style="font-size: ${c.size}em">${c.glyph.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`;
+}

@@ -13,11 +13,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Asset, Book } from "../src/model/types.js";
 import { fixDepths } from "../src/model/outline.js";
 import { importDocx } from "../src/import/docx.js";
-import { buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
+import { buildPreviewParts, buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
 import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
 import { prepareBook } from "../src/render/sections.js";
+import { lookThumbs } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
@@ -189,7 +190,7 @@ async function preview(mode: PreviewMode): Promise<string> {
   const theme = currentTheme();
   const file = mode === "ebook"
     ? await buildEbookPreviewHtml(book, theme, dir)
-    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true });
+    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true, sharedDir: path.join(workDir, "shared") });
   // Clean up older previews (keep the last three in case one is still loading).
   for (const d of fs.readdirSync(workDir)) {
     const n = Number(d.replace("preview-", ""));
@@ -300,6 +301,7 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Pro
     try {
       return { ok: true, value: await fn(...(args as T)) };
     } catch (err) {
+      console.error(`[${channel}]`, err);
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
@@ -331,6 +333,15 @@ handle("set-book", (doc: BookDoc) => {
 handle("set-dirty", (d: boolean) => { dirty = d; updateTitle(); });
 handle("add-image", () => addImage());
 handle("preview", (mode: PreviewMode) => preview(mode));
+handle("preview-parts", () => {
+  if (!book) throw new Error("No manuscript open.");
+  // One folder for the whole session: each section's document is written once per version.
+  return buildPreviewParts(book, { theme: currentTheme(), trim: TRIM_SIZES[book.settings!.trim], dir: path.join(workDir, "parts"), sharedDir: path.join(workDir, "shared") });
+});
+handle("look-thumbs", (id: string) => {
+  if (!book) throw new Error("No manuscript open.");
+  return lookThumbs(book, id, currentTheme(), TRIM_SIZES[book.settings!.trim]);
+});
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
 handle("export-all", () => exportAll());
@@ -342,6 +353,9 @@ handle("style-defaults", () => {
 });
 handle("ready", () => { const f = pendingFile; pendingFile = undefined; return f ?? null; });
 handle("show-file", (p: string) => shell.showItemInFolder(p));
+// Only the cover template tools are opened in the browser.
+const EXTERNAL = [/^https:\/\/kdp\.amazon\.com\//, /^https:\/\/(myaccount\.|www\.)?ingramspark\.com\//, /^https:\/\/help\.ingramspark\.com\//];
+handle("open-external", (url: string) => { if (!EXTERNAL.some((r) => r.test(url))) throw new Error("That address isn't allowed."); return shell.openExternal(url); });
 
 // ------------------------------------------------------------------ window and menu
 
@@ -388,13 +402,23 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: process.platform === "darwin" ? "close" : "quit" },
     ],
   },
-  { role: "editMenu" },
+  {
+    label: "Edit",
+    submenu: [
+      { role: "undo" }, { role: "redo" }, { type: "separator" },
+      { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }, { type: "separator" },
+      { label: "Find\u2026", accelerator: "CmdOrCtrl+F", click: send("find") },
+      { label: "Find and Replace\u2026", accelerator: "CmdOrCtrl+H", click: send("replace") },
+    ],
+  },
   {
     label: "View",
     submenu: [
       { label: "Single Page", accelerator: "CmdOrCtrl+1", click: send("view-single") },
       { label: "Two-Page Spread", accelerator: "CmdOrCtrl+2", click: send("view-spread") },
       { label: "Ebook", accelerator: "CmdOrCtrl+3", click: send("view-ebook") },
+      { type: "separator" },
+      { label: "Zen Mode", accelerator: "F9", click: send("zen") },
       { type: "separator" },
       { role: "reload" },
       { role: "toggleDevTools" },

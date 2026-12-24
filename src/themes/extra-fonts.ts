@@ -13,7 +13,7 @@ function marksIn(blocks: Block[], found: Set<string>) {
   const inl = (xs: Inline[]) => { for (const i of xs) if (i.type === "text") for (const m of i.marks ?? []) found.add(m); };
   for (const b of blocks) {
     if (b.type === "paragraph" || b.type === "heading") inl(b.content);
-    else if (b.type === "blockquote") marksIn(b.blocks, found);
+    else if (b.type === "blockquote" || b.type === "text-block") marksIn(b.blocks, found);
     else if (b.type === "verse") b.lines.forEach(inl);
     else if (b.type === "list") b.items.forEach((it) => marksIn(it, found));
     else if (b.type === "table") b.rows.forEach((r) => r.forEach((c) => marksIn(c.blocks, found)));

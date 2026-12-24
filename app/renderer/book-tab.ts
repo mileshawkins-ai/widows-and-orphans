@@ -5,6 +5,8 @@
  */
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
+import { ICONS } from "./icons.js";
+import { popupMenu } from "./style-menu.js";
 import { $, S, changed, emit, esc, h, info, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
 
 const LANGUAGES: [string, string][] = [
@@ -54,12 +56,14 @@ function text(label: string, key: keyof BookMeta, opts: { placeholder?: string; 
   const meta = S.book!.meta as unknown as Record<string, string | undefined>;
   const el = (opts.multiline ? h("textarea", { rows: 3 }) : h("input", { placeholder: opts.placeholder ?? "" })) as HTMLInputElement;
   el.value = meta[key] ?? "";
+  el.dataset.key = key;
   el.addEventListener("input", () => {
     const v = el.value;
     if (key === "title" || key === "author") meta[key] = v || meta[key];
     else meta[key] = v.trim() ? v : undefined;
     if (key === "title") emit("outline");
     changed();
+    document.dispatchEvent(new Event("wao-meta")); // fields in the editor show the new value
   });
   return h("label", { class: "pf" }, h("span", {}, label, opts.hint ? info(opts.hint) : null), el);
 }
@@ -98,6 +102,15 @@ function render() {
   };
   drawLogo();
 
+  // ---------------- file
+  root.append(section(["File", "Projects (.wao) keep your edits, pictures and settings. Your Word file is never changed."],
+    h("div", { class: "file-line" }, h("span", { class: "muted" }, S.projectPath ? "Project" : "Not saved yet"), h("span", { class: "path", title: S.projectPath }, S.projectPath ? S.projectPath.split(/[\\/]/).pop()! : S.fileName)),
+    h("div", { class: "pf-row" },
+      h("button", { class: "small", onclick: () => emitMenu("save") }, "Save"),
+      h("button", { class: "small", onclick: () => emitMenu("save-as") }, "Save as\u2026"),
+      h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open project\u2026")),
+  ));
+
   root.append(section("Book details",
     text("Title", "title"),
     text("Subtitle", "subtitle", { placeholder: "Optional" }),
@@ -110,15 +123,6 @@ function render() {
     text("Description", "description", { multiline: true, hint: "Used in the ebook's catalogue details." }),
   ));
 
-  // ---------------- file
-  root.append(section(["File", "Projects (.wao) keep your edits, pictures and settings. Your Word file is never changed."],
-    h("div", { class: "file-line" }, h("span", { class: "muted" }, S.projectPath ? "Project" : "Not saved yet"), h("span", { class: "path", title: S.projectPath }, S.projectPath ? S.projectPath.split(/[\\/]/).pop()! : S.fileName)),
-    h("div", { class: "pf-row" },
-      h("button", { class: "small", onclick: () => emitMenu("save") }, "Save"),
-      h("button", { class: "small", onclick: () => emitMenu("save-as") }, "Save as\u2026"),
-      h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open project\u2026")),
-  ));
-
   // ---------------- print
   const trim = h("select", {}) as HTMLSelectElement;
   for (const group of ["Novels and memoir", "Non-fiction and textbooks", "Large, square and landscape"]) {
@@ -126,7 +130,21 @@ function render() {
     for (const t of S.options.trims.filter((x) => x.group === group)) og.append(h("option", { value: t.id, selected: t.id === st.trim }, `${t.label}${t.hardcover ? " \u00B7 hardcover too" : ""}`));
     trim.append(og);
   }
-  trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; changed(); };
+  trim.onchange = () => { st.trim = trim.value; if (st.margins) st.margins = undefined; changed(); drawMargins(); };
+  trim.hidden = true;
+  const trimBtn = h("button", { class: "trim-pick", type: "button", "aria-haspopup": "menu", title: "Choose a trim size" }, ...trimLabel(TRIM_SIZES[st.trim]));
+  trimBtn.addEventListener("click", () => {
+    const r = trimBtn.getBoundingClientRect();
+    const groups = ["Novels and memoir", "Non-fiction and textbooks", "Large, square and landscape"] as const;
+    popupMenu(() => groups.flatMap((g, gi) => [
+      ...(gi ? [{ label: "", sep: true }] : []),
+      ...S.options.trims.filter((x) => x.group === g).map((t) => ({
+        label: t.label, checked: t.id === st.trim,
+        lead: ICONS.paperback + (t.hardcover ? ICONS.hardcover : ICONS.blank),
+        run: () => { trim.value = t.id; trim.dispatchEvent(new Event("change")); },
+      })),
+    ]), { x: r.left, y: r.bottom + 2 });
+  });
 
   const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
   const fontSlider = markedSlider({
@@ -146,20 +164,27 @@ function render() {
   const m = st.margins ?? t.margins;
   const mAuto = h("input", { type: "checkbox", checked: !st.margins }) as HTMLInputElement;
   mAuto.onchange = () => { st.margins = mAuto.checked ? undefined : { ...t.margins }; render(); changed(); };
+  const level = h("input", { type: "checkbox", id: "balance-pages", checked: st.balance !== false }) as HTMLInputElement;
+  level.onchange = () => { st.balance = level.checked ? undefined : false; changed(); };
   const marginInput = (k: keyof typeof m, label: string) => {
     const el = h("input", { type: "number", min: 0.25, max: 2, step: 0.025, value: m[k], disabled: !st.margins, class: "narrow" }) as HTMLInputElement;
-    el.onchange = () => { const v = Number(el.value); if (st.margins && v > 0 && v < 3) { st.margins[k] = v; marginCheck(); changed(); } };
-    return h("label", { class: "pf mini" }, h("span", {}, label), el);
+    el.onchange = () => { const v = Number(el.value); if (st.margins && v > 0 && v < 3) { st.margins[k] = v; marginCheck(); drawMargins(); changed(); } };
+    const lbl = h("label", { class: "pf mini" }, h("span", {}, label), el);
+    for (const ev of ["mouseenter", "focusin"]) lbl.addEventListener(ev, () => markMargin(k));
+    for (const ev of ["mouseleave", "focusout"]) lbl.addEventListener(ev, () => markMargin(null));
+    return lbl;
   };
 
   root.append(section("Print settings",
-    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. Sizes marked \u201Chardcover too\u201D also work for KDP hardcovers.")), trim),
+    h("label", { class: "pf" }, h("span", {}, "Trim size (Amazon KDP)", info("Every paperback size KDP offers. Pb: paperback. Hc: hardcover is offered in this size too.")), trimBtn, trim),
     h("div", { class: "pf" }, h("span", {}, "Type size", info("Most novels use 10.5\u201312 pt; large print starts at 14 pt.")), fontSlider),
     h("div", { class: "pf" }, h("span", {}, "Line spacing", info("Multiple of the type size. Books usually sit between 1.3 and 1.45.")), lhSlider),
     h("div", { class: "pf" }, h("span", {}, "Margins (inches)"),
       h("label", { class: "check" }, mAuto, " Recommended for this trim size"),
+      h("div", { class: "margin-diagram", id: "margin-diagram", title: "The margins on a two-page spread. Point at a margin box to see which edge it sets." }),
       h("div", { class: "pf-row four" }, marginInput("top", "Top"), marginInput("bottom", "Bottom"), marginInput("inside", "Inside"), marginInput("outside", "Outside")),
       h("small", { id: "margin-check" })),
+    h("label", { class: "check" }, level, " Balance facing pages", info("The two pages of a spread end on the same line. Where they would not, space round headings and scene breaks opens a little, or both pages end a line or two early. Pages with footnotes are left as they are.")),
   ));
 
   // ---------------- book-wide preferences
@@ -175,6 +200,34 @@ function render() {
     h("label", { class: "check" }, auto, " Number chapters and parts automatically, in order"),
   ));
   marginCheck();
+  drawMargins();
+}
+
+/** A two-page spread with its text blocks, drawn to scale; each margin can be lit up. */
+function drawMargins() {
+  const el = document.getElementById("margin-diagram");
+  if (!el || !S.book) return;
+  const st = settings();
+  const t = TRIM_SIZES[st.trim];
+  const m = st.margins ?? t.margins;
+  const H = 74, k = H / t.heightIn, W = t.widthIn * k, pad = 6;
+  const page = (x: number, left: boolean) => {
+    const ins = m.inside * k, out = m.outside * k, top = m.top * k, bot = m.bottom * k;
+    const tx = left ? x + out : x + ins, tw = W - ins - out;
+    const lines = Array.from({ length: 7 }, (_, i) => `<path d="M${tx + 2} ${pad + top + 3 + i * ((H - top - bot - 6) / 6)}h${tw - 4}" class="md-line"/>`).join("");
+    return `<rect x="${x}" y="${pad}" width="${W}" height="${H}" class="md-page"/>
+      <rect x="${x}" y="${pad}" width="${W}" height="${top}" class="md-m" data-m="top"/>
+      <rect x="${x}" y="${pad + H - bot}" width="${W}" height="${bot}" class="md-m" data-m="bottom"/>
+      <rect x="${left ? x + W - ins : x}" y="${pad}" width="${ins}" height="${H}" class="md-m" data-m="inside"/>
+      <rect x="${left ? x : x + W - out}" y="${pad}" width="${out}" height="${H}" class="md-m" data-m="outside"/>
+      <rect x="${tx}" y="${pad + top}" width="${tw}" height="${H - top - bot}" class="md-text"/>${lines}`;
+  };
+  const x0 = 4;
+  el.innerHTML = `<svg viewBox="0 0 ${2 * W + 8} ${H + 2 * pad}" width="${2 * W + 8}" height="${H + 2 * pad}" aria-hidden="true">${page(x0, true)}${page(x0 + W, false)}<path d="M${x0 + W} ${pad - 2}v${H + 4}" class="md-fold"/></svg>`;
+}
+
+function markMargin(k: string | null) {
+  document.querySelectorAll<SVGElement>("#margin-diagram .md-m").forEach((r) => r.classList.toggle("on", r.dataset.m === k));
 }
 
 // ------------------------------------------------------------------ marked slider
@@ -248,8 +301,10 @@ function marginCheck() {
   const problems: string[] = [];
   if (m.inside < min) problems.push(`inside margin should be at least ${min} in for ${S.pages} pages`);
   for (const k of ["top", "bottom", "outside"] as const) if (m[k] < KDP_MIN_OUTSIDE) problems.push(`${k} margin should be at least ${KDP_MIN_OUTSIDE} in`);
-  el.className = problems.length ? "warn" : "ok";
-  el.textContent = problems.length ? `KDP: ${problems.join("; ")}.` : `Meets KDP's minimum margins for ${S.pages} pages (inside at least ${min} in).`;
+  el.className = `kdp-check ${problems.length ? "warn" : "ok"}`;
+  el.replaceChildren(
+    h("span", { class: "kdp-ico", html: problems.length ? ICONS.warning : ICONS.tick }),
+    h("span", {}, problems.length ? `KDP: ${problems.join("; ")}.` : `Meets KDP's minimum margins for ${S.pages} pages (inside at least ${min} in).`));
 }
 
 let menuHandler: (cmd: string) => void = () => {};
@@ -261,3 +316,13 @@ function emitMenu(cmd: string) {
 }
 
 export { render as renderBookTab };
+
+/** The trim button's content: size, then a paperback (and hardcover) icon. */
+function trimLabel(t: { widthIn: number; heightIn: number; hardcover: boolean } | undefined): Node[] {
+  if (!t) return [document.createTextNode("Choose\u2026")];
+  return [
+    h("span", { class: "tp-size" }, `${t.widthIn} \u00D7 ${t.heightIn} in`),
+    h("span", { class: "tp-icons", title: t.hardcover ? "Paperback and hardcover" : "Paperback only", html: t.hardcover ? ICONS.paperback + ICONS.hardcover : ICONS.paperback }),
+    h("span", { class: "tp-caret", "aria-hidden": "true" }, "\u25BE"),
+  ];
+}
