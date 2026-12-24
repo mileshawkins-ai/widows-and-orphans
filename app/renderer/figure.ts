@@ -9,6 +9,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { hangRoom, TRIM_SIZES } from "../../src/export/trims.js";
 import { alignIcon, popupMenu, type Item } from "./style-menu.js";
 import { makeBlockDraggable } from "./tool-drag.js";
+import type { ImagePage } from "../../src/model/types.js";
 import { S, h, onSynced } from "./state.js";
 import { ICONS } from "./icons.js";
 
@@ -23,6 +24,25 @@ const wrapIcon = (side: "left" | "right", out: boolean) => {
   return ico(side === "left" ? d : `<g transform="matrix(-1 0 0 1 16 0)">${d}</g>`);
 };
 const ICON_REPLACE = ico(`<rect x="1.5" y="5" width="9" height="8" rx="1"/><path d="M3 11.5l2-2.5 1.5 1.5 1-1 1.5 2"/><path d="M8 2.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4M12.3 6.5L14 8.2l1.5-1.7" stroke="#4c9bff"/>`);
+/** Where a full-page image goes: a spread with the text as lines and the image shaded. */
+const pageIcon = (where: ImagePage) => {
+  const page = (x: number) => `<rect x="${x}" y="2.5" width="6.5" height="11" rx="0.6"/>`, image = (x: number) => `<rect x="${x}" y="2.5" width="6.5" height="11" rx="0.6" fill="#4c9bff" fill-opacity="0.35" stroke="#4c9bff"/>`;
+  const lines = (x: number, n: number) => Array.from({ length: n }, (_, i) => `<path d="M${x + 1.5} ${4.7 + i * 2.2}h3.5" stroke-width="0.9"/>`).join("");
+  return ico({
+    next: page(1) + lines(1, 4) + image(8.5),
+    left: image(1) + page(8.5),
+    right: page(1) + image(8.5),
+    end: page(1) + lines(1, 2) + image(8.5) + `<path d="M2.5 9.8h3.5" stroke-width="1.8"/>`,
+    here: page(1) + lines(1, 1) + image(8.5),
+  }[where]);
+};
+const PLACES: [ImagePage, string, string][] = [
+  ["next", "Next page", "The text runs on to fill the page, the image takes the page after it, left or right, and the text goes on behind it."],
+  ["left", "Next left-hand page", "The image waits for a left-hand page. Text fills the pages up to it, so none is left blank."],
+  ["right", "Next right-hand page", "The image waits for a right-hand page. Text fills the pages up to it, so none is left blank."],
+  ["end", "End of the chapter", "The image moves away from this place in the text: it prints after the chapter\u2019s last page of text."],
+  ["here", "Exactly here, leaving a gap", "The text stops at the image, so the rest of the page before it stays empty."],
+];
 const ICON_BLEED = ico(`<rect x="3" y="1" width="10" height="14" fill="currentColor" fill-opacity="0.2"/><path d="M4.5 10.5l2.5-3 2 2 1-1 1.8 2"/>`);
 const ICON_CAPTION = ico(`<rect x="3" y="2" width="10" height="7.5"/><path d="M4 12h8M6 14.2h4" stroke="#4c9bff"/>`);
 const ICON_CREDIT = ico(`<rect x="3" y="2" width="10" height="7.5"/><path d="M8 12.6h5" stroke="#4c9bff"/>`);
@@ -60,6 +80,9 @@ function lowRes(img: HTMLImageElement | null, size: number | null | "page"): str
 
 /** Pictures on screen look at their resolution again when the page size or margins change. */
 const checks = new Set<() => void>();
+/** The same for the page numbers on full-page images, after each new layout. */
+const labels = new Set<() => void>();
+export const showImagePages = () => labels.forEach((f) => f());
 let listening = false;
 
 /** How far a picture hangs outside the margin, as a share of the text width: half of it, or what the outside margin has room for. */
@@ -80,7 +103,7 @@ export const Figure = Node.create({
   atom: true,
   addAttributes: () => ({
     assetId: { default: "" }, alt: { default: "" }, caption: { default: null }, credit: { default: null },
-    width: { default: null }, align: { default: null }, wrap: { default: null }, page: { default: false }, noCaption: { default: false },
+    width: { default: null }, align: { default: null }, wrap: { default: null }, page: { default: null }, noCaption: { default: false },
   }),
   parseHTML: () => [{ tag: "figure[data-asset]", getAttrs: (el) => { try { return JSON.parse((el as HTMLElement).dataset.fig ?? "{}"); } catch { return {}; } } }],
   // The whole picture travels with a cut or copy.
@@ -93,6 +116,19 @@ export const Figure = Node.create({
       const img = url ? h("img", { src: url, alt: node.attrs.alt, draggable: "false" }) as HTMLImageElement : null;
       const tag = h("span", { class: "fig-size", hidden: true });
       const box = h("span", { class: "fig-box" }, img ?? h("div", { class: "fig-missing" }, "Picture missing"), tag);
+      const label = h("span", { class: "fig-where", hidden: true });
+      box.append(label);
+      // Which page a full-page image prints on, from the latest layout.
+      const where = () => {
+        const a = node.attrs;
+        label.hidden = !a.page;
+        if (!a.page) return;
+        const p = pos(), block = p === undefined ? -1 : editor.state.doc.resolve(p).index(0);
+        const at = S.imagePages.find((i) => i.id === S.current && i.block === block);
+        label.textContent = `Full page image${at ? ` \u00B7 prints on page ${at.page}` : ""}`;
+        label.title = PLACES.find(([v]) => v === a.page)?.[2] ?? "";
+      };
+      labels.add(where);
       const sign = h("span", { class: "fig-warn", role: "img", hidden: true, html: ICONS.warning });
       box.append(sign);
       const check = (width: number | null) => {
@@ -171,6 +207,7 @@ export const Figure = Node.create({
         dom.dataset.align = a.align ?? "center";
         caption.hidden = !!a.noCaption;
         credit.hidden = a.credit === null;
+        where();
         if (document.activeElement !== caption) caption.value = plain(a.caption);
         if (document.activeElement !== credit) credit.value = a.credit ?? "";
       };
@@ -181,7 +218,7 @@ export const Figure = Node.create({
         update: (n: PMNode) => { if (n.type.name !== "figure" || n.attrs.assetId !== node.attrs.assetId) return false; apply(n); return true; },
         stopEvent: (e: Event) => !!(e.target as HTMLElement).closest?.("input, .fig-grip"),
         ignoreMutation: () => true,
-        destroy: () => { checks.delete(recheck); },
+        destroy: () => { checks.delete(recheck); labels.delete(where); },
       };
     };
   },
@@ -205,18 +242,23 @@ export function figureMenu(editor: Editor, pos: number, at: { x: number; y: numb
     if (n?.type.name !== "figure") return [];
     const a = n.attrs, img = dom?.querySelector("img") ?? null;
     const top = editor.state.doc.resolve(pos).depth === 0;
-    const place = (align: "left" | "right", wrap: "in" | "out") => () => set({ align, wrap, page: false, width: a.width && a.width <= MAX_WRAP ? a.width : START_WRAP });
+    const place = (align: "left" | "right", wrap: "in" | "out") => () => set({ align, wrap, page: null, width: a.width && a.width <= MAX_WRAP ? a.width : START_WRAP });
     const beside = !!a.wrap && !a.page;
     return [
       ...(replace ? [{ label: "Replace image\u2026", lead: ICON_REPLACE, tip: "Choose another file; size, position, caption and attribution stay", run: () => replace(pos) }, { label: "", sep: true }] : []),
-      { label: "Size", lead: sizeIcon(8), warn: lowRes(img, a.page ? "page" : a.width ?? (a.wrap ? START_WRAP : null)), note: a.page ? "Full page" : a.width ? `${a.width}%` : "Original", sub: () => [
+      { label: "Size", lead: sizeIcon(8), warn: a.page ? undefined : lowRes(img, a.width ?? (a.wrap ? START_WRAP : null)), note: a.page ? "" : a.width ? `${a.width}%` : "Original", sub: () => [
         ...SIZES.map(([v, label, w]) => ({ label, note: `${v}%`, warn: lowRes(img, v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true,
           tip: beside && v > MAX_WRAP ? "Too wide for text beside it: turns text wrap off" : undefined,
-          run: () => set({ width: v, page: false, ...(v > MAX_WRAP ? { wrap: null } : {}) }) })),
+          run: () => set({ width: v, page: null, ...(v > MAX_WRAP ? { wrap: null } : {}) }) })),
         { label: "", sep: true },
-        { label: "Original", lead: ICON_PICTURE, warn: lowRes(img, null), checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: false, wrap: null }) },
-        ...(top ? [{ label: "Full page, to the edges", warn: lowRes(img, "page"), tip: "In print it fills a page of its own and bleeds off the edges", lead: ICON_BLEED, checked: !!a.page, keepOpen: true, run: () => set({ page: !a.page }) }] : []),
+        { label: "Original", lead: ICON_PICTURE, warn: lowRes(img, null), checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: null, wrap: null }) },
       ] },
+      ...(top ? [{ label: a.page ? "Full page image" : "Convert to full page image", lead: ICON_BLEED, warn: lowRes(img, "page"), ...(a.page ? { checked: true } : {}),
+        tip: a.page ? undefined : "In print the image fills a page of its own, out to the edges: the next page, unless you choose another. In ebooks it stays here.",
+        run: a.page ? undefined : () => set({ page: "next" }), sub: () => [
+          ...PLACES.map(([v, label, tip]) => ({ label, tip, lead: pageIcon(v), checked: a.page === v, keepOpen: true, run: () => set({ page: v }) })),
+          ...(a.page ? [{ label: "", sep: true }, { label: "Convert to ordinary image", lead: ICON_PICTURE, run: () => set({ page: null }) }] : []),
+        ] }] : []),
       { label: "", sep: true },
       ...([["left", "Align left"], ["center", "Centre"], ["right", "Align right"]] as const).map(([v, label]) => ({
         label, lead: alignIcon(v), checked: (a.align ?? "center") === v && !beside, disabled: !!a.page, keepOpen: true, run: () => set({ align: v === "center" ? null : v, wrap: null }) })),

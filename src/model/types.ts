@@ -370,6 +370,13 @@ export interface TableCell {
   rowSpan?: number;
 }
 
+/**
+ * Where a full-page image prints: the next page, the next left or right page, or the page after the
+ * section's last text, with the text running on to fill the pages before it; or "here", exactly
+ * where it stands in the text, which ends the page before it early.
+ */
+export type ImagePage = "next" | "left" | "right" | "end" | "here";
+
 export interface Figure {
   type: "figure";
   assetId: string;
@@ -388,8 +395,8 @@ export interface Figure {
    * hangs half outside it ("out"; in print only as far as is safe, in ebooks not at all).
    */
   wrap?: "in" | "out";
-  /** In print, a page of its own, out to the trimmed edges (adds bleed to the PDF). */
-  page?: boolean;
+  /** In print, a page of its own, out to the trimmed edges (adds bleed to the PDF). In ebooks it stays where it is. */
+  page?: ImagePage;
 }
 
 export interface PageBreak {

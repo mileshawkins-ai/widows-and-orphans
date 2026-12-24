@@ -170,6 +170,8 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
     }
     const html = renderBlock(b, ctx);
     push(b.type === "heading" && sid ? html.replace(/^<(\w+)/, `<$1 id="${esc(headingAnchor(sid, i))}"`) : html, i);
+    // Text runs straight on past an image that takes a later page.
+    if (b.type === "figure" && b.page && b.page !== "here" && ctx.target === "print") return;
     if (b.type === "scene-break" || b.type === "heading" || b.type === "blockquote" || b.type === "verse" || b.type === "figure" || b.type === "table" || b.type === "list") first = true;
     if (b.type === "paragraph" || b.type === "blockquote") opening = false;
   });
@@ -277,7 +279,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       const src = `images/${asset.fileName}`;
       const page = b.page && ctx.target === "print";
       const wrap = !b.page && b.align ? b.wrap : undefined;
-      const cls = ["lb-figure", page ? "lb-fig-page" : b.align ? `lb-fig-${b.align}` : "", wrap ? "lb-fig-wrap" : ""].filter(Boolean).join(" ");
+      const cls = ["lb-figure", page ? `lb-fig-page ${b.page === "here" ? "lb-fig-stop" : "lb-fig-float"}` : b.align ? `lb-fig-${b.align}` : "", wrap ? "lb-fig-wrap" : ""].filter(Boolean).join(" ");
       const lines = page ? "" : (b.caption && !b.noCaption ? renderInlines(b.caption, ctx) : "") + (b.credit ? `<span class="lb-credit">${esc(b.credit)}</span>` : "");
       const width = b.page ? 100 : b.width;
       if (wrap) {
@@ -287,7 +289,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
         const hang = wrap === "out" && ctx.target === "print" ? ` margin-${b.align}: calc(-1 * min(${w / 2}%, var(--lb-hang-${b.align}, 0in)));` : "";
         return `<figure class="${cls}" style="width: ${w}%;${hang}"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
       }
-      return `<figure class="${cls}"><img src="${esc(src)}" alt="${esc(b.alt)}"${width && !page ? ` style="width: ${width}%; max-width: 100%;"` : ""}/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
+      return `<figure class="${cls}"${page && b.page !== "here" ? ` data-float="${b.page}"` : ""}><img src="${esc(src)}" alt="${esc(b.alt)}"${width && !page ? ` style="width: ${width}%; max-width: 100%;"` : ""}/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
     }
     case "page-break":
       return `<div class="lb-page-break"></div>`;

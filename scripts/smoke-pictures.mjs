@@ -114,9 +114,26 @@ try {
   // A page of its own, to the edges.
   const before = p.pages;
   await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(3)'); await sleep(350); await shot("4-size-menu");
-  await item("Size", "Full page"); await esc(); await settle(); p = await printed();
+  await item("Convert to full page image"); await settle(); p = await printed();
   check(p.full && p.alone, `Full page fills a page of its own, edge to edge (${JSON.stringify(p)}, ${before} pages before)`);
   await page.click(`${fig} img`); await sleep(300); await shot("5-full-page");
+  // Where it prints, and what the editor says about it.
+  const label = () => page.$eval(`${fig} .fig-where`, (e) => (e.hidden ? "" : e.textContent));
+  const spot = async () => { for (const f of page.frames()) { const r = await f.evaluate(() => {
+    if (innerWidth < 100 || !frameElement || getComputedStyle(frameElement).visibility === "hidden") return null;
+    const all = [...document.querySelectorAll(".pagedjs_pages > .pagedjs_page")], i = all.findIndex((x) => x.querySelector(".lb-fig-page")); if (i < 0) return null;
+    const lines = (x) => (x ? x.querySelectorAll(".pagedjs_page_content p").length : 0);
+    return { page: i + 1, side: all[i].classList.contains("pagedjs_left_page") ? "left" : "right", before: lines(all[i - 1]), after: lines(all[i + 1]) };
+  }).catch(() => null); if (r) return r; } return null; };
+  let sp = await spot();
+  check((await label()) === `Full page image \u00B7 prints on page ${sp.page}` && sp.before > 4, `the text runs on to fill the page before it, and the editor names its page (${await label()})`);
+  const filled = sp.before;
+  for (const [name, ok] of [["Next left", (x) => x.side === "left"], ["Next right", (x) => x.side === "right"], ["End of the chapter", (x) => x.after === 0], ["Exactly here", (x) => x.before < filled]]) {
+    await menu(); await item("Full page image", name); if (name === "End of the chapter") { await shot("5b-place-menu"); } await esc(); await settle(); sp = await spot();
+    check(sp && ok(sp) && (await label()).endsWith(`page ${sp.page}`), `${name}: ${JSON.stringify(sp)}`);
+    if (name === "Exactly here") await shot("5c-with-a-gap");
+  }
+  await menu(); await item("Full page image", "Next page"); await esc(); await settle();
   await page.click("#export-all");
   const pdf = path.join(outDir, "The Salt Road.pdf"), epub = path.join(outDir, "The Salt Road.epub");
   for (let i = 0; i < 120 && !(fs.existsSync(epub) && fs.existsSync(pdf)); i++) await sleep(500);
@@ -128,9 +145,11 @@ try {
   // Sizes run from the full width down.
   await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(3)'); await sleep(350);
   const sizes = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((e) => e.textContent.trim().split(",")[0]).join(" "));
-  check(sizes === "Full width Large Medium Small Original Full page", `the sizes run downwards (${sizes})`);
+  check(sizes === "Full width Large Medium Small Original", `the sizes run downwards (${sizes})`);
   // Text beside it: at the margin, then half outside.
-  await item("Text wrap", "Left, at"); await esc(); await settle(); p = await printed();
+  await esc(); await menu(); await item("Full page image", "Convert to ordinary"); await sleep(300);
+  check(!(await label()) && (await page.$$(fig)).length === 1, "Convert to ordinary image brings it back into the text");
+  await menu(); await item("Text wrap", "Left, at"); await esc(); await settle(); p = await printed();
   check(p.beside && !p.over && p.left === 0 && p.share === 33, `Left, at the margin: text runs beside it (${JSON.stringify(p)})`);
   await shot("6-wrap-left");
   await menu(); await item("Text wrap", "Right, at"); await esc(); await settle(); p = await printed();
@@ -141,7 +160,7 @@ try {
     check(p.beside && !p.over && p[side] < -5 && -p[side] <= p.wide / 2 + 1 && p[edge] >= (outer ? 0.245 : 0.37), `${name} outside: hangs ${-p[side]} of ${p.wide} px, ${p[edge]} in from the ${outer ? "trimmed edge" : "binding"}`);
     await shot(side === "right" ? "7-hang-right" : "8-hang-left");
   }
-  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(8)'); await sleep(350); await shot("9-wrap-menu"); await esc();
+  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(9)'); await sleep(350); await shot("9-wrap-menu"); await esc();
   // Another file in its place: everything else stays.
   const was0 = p;
   fs.copyFileSync("build/icon.png", chosen);
@@ -176,7 +195,7 @@ try {
   await menu(); await item("Size", "Medium"); await esc(); await sleep(300);
   check(/^Low resolution: 146 dpi/.test(await sign()), "at a size too large for it, a warning sign stands on the picture");
   await shot("12-warning-sign");
-  check(notes === "Full width! Large! Medium! Small Original! Full page!" && /low for print!$/.test(warn), `a file too small for print is flagged (${notes}; ${warn})`);
+  check(notes === "Full width! Large! Medium! Small Original!" && /low for print!$/.test(warn), `a file too small for print is flagged (${notes}; ${warn})`);
 
   // It can be moved as a spacer can, and deleted.
   const at = () => page.$$eval("#editor .manuscript > *", (l) => l.findIndex((e) => e.matches("figure")));

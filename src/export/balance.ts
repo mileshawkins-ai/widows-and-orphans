@@ -4,7 +4,7 @@
  *   1. open the space round headings, scene breaks and pictures on the shorter page;
  *   2. end the longer page a line or two early (the lines move on to the next page).
  * Pages with footnotes are left alone (the notes already fill the foot of the page), as are
- * pages with a picture that text runs beside,
+ * pages with a picture that text runs beside, pages round a full-page image,
  * pages where a chapter ends, and spreads nothing can level.
  *
  * Runs in the print document as a Paged.js handler, after the library's script.
@@ -51,7 +51,7 @@ export const BALANCE_SCRIPT = `<script>
       this.next = null;
       if (page.blank || !token || !token.node) return;
       if (next && same(next.token, token)) { this.use(page, next); return; }
-      if (!page.element.classList.contains("pagedjs_left_page")) return;
+      if (!page.element.classList.contains("pagedjs_left_page") || (window.__waoFloats && window.__waoFloats())) return;
       const plan = await this.plan(page, content, token, chunker).catch((e) => { console.warn("balance", e); return null; });
       if (!plan) return;
       this.use(page, plan.left);
@@ -78,7 +78,7 @@ export const BALANCE_SCRIPT = `<script>
         area.appendChild(w);
         try {
           const res = await new Layout(area, undefined, { ...page.settings, maxChars: chunker.maxChars }).renderTo(w, content, from);
-          if (res.error || w.querySelector("[data-note], .lb-fig-wrap")) return null;
+          if (res.error || w.querySelector("[data-note], .lb-fig-wrap, [data-wao-float]")) return null;
           const p = w.querySelector("p");
           if (!line && p) line = parseFloat(getComputedStyle(p).lineHeight) || 0;
           return { token: res.breakToken, foot: footOf(area, w, line), gaps: gapsIn(w).length, height };

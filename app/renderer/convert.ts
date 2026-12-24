@@ -96,7 +96,7 @@ export function blockToPm(b: Block): JSONContent {
         })),
       })),
     };
-    case "figure": return { type: "figure", attrs: { assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null, credit: b.credit ?? null, width: b.width ?? null, align: b.align ?? null, wrap: b.wrap ?? null, page: !!b.page, noCaption: !!b.noCaption } };
+    case "figure": return { type: "figure", attrs: { assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null, credit: b.credit ?? null, width: b.width ?? null, align: b.align ?? null, wrap: b.wrap ?? null, page: (b.page as unknown) === true ? "next" : b.page ?? null, noCaption: !!b.noCaption } };
     case "text-block": {
       const inner = b.blocks.filter((x) => x.type === "paragraph" || x.type === "heading").map(blockToPm);
       return {
@@ -196,7 +196,7 @@ export function pmToBlock(n: JSONContent): Block | null {
       ...(n.attrs!.width ? { width: Number(n.attrs!.width) } : {}),
       ...(n.attrs!.align ? { align: n.attrs!.align } : {}),
       ...(n.attrs!.wrap ? { wrap: n.attrs!.wrap } : {}),
-      ...(n.attrs!.page ? { page: true } : {}),
+      ...(n.attrs!.page ? { page: n.attrs!.page } : {}),
       ...(n.attrs!.noCaption ? { noCaption: true } : {}),
     };
     case "textBlock": {

@@ -24,6 +24,8 @@ export const S = {
   /** From the last print layout: each section's first page, its side and how many pages it fills. */
   /** From the last print layout: where each page begins in the manuscript. */
   layoutFlags: [] as { id: string; block: number; offset: number; length: number; kind: "widow" | "orphan" | "short"; page: number; folio?: string; text: string }[],
+  /** The page that each full-page image in the text prints on. */
+  imagePages: [] as { id: string; block: number; page: number; side: "left" | "right" }[],
   pageBreaks: [] as { page: number; side: "left" | "right"; id: string; block: number; offset: number }[],
   sectionPages: {} as Record<string, { page: number; side: "left" | "right"; pages: number; blankBefore?: boolean; last?: boolean }>,
   /** Pages in the print layout last shown. */

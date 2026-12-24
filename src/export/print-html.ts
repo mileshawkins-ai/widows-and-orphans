@@ -4,6 +4,7 @@
  * (Electron's own Chromium), so print output is identical in both.
  */
 import { BALANCE_SCRIPT, HYPHEN_SCRIPT } from "./balance.js";
+import { FLOAT_SCRIPT } from "./float-pages.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -97,6 +98,7 @@ window.PagedConfig = { auto: true, after: ${AFTER_LAYOUT} };
 ${opts.preview ? previewScript(Math.round(trim.widthIn * 96), Math.round(trim.heightIn * 96)) : ""}
 <script src="${base}paged.polyfill.js"></script>
 ${HYPHEN_SCRIPT}
+${FLOAT_SCRIPT}
 ${book.settings?.balance === false ? "" : BALANCE_SCRIPT}
 </head>
 <body>
@@ -194,7 +196,7 @@ ${pageCss(book, theme, trim)}
 ${settingsCss(book)}
 /* Laid out alone, a section starts at once: the book's start rules are applied when the pages are put together. */
 .wao-pad { break-after: page; height: 1px; }`;
-  const cssKey = sha(HYPHEN_SCRIPT + (book.settings?.balance === false ? "" : BALANCE_SCRIPT) + css + book.meta.language + book.meta.title);
+  const cssKey = sha(HYPHEN_SCRIPT + FLOAT_SCRIPT + (book.settings?.balance === false ? "" : BALANCE_SCRIPT) + css + book.meta.language + book.meta.title);
   const head = (title: string) => `<!DOCTYPE html>
 <html lang="${esc(book.meta.language)}">
 <head>
@@ -227,6 +229,7 @@ addEventListener("error", (e) => parent.postMessage({ type: "wao-part-error", ke
 </script>
 <script src="${base}paged.polyfill.js"></script>
 ${HYPHEN_SCRIPT}
+${FLOAT_SCRIPT}
 ${book.settings?.balance === false ? "" : BALANCE_SCRIPT}
 </head>
 <body>
@@ -359,7 +362,8 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     st.pages.forEach((p, i) => {
       const area = p.querySelector(".pagedjs_page_content") || p;
       const el = area.querySelector("[data-wb]");
-      if (!el) return;
+      // An image that the text runs past is not where a page of text begins.
+      if (!el || el.classList.contains("lb-fig-float")) return;
       const [id, b] = el.dataset.wb.split(":");
       let offset = -1;
       if (el.hasAttribute("data-split-from")) {
@@ -368,7 +372,9 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       }
       breaks.push({ page: i + 1, side: isRight(i) ? "right" : "left", id, block: Number(b), offset });
     });
-    post({ type: "wao-breaks", breaks });
+    const images = [];
+    st.pages.forEach((p, i) => p.querySelectorAll(".lb-fig-page[data-wb]").forEach((f) => { const [id, b] = f.dataset.wb.split(":"); images.push({ id, block: Number(b), page: i + 1, side: isRight(i) ? "right" : "left" }); }));
+    post({ type: "wao-breaks", breaks, images });
   }
   /**
    * Widows, orphans and short last lines, like a spell check for the page layout.
@@ -860,7 +866,8 @@ figure.lb-figure img { max-height: ${(textAreaH * 0.9).toFixed(3)}in; object-fit
 .pagedjs_right_page { --lb-hang-left: ${hang.inside.toFixed(3)}in; --lb-hang-right: ${hang.outside.toFixed(3)}in; }
 figure.lb-figure.lb-fig-left img { object-position: left; }
 figure.lb-figure.lb-fig-right img { object-position: right; }
-figure.lb-figure.lb-fig-page { page: edge; margin: 0; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; break-before: page; break-after: page; }
+figure.lb-figure.lb-fig-page { page: edge; margin: 0; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; }
+figure.lb-figure.lb-fig-stop { break-before: page; break-after: page; }
 figure.lb-figure.lb-fig-page img { display: block; width: ${pageW}in; height: ${pageH}in; max-width: none; max-height: none; object-fit: cover; border: 0; padding: 0; }
 .lb-spread-half { width: ${pageW}in; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; position: relative; }
 .lb-spread-half img { position: absolute; top: 0; width: ${2 * pageW}in; height: ${pageH}in; object-fit: cover; }

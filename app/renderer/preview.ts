@@ -3,6 +3,7 @@
  * two-page spreads, or as an ebook. A new layout is built after each pause in
  * typing, in a hidden frame, and swapped in when ready so the page never flickers.
  */
+import { showImagePages } from "./figure.js";
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { roman } from "../../src/themes/templates.js";
 import type { Block, Inline } from "../../src/model/types.js";
@@ -398,7 +399,7 @@ function onMessage(e: MessageEvent) {
   }
   if (d.type === "wao-breaks" || d.type === "wao-sections") {
     if (frames[fromNext].dataset.token !== String(token)) return;
-    if (d.type === "wao-breaks") S.pageBreaks = d.breaks;
+    if (d.type === "wao-breaks") { S.pageBreaks = d.breaks; S.imagePages = d.images ?? []; showImagePages(); }
     else {
       // Rebuild the navigator only when a section's pages moved, so hover and menus stay put.
       const moved = JSON.stringify(d.sections) !== JSON.stringify(S.sectionPages);
