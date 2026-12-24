@@ -268,7 +268,7 @@ export interface Paragraph extends BlockFormat {
   type: "paragraph";
   content: Inline[];
   /** Semantic role; styles decide the look. ("centered"/"right" are older files' alignment.) */
-  role?: "body" | "first" | "centered" | "right" | "signature" | "attribution";
+  role?: "body" | "first" | "centered" | "right" | "signature" | "attribution" | "callout-title";
 }
 
 export interface Heading extends BlockFormat {
@@ -307,7 +307,7 @@ export interface TextStyle {
   firstLine?: number;
 }
 
-export type TextBlockLook = "note" | "letter" | "chat";
+export type TextBlockLook = "note" | "chat";
 
 /**
  * A text block (Ctrl+T in the editor): one or more paragraphs held together as an object
@@ -330,7 +330,7 @@ export interface TextBlock extends BlockFormat {
   callout?: boolean;
   /**
    * What the block stands for in the story, when it is set apart as a thing of its own: a
-   * handwritten note, a letter, or a conversation by text message. In a conversation each
+   * written note (or letter), or a conversation by text message. In a conversation each
    * paragraph is a message; `align: "right"` marks the ones sent, and the role "attribution"
    * a line with a name or a time.
    */

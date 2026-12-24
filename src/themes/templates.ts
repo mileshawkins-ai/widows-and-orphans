@@ -95,7 +95,7 @@ export interface TemplateSpec {
     /** Largest width, as a percentage of the text block. */
     width: 100 | 75 | 50;
   };
-  /** Lists, tables, call-outs, notes, letters and conversations; missing = the defaults. */
+  /** Lists, tables, callouts, notes, letters and conversations; missing = the defaults. */
   blocks?: Partial<BlockStyles>;
   /** Part openings, chapter subtitles, paragraphs after a break, front and back matter; missing = the base style's. */
   sections?: SectionStyles;

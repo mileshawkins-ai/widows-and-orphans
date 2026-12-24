@@ -6,7 +6,7 @@
 import type { Block, Book, Inline, Section } from "../model/types.js";
 import { filesFor, specialChars } from "./book-fonts.js";
 import type { Target } from "../render/html.js";
-import { blockStyleCss, ownLook, usesHand } from "./block-styles.js";
+import { blockStyleCss, NOTE_FONTS, noteFonts, ownLook } from "./block-styles.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
 
 export const SANS_STACK = `"Source Sans 3", "Segoe UI", Arial, sans-serif`;
@@ -44,7 +44,11 @@ export function withBookFonts(theme: Theme, book: Book): Theme {
   const extra: FontFile[] = [];
   if (found.has("sans")) extra.push(fontsource("source-sans-3", "Source Sans 3", 400, "normal"), fontsource("source-sans-3", "Source Sans 3", 400, "italic"), fontsource("source-sans-3", "Source Sans 3", 600, "normal"));
   if (found.has("mono")) extra.push(fontsource("ibm-plex-mono", "IBM Plex Mono", 400, "normal"), fontsource("ibm-plex-mono", "IBM Plex Mono", 400, "italic"), fontsource("ibm-plex-mono", "IBM Plex Mono", 600, "normal"));
-  if (usesHand(theme.blocks, found) || [...owns.keys()].some((k) => k === "note-hand" || k === "letter-hand")) extra.push(fontsource("caveat", "Caveat", 400, "normal"), fontsource("caveat", "Caveat", 700, "normal"));
+  for (const k of noteFonts(theme.blocks, found, [...owns.values()].map((o) => o.own))) {
+    const { pkg, family } = NOTE_FONTS[k];
+    extra.push(fontsource(pkg, family, 400, "normal"));
+    if (k !== "neat") extra.push(fontsource(pkg, family, 700, "normal")); // Patrick Hand has one weight
+  }
   const have = (f: FontFile) => theme.fonts.some((x) => x.family === f.family && x.weight === f.weight && x.style === f.style);
   const add = extra.filter((f) => !have(f));
   const fonts = [...theme.fonts, ...add];

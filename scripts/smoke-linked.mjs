@@ -1,4 +1,4 @@
-// Smoke test for linked styles: a call-out, a list, a table and a chapter heading unlinked from the
+// Smoke test for linked styles: a callout, a list, a table and a chapter heading unlinked from the
 // book's style, given a look of their own, and that look given to the whole book. Own port.
 // Give it a new, empty folder.
 // Usage: xvfb-run -a node scripts/smoke-linked.mjs <docx> <outDir>
@@ -49,22 +49,22 @@ try {
   const close = async () => { await page.keyboard.press("Escape"); await sleep(150); await page.keyboard.press("Escape"); await sleep(200); };
   const ticked = async (label) => page.evaluate((l) => { const e = [...document.querySelectorAll(".smenu [role^=menuitem], .smenu .sm-item, .smenu button")].find((x) => x.textContent.includes(l)); return e ? e.getAttribute("aria-checked") === "true" || !!e.querySelector(".tick, .sm-tick, .on") || e.classList.contains("checked") : null; }, label);
   const inBook = (sel, prop) => live().then((f) => f.evaluate((s, p) => { const e = document.querySelector(".pagedjs_pages " + s); return e ? getComputedStyle(e)[p] : null; }, sel, prop));
-  const setDoc = async (n, kind) => { await page.evaluate((i) => { const p = document.querySelectorAll(".manuscript > p")[i]; const r = document.createRange(); r.selectNodeContents(p); r.collapse(false); const g = getSelection(); g.removeAllRanges(); g.addRange(r); document.querySelector(".manuscript").focus(); }, n); await sleep(250); if (kind) { await page.click("#tb-insert"); await sleep(350); await (await item("Text block", 0)).hover(); await sleep(400); await (await item(kind, 1)).click(); await sleep(350); } };
+  const setDoc = async (n, kind) => { await page.evaluate((i) => { const p = document.querySelectorAll(".manuscript > p")[i]; const r = document.createRange(); r.selectNodeContents(p); r.collapse(false); const g = getSelection(); g.removeAllRanges(); g.addRange(r); document.querySelector(".manuscript").focus(); }, n); await sleep(250); if (kind) { await page.click("#tb-insert"); await sleep(350); await (await item("Block", 0)).hover(); await sleep(400); await (await item(kind, 1)).click(); await sleep(350); } };
 
-  // ---- two call-outs, one unlinked
+  // ---- two callouts, one unlinked
   await openSec("Aldwick");
-  await setDoc(1, "Callout block"); await page.keyboard.type("Never cross after the second bell."); await sleep(200);
-  await setDoc(4, "Callout block"); await page.keyboard.type("The tide turns at six."); await settle();
+  await setDoc(1, "Callout"); await page.keyboard.type("Never cross after the second bell."); await sleep(200);
+  await setDoc(4, "Callout"); await page.keyboard.type("The tide turns at six."); await settle();
   await rclick(".tb-callout p");
-  check(await ticked(LK) === true, "a call-out is linked to the book's style");
-  await (await item("Look of this call-out", 0)).hover(); await sleep(400); await shot("1-look-of-this-callout"); await (await item("Box", 1)).click(); await sleep(400);
+  check(await ticked(LK) === true, "a callout is linked to the book's style");
+  await (await item("Look of this callout", 0)).hover(); await sleep(400); await shot("1-look-of-this-callout"); await (await item("Hollow box", 1)).click(); await sleep(400);
   check(await ticked(LK) === false, "choosing a look unlinks it"); await shot("2-unlinked"); await close(); await settle();
   const two = await page.$$eval(".manuscript .tb-callout", (l) => l.map((e) => [getComputedStyle(e).borderTopStyle, getComputedStyle(e).backgroundColor].join(" ")));
   check(two.length === 2 && two[0].startsWith("solid rgba(0, 0, 0, 0)") && two[1].startsWith("none rgb(236"), `only this one changes in the editor (${two.join(" | ")})`);
-  check(await inBook(".lb-own-callout-box", "borderTopStyle") === "solid" && await inBook(".lb-own-callout-box", "backgroundColor") === "rgba(0, 0, 0, 0)" && await inBook(".lb-callout", "backgroundColor") === "rgb(236, 236, 236)", "and in the book");
+  check(await inBook("[class*=lb-own-callout-box]", "borderTopStyle") === "solid" && await inBook("[class*=lb-own-callout-box]", "backgroundColor") === "rgba(0, 0, 0, 0)" && await inBook(".lb-callout", "backgroundColor") === "rgb(236, 236, 236)", "and in the book");
 
   // ---- the book's style changes; the unlinked one keeps its look
-  await rclick(".tb-callout p"); await (await item("Use this look for all call-outs", 0)).click(); await sleep(500); await close(); await settle();
+  await rclick(".tb-callout p"); await (await item("Use this look for all callouts", 0)).click(); await sleep(500); await close(); await settle();
   check(await inBook(".lb-callout", "borderTopStyle") === "solid" && (await live().then((f) => f.evaluate(() => document.querySelectorAll('.pagedjs_pages [class*="lb-own-"]').length))) === 0 && (await page.$$eval(".manuscript .tb-callout", (l) => l.every((e) => !e.dataset.own && getComputedStyle(e).borderTopStyle === "solid"))), "its look can be given to them all, and it is linked again");
 
   // ---- a list and a table

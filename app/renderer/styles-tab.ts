@@ -21,7 +21,8 @@ import { TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
 import { PART_DEFAULT, sectionStyleCss, type PartStyle, type SectionStyles } from "../../src/themes/section-styles.js";
 import { refreshStyleCss } from "./style-menu.js";
-import { blockStyleCss, blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
+import { CALLOUT_LOOKS, CALLOUT_SETTINGS, changeCallout, NOTE_LETTERING, NOTE_LOOKS } from "./linked.js";
+import { blockStyleCss, blockStyles, CALLOUT_KINDS, calloutKind, type BlockStyles } from "../../src/themes/block-styles.js";
 
 let editingComponent: string | null = null;
 let designing = false;
@@ -141,7 +142,7 @@ const GROUPS: { id: string; name: string; note: string }[] = [
   { id: "template", name: "Template", note: "A starting point for the whole design." },
   { id: "book", name: "Whole book", note: "Text and pages, everywhere in the book." },
   { id: "sections", name: "Book sections", note: "Chapters, parts, and the pages before and after the story." },
-  { id: "blocks", name: "Blocks and components", note: "Things inside a section: breaks, pictures, lists, tables, call-outs and so on." },
+  { id: "blocks", name: "Blocks and components", note: "Things inside a section: breaks, pictures, lists, tables, callouts and so on." },
 ];
 const folded = (id: string) => localStorage.getItem(`style-group-${id}`) === "closed";
 
@@ -154,7 +155,7 @@ const SECTIONS: { id: string; group: string; name: string; summary: (t: Template
   { id: "matter", group: "sections", name: "Front and back matter", summary: (t) => MATTER_LOOKS.find(([v]) => v === (t.sections?.matter ?? "style"))![1] },
   { id: "breaks", group: "blocks", name: "Scene breaks", summary: (t) => allComponents().find((c) => c.id === t.sceneBreak)?.name ?? "" },
   { id: "images", group: "blocks", name: "Pictures", summary: (t) => { const im = t.images; return im ? `${im.border === "none" ? "No border" : im.border === "frame" ? "Framed" : "Hairline border"}, ${im.width}% wide` : "Style default"; } },
-  { id: "blocks", group: "blocks", name: "Lists, tables and blocks", summary: (t) => { const b = blockStyles(t.blocks); return `${b.callout === "shade" ? "Shaded" : b.callout === "box" ? "Boxed" : b.callout === "bar" ? "Side-ruled" : "Ruled"} call-outs, ${b.note === "hand" ? "handwritten" : b.note === "card" ? "boxed" : "italic"} notes`; } },
+  { id: "blocks", group: "blocks", name: "Lists, tables and blocks", summary: (t) => { const b = blockStyles(t.blocks); return `${calloutKind(b.callout) === "shade" ? "Solid" : calloutKind(b.callout) === "box" ? "Hollow" : b.callout.kind === "bar" ? "Side-ruled" : "Ruled"} callouts, ${b.note.look === "card" ? "boxed" : b.note.look === "letter" ? "letter-style" : b.note.font === "italic" ? "italic" : "handwritten"} notes`; } },
   { id: "pages", group: "book", name: "Page headers and numbers", summary: (t) => `${t.runningHeads.folio === "top-outside" ? "Numbers top outside" : "Numbers bottom centre"}` },
   { id: "components", group: "blocks", name: "My components", summary: () => { const n = S.library.components.length; return n ? `${n} of your own` : "None yet"; } },
 ];
@@ -315,8 +316,7 @@ function renderDesigner() {
   const UL = `<ul class="lb-list"><li>A lantern</li><li>Two days\u2019 bread</li><li>The ledger</li></ul>`, OL = UL.replace(/ul/g, "ol");
   const TABLE = `<table class="lb-table"><thead><tr><th>Tide</th><th>Time</th></tr></thead><tbody><tr><td>High</td><td>05.40</td></tr><tr><td>Low</td><td>11.52</td></tr><tr><td>High</td><td>18.06</td></tr></tbody></table>`;
   const CALL = `<div class="lb-callout"><p>Never cross after the second bell.</p></div>`;
-  const NOTE = `<div class="lb-look-note"><p>Gone to the island. Don\u2019t wait up.</p></div>`;
-  const LETTER = `<div class="lb-look-letter"><p>Dear Mara,</p><p>The house is yours now, and so is the ledger.</p></div>`;
+  const NOTE = `<div class="lb-look-note"><p>Dear Mara,</p><p>Gone to the island. Don\u2019t wait up.</p></div>`;
   const CHAT = `<div class="lb-look-chat"><p class="lb-msg lb-msg-name">Tomas</p><p class="lb-msg">Where are you?</p><p class="lb-msg lb-msg-out">On the road</p></div>`;
   const opts = <K extends keyof BlockStyles>(key: K, html: string, list: [BlockStyles[K], string][]) =>
     tiles(list.map(([value, label]) => ({ value, label, preview: blk(html, { [key]: value } as Partial<BlockStyles>) })), bs[key], (v) => setBs({ [key]: v } as Partial<BlockStyles>));
@@ -324,15 +324,18 @@ function renderDesigner() {
     tiles(list.map(([value, label]) => ({ value, label, preview: blk(html, { list: { ...bs.list, [key]: value } }) })), bs.list[key], (v) => setBs({ list: { ...bs.list, [key]: v } }));
   const tableOpts = <K extends keyof BlockStyles["table"]>(key: K, list: [BlockStyles["table"][K], string][]) =>
     tiles(list.map(([value, label]) => ({ value, label, preview: blk(TABLE, { table: { ...bs.table, [key]: value } }) })), bs.table[key], (v) => setBs({ table: { ...bs.table, [key]: v } }));
-  const blocksSec = sec("blocks", "Lists, tables and blocks", "How lists, tables, call-outs, written notes, letters and text conversations look wherever they are used in the book.",
+  const noteOpts = <K extends keyof BlockStyles["note"]>(key: K, list: readonly (readonly [string, string])[]) =>
+    tiles(list.map(([value, label]) => ({ value: value as BlockStyles["note"][K], label, preview: blk(NOTE, { note: { ...bs.note, [key]: value } }) })), bs.note[key], (v) => setBs({ note: { ...bs.note, [key]: v } }));
+  const blocksSec = sec("blocks", "Lists, tables and blocks", "How lists, tables, callouts, written notes and text conversations look wherever they are used in the book.",
     h("h3", {}, "Bulleted lists"), listOpts("bullet", UL, [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]]),
     h("h3", {}, "Numbered lists"), listOpts("number", OL, [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]]),
     h("h3", {}, "Space between list items"), listOpts("spacing", UL, [["tight", "None"], ["open", "Half a line"]]),
     h("h3", {}, "Tables"), tableOpts("look", [["lines", "Line under each row"], ["rules", "Top, heading and foot"], ["grid", "Grid"], ["stripes", "Shaded rows"]]),
     h("h3", {}, "Table width"), tableOpts("width", [["auto", "As wide as needed"], ["full", "Full width"]]),
-    h("h3", {}, "Call-outs"), opts("callout", CALL, [["shade", "Shaded"], ["box", "Box"], ["bar", "Rule at the side"], ["rules", "Rules above and below"]]),
-    h("h3", {}, "Written notes"), opts("note", NOTE, [["hand", "Handwriting"], ["italic", "Italic"], ["card", "Card"]]),
-    h("h3", {}, "Letters"), opts("letter", LETTER, [["plain", "Plain"], ["italic", "Italic"], ["hand", "Handwriting"]]),
+    h("h3", {}, "Callouts"), tiles(CALLOUT_LOOKS.map(([v, label]) => { const c = CALLOUT_KINDS[v as keyof typeof CALLOUT_KINDS]; return { value: v, label, preview: blk(CALL, { callout: v === calloutKind(bs.callout) ? bs.callout : c }) }; }), calloutKind(bs.callout) as string, (v) => setBs({ callout: { ...CALLOUT_KINDS[v as keyof typeof CALLOUT_KINDS] } })),
+    h("div", { class: "pf-row four sd-callout" }, ...CALLOUT_SETTINGS.map((s) => row(s.label, select(bs.callout[s.key], s.values as [string, string][], (v) => setBs({ callout: changeCallout(bs.callout, s.key, v) }))))),
+    h("h3", {}, "Written notes"), noteOpts("look", NOTE_LOOKS),
+    h("h3", {}, "Lettering of written notes"), noteOpts("font", NOTE_LETTERING),
     h("h3", {}, "Text conversations"), opts("chat", CHAT, [["bubbles", "Bubbles"], ["outline", "Outlined bubbles"], ["plain", "Plain text"]]));
   blocksSec.prepend(h("style", {}, samples));
 

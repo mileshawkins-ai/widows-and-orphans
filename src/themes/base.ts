@@ -34,6 +34,7 @@ p.lb-indent-1 { margin-left: 2em; } p.lb-indent-2 { margin-left: 4em; } p.lb-ind
 .lb-tblock.lb-tb-nosc > p:first-child::first-line { font-variant: normal !important; text-transform: none !important; letter-spacing: 0 !important; }
 p.lb-centered { text-align: center; text-indent: 0; }
 p.lb-right { text-align: right; text-indent: 0; }
+p.lb-callout-title { text-indent: 0; text-align: left; font-weight: bold; hyphens: none; page-break-after: avoid; break-after: avoid; page-break-inside: avoid; break-inside: avoid; }
 p.lb-signature, p.lb-attribution { text-align: right; text-indent: 0; font-style: italic; }
 em { font-style: italic; }
 em em { font-style: normal; }

@@ -4,7 +4,7 @@ Usage: pip install fonttools brotli; python3 scripts/font-coverage.py"""
 import glob, json, re
 from fontTools.ttLib import TTFont
 
-FONTS = ["eb-garamond", "crimson-pro", "cormorant-garamond", "lora", "libre-baskerville", "source-sans-3", "ibm-plex-mono", "caveat", "noto-sans-math", "noto-sans-symbols", "noto-sans-symbols-2", "noto-emoji"]
+FONTS = ["eb-garamond", "crimson-pro", "cormorant-garamond", "lora", "libre-baskerville", "source-sans-3", "ibm-plex-mono", "caveat", "dancing-script", "patrick-hand", "courier-prime", "noto-sans-math", "noto-sans-symbols", "noto-sans-symbols-2", "noto-emoji"]
 
 def ranges(codes):
     out, start, prev = [], None, None

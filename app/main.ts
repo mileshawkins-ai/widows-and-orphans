@@ -22,6 +22,7 @@ import { lookThumbs } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
+import { upgradeLetters } from "../src/themes/block-styles.js";
 import type { AssetRef, BookDoc, ExportResult, OpenResult, PreviewMode, UserLibrary } from "./shared.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -116,6 +117,8 @@ async function openProject(file?: string): Promise<OpenResult | null> {
   if (data.format !== "widows-and-orphans") throw new Error("This file is not a Widows and Orphans project.");
   const assets: Record<string, Asset> = {};
   for (const a of Object.values(data.book.assets)) assets[a.id] = { ...a, data: new Uint8Array(Buffer.from(a.data, "base64")) };
+  const letters = (data.book.settings?.template as { spec?: { blocks?: { letter?: string } } } | undefined)?.spec?.blocks?.letter;
+  for (const x of [...data.book.sections, ...Object.values(data.book.footnotes ?? {})]) upgradeLetters(x.blocks, letters);
   book = adopt({ ...data.book, assets });
   projectPath = file;
   sourcePath = "";

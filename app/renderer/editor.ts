@@ -99,6 +99,12 @@ const PlainAfterEnter = Extension.create({
         if (!empty || this.editor.isActive("table") || this.editor.isActive("listItem")) return false;
         const node = $from.parent;
         if (node.type.name !== "heading" && node.type.name !== "paragraph") return false;
+        // From a callout's title, Enter goes down to its text.
+        if (node.attrs.role === "callout-title" && $from.parentOffset === node.content.size) {
+          const at = $from.after();
+          if ($from.index(-1) + 1 < $from.node(-1).childCount) return this.editor.commands.setTextSelection(at + 1);
+          return this.editor.chain().insertContentAt(at, { type: "paragraph" }).setTextSelection(at + 1).run();
+        }
         if ($from.parentOffset !== node.content.size || node.content.size === 0) return false;
         const a = node.attrs;
         const formatted = node.type.name === "heading" || a.align || a.indent || a.indentRight || a.textStyle || (a.role && a.role !== "body");
@@ -1094,7 +1100,7 @@ function insertItems(): Item[] {
   const ORN = ([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const);
   const put = (json: Record<string, unknown>) => insertAfterBlock(json);
   return [
-    { label: "Text block", lead: ICON_TEXT_BLOCK, run: () => insertBlockItems(editor)[0].run?.(), sub: () => insertBlockItems(editor) },
+    { label: "Block", lead: ICON_TEXT_BLOCK, run: () => insertBlockItems(editor)[0].run?.(), sub: () => insertBlockItems(editor) },
     { label: "Break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () => [
       { label: "Ornamental break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
         ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:12px;color:#4c9bff">${id ? ORNAMENT_GLYPH[id] : "***"}</span>`, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: id } }) })) },

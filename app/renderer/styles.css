@@ -19,6 +19,9 @@
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
 @font-face { font-family: "Libre Baskerville"; src: url("fonts/libre-baskerville-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
 @font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Dancing Script"; src: url("fonts/dancing-script-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Patrick Hand"; src: url("fonts/patrick-hand-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Courier Prime"; src: url("fonts/courier-prime-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "Caveat"; src: url("fonts/caveat-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
 @font-face { font-family: "Source Sans 3"; src: url("fonts/source-sans-3-latin-300-normal.woff2") format("woff2"); font-weight: 300; }
@@ -297,6 +300,8 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .manuscript [data-align="justify-center"] { text-align: justify !important; text-align-last: center; text-indent: 0; }
 .manuscript [data-align="justify-right"] { text-align: justify !important; text-align-last: right; text-indent: 0; }
 .manuscript p[data-role="centered"] { text-align: center; text-indent: 0; }
+.manuscript p[data-role="callout-title"] { text-indent: 0; text-align: left; font-weight: bold; }
+.manuscript p[data-role="callout-title"]:has(> br:only-child)::before { content: "Title"; float: left; height: 0; opacity: 0.4; pointer-events: none; }
 .manuscript p[data-role="right"], .manuscript p[data-role="signature"], .manuscript p[data-role="attribution"] { text-align: right; text-indent: 0; }
 .manuscript p[data-role="signature"], .manuscript p[data-role="attribution"] { font-style: italic; }
 .manuscript h2, .manuscript h3, .manuscript h4 { font-weight: normal; text-align: center; margin: 1.2em 0 0.6em; }
@@ -1216,7 +1221,7 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 /* Samples of lists, tables and blocks in the style designer: drawn by the book's own rules. */
 .sd-blk { font-size: 12px; line-height: 1.35; }
 .sd-blk p { margin: 0; }
-.sd-blk .lb-look-note, .sd-blk .lb-look-letter { margin-left: 0 !important; margin-right: 0 !important; }
+.sd-blk .lb-look-note { margin-left: 0 !important; margin-right: 0 !important; }
 /* A letter, a note or a conversation in the editor. */
 .manuscript .tb-look-chat p[data-align="right"] { text-indent: 0; }
 

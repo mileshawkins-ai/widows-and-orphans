@@ -214,7 +214,7 @@ export function pmToBlock(n: JSONContent): Block | null {
       if (typeof a.smallCaps === "boolean" || ["line", "clause", "words"].includes(a.smallCaps)) tb.smallCaps = a.smallCaps;
       if (a.hidden) tb.hidden = true;
       if (a.callout) tb.callout = true;
-      if (["note", "letter", "chat"].includes(a.look)) tb.look = a.look;
+      if (["note", "chat"].includes(a.look)) tb.look = a.look;
       if (a.own) tb.own = a.own;
       return tb;
     }

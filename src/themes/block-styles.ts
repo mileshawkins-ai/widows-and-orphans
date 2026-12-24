@@ -1,5 +1,5 @@
 /**
- * How lists, tables and set-apart blocks (call-outs, notes, letters, conversations) look: the
+ * How lists, tables and set-apart blocks (callouts, notes, letters, conversations) look: the
  * choices in a template, and the CSS they become. The print book, the ebook, the editor's page
  * and the style designer's samples all take it from here, each with its own class names.
  */
@@ -8,29 +8,66 @@ import type { Block, TextBlock, TextBlockLook } from "../model/types.js";
 export interface BlockStyles {
   list: { bullet: "disc" | "circle" | "square" | "dash"; number: "decimal" | "alpha" | "roman"; spacing: "tight" | "open" };
   table: { look: "lines" | "rules" | "grid" | "stripes"; width: "auto" | "full" };
-  callout: "shade" | "box" | "bar" | "rules";
-  note: "hand" | "italic" | "card";
-  letter: "plain" | "italic" | "hand";
+  /**
+   * "title" has a row of its own for a title (its first paragraph, with the role "callout-title"),
+   * which its background then colours; only for single blocks. "bar" has a rule at the side,
+   * "rules" one above and one below.
+   */
+  callout: { kind: "box" | "title" | "bar" | "rules"; corners: "square" | "round"; border: "none" | "thin" | "medium" | "thick"; pad: "small" | "medium" | "large"; fill: "none" | "pale" | "light" | "medium" };
+  note: { look: "note" | "letter" | "card"; font: "hand" | "flowing" | "neat" | "type" | "italic" | "book" };
   chat: "bubbles" | "outline" | "plain";
 }
 
 export const BLOCK_STYLE_DEFAULTS: BlockStyles = {
   list: { bullet: "disc", number: "decimal", spacing: "tight" },
   table: { look: "lines", width: "auto" },
-  callout: "shade", note: "hand", letter: "plain", chat: "bubbles",
+  callout: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" }, note: { look: "note", font: "hand" }, chat: "bubbles",
 };
 
 /** A template's choices, with the defaults where it has none. */
 export function blockStyles(b: Partial<BlockStyles> | undefined): BlockStyles {
   const d = BLOCK_STYLE_DEFAULTS;
-  return { ...d, ...b, list: { ...d.list, ...b?.list }, table: { ...d.table, ...b?.table } };
+  return { ...d, ...b, list: { ...d.list, ...b?.list }, table: { ...d.table, ...b?.table }, note: { ...d.note, ...noteStyle(b?.note) }, callout: { ...d.callout, ...calloutStyle(b?.callout) } };
+}
+
+/** The kinds of callout to start from; each can then be changed. */
+export const CALLOUT_KINDS = {
+  shade: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" },
+  box: { kind: "box", corners: "square", border: "thin", pad: "medium", fill: "none" },
+  title: { kind: "title", corners: "square", border: "thin", pad: "medium", fill: "light" },
+  bar: { kind: "bar", corners: "square", border: "medium", pad: "medium", fill: "none" },
+  rules: { kind: "rules", corners: "square", border: "thin", pad: "medium", fill: "none" },
+} as const satisfies Record<string, BlockStyles["callout"]>;
+/** Which of them a callout is now: a box with a background is a solid one. */
+export const calloutKind = (c: BlockStyles["callout"]): keyof typeof CALLOUT_KINDS => (c.kind === "box" ? (c.fill === "none" ? "box" : "shade") : c.kind);
+// In older books a callout's look was one word, and so was a note's.
+const calloutStyle = (c: unknown): BlockStyles["callout"] | undefined => (typeof c === "string" ? CALLOUT_KINDS[c as keyof typeof CALLOUT_KINDS] : c as BlockStyles["callout"] | undefined);
+const noteStyle = (n: unknown): Partial<BlockStyles["note"]> | undefined => typeof n === "string"
+  ? (n === "card" ? { look: "card", font: "book" } : { look: "note", font: n === "italic" ? "italic" : "hand" })
+  : n as BlockStyles["note"] | undefined;
+
+/**
+ * Letters used to be a kind of block of their own; now they are one of a written note's looks.
+ * A letter from an older book keeps the look it had. `all` is the book's own choice for letters.
+ */
+export function upgradeLetters(blocks: Block[], all?: string) {
+  for (const b of blocks) {
+    if (b.type === "list") b.items.forEach((it) => upgradeLetters(it, all));
+    else if (b.type === "table") b.rows.forEach((r) => r.forEach((c) => upgradeLetters(c.blocks, all)));
+    else if (b.type === "blockquote" || b.type === "text-block") upgradeLetters(b.blocks, all);
+    if (b.type === "text-block" && (b.look as string) === "letter") {
+      const was = (b.own as { letter?: string } | undefined)?.letter ?? all;
+      b.look = "note";
+      b.own = { note: { look: "letter", font: was === "italic" || was === "hand" ? was : "book" } };
+    }
+  }
 }
 
 /** What an unlinked block can have a look of its own for. */
 export type OwnKind = keyof BlockStyles;
 export const OWN_NAME: Record<OwnKind, { one: string; all: string }> = {
-  list: { one: "list", all: "lists" }, table: { one: "table", all: "tables" }, callout: { one: "call-out", all: "call-outs" },
-  note: { one: "note", all: "written notes" }, letter: { one: "letter", all: "letters" }, chat: { one: "conversation", all: "conversations" },
+  list: { one: "list", all: "lists" }, table: { one: "table", all: "tables" }, callout: { one: "callout", all: "callouts" },
+  note: { one: "note", all: "written notes" }, chat: { one: "conversation", all: "conversations" },
 };
 export const ownKind = (b: Pick<TextBlock, "callout" | "look">): OwnKind | null => b.look ?? (b.callout ? "callout" : null);
 /** A short name for a look, used as a class in the book and an attribute in the editor: "callout-box", "list-dash-roman-open". */
@@ -46,16 +83,25 @@ export function ownLook(b: Block): { kind: OwnKind; key: string; own: Partial<Bl
 }
 
 export const HAND_FONT = `Caveat, "Segoe Print", "Bradley Hand", cursive`;
-/** Do any of these blocks print in the handwritten typeface? */
-export const usesHand = (b: Partial<BlockStyles> | undefined, looks: Set<string>) => {
-  const s = blockStyles(b);
-  return (s.note === "hand" && looks.has("note")) || (s.letter === "hand" && looks.has("letter"));
-};
+/** The typefaces a written note can have, besides the book's own. */
+export const NOTE_FONTS = {
+  hand: { pkg: "caveat", family: "Caveat", css: `font-family: ${HAND_FONT}; font-size: 1.3em; line-height: 1.15; hyphens: none;` },
+  flowing: { pkg: "dancing-script", family: "Dancing Script", css: `font-family: "Dancing Script", "Segoe Script", cursive; font-size: 1.15em; line-height: 1.3; hyphens: none;` },
+  neat: { pkg: "patrick-hand", family: "Patrick Hand", css: `font-family: "Patrick Hand", "Segoe Print", cursive; font-size: 1.1em; line-height: 1.25; hyphens: none;` },
+  type: { pkg: "courier-prime", family: "Courier Prime", css: `font-family: "Courier Prime", "Courier New", monospace; font-size: 0.95em; line-height: 1.3; hyphens: none;` },
+} as const;
+/** Which of those a book prints: `looks` are the kinds of block in it that follow its style, `own` the unlinked ones. */
+export function noteFonts(b: Partial<BlockStyles> | undefined, looks: Set<string>, own: Iterable<Partial<BlockStyles>>): (keyof typeof NOTE_FONTS)[] {
+  const used = new Set<string>();
+  if (looks.has("note")) used.add(blockStyles(b).note.font);
+  for (const o of own) if (o.note) used.add(blockStyles(o).note.font);
+  return (Object.keys(NOTE_FONTS) as (keyof typeof NOTE_FONTS)[]).filter((k) => used.has(k));
+}
 
-interface Names { ul: string; ol: string; table: string; callout: string; look: (l: TextBlockLook) => string; body: string; out: string; name: string }
-const BOOK: Names = { ul: "ul.lb-list", ol: "ol.lb-list", table: "table.lb-table", callout: ".lb-callout", look: (l) => `.lb-look-${l}`, body: " > ", out: "p.lb-msg-out", name: "p.lb-msg-name" };
+interface Names { ul: string; ol: string; table: string; callout: string; look: (l: TextBlockLook) => string; body: string; out: string; name: string; title: string }
+const BOOK: Names = { ul: "ul.lb-list", ol: "ol.lb-list", table: "table.lb-table", callout: ".lb-callout", look: (l) => `.lb-look-${l}`, body: " > ", out: "p.lb-msg-out", name: "p.lb-msg-name", title: "p.lb-callout-title" };
 const LINKED = ":not([data-own])";
-const EDITOR: Names = { ul: `.manuscript ul${LINKED}`, ol: `.manuscript ol${LINKED}`, table: `.manuscript table${LINKED}`, callout: `.manuscript .tb-callout${LINKED}`, look: (l) => `.manuscript .tb-look-${l}${LINKED}`, body: " > .tb-body > ", out: `p[data-align="right"]`, name: `p[data-role="attribution"]` };
+const EDITOR: Names = { ul: `.manuscript ul${LINKED}`, ol: `.manuscript ol${LINKED}`, table: `.manuscript table${LINKED}`, callout: `.manuscript .tb-callout${LINKED}`, look: (l) => `.manuscript .tb-look-${l}${LINKED}`, body: " > .tb-body > ", out: `p[data-align="right"]`, name: `p[data-role="attribution"]`, title: `p[data-role="callout-title"]` };
 /** The class names of one unlinked look, in place of the linked ones, so that neither can leak into the other. */
 function ownNames(base: Names, kind: OwnKind, key: string): Names {
   const book = base === BOOK, sel = book ? `.lb-own-${key}` : `[data-own="${key}"]`, pre = book ? "" : ".manuscript ";
@@ -102,27 +148,40 @@ export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: {
     rule(`${n.table} ${where === "editor" ? "" : "tbody "}tr:nth-child(even) > td`, "background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact;");
   }
 
-  // ---- call-outs
+  // ---- callouts
   part = "callout";
   const clone = "box-decoration-break: clone; -webkit-box-decoration-break: clone;";
-  rule(n.callout, `${{
-    shade: "background: #ececec; border-radius: 2pt; padding: 0.7em 0.9em;",
-    box: "border: 0.75pt solid currentColor; padding: 0.7em 0.9em;",
-    bar: "border-left: 2.5pt solid currentColor; padding: 0.15em 0 0.15em 0.9em;",
-    rules: "border-top: 0.75pt solid currentColor; border-bottom: 0.75pt solid currentColor; padding: 0.7em 0;",
-  }[s.callout]} ${clone}`);
+  {
+    const c = s.callout, boxed = c.kind === "box" || c.kind === "title";
+    // KDP asks for lines of at least 0.75 pt. A rule at the side stands alone, so it is heavier.
+    const width = { none: 0, thin: 0.75, medium: 1.5, thick: 3 }[c.border] * (c.kind === "bar" ? 1.7 : 1);
+    const edge = width ? `${width}pt solid currentColor` : "0";
+    const [v, side] = { small: [0.4, 0.55], medium: [0.7, 0.9], large: [1.1, 1.4] }[c.pad];
+    const grey = { none: "", pale: "#f3f3f3", light: "#ececec", medium: "#dedede" }[c.fill];
+    const fill = grey ? `background: ${grey}; -webkit-print-color-adjust: exact; print-color-adjust: exact;` : "";
+    const round = boxed && c.corners === "round" ? 7 : 0;
+    const flush = !boxed && !grey; // a rule with no background: the text keeps the page's margin
+    rule(n.callout, `${boxed ? `border: ${edge}; border-radius: ${round}pt;` : c.kind === "bar" ? `border-left: ${edge};` : `border-top: ${edge}; border-bottom: ${edge};`} ${c.kind === "title" ? "padding: 0;" : `${fill} padding: ${c.kind === "bar" && flush ? 0.15 : v}em ${flush ? 0 : side}em ${c.kind === "bar" && flush ? 0.15 : v}em ${flush && c.kind === "rules" ? 0 : side}em;`} ${clone}`);
+    if (c.kind === "title") {
+      const title = `${n.callout}${n.body}${n.title}`, text = `${n.callout}${n.body}p`, inner = Math.max(0, round - width);
+      rule(text, `padding-left: ${side}em; padding-right: ${side}em;`);
+      rule(`${text}:last-child`, `padding-bottom: ${v}em;`);
+      rule(`${title} + p`, `padding-top: ${v}em; text-indent: 0;`);
+      rule(title, `margin: 0; padding: ${+(v * 0.6).toFixed(2)}em ${side}em; border-bottom: ${edge}; border-radius: ${inner}pt ${inner}pt 0 0; ${fill}`);
+    }
+  }
 
-  // ---- notes and letters
+  // ---- written notes
   part = "note";
   const para = (l: TextBlockLook, css: string) => { rule(inside(l, "p"), css); };
-  const hand = `font-family: ${HAND_FONT}; font-size: 1.3em; line-height: 1.15; hyphens: none;`;
-  rule(n.look("note"), `margin-left: 1.6em; margin-right: 1.6em; ${{ hand, italic: "font-style: italic;", card: `border: 0.75pt solid currentColor; padding: 0.8em 1em; ${clone}` }[s.note]}`);
-  para("note", `text-indent: 0; text-align: ${s.note === "card" ? "left" : "center"};`);
-  part = "letter";
-  rule(n.look("letter"), `margin-left: 1.6em; margin-right: 1.6em; ${{ plain: "", italic: "font-style: italic;", hand }[s.letter]}`);
-  para("letter", "text-indent: 0;");
-  if (s.letter === "hand") rule(inside("letter", `p:not(.lb-signature):not([data-role="signature"])`), "text-align: left;");
-  rule(inside("letter", "p + p"), "margin-top: 0.5em;");
+  const { look, font } = s.note, written = font in NOTE_FONTS;
+  const lettering = font === "italic" ? "font-style: italic;" : written ? NOTE_FONTS[font as keyof typeof NOTE_FONTS].css : "";
+  rule(n.look("note"), `margin-left: 1.6em; margin-right: 1.6em; ${lettering} ${look === "card" ? `border: 0.75pt solid currentColor; padding: 0.8em 1em; ${clone}` : ""}`);
+  para("note", `text-indent: 0; ${look === "note" ? "text-align: center;" : look === "card" ? "text-align: left;" : ""}`);
+  if (look === "letter") {
+    if (written) rule(inside("note", `p:not(.lb-signature):not([data-role="signature"])`), "text-align: left;");
+    rule(inside("note", "p + p"), "margin-top: 0.5em;");
+  }
 
   // ---- conversations
   part = "chat";
@@ -130,10 +189,10 @@ export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: {
   rule(both("p"), `text-indent: 0; text-align: left; hyphens: none; margin: 0 ${epub ? "25%" : "auto"} 0.35em 0; ${epub ? "" : "width: fit-content; max-width: 75%;"} ${s.chat === "plain" ? "padding: 0;" : "padding: 0.3em 0.75em; border-radius: 0.9em;"} ${{ bubbles: "background: #e6e6e6; -webkit-print-color-adjust: exact; print-color-adjust: exact;", outline: "border: 0.6pt solid #777;", plain: "" }[s.chat]} ${print ? "break-inside: avoid;" : ""}`);
   rule(both(n.out), `margin-left: ${epub ? "25%" : "auto"}; margin-right: 0; ${{ bubbles: "background: #4a4a4a; color: #fff;", outline: "background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact;", plain: "text-align: right; font-style: italic;" }[s.chat]}`);
   rule(both(n.name), "background: none; color: inherit; border: 0; font-style: normal; font-size: 0.78em; letter-spacing: 0.02em; padding: 0 0.6em; margin-top: 0.7em; margin-bottom: 0.15em; opacity: 0.75;");
-  for (const [k, sel] of [["callout", n.callout], ["note", n.look("note")], ["letter", n.look("letter")], ["chat", n.look("chat")]] as const) {
+  for (const [k, sel] of [["callout", n.callout], ["note", n.look("note")], ["chat", n.look("chat")]] as const) {
     part = k;
     if (epub) rule(sel, "margin-top: 1em; margin-bottom: 1em;");
-    if (k === "callout" || k === "note") rule(`${sel}${n.body}p:first-child`, "margin-top: 0;");
+    if (k === "callout" || (k === "note" && s.note.look !== "letter")) rule(`${sel}${n.body}p:first-child`, "margin-top: 0;");
   }
   return out.join("\n");
 }

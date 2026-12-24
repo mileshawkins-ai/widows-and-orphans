@@ -201,13 +201,22 @@ export function currentTemplate(): TemplateSpec | undefined {
   return own?.id === st?.style ? own : [...S.library.templates, ...S.options.library].find((t) => t.id === st?.style);
 }
 
+const shownOwn = new Set<string>();
+/** A callout has too many possible looks to write them all out: each is added when a block first has it. */
+export function showOwnCss(kind: OwnKind, own: Partial<BlockStyles>) {
+  const key = ownKey(kind, own);
+  if (kind !== "callout" || shownOwn.has(key)) return;
+  shownOwn.add(key);
+  let el = document.getElementById("own-editor-css");
+  if (!el) document.head.append((el = Object.assign(document.createElement("style"), { id: "own-editor-css" })));
+  el.append(blockStyleCss(own, "editor", { kind, key }) + "\n");
+}
+
 let OWN_CSS: string | undefined;
 /** Every look an unlinked list, table or block can have, for the editor. */
 function allOwnCss(): string {
   const all: [OwnKind, Partial<BlockStyles>][] = [
-    ...(["shade", "box", "bar", "rules"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["callout", { callout: v }]),
-    ...(["hand", "italic", "card"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["note", { note: v }]),
-    ...(["plain", "italic", "hand"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["letter", { letter: v }]),
+    ...(["note", "letter", "card"] as const).flatMap((look) => (["hand", "flowing", "neat", "type", "italic", "book"] as const).map((font): [OwnKind, Partial<BlockStyles>] => ["note", { note: { look, font } }])),
     ...(["bubbles", "outline", "plain"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["chat", { chat: v }]),
     ...(["lines", "rules", "grid", "stripes"] as const).flatMap((look) => (["auto", "full"] as const).map((width): [OwnKind, Partial<BlockStyles>] => ["table", { table: { look, width } }])),
     ...(["disc", "circle", "square", "dash"] as const).flatMap((bullet) => (["decimal", "alpha", "roman"] as const).flatMap((number) => (["tight", "open"] as const).map((spacing): [OwnKind, Partial<BlockStyles>] => ["list", { list: { bullet, number, spacing } }]))),

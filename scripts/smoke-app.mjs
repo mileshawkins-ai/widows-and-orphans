@@ -168,7 +168,7 @@ try {
     await page.click("#tb-insert"); await sleep(250);
     const ins = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
     await shot("1f-insert-menu");
-    check(ins[0] === "Text block" && ["Break", "Spacer", "Picture\u2026", "Table", "Link\u2026", "Footnote", "Endnote"].every((t) => ins.includes(t)), `the Insert button lists breaks, spacer, picture, table, link, footnote and endnote (${ins.join(", ")})`);
+    check(ins[0] === "Block" && ["Break", "Spacer", "Picture\u2026", "Table", "Link\u2026", "Footnote", "Endnote"].every((t) => ins.includes(t)), `the Insert button lists breaks, spacer, picture, table, link, footnote and endnote (${ins.join(", ")})`);
     await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(2)'); await sleep(350);
     const brk = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     check(["Ornamental break", "Scene break", "Page break", "Horizontal line"].every((t) => brk.includes(t)), `Insert > Break holds the scene, page and ornamental breaks (${brk.join(", ")})`);
@@ -774,8 +774,8 @@ try {
     await page.click('#editor .manuscript > .tblock .tb-label [data-act="type"]'); await sleep(250);
     const types = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
     await shot("10e0c-block-type-menu");
-    await item("Callout block"); await sleep(300);
-    check(types.includes("Body block") && types.includes("Callout block") && await page.$("#editor .manuscript > .tblock.tb-callout") && await page.$("#editor .manuscript > .ed-spacer + .tblock.tb-callout + .ed-spacer"),
+    await item("Callout"); await sleep(300);
+    check(types.includes("Text block") && types.includes("Callout") && await page.$("#editor .manuscript > .tblock.tb-callout") && await page.$("#editor .manuscript > .ed-spacer + .tblock.tb-callout + .ed-spacer"),
       `clicking the block type in its label changes it; a callout gets a spacer above and below (${types.join(", ")})`);
     for (let i = 0; i < 3; i++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(150); }
     await sleep(150);
@@ -786,8 +786,8 @@ try {
     await page.mouse.click(tbx.x + 30, tbx.y + 6, { button: "right" }); await sleep(250);
     const ctx = await page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     await shot("10d0-block-right-click");
-    check(ctx[0] === "Text block" && ctx[1] === "Hide block" && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
-      `the block's menu starts Text block, Hide block, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
+    check(ctx[0] === "Set as a block" && ctx[1] === "Hide block" && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
+      `the block's menu starts Set as a block, Hide block, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
     await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Space above").click()); await sleep(300);
     check(await count("#editor .manuscript > .ed-spacer") === sp0 + 1 && await page.$('#editor .manuscript > .ed-spacer[data-size="0.35"] + .tblock'), "clicking Space above adds a slight Spacer above the block");
     // Hovering the block shows the plus in a grey L at its bottom corner; it adds a Spacer below.
@@ -923,8 +923,8 @@ try {
         }
         {
           const ib2 = await page.$$eval('.smenu[data-level="1"] .smenu-item', (e) => e.map((x) => x.textContent.trim()));
-          check(/Callout block/.test(ib2[1] ?? ""), `Callout block is the second Block option (${ib2.slice(0, 3).join(" | ")})`);
-          await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Callout block")).click()); await sleep(250);
+          check(/Callout/.test(ib2[1] ?? ""), `Callout is the second Block option (${ib2.slice(0, 3).join(" | ")})`);
+          await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Callout")).click()); await sleep(250);
           await page.keyboard.type("Pop-out: the tide turns twice a day."); await sleep(300);
           const co = await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => ({ bg: getComputedStyle(e).backgroundColor, mt: parseFloat(getComputedStyle(e).marginTop) })).catch(() => null);
           await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => e.scrollIntoView({ block: "center" })).catch(() => {}); await sleep(1500);
