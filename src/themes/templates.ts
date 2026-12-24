@@ -12,6 +12,7 @@
  */
 
 import type { BlockStyles } from "./block-styles.js";
+import type { SectionStyles } from "./section-styles.js";
 
 export type FontId = "eb-garamond" | "crimson-pro" | "cormorant-garamond" | "lora" | "libre-baskerville" | "source-sans-3";
 
@@ -96,6 +97,8 @@ export interface TemplateSpec {
   };
   /** Lists, tables, call-outs, notes, letters and conversations; missing = the defaults. */
   blocks?: Partial<BlockStyles>;
+  /** Part openings, chapter subtitles, paragraphs after a break, front and back matter; missing = the base style's. */
+  sections?: SectionStyles;
 }
 
 // ---------------------------------------------------------------- built-in components

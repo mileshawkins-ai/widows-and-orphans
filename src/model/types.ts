@@ -175,6 +175,11 @@ export interface BookSettings {
   /** Line spacing as a multiple of the type size; undefined = the style's. */
   lineHeight?: number;
   chapterStart: ChapterStartRule;
+  /** How parts and volumes open, for ones added later; each keeps its own in `start` and `twoPage`. */
+  partStart?: "two-page" | StartPage;
+  volumeStart?: StartPage;
+  /** Fewest lines of a paragraph left alone at the foot or head of a page; missing = 2. */
+  widows?: 1 | 2 | 3;
   /** Margins in inches; undefined = the trim size's defaults. */
   margins?: { top: number; bottom: number; inside: number; outside: number };
   /** Facing pages end on the same line; undefined = on. */

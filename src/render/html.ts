@@ -145,17 +145,19 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   const push = (html: string, i: number) => html && out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
   let inum = 0; // internal numbers count up within the section
   let first = true; // first paragraph after a heading or scene break: no indent
+  let broke = false; // straight after a scene break or an internal number
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
   blocks.forEach((b, i) => {
     if (b.type === "paragraph" && !b.role) {
-      const cls = [first ? "lb-first" : "", opening ? "lb-opening" : "", ...formatClasses(b)].filter(Boolean).join(" ");
+      const cls = [first ? "lb-first" : "", broke ? "lb-after-break" : "", opening ? "lb-opening" : "", ...formatClasses(b)].filter(Boolean).join(" ");
       push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`, i);
-      first = false;
+      first = broke = false;
       opening = false;
       return;
     }
     if (b.type === "text-block") {
       if (b.hidden || !b.blocks.length) return;
+      broke = false;
       push(renderTextBlock(b, ctx, first, opening), i);
       const lead = b.blocks[0];
       if (lead.type === "paragraph") { first = false; opening = false; }
@@ -165,9 +167,10 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
     }
     if (b.type === "internal-number") {
       push(`<div class="lb-inum" role="heading" aria-level="3"><span>${++inum}</span></div>`, i);
-      first = true;
+      first = broke = true;
       return;
     }
+    if (b.type !== "spacer" && b.type !== "page-break") broke = b.type === "scene-break";
     const html = renderBlock(b, ctx);
     push(b.type === "heading" && sid ? html.replace(/^<(\w+)/, `<$1 id="${esc(headingAnchor(sid, i))}"`) : html, i);
     // Text runs straight on past an image that takes a later page.

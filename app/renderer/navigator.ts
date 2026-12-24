@@ -6,7 +6,7 @@
  * settings button for the entry's type, title, numbering, start page and so on.
  */
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
-import { isNumbered, isTwoPage, renumber } from "../../src/model/outline.js";
+import { isNumbered, isTwoPage, renumber, openAsBook } from "../../src/model/outline.js";
 import { fixDepths, indent, moveAcross, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
@@ -20,6 +20,18 @@ const GROUPS: { matter: Matter; name: string; add: SectionKind[] }[] = [
   { matter: "body", name: "Body", add: ["chapter", "part", "volume"] },
   { matter: "back", name: "Back matter", add: ["endnotes", "acknowledgements", "about-author", "also-by"] },
 ];
+
+interface NamedPage { title: string; note?: string; kind?: SectionKind; with?: Partial<Section>; where?: "start" | "end" }
+/** Pages known by their title: added ready named, where they usually stand. */
+const NAMED: Record<Matter, { label: string; pages: NamedPage[] }> = {
+  front: { label: "Introductions", pages: [{ title: "Foreword", note: "by someone else" }, { title: "Preface" }, { title: "Introduction" }, { title: "Author\u2019s Note" }] },
+  body: { label: "Prologue or epilogue", pages: [
+    { title: "Prologue", note: "before chapter one", kind: "chapter", with: { numbered: false }, where: "start" },
+    { title: "Interlude", kind: "chapter", with: { numbered: false } },
+    { title: "Epilogue", note: "after the last chapter", kind: "chapter", with: { numbered: false }, where: "end" },
+  ] },
+  back: { label: "More pages", pages: [{ title: "Afterword" }, { title: "The Next Book", note: "an advertisement", with: { layout: "centred", inToc: false } }, { title: "Glossary" }, { title: "Bibliography" }, { title: "Further Reading" }] },
+};
 
 const FRONT_ONLY: SectionKind[] = ["half-title", "title-page", "copyright", "testimonials", "toc"];
 const BODY_ONLY: SectionKind[] = ["chapter", "part", "volume"];
@@ -462,6 +474,8 @@ function addMenu(anchor: HTMLElement) {
     if (gi) items.push(SEP);
     items.push({ label: g.name, disabled: true, css: "font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#8a8f98" });
     for (const k of g.add) items.push({ label: KIND_NAMES[k] ?? k, lead: kindIcon(k), run: () => addSection(g.matter, k) });
+    const named = NAMED[g.matter];
+    items.push({ label: named.label, lead: kindIcon("uncategorized"), sub: () => named.pages.map((p) => ({ label: p.title!, note: p.note, lead: kindIcon(p.kind ?? "uncategorized"), run: () => addSection(g.matter, p.kind ?? "uncategorized", undefined, { title: p.title, ...p.with }, p.where) })) });
   });
   // Pages that can go anywhere: in the group where Add sits, or the open section's group.
   const here = (): Matter => dock?.matter ?? S.book?.sections.find((x) => x.id === S.current)?.matter ?? "body";
@@ -476,7 +490,7 @@ function addMenu(anchor: HTMLElement) {
   if (m && r.top - m.offsetHeight - 6 > 8) m.style.top = `${r.top - m.offsetHeight - 6}px`;
 }
 
-export function addSection(matter: Matter, kind: SectionKind, blank?: "blank" | "blank2") {
+export function addSection(matter: Matter, kind: SectionKind, blank?: "blank" | "blank2", preset: Partial<Section> = {}, where?: "start" | "end") {
   const book = S.book!;
   const secs = fixDepths(book.sections);
   const cur = secs.findIndex((s) => s.id === S.current);
@@ -503,14 +517,16 @@ export function addSection(matter: Matter, kind: SectionKind, blank?: "blank" | 
     const idx = secs.map((s, i) => (s.matter === matter ? i : -1)).filter((i) => i >= 0);
     at = idx.length ? idx[idx.length - 1] + 1 : matter === "front" ? 0 : matter === "body" ? secs.filter((s) => s.matter === "front").length : secs.length;
   }
+  if (where === "end") { at = secs.map((x) => x.matter).lastIndexOf(matter) + 1 || secs.filter((x) => x.matter === "front").length; depth = 0; }
+  if (where === "start") { at = secs.findIndex((x) => x.matter === matter); if (at < 0) at = secs.filter((x) => x.matter === "front").length; depth = 0; }
   const s: Section = {
     id: newSectionId(), kind, matter, depth,
     title: kind === "chapter" ? undefined : kind === "uncategorized" ? "New section" : KIND_NAMES[kind],
-    inToc: !NOT_IN_TOC.includes(kind), blocks: [],
+    inToc: !NOT_IN_TOC.includes(kind), blocks: [], ...preset,
   };
   if (kind === "full-page-image") s.image = { assetId: "", alt: "", bleed: false, spread: false };
   if (blank) { s.title = undefined; s.inToc = false; s.start = blank === "blank2" ? "left" : "either"; s.blocks = blank === "blank2" ? [{ type: "page-break" } as Section["blocks"][number]] : []; }
-  secs.splice(at, 0, s);
+  secs.splice(at, 0, openAsBook(s, book.settings));
   book.sections = secs;
   // The next page added here follows this one.
   if (dock && dock.matter === matter) dock = { matter, after: s.id };

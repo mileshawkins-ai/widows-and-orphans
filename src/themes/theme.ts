@@ -32,6 +32,8 @@ export interface Theme {
   bodySize(trimWidthIn: number): number;
   /** e.g. "Chapter One" or "1". */
   formatLabel(section: Section): string;
+  /** The label on a part's or volume's own page where it differs from the one in the contents; "" = none. */
+  openingLabel?(section: Section): string;
   /** Scene break ornament markup. */
   sceneBreak(target: Target): string;
   /** How lists, tables and set-apart blocks look; missing = the defaults. */

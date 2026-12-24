@@ -158,7 +158,7 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
     case "part":
       if (s.hideHeading) return `<header class="lb-part-head"></header>\n${renderBlocks(s.blocks, ctx)}`;
       return `<header class="lb-part-head">
-${s.hideLabel ? "" : `<p class="lb-label">${esc(theme.formatLabel(s))}</p>`}
+${s.hideLabel || !(theme.openingLabel ?? theme.formatLabel).call(theme, s) ? "" : `<p class="lb-label">${esc((theme.openingLabel ?? theme.formatLabel).call(theme, s))}</p>`}
 ${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}
 </header>
 ${renderBlocks(s.blocks, ctx)}`;

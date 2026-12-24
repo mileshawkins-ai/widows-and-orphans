@@ -8,6 +8,7 @@ import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trim
 import { ICONS } from "./icons.js";
 import { popupMenu } from "./style-menu.js";
 import { $, S, changed, emit, esc, h, info, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
+import { openAsBook } from "../../src/model/outline.js";
 
 const LANGUAGES: [string, string][] = [
   ["en-GB", "English (UK)"], ["en-US", "English (US)"], ["en-AU", "English (Australia)"], ["en-CA", "English (Canada)"],
@@ -168,6 +169,8 @@ function render() {
   level.onchange = () => { st.balance = level.checked ? undefined : false; changed(); };
   const hyph = h("input", { type: "checkbox", id: "hyphenate", checked: st.hyphenate !== false }) as HTMLInputElement;
   hyph.onchange = () => { st.hyphenate = hyph.checked ? undefined : false; changed(); };
+  const widows = h("select", { id: "widows" }, ...([[2, "At least 2 lines (usual)"], [3, "At least 3 lines"], [1, "Allow single lines"]] as const).map(([v, n]) => h("option", { value: v, selected: v === (st.widows ?? 2) }, n))) as HTMLSelectElement;
+  widows.onchange = () => { const v = Number(widows.value) as 1 | 2 | 3; st.widows = v === 2 ? undefined : v; changed(); };
   const marginInput = (k: keyof typeof m, label: string) => {
     const el = h("input", { type: "number", min: 0.25, max: 2, step: 0.025, value: m[k], disabled: !st.margins, class: "narrow" }) as HTMLInputElement;
     el.onchange = () => { const v = Number(el.value); if (st.margins && v > 0 && v < 3) { st.margins[k] = v; marginCheck(); drawMargins(); changed(); } };
@@ -188,6 +191,7 @@ function render() {
       h("small", { id: "margin-check" })),
     h("label", { class: "check" }, level, " Balance facing pages", info("The two pages of a spread end on the same line. Where they would not, space round headings and scene breaks opens a little, or both pages end a line or two early. Pages with footnotes are left as they are.")),
     h("label", { class: "check" }, hyph, " Hyphenate words", info("Long words may break at the end of a line, which keeps the spaces between words even. Broken words have a faint underline in the editor; right-click one to stop it breaking. Ebook readers make their own choice.")),
+    h("label", { class: "pf" }, h("span", {}, "Lines kept together", info("When a paragraph runs over a page, how many of its lines must stay together at the foot of one page (orphans) and the head of the next (widows).")), widows),
   ));
 
   // ---------------- book-wide preferences
@@ -196,10 +200,26 @@ function render() {
     input.onchange = () => { st.chapterStart = r.id; changed(); emit("outline"); };
     return h("label", { class: "radio" }, input, h("span", {}, h("strong", {}, r.name), info(r.note)));
   }));
+  /** One choice for every part (or volume); a part changed on its own later keeps its own. */
+  const openings = (kind: "part" | "volume", label: string, tip: string) => {
+    const key = kind === "part" ? "partStart" : "volumeStart";
+    const sel = h("select", { id: `${kind}-start` }, ...([
+      ...(kind === "part" ? [["two-page", "Two pages, title on the right"]] : []),
+      ["right", "Right-hand page"], ["left", "Left-hand page"], ["either", "Next page, left or right"],
+    ] as [string, string][]).map(([v, n]) => h("option", { value: v, selected: v === (st[key] ?? (kind === "part" ? "two-page" : "right")) }, n))) as HTMLSelectElement;
+    sel.onchange = () => {
+      if (kind === "part") st.partStart = sel.value as typeof st.partStart; else st.volumeStart = sel.value as typeof st.volumeStart;
+      b.sections = b.sections.map((s) => (s.kind === kind ? openAsBook(s, st) : s));
+      changed(); emit("outline");
+    };
+    return h("label", { class: "pf" }, h("span", {}, label, info(tip)), sel);
+  };
   const auto = h("input", { type: "checkbox", checked: st.autoNumber }) as HTMLInputElement;
   auto.onchange = () => { st.autoNumber = auto.checked; changed(); emit("outline"); };
   root.append(section(["Chapter openings", "Any entry can override this in its settings in the Contents tab."],
     rules,
+    openings("part", "Parts begin on", "Applies to every part in the book. A single part can still be changed in its own settings."),
+    openings("volume", "Volumes begin on", "Applies to every volume in the book. A single volume can still be changed in its own settings."),
     h("label", { class: "check" }, auto, " Number chapters and parts automatically, in order"),
   ));
   marginCheck();

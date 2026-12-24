@@ -1,0 +1,97 @@
+// Smoke test for the styles of book sections: part and volume openings, subtitles, paragraphs
+// after a break, front and back matter, the folding groups of the Styles tab, ready-named pages
+// in the Add menu, and where all parts begin. Runs on its own port. Give it a new, empty folder.
+// Usage: xvfb-run -a node scripts/smoke-sections.mjs <docx> <outDir>
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import puppeteer from "puppeteer-core";
+
+const [docx, outDir] = process.argv.slice(2).map((p) => path.resolve(p));
+fs.mkdirSync(outDir, { recursive: true });
+const proc = spawn(path.resolve("node_modules/electron/dist/electron"), [".", "--no-sandbox", "--remote-debugging-port=9346", `--user-data-dir=${path.join(outDir, "profile")}`, docx], {
+  env: { ...process.env, WAO_TEST_SAVE_DIR: outDir }, stdio: "ignore",
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+const check = (cond, msg) => { console.log(`${cond ? "ok" : "FAILED"} - ${msg}`); if (!cond) failed++; };
+let browser;
+for (let i = 0; i < 40 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9346", defaultViewport: null }).catch(() => undefined); }
+if (!browser) throw new Error("could not connect to Electron");
+
+try {
+  let page;
+  for (let i = 0; i < 20 && !page; i++) { page = (await browser.pages()).find((p) => p.url().endsWith("renderer/index.html")); if (!page) await sleep(300); }
+  page.on("pageerror", (e) => check(false, `no script errors (${e.message})`));
+  await page.setViewport({ width: 1600, height: 960, deviceScaleFactor: Number(process.env.WAO_SHOT_SCALE ?? 1) });
+  const shot = async (name) => { await sleep(300); await page.screenshot({ path: `${outDir}/${name}.png` }); };
+  const settle = async () => { await sleep(900); await page.waitForFunction(() => document.getElementById("preview-busy").hidden, { timeout: 90000 }); await sleep(700); };
+  const live = async () => { for (const f of page.frames()) if (await f.evaluate(() => !!document.querySelector(".wao-on") && innerWidth > 100 && getComputedStyle(frameElement).visibility !== "hidden").catch(() => false)) return f; };
+  const openSec = async (name) => { await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id] .name")].find((e) => e.textContent.trim().startsWith(n)).click(), name); await sleep(900); };
+  const item = async (label, level = 0) => page.evaluateHandle((l, v) => [...document.querySelectorAll(`.smenu[data-level="${v}"] .smenu-item`)].find((e) => e.querySelector(".smenu-label").textContent.trim().startsWith(l)), label, level);
+  const labels = () => page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((e) => e.textContent.trim()));
+  const esc = async () => { for (let i = 0; i < 2; i++) { await page.keyboard.press("Escape"); await sleep(80); } };
+  await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
+  await settle();
+  await openSec("Aldwick"); await settle();
+
+  const ON = ".pagedjs_pages .pagedjs_page.wao-on ";
+  const css = async (sel, prop) => (await live()).evaluate((s, p) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[p] : null; }, sel, prop);
+  const text = async (sel) => (await live()).evaluate((s) => document.querySelector(s)?.innerText.trim() ?? "", sel);
+  const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
+  const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
+  const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
+  /** The part's title page: the second page of its two-page opening. */
+  const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
+
+  // ---- the Styles tab in groups
+  await tab("styles-tab");
+  const groups = await page.$$eval("#style-designer .sd-group > summary", (l) => l.map((e) => e.childNodes[0].textContent));
+  check(groups.join() === "Template,Whole book,Book sections,Blocks and components", `the Styles tab runs from the whole book down to blocks (${groups.join(", ")})`);
+  await page.click('#style-designer [data-group="template"] > summary'); await sleep(300);
+  check(!(await page.$eval('#styles-tab [data-group="template"]', (e) => e.open)), "folding a group folds it in the sidebar too");
+  await shot("1-groups");
+  await page.click('#style-designer [data-group="template"] > summary'); await sleep(300);
+
+  // ---- parts
+  await openPart("Part 1"); const before = await css(ON + ".lb-part-head .lb-title", "fontSize");
+  await tab("styles-tab"); await jump("Parts and volumes"); await shot("2-part-styles");
+  await choose("parts", "Flush left, ruled"); await choose("parts", "I, II, III"); await settle(); await openPart("Part 1");
+  check(await css(ON + ".lb-part-head", "textAlign") === "left" && await css(ON + ".lb-part-head .lb-title", "borderTopStyle") === "solid" && /^Part I$/i.test(await text(ON + ".lb-part-head .lb-label")), `a part takes the design chosen (${before} to ${await css(ON + ".lb-part-head .lb-title", "fontSize")}, ${await text(ON + ".lb-part-head .lb-label")})`);
+  await shot("3-part-opening");
+
+  // ---- subtitle, after a break, front and back matter
+  await openSec("Aldwick"); await page.click("#ed-subtitle"); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
+  await tab("styles-tab"); await jump("Chapter headings"); await choose("headings", "Small"); await choose("headings", "Spaced capitals"); await settle();
+  await page.evaluate(() => { const hd = [...document.querySelectorAll("#sd-headings h3")].find((e) => e.textContent === "Subtitles"); [...hd.nextElementSibling.querySelectorAll(".sd-tile")].find((e) => e.textContent.trim().endsWith("Small capitals")).click(); }); await settle();
+  await tab("contents-tab"); await openSec("Aldwick"); await settle();
+  check(/small-caps/.test(await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")), `the subtitle's style applies (${await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")})`);
+  await shot("4-subtitle");
+  await tab("styles-tab"); await jump("First paragraphs"); await page.evaluate(() => { const e = [...document.querySelectorAll("#sd-opening h3")].at(-1); e.scrollIntoView({ block: "center" }); }); await shot("5-after-a-break");
+  await choose("opening", "Drop cap"); await settle(); await page.click("#pg-next"); await sleep(700);
+  check(/2/.test(await (await live()).evaluate((s) => { const e = document.querySelector(s); return e ? getComputedStyle(e, "::first-letter").initialLetter ?? getComputedStyle(e, "::first-letter").webkitInitialLetter : ""; }, ON + "p.lb-after-break")), "the first paragraph after a scene break can have a drop cap");
+  await jump("Front and back matter"); await choose("matter", "Bold, left"); await settle(); await tab("contents-tab"); await openSec("Acknowledgements"); await settle();
+  check(await css(ON + ".lb-chapter-head .lb-title", "textAlign") === "left" && await css(ON + ".lb-chapter-head .lb-title", "fontWeight") === "600", "back matter headings have a style of their own");
+  await shot("6-back-matter");
+
+  // ---- ready-named pages
+  const names = () => page.$$eval("#nav .row[data-id] .name", (l) => l.map((e) => e.textContent.trim()));
+  const add = async (menu, title) => { await page.click(".nav-add"); await sleep(350); await (await item(menu)).hover(); await sleep(400); if (title === "Prologue") await shot("7-add-pages"); await (await item(title, 1)).click(); await sleep(600); };
+  await add("Prologue or epilogue", "Prologue"); await add("Prologue or epilogue", "Epilogue"); await add("Introductions", "Preface"); await add("More pages", "Afterword"); await settle();
+  const l = await names(), at = (n) => l.indexOf(n);
+  check(at("Prologue") >= 0 && l.findIndex((n) => n.startsWith("Part 1")) === at("Prologue") + 1 && at("Epilogue") > at("The Road") && at("Epilogue") < at("Acknowledgements") && at("Preface") < at("Prologue") && at("Afterword") > at("Epilogue"), `they go where they belong (${l.slice(2).join(", ")})`);
+  await shot("8-pages-added");
+
+  // ---- where parts begin, and lines kept together
+  await tab("book-tab"); await page.select("#part-start", "either"); await settle();
+  await openPart("Part 2");
+  check(await page.evaluate(() => document.querySelectorAll("#nav .row[data-id]").length > 0) && await (await live()).evaluate(() => document.querySelectorAll(".pagedjs_pages .lb-part-verso").length) === 0, "all parts can open on a single page");
+  await tab("book-tab"); await page.evaluate(() => document.getElementById("part-start").scrollIntoView({ block: "center" })); await shot("9-parts-begin-on");
+  await page.select("#widows", "3"); await settle(); await tab("contents-tab"); await openSec("Aldwick"); await settle();
+  check(await css(ON + "p[data-wb], " + ON + "[data-wb] p", "widows") === "3" || await css(ON + ".lb-body p", "widows") === "3", "three lines can be kept together at the turn of a page");
+} finally {
+  await browser.disconnect();
+  proc.kill();
+}
+console.log(failed ? `${failed} checks FAILED` : "all checks passed");
+process.exit(failed ? 1 : 0);

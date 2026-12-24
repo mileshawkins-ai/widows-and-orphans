@@ -1048,6 +1048,7 @@ figure.lb-figure.lb-fig-page img { display: block; width: ${pageW}in; height: ${
 function settingsCss(book: Book): string {
   if (!book.settings) return "";
   return `
+${book.settings.widows ? `p { orphans: ${book.settings.widows}; widows: ${book.settings.widows}; }` : ""}
 ${book.settings.lineHeight ? `body { line-height: ${book.settings.lineHeight}; }` : ""}
 `;
 }

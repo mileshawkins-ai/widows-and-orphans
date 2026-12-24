@@ -19,6 +19,7 @@ import {
 import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js";
 import { TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
+import { PART_DEFAULT, sectionStyleCss, type PartStyle, type SectionStyles } from "../../src/themes/section-styles.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { blockStyleCss, blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
 
@@ -125,16 +126,30 @@ export function render() {
 
 // ------------------------------------------------------------------ sidebar outline
 
-const SECTIONS: { id: string; name: string; summary: (t: TemplateSpec) => string }[] = [
-  { id: "template", name: "Template", summary: (t) => t.name },
-  { id: "text", name: "Text", summary: (t) => `${fontFamily(t.bodyFont)}, ${t.paragraphs === "spaced" ? "spaced paragraphs" : "indented paragraphs"}` },
-  { id: "opening", name: "First paragraph", summary: (t) => [t.dropCap ? `${t.dropCap}-line drop cap` : "No drop cap", t.leadIn ? "small-caps opening" : ""].filter(Boolean).join(", ") },
-  { id: "headings", name: "Chapter headings", summary: (t) => `${heading(t.heading).name}, ${fontFamily(t.headingFont)}` },
-  { id: "breaks", name: "Scene breaks", summary: (t) => allComponents().find((c) => c.id === t.sceneBreak)?.name ?? "" },
-  { id: "images", name: "Pictures", summary: (t) => { const im = t.images; return im ? `${im.border === "none" ? "No border" : im.border === "frame" ? "Framed" : "Hairline border"}, ${im.width}% wide` : "Style default"; } },
-  { id: "blocks", name: "Lists, tables and blocks", summary: (t) => { const b = blockStyles(t.blocks); return `${b.callout === "shade" ? "Shaded" : b.callout === "box" ? "Boxed" : b.callout === "bar" ? "Side-ruled" : "Ruled"} call-outs, ${b.note === "hand" ? "handwritten" : b.note === "card" ? "boxed" : "italic"} notes`; } },
-  { id: "pages", name: "Page headers and numbers", summary: (t) => `${t.runningHeads.folio === "top-outside" ? "Numbers top outside" : "Numbers bottom centre"}` },
-  { id: "components", name: "My components", summary: () => { const n = S.library.components.length; return n ? `${n} of your own` : "None yet"; } },
+const PART_LOOKS: [PartStyle["look"], string][] = [["style", "As the template"], ["numeral", "Large numeral"], ["left", "Flush left, ruled"], ["capitals", "Spaced capitals"], ["title-only", "Title only"]];
+const MATTER_LOOKS: [NonNullable<SectionStyles["matter"]>, string][] = [["style", "As the template"], ["italic", "Italic"], ["capitals", "Spaced capitals"], ["left", "Bold, left"]];
+
+/** From what shapes the whole book down to single blocks; each group folds. */
+const GROUPS: { id: string; name: string; note: string }[] = [
+  { id: "template", name: "Template", note: "A starting point for the whole design." },
+  { id: "book", name: "Whole book", note: "Text and pages, everywhere in the book." },
+  { id: "sections", name: "Book sections", note: "Chapters, parts, and the pages before and after the story." },
+  { id: "blocks", name: "Blocks and components", note: "Things inside a section: breaks, pictures, lists, tables, call-outs and so on." },
+];
+const folded = (id: string) => localStorage.getItem(`style-group-${id}`) === "closed";
+
+const SECTIONS: { id: string; group: string; name: string; summary: (t: TemplateSpec) => string }[] = [
+  { id: "template", group: "template", name: "Template", summary: (t) => t.name },
+  { id: "text", group: "book", name: "Text", summary: (t) => `${fontFamily(t.bodyFont)}, ${t.paragraphs === "spaced" ? "spaced paragraphs" : "indented paragraphs"}` },
+  { id: "headings", group: "sections", name: "Chapter headings", summary: (t) => `${heading(t.heading).name}, ${fontFamily(t.headingFont)}` },
+  { id: "opening", group: "sections", name: "First paragraphs", summary: (t) => [t.dropCap ? `${t.dropCap}-line drop cap` : "No drop cap", t.leadIn ? "small-caps opening" : ""].filter(Boolean).join(", ") },
+  { id: "parts", group: "sections", name: "Parts and volumes", summary: (t) => { const p = t.sections?.parts; return p ? PART_LOOKS.find(([v]) => v === p.look)![1] : "As the template"; } },
+  { id: "matter", group: "sections", name: "Front and back matter", summary: (t) => MATTER_LOOKS.find(([v]) => v === (t.sections?.matter ?? "style"))![1] },
+  { id: "breaks", group: "blocks", name: "Scene breaks", summary: (t) => allComponents().find((c) => c.id === t.sceneBreak)?.name ?? "" },
+  { id: "images", group: "blocks", name: "Pictures", summary: (t) => { const im = t.images; return im ? `${im.border === "none" ? "No border" : im.border === "frame" ? "Framed" : "Hairline border"}, ${im.width}% wide` : "Style default"; } },
+  { id: "blocks", group: "blocks", name: "Lists, tables and blocks", summary: (t) => { const b = blockStyles(t.blocks); return `${b.callout === "shade" ? "Shaded" : b.callout === "box" ? "Boxed" : b.callout === "bar" ? "Side-ruled" : "Ruled"} call-outs, ${b.note === "hand" ? "handwritten" : b.note === "card" ? "boxed" : "italic"} notes`; } },
+  { id: "pages", group: "book", name: "Page headers and numbers", summary: (t) => `${t.runningHeads.folio === "top-outside" ? "Numbers top outside" : "Numbers bottom centre"}` },
+  { id: "components", group: "blocks", name: "My components", summary: () => { const n = S.library.components.length; return n ? `${n} of your own` : "None yet"; } },
 ];
 
 function renderOutline() {
@@ -145,14 +160,26 @@ function renderOutline() {
   root.append(
     h("div", { class: "so-head" }, h("strong", {}, "Book design"),
       info("Your choices are made in the middle panel and shown in the preview on the right. Changing a built-in template makes your own copy, so the library stays as it is.")),
-    h("ol", { class: "so-list" }, ...SECTIONS.map((s) =>
-      h("li", {}, h("button", { class: "so-item", onclick: () => jump(s.id) }, h("span", { class: "so-name" }, s.name), h("small", {}, s.summary(t)))))),
+    ...GROUPS.map((g) => group(g, "so-group", h("ol", { class: "so-list" }, ...SECTIONS.filter((s) => s.group === g.id).map((s) =>
+      h("li", {}, h("button", { class: "so-item", onclick: () => jump(s.id) }, h("span", { class: "so-name" }, s.name), h("small", {}, s.summary(t)))))))),
   );
+}
+
+/** A group that folds; the sidebar and the designer fold together. */
+function group(g: (typeof GROUPS)[number], cls: string, ...kids: Node[]) {
+  const det = h("details", { class: cls, open: !folded(g.id), "data-group": g.id }, h("summary", {}, g.name, info(g.note)), ...kids) as HTMLDetailsElement;
+  det.addEventListener("toggle", () => {
+    localStorage.setItem(`style-group-${g.id}`, det.open ? "open" : "closed");
+    document.querySelectorAll<HTMLDetailsElement>(`details[data-group="${g.id}"]`).forEach((d) => { if (d.open !== det.open) d.open = det.open; });
+  });
+  return det;
 }
 
 function jump(id: string) {
   if (!designing) document.querySelector<HTMLButtonElement>('#tabs [data-tab="styles-tab"]')?.click();
   const el = document.getElementById(`sd-${id}`);
+  const fold = el?.closest("details");
+  if (fold && !fold.open) fold.open = true;
   el?.scrollIntoView({ behavior: "smooth", block: "start" });
   el?.classList.add("flash");
   setTimeout(() => el?.classList.remove("flash"), 900);
@@ -250,6 +277,24 @@ function renderDesigner() {
   const pic = (border: string, width = 100) => h("div", { class: `sd-pic b-${border}`, style: `--w: ${width}%` }, h("div", { class: "sd-pic-img" }));
   const cap = (style: string) => h("div", { class: "sd-pic-cap-pv" }, pic(im.border), h("div", { class: `sd-cap c-${style}`, style: `font-family: "${bf}", serif` }, "The harbour at low water, 1903"));
 
+  // ---- subtitles, paragraphs after a break, parts, front and back matter
+  const ss = t.sections ?? {};
+  const setSs = (part: Partial<SectionStyles>) => edit((s) => { s.sections = { ...s.sections, ...part }; });
+  const sub = ss.subtitle ?? { style: "italic" as const, size: "normal" as const };
+  const ps = ss.parts ?? PART_DEFAULT;
+  const setPart = (part: Partial<PartStyle>) => setSs({ parts: { ...ps, ...part } });
+  const secSample = (html: string, part: Partial<SectionStyles>) => {
+    const id = `sd-sec-${Math.random().toString(36).slice(2, 9)}`;
+    return h("div", { class: `sd-blk sd-secs ${id}`, style: `font-family: "${hf}", serif` }, h("style", {}, sectionStyleCss({ ...ss, ...part }, "inherit", "epub", `.${id} `)), h("div", { html }));
+  };
+  const SUB = `<header class="lb-chapter-head"><h1 class="lb-title">Aldwick</h1><p class="lb-subtitle">In which the tide turns</p></header>`;
+  const AFTER = `<div class="sd-after">* * *</div><p class="lb-first lb-after-break">${SAMPLE}</p>`;
+  const MATTER = `<section class="lb-back"><header class="lb-chapter-head"><h1 class="lb-title">Acknowledgements</h1></header></section>`;
+  const partSample = (look: PartStyle["look"], number: PartStyle["number"]) => {
+    const no = { words: "One", numerals: "1", roman: "I" }[number];
+    return `<header class="lb-part-head">${look === "title-only" ? "" : `<p class="lb-label">${look === "numeral" ? no : `Part ${no}`}</p>`}<h1 class="lb-title">The Coast</h1></header>`;
+  };
+
   // ---- lists, tables and blocks
   const bs = blockStyles(t.blocks);
   const setBs = (part: Partial<BlockStyles>) => edit((s) => { s.blocks = { ...s.blocks, ...part }; });
@@ -294,8 +339,10 @@ function renderDesigner() {
         : `Editing your template \u201C${t.name}\u201D. Changes show in the preview straight away.`)),
       t.builtIn ? null : row("Template name", nameInput)),
 
-    sec("template", "Template", "Choose a starting point for the whole book. You can change every part of it below.", grid),
+    group(GROUPS.find((g) => g.id === "template")!, "sd-group",
+    sec("template", "Template", "Choose a starting point for the whole book. You can change every part of it below.", grid)),
 
+    group(GROUPS.find((g) => g.id === "book")!, "sd-group",
     sec("text", "Text", "The typeface for the running text and how paragraphs are separated.",
       h("h3", {}, "Text typeface"), fontTiles(t.bodyFont, (f) => edit((s) => { s.bodyFont = f; }), "Aa Bb Cc \u2014 the tide came in"),
       h("h3", {}, "Paragraphs"),
@@ -304,21 +351,47 @@ function renderDesigner() {
         { value: "spaced", label: "Spaced", note: "No indent, a space between paragraphs (non-fiction)", preview: paraPreview(true) },
       ], t.paragraphs, (v) => edit((s) => { s.paragraphs = v as TemplateSpec["paragraphs"]; }), "wide")),
 
-    sec("opening", "First paragraph", "How each chapter's first paragraph begins: a drop cap, and whether the first line is in small capitals.",
+    sec("pages", "Page headers and numbers", "What runs along the top of left and right pages, and where page numbers go.",
+      h("div", { class: "pf-row two" },
+        row("Left page header", select(t.runningHeads.verso, heads, (v) => edit((s) => { s.runningHeads.verso = v; }))),
+        row("Right page header", select(t.runningHeads.recto, heads, (v) => edit((s) => { s.runningHeads.recto = v; })))),
+      tiles([
+        { value: "bottom-center", label: "Bottom centre", preview: h("div", { class: "sd-folio bottom" }, h("span", {}, "27")) },
+        { value: "top-outside", label: "Top, outside corner", preview: h("div", { class: "sd-folio top" }, h("span", {}, "27")) },
+      ], t.runningHeads.folio, (v) => edit((s) => { s.runningHeads.folio = v as TemplateSpec["runningHeads"]["folio"]; })))),
+
+    group(GROUPS.find((g) => g.id === "sections")!, "sd-group",
+    sec("headings", "Chapter headings", "The design of each chapter's opening heading, and the typeface for headings.",
+      headingTiles,
+      customHeading ? h("div", { class: "sd-sub" }, h("h3", {}, `Adjust \u201C${customHeading.name}\u201D`), headingEditor(customHeading)) : null,
+      h("div", { class: "pf-row" }, h("button", { class: "small", onclick: () => { const c = duplicate(heading(t.heading), `${heading(t.heading).name} (mine)`); edit((s) => { s.heading = c.id; }); } }, "+ Make my own from the chosen heading")),
+      h("h3", {}, "Heading typeface"), fontTiles(t.headingFont, (f) => edit((s) => { s.headingFont = f; }), "Chapter Seven"),
+      h("h3", {}, "Subtitles"),
+      tiles(([["italic", "Italic"], ["regular", "Upright"], ["small-caps", "Small capitals"], ["caps", "Spaced capitals"]] as const).map(([value, label]) => ({ value, label, preview: secSample(SUB, { subtitle: { style: value, size: sub.size } }) })), sub.style, (v) => setSs({ subtitle: { ...sub, style: v } })),
+      tiles(([["small", "Small"], ["normal", "Text size"], ["large", "Large"]] as const).map(([value, label]) => ({ value, label, preview: secSample(SUB, { subtitle: { style: sub.style, size: value } }) })), sub.size, (v) => setSs({ subtitle: { ...sub, size: v } }))),
+
+    sec("opening", "First paragraphs", "How each chapter's first paragraph begins: a drop cap, and whether the first line is in small capitals.",
       h("h3", {}, "Drop cap"),
       tiles([0, 2, 3].map((d) => ({ value: d as 0 | 2 | 3, label: d ? `${d} lines` : "None", preview: opening(d as 0 | 2 | 3, t.leadIn) })), t.dropCap, (v) => edit((s) => { s.dropCap = v; }), "wide"),
       h("h3", {}, "Opening line"),
       tiles([
         { value: false, label: "Normal", preview: opening(0, false) },
         { value: true, label: "Small capitals", preview: opening(0, true) },
-      ], t.leadIn, (v) => edit((s) => { s.leadIn = v; }), "wide")),
+      ], t.leadIn, (v) => edit((s) => { s.leadIn = v; }), "wide"),
+      h("h3", {}, "After a scene break"),
+      tiles(([["flush", "No indent"], ["indent", "Indented"], ["small-caps", "Small capitals"], ["drop-cap", "Drop cap"]] as const).map(([value, label]) => ({ value, label, preview: secSample(AFTER, { afterBreak: value }) })), ss.afterBreak ?? "flush", (v) => setSs({ afterBreak: v === "flush" ? undefined : v }), "wide")),
 
-    sec("headings", "Chapter headings", "The design of each chapter's opening heading, and the typeface for headings.",
-      headingTiles,
-      customHeading ? h("div", { class: "sd-sub" }, h("h3", {}, `Adjust \u201C${customHeading.name}\u201D`), headingEditor(customHeading)) : null,
-      h("div", { class: "pf-row" }, h("button", { class: "small", onclick: () => { const c = duplicate(heading(t.heading), `${heading(t.heading).name} (mine)`); edit((s) => { s.heading = c.id; }); } }, "+ Make my own from the chosen heading")),
-      h("h3", {}, "Heading typeface"), fontTiles(t.headingFont, (f) => edit((s) => { s.headingFont = f; }), "Chapter Seven")),
+    sec("parts", "Parts and volumes", "The page that opens each part or volume. A single part can have a layout of its own: choose it above its page in the editor. Which page they begin on is set in the Book tab.",
+      tiles(PART_LOOKS.map(([value, label]) => ({ value, label, preview: secSample(partSample(value, ps.number), { parts: { ...ps, look: value } }) })), ps.look, (v) => setPart({ look: v }), "headings"),
+      h("h3", {}, "Number"),
+      tiles(([["words", "One, two, three"], ["numerals", "1, 2, 3"], ["roman", "I, II, III"]] as const).map(([value, label]) => ({ value, label, preview: secSample(partSample(ps.look, value), { parts: { ...ps, number: value } }) })), ps.number, (v) => setPart({ number: v })),
+      h("h3", {}, "Place on the page"),
+      tiles(([["top", "Top"], ["upper", "Upper third"], ["middle", "Middle"]] as const).map(([value, label]) => ({ value, label, preview: h("div", { class: `sd-folio sd-place ${value}` }) })), ps.place, (v) => setPart({ place: v }))),
 
+    sec("matter", "Front and back matter", "Headings of the pages before and after the story, such as the foreword, contents, acknowledgements and about the author. Each page can also have a layout of its own: choose it above the page in the editor.",
+      tiles(MATTER_LOOKS.map(([value, label]) => ({ value, label, preview: secSample(MATTER, { matter: value }) })), ss.matter ?? "style", (v) => setSs({ matter: v === "style" ? undefined : v })))),
+
+    group(GROUPS.find((g) => g.id === "blocks")!, "sd-group",
     sec("breaks", "Scene breaks", "The ornament between scenes within a chapter.",
       breakTiles,
       customBreak ? h("div", { class: "sd-sub" }, h("h3", {}, `Adjust \u201C${customBreak.name}\u201D`), breakEditor(customBreak)) : null,
@@ -342,16 +415,7 @@ function renderDesigner() {
 
     blocksSec,
 
-    sec("pages", "Page headers and numbers", "What runs along the top of left and right pages, and where page numbers go.",
-      h("div", { class: "pf-row two" },
-        row("Left page header", select(t.runningHeads.verso, heads, (v) => edit((s) => { s.runningHeads.verso = v; }))),
-        row("Right page header", select(t.runningHeads.recto, heads, (v) => edit((s) => { s.runningHeads.recto = v; })))),
-      tiles([
-        { value: "bottom-center", label: "Bottom centre", preview: h("div", { class: "sd-folio bottom" }, h("span", {}, "27")) },
-        { value: "top-outside", label: "Top, outside corner", preview: h("div", { class: "sd-folio top" }, h("span", {}, "27")) },
-      ], t.runningHeads.folio, (v) => edit((s) => { s.runningHeads.folio = v as TemplateSpec["runningHeads"]["folio"]; }))),
-
-    sec("components", "My components", "Chapter headings and scene breaks you have made. They can be used in any of your templates.", componentsList()),
+    sec("components", "My components", "Chapter headings and scene breaks you have made. They can be used in any of your templates.", componentsList())),
   );
   root.scrollTop = keep;
 }

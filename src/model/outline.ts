@@ -114,6 +114,15 @@ export function isTwoPage(s: Section): boolean {
   return s.kind === "part" && s.twoPage !== false;
 }
 
+/** Give a part or volume the opening chosen for all of them in the book. */
+export function openAsBook(s: Section, settings: Book["settings"]): Section {
+  if (s.kind === "part") {
+    const v = settings?.partStart ?? "two-page";
+    return { ...s, twoPage: v === "two-page" ? undefined : false, start: v === "two-page" ? undefined : v };
+  }
+  return s.kind === "volume" ? { ...s, start: settings?.volumeStart } : s;
+}
+
 export function bookStart(book: Book, index: number): StartPage {
   const s = book.sections[index];
   if (s.kind === "full-page-image" && s.image?.spread) return "left";

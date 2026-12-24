@@ -5,6 +5,7 @@
 import type { Section } from "../model/types.js";
 import { labelToNumber, esc, type Target } from "../render/html.js";
 import { blockStyleCss } from "./block-styles.js";
+import { sectionStyleCss } from "./section-styles.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
 import { harbour } from "./harbour.js";
 import { meridian } from "./meridian.js";
@@ -125,6 +126,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       if (im.caption === "plain-left") parts.push(`figure.lb-figure figcaption { font-style: normal; text-align: left; }`);
       if (im.width !== 100) parts.push(`figure.lb-figure img { max-width: ${im.width}%; }`);
     }
+    parts.push(sectionStyleCss(spec.sections, hf, target));
     parts.push(blockStyleCss(spec.blocks, { target }));
     if (spec.layout) parts.push(`body { line-height: ${spec.layout.lineHeight}; }`);
     if (sceneChanged) parts.push(`.lb-glyph-break { letter-spacing: 0.3em; } .lb-blank-break { display: inline-block; height: 0.6em; }`);
@@ -140,6 +142,12 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     runningHeads: { ...spec.runningHeads },
     bodySize: (w: number) => (spec.layout ? Math.round(base.bodySize(w) * spec.layout.typeScale * 4) / 4 : base.bodySize(w)),
     formatLabel(s: Section) {
+      const ps = spec.sections?.parts;
+      if (ps && (s.kind === "part" || s.kind === "volume")) {
+        const word = s.kind === "part" ? "Part" : "Volume", n = labelToNumber(s.label);
+        if (!s.label) return word;
+        return formatChapterLabel({ ...heading, labelFormat: ps.number, labelPrefix: word }, n, s.label);
+      }
       if (s.kind === "volume") {
         const n = labelToNumber(s.label);
         return s.label ? `Volume ${n ? formatChapterLabel({ ...heading, labelFormat: "words", labelPrefix: "" }, n) : s.label}` : "Volume";
@@ -147,6 +155,12 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       if (!headingChanged || s.kind !== "chapter") return base.formatLabel(s);
       if (!s.label) return "";
       return formatChapterLabel(heading, labelToNumber(s.label), s.label);
+    },
+    openingLabel(s: Section) {
+      const ps = spec.sections?.parts, full = this.formatLabel(s);
+      if (!ps || (s.kind !== "part" && s.kind !== "volume")) return full;
+      if (ps.look === "title-only" && s.title) return "";
+      return ps.look === "numeral" && s.label ? full.replace(/^(Part|Volume)\s+/, "") : full;
     },
     blocks: spec.blocks,
     sceneBreak: (t: Target) => (sceneChanged ? sceneBreakMarkup(scene) : base.sceneBreak(t)),
