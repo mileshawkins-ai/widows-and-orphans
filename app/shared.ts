@@ -36,7 +36,18 @@ export interface UserLibrary {
   components: Component[];
   /** Custom text styles made in the editor, offered to every book. */
   textStyles?: TextStyle[];
+  /** The writer's own dictionary: words that are right in every book. */
+  words?: string[];
 }
+
+/** British (with -ise, or with -ize allowed too) or American spelling. */
+export type SpellingLanguage = "en-GB" | "en-GB-ize" | "en-US";
+export interface GrammarHint { from: number; to: number; rule: string; message: string; suggestions: string[] }
+/** What the window asks the language process (app/language.ts). */
+export type LanguageRequest =
+  | { do: "check"; lang: SpellingLanguage; words: string[] }
+  | { do: "suggest"; lang: SpellingLanguage; word: string }
+  | { do: "grammar"; lang: SpellingLanguage; texts: string[] };
 
 export interface AppOptions {
   trims: (TrimSize & { label: string })[];
@@ -74,6 +85,11 @@ export interface WaoApi {
   ready(): Promise<Result<string | null>>;
   /** The current style's type size (pt) and line spacing for the book's trim size. */
   styleDefaults(): Promise<Result<{ fontSize: number; lineHeight: number }>>;
+  /** The words that are not in the list. */
+  spellCheck(lang: SpellingLanguage, words: string[]): Promise<Result<string[]>>;
+  spellSuggest(lang: SpellingLanguage, word: string): Promise<Result<string[]>>;
+  /** Hints for each paragraph, in order. */
+  grammarHints(lang: SpellingLanguage, texts: string[]): Promise<Result<GrammarHint[][]>>;
   pathForFile(file: File): string;
   onMenu(cb: (cmd: string) => void): void;
   onOpenPath(cb: (path: string) => void): void;

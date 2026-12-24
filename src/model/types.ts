@@ -193,6 +193,14 @@ export interface BookSettings {
   hyphenate?: boolean;
   /** Words (in lower case) that never break in print, whatever `hyphenate` says. */
   noHyphen?: string[];
+  /** Which spelling the editor checks; missing = as the book's language, "off" = none. */
+  spelling?: "en-GB" | "en-GB-ize" | "en-US" | "off";
+  /** Names and invented words that are right in this book. */
+  words?: string[];
+  /** Show grammar hints in the editor; missing = no. */
+  grammar?: boolean;
+  /** Hints the writer has dismissed: "rule:words". */
+  grammarIgnored?: string[];
   /** Renumber chapters, parts and volumes in reading order. */
   autoNumber: boolean;
   /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */

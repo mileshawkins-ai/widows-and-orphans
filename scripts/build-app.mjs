@@ -9,6 +9,19 @@ const common = { bundle: true, platform: "node", target: "node20", sourcemap: tr
 await build({ ...common, entryPoints: ["app/main.ts"], format: "esm", outfile: `${out}/main.mjs` });
 await build({ ...common, entryPoints: ["app/preload.ts"], format: "cjs", outfile: `${out}/preload.cjs` });
 await build({ entryPoints: ["app/renderer/app.ts"], bundle: true, platform: "browser", format: "iife", target: "chrome120", sourcemap: true, outfile: `${out}/renderer/app.js`, logLevel: "warning" });
+// Spelling, and (in a file of its own, so it can be left out) grammar: with their word lists and licences.
+await build({ ...common, packages: undefined, entryPoints: ["app/language.ts"], format: "esm", outfile: `${out}/language.mjs` });
+fs.mkdirSync(`${out}/language`, { recursive: true });
+for (const [id, pkg] of [["en-gb", "dictionary-en-gb"], ["en-us", "dictionary-en"]]) {
+  for (const ext of ["aff", "dic"]) fs.copyFileSync(`node_modules/${pkg}/index.${ext}`, `${out}/language/${id}.${ext}`);
+  fs.copyFileSync(`node_modules/${pkg}/license`, `${out}/language/${id}-licence.txt`);
+}
+fs.copyFileSync("node_modules/nspell/license", `${out}/language/nspell-licence.txt`);
+if (fs.existsSync("app/grammar.ts")) {
+  await build({ ...common, packages: undefined, entryPoints: ["app/grammar.ts"], format: "esm", outfile: `${out}/grammar.mjs` });
+  fs.copyFileSync("node_modules/harper.js/dist/harper_wasm_slim_bg.wasm", `${out}/harper_wasm_slim_bg.wasm`);
+  fs.copyFileSync("node_modules/harper.js/LICENSE", `${out}/language/harper-licence.txt`);
+}
 for (const f of ["index.html", "styles.css"]) fs.copyFileSync(`app/renderer/${f}`, `${out}/renderer/${f}`);
 fs.mkdirSync(`${out}/renderer/fonts`, { recursive: true });
 // Fonts for the window (wordmark, editor, template samples): a few weights of each bundled family.

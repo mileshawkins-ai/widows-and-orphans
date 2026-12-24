@@ -4,7 +4,7 @@
  * live previews, and exports PDF (with Electron's own Chromium, so users need no
  * separate browser) and EPUB. The window edits the book and sends it back here.
  */
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu, utilityProcess, type UtilityProcess } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,8 +22,8 @@ import { lookThumbs } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
+import type { AssetRef, BookDoc, ExportResult, OpenResult, LanguageRequest, PreviewMode, UserLibrary } from "./shared.js";
 import { upgradeLetters } from "../src/themes/block-styles.js";
-import type { AssetRef, BookDoc, ExportResult, OpenResult, PreviewMode, UserLibrary } from "./shared.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "widows-and-orphans-"));
@@ -310,6 +310,28 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Pro
   });
 }
 
+/** Spelling and grammar answer from a process of their own (app/language.ts), started when first needed. */
+let language: UtilityProcess | null = null;
+let asked = 0;
+const waiting = new Map<number, { ok: (v: unknown) => void; no: (e: Error) => void }>();
+function askLanguage(request: LanguageRequest) {
+  if (!language) {
+    const p = (language = utilityProcess.fork(path.join(here, "language.mjs"), [], { serviceName: "Spelling" }));
+    p.on("message", (m: { id: number; value?: unknown; error?: string }) => {
+      const w = waiting.get(m.id);
+      waiting.delete(m.id);
+      if (m.error !== undefined) w?.no(new Error(m.error)); else w?.ok(m.value);
+    });
+    p.on("exit", () => {
+      if (language === p) language = null;
+      for (const w of waiting.values()) w.no(new Error("The spelling checker stopped."));
+      waiting.clear();
+    });
+  }
+  const id = ++asked;
+  return new Promise<unknown>((ok, no) => { waiting.set(id, { ok, no }); language!.postMessage({ id, request }); });
+}
+handle("language", (r: LanguageRequest) => askLanguage(r));
 handle("options", () => ({
   trims: TRIM_LIST.map((t) => ({ ...t, label: trimLabel(t) })),
   library: LIBRARY,
@@ -375,6 +397,7 @@ function createWindow() {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
+      spellcheck: false, // Chromium's own checker downloads its lists; ours is in app/language.ts
     },
   });
   win.loadFile(path.join(here, "renderer", "index.html"));

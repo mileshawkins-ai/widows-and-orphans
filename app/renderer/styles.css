@@ -1284,3 +1284,23 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 
 /* A chapter heading with a look of its own, unlinked from the book's style */
 .ed-head.unlinked .blk-label { opacity: 1; color: #4c9bff; }
+
+/* Spelling and grammar */
+.sp-bad { text-decoration: underline wavy #d9705a; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+.gr-hint { text-decoration: underline wavy #4c9bff; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+.sp-head { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0 6px; font-size: 12px; color: var(--muted); }
+.sp-words { max-height: 216px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; }
+.sp-word { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 0; background: none; padding: 5px 8px 5px 10px; font-size: 13px; text-align: left; }
+.sp-word + .sp-word { border-top: 1px solid var(--line-soft); }
+.sp-word:hover { background: #f1f6fd; }
+.sp-word small { color: var(--muted); font-size: 11px; }
+.sp-add { margin-left: auto; display: inline-flex; padding: 2px; border-radius: 4px; opacity: 0.45; }
+.sp-word:hover .sp-add { opacity: 1; }
+.sp-add:hover { background: #dcebff; }
+.sp-own { margin-top: 8px; font-size: 12px; }
+.sp-own summary { cursor: pointer; color: var(--muted); }
+.sp-own summary .info { margin-left: 5px; vertical-align: -2px; }
+.sp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sp-chip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line-soft); border-radius: 999px; background: #fff; padding: 1px 3px 1px 9px; }
+.sp-chip button { border: 0; background: none; padding: 0 5px; color: var(--muted); }
+.sp-chip button:hover { color: var(--accent); }

@@ -23,6 +23,8 @@ import { drawThumbs, hasLooks, initSectionLook, lookGallery, lookOptions, reveal
 import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
+import { Grammar, initGrammar } from "./grammar.js";
+import { Spelling, initSpelling } from "./spelling.js";
 import { ICONS } from "./icons.js";
 import { ownKey, type BlockStyles } from "../../src/themes/block-styles.js";
 import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
@@ -255,7 +257,7 @@ const IGNORE_ALL_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="n
 /** Right-click on an underlined widow or orphan: what it is, and Ignore (like a spell check). */
 function flagMenu(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
-  if (!el) return;
+  if (!el || (e.target as HTMLElement).closest(".sp-bad, .gr-hint")) return; // a spelling mistake comes first
   e.preventDefault(); e.stopImmediatePropagation();
   const key = el.dataset.flag!;
   const kind = key.split(":")[0];
@@ -735,11 +737,11 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, Spelling, Grammar, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       ChatKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
-    editorProps: { attributes: { class: "manuscript", spellcheck: "true" } },
+    editorProps: { attributes: { class: "manuscript", spellcheck: "false" } },
     onUpdate: () => {
       if (loading) return;
       clearTimeout(writeTimer);
@@ -804,6 +806,8 @@ export function initEditor() {
   });
   on("settings", repaintFields);
   document.addEventListener("wao-meta", repaintFields);
+  initSpelling();
+  initGrammar();
   initSectionLook();
   initCopyrightPage({ editor: () => editor, writeBack, setBlocks: (b) => editor.chain().focus().setContent(blocksToDoc(b)).run() });
 }

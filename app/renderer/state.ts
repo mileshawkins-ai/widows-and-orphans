@@ -59,6 +59,8 @@ type Events = {
   pages: [];
   /** A print layout reported where each section falls. */
   layout: [];
+  /** Another spelling was chosen. */
+  spelling: [];
   /** A sidebar tab was opened (its panel id). */
   tab: [id: string];
 };

@@ -6,6 +6,7 @@
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
+import { respell, spellingSettings } from "./spelling.js";
 import { popupMenu } from "./style-menu.js";
 import { $, S, changed, emit, esc, h, info, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
 import { openAsBook } from "../../src/model/outline.js";
@@ -79,7 +80,7 @@ function render() {
   // ---------------- details
   const lang = h("select", {}, ...LANGUAGES.map(([v, n]) => h("option", { value: v, selected: b.meta.language === v }, n))) as HTMLSelectElement;
   if (!LANGUAGES.some(([v]) => v === b.meta.language)) lang.prepend(h("option", { value: b.meta.language, selected: true }, b.meta.language));
-  lang.onchange = () => { b.meta.language = lang.value; changed(); };
+  lang.onchange = () => { b.meta.language = lang.value; changed(); respell(); emit("spelling"); };
 
   const logoBox = h("div", { class: "logo-box" });
   const drawLogo = () => {
@@ -118,11 +119,13 @@ function render() {
     text("Author", "author"),
     text("Publisher", "publisher", { placeholder: "Optional" }),
     h("div", { class: "pf" }, h("span", {}, "Publisher logo", info("Shown at the foot of the title page.")), logoBox),
-    h("label", { class: "pf" }, h("span", {}, "Language", info("Sets hyphenation and spelling conventions.")), lang),
+    h("label", { class: "pf" }, h("span", {}, "Language", info("Sets hyphenation, and British or American spelling unless you choose otherwise below.")), lang),
     h("div", { class: "pf-row two" }, text("Print ISBN", "identifier", { placeholder: "978\u2026" }), text("Ebook ISBN", "ebookIsbn", { placeholder: "Optional" })),
     text("Copyright line", "rights", { placeholder: `Copyright \u00A9 ${new Date().getFullYear()} ${b.meta.author}` }),
     text("Description", "description", { multiline: true, hint: "Used in the ebook's catalogue details." }),
   ));
+
+  root.append(section("Spelling and grammar", ...spellingSettings()));
 
   // ---------------- print
   const trim = h("select", {}) as HTMLSelectElement;

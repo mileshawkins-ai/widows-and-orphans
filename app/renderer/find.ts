@@ -67,7 +67,7 @@ function docMatches(doc: PmNode, re: RegExp): { from: number; to: number }[] {
 }
 
 /** Each run of inlines in a section (paragraphs, headings, quotes, verse, lists, tables, captions). */
-function inlineRuns(blocks: Block[], fn: (inl: Inline[]) => void) {
+export function inlineRuns(blocks: Block[], fn: (inl: Inline[]) => void) {
   for (const b of blocks) {
     switch (b.type) {
       case "paragraph": case "heading": fn(b.content); break;
@@ -197,6 +197,19 @@ export function openFind(replace = false) {
   findIn.select();
   current = -1;
   highlight();
+}
+
+/** Find a word, starting in the given section, and show the first place it stands. */
+export function showInText(q: string, sectionId: string) {
+  if (S.current !== sectionId) emit("select", sectionId);
+  setTimeout(() => {
+    bar.hidden = false;
+    if (scope !== "book") setScope("book");
+    findIn.value = q;
+    current = -1;
+    highlight();
+    step(1);
+  }, 60);
 }
 
 function closeFind() {

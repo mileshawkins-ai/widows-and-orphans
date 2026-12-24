@@ -16,6 +16,8 @@ import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/mod
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { S, changed, h, toast } from "./state.js";
+import { grammarItems } from "./grammar.js";
+import { spellingItems } from "./spelling.js";
 import { ACTION, alignIcon, bodyStyleItems, currentTemplate, indentIcon, popupMenu, SEP, showOwnCss, type Item } from "./style-menu.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -873,7 +875,7 @@ function emptyLineItems(editor: Editor): Item[] {
 
 export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
   menuHooks = hooks;
-  editor.view.dom.addEventListener("contextmenu", (e) => {
+  editor.view.dom.addEventListener("contextmenu", async (e) => {
     e.preventDefault();
     // A right-click outside the selection moves the caret there first.
     // Several blocks selected (Shift+click): merge spacers or text blocks, or un-block them all.
@@ -909,7 +911,9 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
     const { from, to } = editor.state.selection;
     if (at && (at.pos < from || at.pos > to)) editor.commands.setTextSelection(at.pos);
     const word = at ? wordAt(editor, at.pos) : "";
-    popupMenu(() => contextItems(editor, hooks, word), { x: e.clientX, y: e.clientY }, clearSplit, clearSplit);
+    const target = e.target as HTMLElement;
+    const fixes = [...await spellingItems(editor, target), ...grammarItems(editor, target)];
+    popupMenu(() => [...fixes, ...contextItems(editor, hooks, word)], { x: e.clientX, y: e.clientY }, clearSplit, clearSplit);
   });
   initBubble(editor);
 }
