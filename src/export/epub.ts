@@ -12,6 +12,7 @@ import { tocEntries, headingAnchor, type TocEntry } from "../model/toc.js";
 import { prepareBook, renderSectionContent, sectionClasses, tocList } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
+import { withExtraFamilies } from "../themes/book-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 
 export interface EpubOptions {
@@ -55,8 +56,8 @@ export async function exportEpub(input: Book, opts: EpubOptions): Promise<Uint8A
 </container>`);
 
   const css = `${embed ? fontFaceCss(theme.fonts, (f) => `../fonts/${fontFileName(f)}`) : ""}
-${baseCss("epub")}
-${theme.css("epub")}
+${withExtraFamilies(`${baseCss("epub")}
+${theme.css("epub")}`, theme.after)}
 /* Ebook-specific: let the reader's margins rule; avoid forced page heights. */
 body { margin: 0 0.4em; }
 section.lb-title-page, section.lb-part { text-align: center; }
@@ -70,7 +71,8 @@ nav#landmarks { display: none; }
   const spine: string[] = [];
   manifest.push(`<item id="css" href="styles/book.css" media-type="text/css"/>`);
   if (embed) {
-    theme.fonts.forEach((f, i) => {
+    // One file can serve two families: as the book's own type and to fill gaps in another.
+    theme.fonts.filter((f, i, all) => all.findIndex((x) => x.file === f.file) === i).forEach((f, i) => {
       zip.file(`OEBPS/fonts/${fontFileName(f)}`, fs.readFileSync(f.file));
       manifest.push(`<item id="font${i}" href="fonts/${fontFileName(f)}" media-type="font/woff2"/>`);
     });

@@ -4,6 +4,7 @@
  * books don't carry the extra files.
  */
 import type { Block, Book, Inline } from "../model/types.js";
+import { filesFor, specialChars } from "./book-fonts.js";
 import { usesHand } from "./block-styles.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
 
@@ -34,5 +35,9 @@ export function withBookFonts(theme: Theme, book: Book): Theme {
   if (usesHand(theme.blocks, found)) extra.push(fontsource("caveat", "Caveat", 400, "normal"), fontsource("caveat", "Caveat", 700, "normal"));
   const have = (f: FontFile) => theme.fonts.some((x) => x.family === f.family && x.weight === f.weight && x.style === f.style);
   const add = extra.filter((f) => !have(f));
-  return add.length ? { ...theme, fonts: [...theme.fonts, ...add] } : theme;
+  const fonts = [...theme.fonts, ...add];
+  // Characters beyond western European text, wherever they stand in the book.
+  const chars = specialChars(JSON.stringify([book.meta, book.sections, book.footnotes]) + theme.sceneBreak("print"));
+  const more = filesFor(chars, fonts);
+  return add.length || more.fonts.length ? { ...theme, fonts: [...fonts, ...more.fonts], after: more.after } : theme;
 }

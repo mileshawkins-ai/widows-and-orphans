@@ -18,6 +18,7 @@ import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from 
 import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
+import { withExtraFamilies } from "../themes/book-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 import { bookStart, isTwoPage } from "../model/outline.js";
 import { hangRoom, TRIM_SIZES, type TrimSize } from "./trims.js";
@@ -84,10 +85,10 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
 <title>${esc(book.meta.title)}</title>
 <style>
 ${fontFaceCss(theme.fonts, (f) => `${base}fonts/${fontFileName(f)}`)}
-${baseCss("print")}
+${withExtraFamilies(`${baseCss("print")}
 ${theme.css("print")}
 ${pageCss(book, theme, trim)}
-${settingsCss(book)}
+${settingsCss(book)}`, theme.after)}
 </style>
 ${opts.preview ? `<template id="wao-preview-css">${PREVIEW_CSS}</template>` : ""}
 <script>
@@ -196,10 +197,10 @@ export async function buildPreviewParts(input: Book, opts: { theme: Theme; trim:
   const hyphenate = await bookHyphenator(book);
   const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [], traceBlocks: true };
   const css = `${fontFaceCss(theme.fonts, (f) => `${base}fonts/${fontFileName(f)}`)}
-${baseCss("print")}
+${withExtraFamilies(`${baseCss("print")}
 ${theme.css("print")}
 ${pageCss(book, theme, trim)}
-${settingsCss(book)}
+${settingsCss(book)}`, theme.after)}
 /* Laid out alone, a section starts at once: the book's start rules are applied when the pages are put together. */
 .wao-pad { break-after: page; height: 1px; }`;
   const cssKey = sha(HYPHEN_SCRIPT + FLOAT_SCRIPT + (book.settings?.balance === false ? "" : BALANCE_SCRIPT) + css + book.meta.language + book.meta.title);

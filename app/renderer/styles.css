@@ -283,7 +283,7 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .ed-title:focus, .ed-subtitle:focus { outline: none; border-bottom-color: var(--accent); }
 .ed-note { background: #f7f3ea; border: 1px solid var(--line-soft); border-radius: 6px; padding: 10px 12px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 
-.manuscript { outline: none; font-family: "WAO Garamond", Georgia, serif; font-size: 17px; line-height: 1.55; color: #1f1f1f; min-height: 240px; }
+.manuscript { outline: none; font-family: "WAO Garamond", "WAO Emoji", "WAO ext", "WAO Symbols", "WAO Signs", "WAO Maths", Georgia, serif; font-size: 17px; line-height: 1.55; color: #1f1f1f; min-height: 240px; }
 .manuscript p { margin: 0 0 0.15em; text-indent: 1.4em; }
 .manuscript > p:first-child, .manuscript h2 + p, .manuscript h3 + p, .manuscript h4 + p, .manuscript .scene-break + p { text-indent: 0; }
 .manuscript [data-indent="1"] { margin-left: 2em; } .manuscript [data-indent="2"] { margin-left: 4em; }
@@ -1242,3 +1242,37 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 .sd-after { text-align: center; letter-spacing: 0.3em; margin-bottom: 5px; }
 .sd-place::before { top: auto; bottom: auto; left: 14px; right: 14px; height: 7px; }
 .sd-place.top::before { top: 9px; } .sd-place.upper::before { top: 21px; } .sd-place.middle::before { top: 32px; }
+
+/* Formatting marks: drawn over the text, so nothing moves when they are shown. */
+.pilcrow { font: 15px/1 Georgia, serif; }
+#view-chars[aria-pressed="true"] { background: #e8f1fe; color: #2f6fd6; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.2); }
+.fm { position: relative; }
+.fm::after { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 400 0.95em/1 Georgia, serif; color: #4c9bff; pointer-events: none; white-space: pre; text-indent: 0; }
+.fm-sp::after { content: "\B7"; opacity: 0.75; }
+.fm-nbsp::after { content: "\B0"; }
+.fm-thin::after { content: "\A6"; font-size: 0.7em; }
+.fm-wide { background: linear-gradient(#4c9bff, #4c9bff) center / 80% 1px no-repeat; }
+.fm-shy::after { content: "\AC"; left: 0; font-size: 0.8em; }
+.fm-nbh { background: #dceafe; border-radius: 2px; }
+.fm-tab::after { content: "\2192"; }
+.fm-br::after { content: "\21B5"; left: 0.5em; top: 0; transform: none; font-size: 0.85em; }
+.fm-two { background: #fde9c8; }
+body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, body.show-chars .manuscript h3::after, body.show-chars .manuscript h4::after { content: "\B6"; color: #4c9bff; font: 400 0.85em/1 Georgia, serif; margin-left: 0.15em; margin-right: -1em; opacity: 0.8; }
+.manuscript .redact { background: #26282c; color: #fff; padding: 0.05em 0.1em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* Special characters */
+.char-panel { position: fixed; z-index: 60; width: 330px; height: min(440px, calc(100vh - 24px)); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(0,0,0,0.18); font-size: 12.5px; }
+.ch-title { display: flex; align-items: center; gap: 6px; cursor: move; touch-action: none; }
+.ch-close { margin-left: auto; border: 0; background: none; font-size: 16px; line-height: 1; padding: 2px 5px; border-radius: 5px; color: var(--muted); cursor: pointer; }
+.ch-close:hover { background: var(--hover); }
+.char-panel input { width: 100%; box-sizing: border-box; }
+.ch-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line-soft); padding-bottom: 6px; }
+.ch-tabs button { flex: 1; min-width: 0; padding: 0; border: 0; background: none; height: 26px; border-radius: 5px; color: #6f685c; cursor: pointer; }
+.ch-tabs button, .ch { font-family: "WAO Garamond", "WAO Emoji", "WAO ext", "WAO Symbols", "WAO Signs", "WAO Maths", Georgia, serif; font-size: 16px; }
+.ch-tabs button:hover, .ch:hover { background: #e8f1fe; color: #2f6fd6; }
+.ch-body { flex: 1; overflow: auto; }
+.ch-body h4 { margin: 8px 0 3px; font: 600 11px/1.3 "Segoe UI", system-ui, sans-serif; color: #6f685c; }
+.ch-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; }
+.ch { border: 0; background: none; height: 29px; padding: 0; border-radius: 5px; color: #1f1f1f; cursor: pointer; }
+.ch-name { min-height: 16px; color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: 6px; }
+.ch-none { color: var(--muted); }

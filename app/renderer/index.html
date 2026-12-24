@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' file:; img-src 'self' file: data:; frame-src file:;" />
 <title>Widows and Orphans</title>
+<link rel="stylesheet" href="fonts.css" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,6 +12,7 @@
   <div class="brand"><span class="mark" aria-hidden="true"></span><span class="wordmark">Widows <i>&amp;</i> Orphans</span></div>
   <div class="view-group needs-book" id="view-group" role="group" aria-label="Editor view">
     <button class="ghost icon-only" id="view-marks" title="Show all text blocks and slices: brackets around every block, slices drawn in blue" aria-label="Show text block and slice brackets" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5H2.5v11H4M12 2.5h1.5v11H12"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3.5" opacity="0.6"/></svg></button>
+    <button class="ghost icon-only" id="view-chars" title="Show formatting marks: spaces, paragraph ends and hidden characters (Ctrl+Shift+8)" aria-label="Show formatting marks" aria-pressed="false"><span class="pilcrow" aria-hidden="true">&para;</span></button>
     <div class="seg view-seg" role="radiogroup" aria-label="Editor shows">
       <button type="button" id="view-chapter" role="radio" aria-checked="true" title="Chapter mode: the editor shows one chapter at a time">Chapter</button><button type="button" id="view-continuous" role="radio" aria-checked="false" title="Continuous mode: the whole book in one scroll; click any part to edit it">Continuous</button>
     </div>

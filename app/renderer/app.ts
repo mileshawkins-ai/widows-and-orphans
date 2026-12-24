@@ -6,7 +6,7 @@
  */
 import type { OpenResult } from "../shared.js";
 import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } from "./state.js";
-import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous } from "./editor.js";
+import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous, characterPicker, toggleFormatting } from "./editor.js";
 import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
 import { ICONS } from "./icons.js";
@@ -184,6 +184,8 @@ function command(cmd: string) {
   else if (cmd === "find") openFind(false);
   else if (cmd === "replace") openFind(true);
   else if (cmd === "zen") toggleZen();
+  else if (cmd === "characters") characterPicker();
+  else if (cmd === "formatting") toggleFormatting();
 }
 
 // ------------------------------------------------------------------ wiring
@@ -205,6 +207,8 @@ async function init() {
   // Editor view: brackets on/off, Chapter or Continuous.
   const marks = (on: boolean) => { document.body.classList.toggle("show-marks", on); $("view-marks").setAttribute("aria-pressed", String(on)); localStorage.setItem("wao-marks", on ? "1" : "0"); };
   marks(localStorage.getItem("wao-marks") === "1");
+  $("view-chars").onclick = () => toggleFormatting();
+  if (localStorage.getItem("wao-chars") === "1") toggleFormatting();
   $("view-marks").onclick = () => marks(!document.body.classList.contains("show-marks"));
   const mode = (cont: boolean) => { $("view-chapter").setAttribute("aria-checked", String(!cont)); $("view-continuous").setAttribute("aria-checked", String(cont)); };
   mode(isContinuous());

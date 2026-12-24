@@ -24,6 +24,7 @@ import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
+import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
 import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
 import { Figure, patchFigure } from "./figure.js";
@@ -726,7 +727,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       ChatKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -1062,6 +1063,7 @@ function pageMenu(e: MouseEvent) {
     { label: "", sep: true },
     { label: "Continuous mode", lead: ICONS.list, checked: continuous, tip: "The whole book in one scroll", run: click(continuous ? "view-chapter" : "view-continuous") },
     { label: "Show all brackets", lead: ICON_TEXT_BLOCK, checked: document.body.classList.contains("show-marks"), run: click("view-marks") },
+    { label: "Show formatting marks", lead: `<span class="lead-txt" style="font:12px Georgia,serif;color:#4c9bff">\u00B6</span>`, note: "Ctrl+Shift+8", checked: marksShown(), tip: "Spaces, paragraph ends, and the hyphens and spaces that can't otherwise be seen", run: toggleFormatting },
     { label: "Mark hyphenated words", lead: ICONS.divider, checked: hyphensShown(), tip: "A faint underline on words that break at the end of a line in print", run: () => showHyphens(!hyphensShown()) },
     { label: "Zen mode", lead: ICONS.page, note: "F9", checked: document.body.classList.contains("zen"), run: click("zen") },
   ] as Item[], { x: e.clientX, y: e.clientY });
@@ -1076,6 +1078,13 @@ function insertMenu() {
   const r = document.getElementById("tb-insert")!.getBoundingClientRect();
   popupMenu(insertItems, { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
 }
+
+export function characterPicker() {
+  if ($("editor").hidden || !editor.isEditable) return;
+  const r = document.getElementById("tb-insert")!.getBoundingClientRect();
+  openCharacters(editor, { x: r.right - 330, y: r.bottom + 6 });
+}
+export function toggleFormatting() { showFormatting(editor, !marksShown()); }
 
 function insertItems(): Item[] {
   const ORN = ([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const);
@@ -1094,6 +1103,9 @@ function insertItems(): Item[] {
     { label: "Picture\u2026", lead: ICONS.picture, run: insertPicture },
     { label: "Table", lead: ICONS.table, run: tableMenu },
     { label: "Link\u2026", lead: ICONS.link, run: setLink },
+    { label: "", sep: true },
+    { label: "Special character\u2026", lead: `<span class="lead-txt" style="font:14px Georgia,serif;color:#4c9bff">\u03A9</span>`, run: () => characterPicker() },
+    { label: "Space or hyphen", lead: `<span class="lead-txt" style="font:12px Georgia,serif;color:#4c9bff">\u00B0</span>`, sub: () => hiddenItems(editor) },
     { label: "", sep: true },
     { label: "Footnote", lead: ICONS.footnote, run: () => insertFootnote() },
     { label: "Endnote", lead: ICONS.endnote, run: () => insertFootnote(true) },

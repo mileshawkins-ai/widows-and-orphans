@@ -437,7 +437,7 @@ export interface PageBreak {
 
 export type Inline = Text | FootnoteRef | LineBreak | IndexTerm | Field;
 
-export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike" | "sans" | "mono";
+export type Mark = "italic" | "bold" | "small-caps" | "underline" | "superscript" | "subscript" | "strike" | "sans" | "mono" | "redact";
 
 export interface Text {
   type: "text";
@@ -487,9 +487,12 @@ export interface Asset {
 
 // ---------------------------------------------------------------- helpers
 
+/** Redacted text as it leaves the app: as long as the words, but never the words themselves. */
+export const blackOut = (text: string) => text.replace(/\S/gu, "x");
+
 export function plainText(inlines: Inline[]): string {
   return inlines
-    .map((i) => (i.type === "text" ? i.text : i.type === "line-break" ? " " : ""))
+    .map((i) => (i.type === "text" ? (i.marks?.includes("redact") ? blackOut(i.text) : i.text) : i.type === "line-break" ? " " : ""))
     .join("")
     .replace(/\s+/g, " ")
     .trim();

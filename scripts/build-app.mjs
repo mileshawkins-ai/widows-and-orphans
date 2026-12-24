@@ -24,4 +24,26 @@ const uiFonts = {
 };
 for (const [pkg, files] of Object.entries(uiFonts))
   for (const f of files) fs.copyFileSync(path.join(`node_modules/@fontsource/${pkg}/files`, `${pkg}-latin-${f}.woff2`), `${out}/renderer/fonts/${pkg}-latin-${f}.woff2`);
+// The app's own font files, beside the main program (see src/themes/book-fonts.ts).
+fs.cpSync("assets/fonts", `${out}/fonts`, { recursive: true });
+// Characters beyond western European text, for the editor and the character picker.
+const face = (family, url, weight, style, range) => `@font-face { font-family: "${family}"; src: url("${url}") format("woff2"); font-weight: ${weight}; font-style: ${style}; unicode-range: ${range}; }`;
+const more = [];
+const covered = (re) => fs.readFileSync("src/themes/font-coverage.ts", "utf8").match(re)[1].split(",").map((r) => `U+${r}`).join(",");
+for (const [pkg, family] of [["eb-garamond", "WAO ext"], ["source-sans-3", "Source Sans 3"], ["ibm-plex-mono", "IBM Plex Mono"], ["noto-emoji", "WAO Emoji"], ["noto-sans-symbols", "WAO Symbols"], ["noto-sans-symbols-2", "WAO Signs"], ["noto-sans-math", "WAO Maths"]]) {
+  const dir = `node_modules/@fontsource/${pkg}`;
+  for (const [key, range] of Object.entries(JSON.parse(fs.readFileSync(`${dir}/unicode.json`, "utf8")))) {
+    const subset = key.replace(/[[\]]/g, "");
+    if (subset === "latin" && !family.startsWith("WAO")) continue;
+    // Emoji proper only: older signs such as the sun or a heart come from the symbol fonts.
+    const r = pkg === "noto-emoji" ? range.split(",").filter((x) => parseInt(x.slice(2).split("-")[0], 16) >= 0x1f000).join(",") : pkg === "noto-sans-math" ? covered(/"noto-sans-math": \{\s*"latin": "([^"]+)"/) : range;
+    if (!r) continue;
+    for (const style of ["normal", "italic"]) {
+      const f = `${dir}/files/${pkg}-${subset}-400-${style}.woff2`;
+      if (fs.existsSync(f)) more.push(face(family, `../../../${f}`, 400, style, r));
+    }
+  }
+}
+for (const style of ["normal", "italic"]) more.push(face("WAO ext", `../fonts/eb-garamond-more-400-${style}.woff2`, 400, style, covered(/"more": "([^"]+)"/)));
+fs.writeFileSync(`${out}/renderer/fonts.css`, more.join("\n"));
 console.log("built", out);

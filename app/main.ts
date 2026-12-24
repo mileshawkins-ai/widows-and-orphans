@@ -409,6 +409,8 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }, { type: "separator" },
       { label: "Find\u2026", accelerator: "CmdOrCtrl+F", click: send("find") },
       { label: "Find and Replace\u2026", accelerator: "CmdOrCtrl+H", click: send("replace") },
+      { type: "separator" },
+      { label: "Special Character\u2026", click: send("characters") },
     ],
   },
   {
@@ -418,6 +420,7 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: "Two-Page Spread", accelerator: "CmdOrCtrl+2", click: send("view-spread") },
       { label: "Ebook", accelerator: "CmdOrCtrl+3", click: send("view-ebook") },
       { type: "separator" },
+      { label: "Formatting Marks", accelerator: "CmdOrCtrl+Shift+8", registerAccelerator: false, click: send("formatting") },
       { label: "Zen Mode", accelerator: "F9", click: send("zen") },
       { type: "separator" },
       { role: "reload" },

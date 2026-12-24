@@ -4,7 +4,7 @@
  * so what you see in print and in the ebook always comes from one rendering.
  */
 import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../model/types.js";
-import { plainText } from "../model/types.js";
+import { blackOut, plainText } from "../model/types.js";
 import { headingAnchor } from "../model/toc.js";
 import { fieldValue } from "../model/copyright.js";
 import type { Theme } from "../themes/theme.js";
@@ -46,8 +46,13 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
     else if (i.type === "footnote-ref") html += renderNoteRef(i.id, ctx);
     else if (i.type === "field") html += esc(fieldValue(ctx.book, i.name));
     else {
-      let t = esc(i.text);
-      if (ctx.hyphenate && !i.href) t = ctx.hyphenate(t);
+      const secret = i.marks?.includes("redact");
+      let t = esc(secret ? blackOut(i.text) : i.text);
+      if (ctx.hyphenate && !i.href && !secret) t = ctx.hyphenate(t);
+      // Few typefaces have the non-breaking hyphen: an ordinary one, in a word kept on one line.
+      if (t.includes("\u2011")) t = t.replace(/[^\s<>]*\u2011[^\s<>]*/g, (w) => `<span class="lb-nb">${w.replaceAll("\u2011", "-").replaceAll("\u00AD", "")}</span>`);
+      // In print an emoji is always black, so the mark that asks for the coloured one goes.
+      if (ctx.target === "print") t = t.replaceAll("\uFE0F", "");
       for (const m of i.marks ?? []) {
         if (m === "italic") t = `<em>${t}</em>`;
         else if (m === "bold") t = `<strong>${t}</strong>`;
@@ -57,6 +62,7 @@ export function renderInlines(inlines: Inline[], ctx: RenderContext): string {
         else if (m === "subscript") t = `<sub>${t}</sub>`;
         else if (m === "strike") t = `<s>${t}</s>`;
         else if (m === "sans") t = `<span class="lb-sans">${t}</span>`;
+        else if (m === "redact") t = `<span class="lb-redact">${t}</span>`;
         else if (m === "mono") t = `<span class="lb-mono">${t}</span>`;
       }
       if (i.href) t = `<a href="${esc(i.href)}">${t}</a>`;

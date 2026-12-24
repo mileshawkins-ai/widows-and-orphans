@@ -9,6 +9,7 @@ import { withBookFonts } from "../themes/extra-fonts.js";
 import { esc, type RenderContext } from "../render/html.js";
 import { prepareBook, renderSectionContent, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
+import { withExtraFamilies } from "../themes/book-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 
 export async function buildEbookPreviewHtml(input: Book, baseTheme: Theme, dir: string): Promise<string> {
@@ -31,8 +32,8 @@ export async function buildEbookPreviewHtml(input: Book, baseTheme: Theme, dir: 
 <title>${esc(book.meta.title)}</title>
 <style>
 ${fontFaceCss(theme.fonts, (f) => `fonts/${fontFileName(f)}`)}
-${baseCss("epub")}
-${theme.css("epub")}
+${withExtraFamilies(`${baseCss("epub")}
+${theme.css("epub")}`, theme.after)}
 html { background: #d9d6cf; font-size: 17px; }
 body { margin: 0; padding: 24px 0; }
 .wao-screen { box-sizing: border-box; width: 390px; min-height: 640px; margin: 0 auto 24px; padding: 28px 22px; background: #fff; border-radius: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.25); }

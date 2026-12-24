@@ -590,6 +590,7 @@ export function textItems(editor: Editor): Item[] {
     mark("Small caps", "smallCaps", () => editor.chain().focus().toggleMark("smallCaps").run(), "font-variant:small-caps", LEAD.smallCaps),
     mark("Superscript", "superscript", () => editor.chain().focus().toggleSuperscript().run(), undefined, L("font:12px Georgia,serif", `x<sup style="color:#4c9bff;font-size:8px">2</sup>`)),
     mark("Subscript", "subscript", () => editor.chain().focus().toggleSubscript().run(), undefined, L("font:12px Georgia,serif", `x<sub style="color:#4c9bff;font-size:8px">2</sub>`)),
+    { ...mark("Redacted", "redact", () => editor.chain().focus().toggleMark("redact").run(), undefined, `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="5" width="13" height="6" fill="#4c9bff"/></svg>`), tip: "A black bar in the book. The words stay in your project but are never in the exported PDF or ebook." },
     SEP,
     { label: "Serif (the book's typeface)", lead: L("font:14px Georgia,serif", "Ag"), checked: !editor.isActive("fontSans") && !editor.isActive("fontMono"), run: () => font("serif"), keepOpen: true },
     { label: "Sans serif", lead: L("font:13px 'Source Sans 3','Segoe UI',sans-serif", "Ag"), css: "font-family:'Source Sans 3','Segoe UI',sans-serif", checked: editor.isActive("fontSans"), run: () => font("sans"), keepOpen: true },
