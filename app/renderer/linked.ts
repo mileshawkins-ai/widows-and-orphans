@@ -1,13 +1,17 @@
 /**
- * Linked looks: a list, a table, a set-apart block or a chapter heading follows the book's style
- * (the Styles tab) until it is unlinked. Unlinked, it keeps a look of its own, which can then be
- * given to the whole book, or in a heading's case also saved under a name.
+ * Customisations: what the asterisk beside a block or an object opens, and the entry of the same
+ * name in its right-click menu. Everything follows the book's style (the Styles tab) until
+ * something is changed here; from then on it has a look of its own. That look can be copied to
+ * another of its kind, or given to all of them, which makes it the book's style.
  */
 import type { Editor } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
-import type { Section } from "../../src/model/types.js";
-import { blockStyles, CALLOUT_KINDS, calloutKind, OWN_NAME, ownKind, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import type { Block, Section } from "../../src/model/types.js";
+import { blockStyles, CALLOUT_KINDS, calloutKind, family, kindOf, OWN_NAME, ownFor, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import type { HeadingComponent } from "../../src/themes/templates.js";
+import { pmToBlock } from "./convert.js";
+import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
 import { S, changed, emit, sectionName, toast } from "./state.js";
 import { currentTemplate, SEP, type Item } from "./style-menu.js";
@@ -26,18 +30,6 @@ const NOTE_CSS: Record<string, string> = { hand: "font-family: Caveat; font-size
 /** How the book's callouts can look; a title callout is a choice for a single block, since it needs a title. */
 export const CALLOUT_LOOKS: readonly Choice[] = [["shade", "Solid box"], ["box", "Hollow box"], ["bar", "Rule at the side"], ["rules", "Rules above and below"]];
 const CHAT_LOOKS: readonly Choice[] = [["bubbles", "Bubbles"], ["outline", "Outlined bubbles"], ["plain", "Plain text"]];
-
-/** The innermost list, table or set-apart block around the caret. */
-function around(editor: Editor): { pos: number; kind: OwnKind; ordered: boolean } | null {
-  const { $from } = editor.state.selection;
-  for (let d = $from.depth; d > 0; d--) {
-    const n = $from.node(d), t = n.type.name;
-    if (t === "bulletList" || t === "orderedList") return { pos: $from.before(d), kind: "list", ordered: t === "orderedList" };
-    if (t === "table") return { pos: $from.before(d), kind: "table", ordered: false };
-    if (t === "textBlock") { const kind = ownKind({ callout: !!n.attrs.callout, look: n.attrs.look }); return kind ? { pos: $from.before(d), kind, ordered: false } : null; }
-  }
-  return null;
-}
 
 type Callout = BlockStyles["callout"];
 /** What can be set on a callout, whichever kind it started as. */
@@ -59,13 +51,6 @@ const calloutSettings = (now: () => BlockStyles, pick: (patch: Partial<BlockStyl
   label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === now().callout[s.key])?.[1],
   sub: () => valuesFor(now().callout, s).map(([v, label]) => ({ label, checked: now().callout[s.key] === v, keepOpen: true, run: () => pick({ callout: changeCallout(now().callout, s.key, v) }) })),
 }));
-/** The settings of the callout at `pos`, for its own menu; none for other blocks. */
-export function calloutItems(editor: Editor, pos: number): Item[] {
-  const attrs = () => editor.state.doc.nodeAt(pos)?.attrs ?? {};
-  if (!attrs().callout) return [];
-  return [...calloutSettings(() => blockStyles({ ...currentTemplate()?.blocks, ...attrs().own }), (own) => editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...attrs(), own }))), SEP];
-}
-
 const CALLOUT_TIPS: Record<string, string> = { shade: "Solid light grey, with no border", box: "A thin border, with no background", title: "A box in two rows: a title above, the text below" };
 const CALLOUT_ICONS: Record<string, string> = {
   shade: ico(`<rect x="2" y="3.5" width="12" height="9" rx="0.6" fill="currentColor" fill-opacity="0.22" stroke="none"/><path d="M4.5 6.7h7M4.5 9.3h5" stroke-width="1" opacity="0.7"/>`),
@@ -111,46 +96,206 @@ export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockS
   return [...row("look", NOTE_LOOKS), SEP, ...row("font", NOTE_LETTERING)];
 }
 
-/** Right-click choices for the list, table or set-apart block the caret is in. */
-export function linkedItems(editor: Editor): Item[] {
-  const at = around(editor);
-  if (!at) return [];
-  const { pos, kind } = at;
-  const { one, all } = OWN_NAME[kind];
-  const own = () => (editor.state.doc.nodeAt(pos)?.attrs.own ?? null) as Partial<BlockStyles> | null;
-  const set = (v: Partial<BlockStyles> | null) => {
-    const n = editor.state.doc.nodeAt(pos);
-    if (n) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, own: v }));
-    fitTitle(editor, pos);
-  };
-  const now = () => blockStyles({ ...currentTemplate()?.blocks, ...own() });
+// ------------------------------------------------------------------ customisations
+
+export const STAR = "\u2731";
+const TITLE: Item = { label: "Customisations", lead: STAR, title: true };
+const COPY_ICON = ico(`<path d="M9.5 2.5 13.5 6.5 8 12 4 8Z" stroke="#4c9bff"/><path d="M6 10 2.5 13.5"/>`);
+const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
+
+interface Setting { key: string; label: string; icon: string; tip?: string; values: readonly Choice[] }
+const TEXT_ICON = ico(`<path d="M3 13 7 3l4 10M4.4 9.6h5.2"/><path d="M13 3.5v9" stroke="#4c9bff"/>`);
+const SIZE_ICON = ico(`<path d="M2 12.5 5 5l3 7.5M3 10h4"/><path d="M9 12.5 11.7 3l2.8 9.5M10 9.5h3.6" stroke="#4c9bff"/>`);
+const SPACE_ICON = ico(`<path d="M3 2.5h10M3 13.5h10" opacity="0.5"/><path d="M8 4.8v6.4M6.2 6.4 8 4.8l1.8 1.6M6.2 9.6 8 11.2l1.8-1.6" stroke="#4c9bff"/>`);
+const SHADE_ICON = ico(`<circle cx="8" cy="8" r="5"/><path d="M8 3a5 5 0 0 1 0 10Z" fill="#4c9bff" stroke="#4c9bff"/>`);
+const PLACE_ICON = ico(`<path d="M2.5 2.5v11" opacity="0.5"/><path d="M6 5h7M6 8h5M6 11h7" stroke="#4c9bff"/>`);
+const MARK_ICON = ico(`<path d="M3 3v10" stroke="#4c9bff" stroke-width="1.8"/><path d="M6 5h7M6 8h7M6 11h4"/>`);
+const WEIGHT_ICON = ico(`<path d="M2 4h12" stroke-width="0.7"/><path d="M2 7.5h12" stroke="#4c9bff" stroke-width="1.5"/><path d="M2 12h12" stroke="#4c9bff" stroke-width="2.6"/>`);
+const COUNT_ICON = ico(`<path d="M4 4.2 5.5 3v6M9 4.3c.6-1.6 3.4-1.4 3.2.5C12 6.500 9 7 9 9h3.400" stroke="#4c9bff"/><path d="M3 12.500h10"/>`);
+const TYPEFACE: Setting = { key: "face", label: "Typeface", icon: TEXT_ICON, values: [["book", "The book\u2019s typeface"], ["italic", "Italic"], ["sans", "Sans serif"]] };
+const SIZES: readonly Choice[] = [["small", "Small"], ["normal", "Normal"], ["large", "Large"]];
+const SIZE: Setting = { key: "size", label: "Size", icon: SIZE_ICON, values: SIZES };
+const SPACE: Setting = { key: "space", label: "Space above and below", icon: SPACE_ICON, values: SIZES };
+const ALIGN: Setting = { key: "align", label: "Alignment", icon: PLACE_ICON, values: [["left", "Left"], ["center", "Centred"], ["right", "Right"]] };
+const SUBHEADING: Setting[] = [
+  { key: "look", label: "Lettering", icon: TEXT_ICON, values: [["book", "The template\u2019s"], ["upright", "Upright"], ["italic", "Italic"], ["bold", "Bold"], ["small-caps", "Small capitals"], ["caps", "Spaced capitals"]] },
+  { key: "size", label: "Size", icon: SIZE_ICON, values: [["book", "The template\u2019s"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"]] },
+  { key: "rule", label: "Rule", icon: WEIGHT_ICON, values: [["none", "None"], ["below", "Below"]] },
+];
+const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Setting[]> = {
+  text: [TYPEFACE, SIZE], inset: [TYPEFACE, SIZE], aligned: [TYPEFACE, SIZE], sub1: SUBHEADING, sub2: SUBHEADING, sub3: SUBHEADING,
+  quote: [TYPEFACE, SIZE, { key: "margins", label: "Margins", icon: PLACE_ICON, tip: "How far it stands in from the text on both sides", values: [["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"]] }, { key: "mark", label: "Rule", icon: MARK_ICON, values: [["none", "None"], ["bar", "At the side"], ["rules", "Above and below"]] }],
+  verse: [TYPEFACE, SIZE, { key: "place", label: "Position", icon: PLACE_ICON, tip: "Centred, the poem stands in the middle as a whole and its lines still begin together", values: [["left", "Indented"], ["deep", "Deeply indented"], ["center", "Centred"]] }],
+  ornament: [SIZE, SPACE, { key: "shade", label: "Shade", icon: SHADE_ICON, values: [["black", "Black"], ["grey", "Grey"]] }],
+  line: [{ key: "weight", label: "Thickness", icon: WEIGHT_ICON, tip: "A fine line can break up in print on demand: thin (0.75 pt) is the least that Amazon KDP advises.", values: [["fine", "Fine"], ["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"]] }, { key: "shade", label: "Shade", icon: SHADE_ICON, values: [["grey", "Grey"], ["black", "Black"]] }, { ...ALIGN, tip: "Where a line stands that is shorter than the text is wide" }, SPACE],
+  number: [{ key: "look", label: "Look", icon: MARK_ICON, values: [["rules", "Between two rules"], ["plain", "The number alone"], ["dashes", "Between dashes"], ["box", "In a box"]] }, { key: "figures", label: "Numbers", icon: COUNT_ICON, values: [["arabic", "1, 2, 3"], ["roman", "I, II, III"], ["words", "One, Two, Three"]] }, SIZE, ALIGN],
+  picture: [{ key: "border", label: "Border", icon: CALLOUT_SETTINGS[1].icon, values: [["none", "None"], ["hairline", "Thin line"], ["frame", "Line with a gap"]] }, { key: "corners", label: "Corners", icon: CALLOUT_SETTINGS[0].icon, values: [["square", "Square"], ["round", "Rounded"]] }, { key: "caption", label: "Caption style", icon: TEXT_ICON, values: [["italic", "Italic, centred"], ["small-caps", "Small capitals"], ["plain-left", "Upright, at the left"]] }],
+  table: [{ key: "look", label: "Lines", icon: ICONS.table ?? LOOK_ICON, values: [["lines", "Line under every row"], ["rules", "Rules above and below"], ["grid", "Grid"], ["stripes", "Shaded rows"]] }, { key: "width", label: "Width", icon: PLACE_ICON, values: [["auto", "As wide as its text"], ["full", "Full width"]] }],
+  note: [{ key: "look", label: "Shape", icon: LOOK_ICON, values: NOTE_LOOKS }, { key: "font", label: "Lettering", icon: TEXT_ICON, values: NOTE_LETTERING }],
+};
+const listSettings = (ordered: boolean): Setting[] => [
+  ordered ? { key: "number", label: "Numbers", icon: COUNT_ICON, values: [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]] } : { key: "bullet", label: "Bullets", icon: LOOK_ICON, values: [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]] },
+  { key: "spacing", label: "Space between items", icon: SPACE_ICON, values: [["tight", "None"], ["open", "Half a line"]] },
+];
+
+/** What copies and applies to all as one kind: a title callout is not just another callout, and a spacer has a style too. */
+type Kind = OwnKind | "title" | "spacer";
+const NAMES: Record<"title" | "spacer", string> = { title: "title callouts", spacer: "spacers" };
+const allOf = (k: Kind) => (k === "title" || k === "spacer" ? NAMES[k] : OWN_NAME[k].all);
+/** The settings outside its look that belong to a kind's style, as they are when unset. */
+const TEXT_BLOCK = { align: null, indent: 0, indentRight: 0, firstIndent: null, dropCap: null, smallCaps: null };
+const FORMAT: Partial<Record<Kind, Record<string, unknown>>> = {
+  ...Object.fromEntries(["text", "inset", "aligned", "callout", "title", "note", "chat"].map((k) => [k, TEXT_BLOCK])),
+  ...Object.fromEntries(["sub1", "sub2", "sub3"].map((k) => [k, { align: null, indent: 0, indentRight: 0, textStyle: null }])),
+  quote: { textStyle: null }, verse: { textStyle: null }, ornament: { ornament: null }, line: { look: "line", width: "full" },
+  picture: { width: null, align: null, wrap: null, noCaption: false }, spacer: { size: 0.35, ebook: false },
+};
+function kindOfBlock(b: Block | null): Kind | null {
+  if (!b) return null;
+  if (b.type === "spacer") return "spacer";
+  const kind = kindOf(b);
+  return kind === "callout" && blockStyles((b as { own?: Partial<BlockStyles> }).own).callout.kind === "title" ? "title" : kind;
+}
+const kindOfNode = (n: PMNode | null): Kind | null => (n && n.type.name !== "paragraph" && !n.isText ? kindOfBlock(pmToBlock(n.toJSON())) : null);
+export const kindAt = (editor: Editor, pos: number): Kind | null => kindOfNode(editor.state.doc.nodeAt(pos));
+const ownable = (k: Kind): OwnKind | null => (k === "spacer" ? null : k === "title" ? "callout" : k);
+
+/** The innermost block with customisations around the caret, or the object that is selected. */
+export function objectAround(editor: Editor): number | null {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) if (!["paragraph", "listItem", "verseLine"].includes($from.node(d).type.name) && kindOfNode($from.node(d))) return $from.before(d);
+  return null;
+}
+
+/** The book's looks. A picture's border and caption are among the template's picture settings. */
+function bookStyles(own?: Partial<BlockStyles> | null): BlockStyles {
+  const t = currentTemplate(), s = blockStyles(t?.blocks);
+  return blockStyles({ ...t?.blocks, picture: { ...s.picture, border: t?.images?.border ?? "none", caption: t?.images?.caption ?? "italic" }, ...own });
+}
+
+const attrsAt = (editor: Editor, pos: number) => (editor.state.doc.nodeAt(pos)?.attrs ?? {}) as Record<string, any>;
+function patch(editor: Editor, pos: number, attrs: Record<string, unknown>) {
+  const n = editor.state.doc.nodeAt(pos);
+  if (!n) return;
+  const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, ...attrs });
+  if (editor.state.selection instanceof NodeSelection && editor.state.selection.from === pos) tr.setSelection(NodeSelection.create(tr.doc, pos));
+  editor.view.dispatch(tr);
+  fitTitle(editor, pos);
+}
+
+/** The first part of the menu: whether it follows the book's style, and its look. */
+export function customHead(editor: Editor, pos: number): Item[] {
+  const k = kindAt(editor, pos), kind = k && ownable(k);
+  if (!kind) return k ? [TITLE] : [];
+  const own = () => ownFor(kind, attrsAt(editor, pos).own);
+  const now = () => bookStyles(own());
   /** Any choice made here unlinks the block: it is this one's, not the book's. */
-  const pick = (patch: Partial<BlockStyles>) => () => set(patch);
-  const choices = (): Item[] => {
-    const s = now();
-    if (kind === "list") {
-      const row = (key: "bullet" | "number" | "spacing", list: readonly Choice[]) => list.map(([v, label]) => ({ label, checked: s.list[key] === v, keepOpen: true, run: pick({ list: { ...now().list, [key]: v } as BlockStyles["list"] }) }));
-      return [...(at.ordered ? row("number", [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]]) : row("bullet", [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]])), SEP, ...row("spacing", [["tight", "No space between items"], ["open", "Half a line between items"]])];
-    }
-    if (kind === "table") {
-      const row = (key: "look" | "width", list: readonly Choice[]) => list.map(([v, label]) => ({ label, checked: s.table[key] === v, keepOpen: true, run: pick({ table: { ...now().table, [key]: v } as BlockStyles["table"] }) }));
-      return [...row("look", [["lines", "Line under every row"], ["rules", "Rules above and below"], ["grid", "Grid"], ["stripes", "Shaded rows"]]), SEP, ...row("width", [["auto", "As wide as its text"], ["full", "Full width"]])];
-    }
-    return lookChoices(kind, now, (patch) => set(patch));
-  };
-  const linked = !own();
+  const pick = (p: Partial<BlockStyles>) => patch(editor, pos, { own: p });
+  const settings = kind === "callout" || kind === "chat" ? [] : kind === "list" ? listSettings(editor.state.doc.nodeAt(pos)?.type.name === "orderedList") : SETTINGS[kind];
+  const value = (key: string) => (now()[kind] as unknown as Record<string, string>)[key];
+  const { one } = OWN_NAME[kind], linked = !own();
   return [
-    { label: "Linked to the book's style", lead: LINK_ICON, checked: linked, keepOpen: true, tip: `Linked, this ${one} changes with the Styles tab. Unlinked, it keeps the look it has.`, run: () => set(linked ? { [kind]: now()[kind] } as Partial<BlockStyles> : null) },
-    { label: `Look of this ${one}`, lead: LOOK_ICON, sub: choices },
-    ...(linked || (kind === "callout" && now().callout.kind === "title") ? [] : [{ label: `Use this look for all ${all}`, lead: ALL_ICON, tip: `Changes the book's style, and links this ${one} to it again. Other unlinked ${all} stay as they are.`, run: () => {
-      const v = own();
-      if (!v) return;
-      editTemplate((t) => { t.blocks = { ...t.blocks, ...v }; });
-      set(null);
-      toast(`All linked ${all} now look like this one.`);
-    } } as Item]),
+    TITLE,
+    { label: "Linked to the book's style", lead: LINK_ICON, checked: linked, keepOpen: true, tip: `Linked, this ${one} changes with the Styles tab. Unlinked, it keeps the look it has.`, run: () => patch(editor, pos, { own: linked ? { [kind]: now()[kind] } : null }) },
+    SEP,
+    ...(kind === "chat" ? lookChoices("chat", now, pick) : kind === "callout" ? [
+      { label: "Kind", lead: CALLOUT_ICONS[calloutKind(now().callout)], note: [...CALLOUT_LOOKS, ["title", "Title callout"] as Choice].find(([v]) => v === calloutKind(now().callout))?.[1], sub: () => { const all = lookChoices("callout", now, pick); return all.slice(0, all.length - calloutSettings(now, pick).length - 1); } } as Item,
+      ...calloutSettings(now, pick),
+    ] : settings.map((s): Item => ({ label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === value(s.key))?.[1], sub: () => s.values.map(([v, label]) => ({ label, css: s.key === "font" ? NOTE_CSS[v] : undefined, checked: value(s.key) === v, keepOpen: true, run: () => pick({ [kind]: { ...(now()[kind] as object), [s.key]: v } } as Partial<BlockStyles>) })) }))),
     SEP,
   ];
+}
+
+/** A style that was copied: its look (null = the book's) and the settings that go with it. */
+let clip: { kind: Kind; own: Partial<BlockStyles> | null; look: Partial<BlockStyles> | null; format: Record<string, unknown> } | null = null;
+const alike = (a: Kind, b: Kind) => a === b || [a, b].every((k) => k === "callout" || k === "title") || (ownable(a) !== null && family(ownable(a)!).includes(ownable(b)!));
+
+/** The last part of every one of these menus: the whole style, copied or given to all of its kind. */
+export function customFoot(editor: Editor, pos: number): Item[] {
+  const kind = kindAt(editor, pos);
+  if (!kind) return [];
+  const own = ownable(kind), attrs = attrsAt(editor, pos);
+  const format = () => Object.fromEntries(Object.keys(FORMAT[kind] ?? {}).map((k) => [k, attrsAt(editor, pos)[k]]));
+  const mine = own && ownFor(own, attrs.own);
+  return [
+    { label: "Copy custom style", lead: COPY_ICON, tip: "Then choose Paste custom style on another of the same kind", run: () => {
+      clip = { kind, own: mine, look: own && ({ [own]: bookStyles(mine)[own] } as Partial<BlockStyles>), format: format() };
+      toast(`Style copied. The customisations of other ${allOf(kind)} now have \u201CPaste custom style\u201D.`);
+    } },
+    ...(clip && alike(clip.kind, kind) ? [{ label: "Paste custom style", lead: PASTE_ICON, run: () => {
+      const c = clip!;
+      patch(editor, pos, { ...c.format, ...(own ? { own: c.kind === kind ? c.own : ownFor(own, c.look) } : {}) });
+    } } as Item] : []),
+    { label: `Apply custom style to all ${allOf(kind)}`, lead: ALL_ICON, tip: own && kind !== "title" ? "Every one in the book gets this look, also those with a look of their own, and it becomes the book\u2019s style. Spacers above and below stay as they are." : "Every one in the book gets this look.", run: () => applyToAll(editor, pos, kind, format()) },
+  ];
+}
+
+/** Every block of the book, also inside others, the notes included. */
+function eachBlock(blocks: Block[], fn: (b: Block) => void) {
+  for (const b of blocks) {
+    fn(b);
+    if (b.type === "list") b.items.forEach((it) => eachBlock(it, fn));
+    else if (b.type === "table") b.rows.forEach((r) => r.forEach((c) => eachBlock(c.blocks, fn)));
+    else if (b.type === "blockquote" || b.type === "text-block") eachBlock(b.blocks, fn);
+  }
+}
+
+function applyToAll(editor: Editor, pos: number, kind: Kind, format: Record<string, unknown>) {
+  flushEditor();
+  const book = S.book!, own = ownable(kind), here = S.current;
+  const mine = own && ownFor(own, attrsAt(editor, pos).own);
+  // Title callouts keep a look of their own: the book's callouts have no title.
+  const each = kind === "title" ? mine : null;
+  const t0 = structuredClone(currentTemplate());
+  const before = new Map(book.sections.map((s) => [s.id, structuredClone(s.blocks)])), notes = structuredClone(book.footnotes);
+  const set: Record<string, unknown> = { ...format };
+  const forBook = own && mine && kind !== "title";
+  const ornament = kind === "ornament" ? (format.ornament as string | null) : null;
+  if (ornament) set.ornament = null; // it becomes the template's
+  if (forBook || ornament) editTemplate((t) => {
+    if (forBook) t.blocks = { ...t.blocks, ...mine };
+    if (forBook && mine!.picture) t.images = { width: 100, ...t.images, border: mine!.picture.border, caption: mine!.picture.caption };
+    if (ornament) t.sceneBreak = ornament;
+  });
+  const skip = (b: Block) => kindOfBlock(b) !== kind || (b.type === "figure" && !!b.page);
+  let count = 0;
+  // The open section goes through the editor, the others straight into the book.
+  const tr = editor.state.tr;
+  editor.state.doc.descendants((n, p) => {
+    if (n.isTextblock && n.type.name !== "heading") return false;
+    const b = n.type.name === "listItem" || n.type.name === "tableRow" ? null : pmToBlock(n.toJSON());
+    if (b && !skip(b)) { count++; tr.setNodeMarkup(p, undefined, { ...n.attrs, ...set, ...(own ? { own: each } : {}) }); }
+    return true;
+  });
+  const plain = FORMAT[kind] ?? {};
+  const change = (b: Block) => {
+    if (skip(b)) return;
+    count++;
+    const x = b as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(set)) if (v === plain[k] && k !== "size") delete x[k]; else x[k] = v;
+    if (each) x.own = structuredClone(each); else delete x.own;
+  };
+  for (const s of book.sections) if (s.id !== here) eachBlock(s.blocks, change);
+  for (const n of Object.values(book.footnotes)) eachBlock(n.blocks, change);
+  if (tr.docChanged) editor.view.dispatch(tr);
+  flushEditor();
+  changed();
+  const after = JSON.stringify(book.sections.map((s) => s.blocks));
+  toastUndo(`${count === 1 ? "The only one in the book has" : `All ${count} ${allOf(kind)} in the book now have`} this style.`, () => {
+    flushEditor();
+    if (JSON.stringify(book.sections.map((s) => s.blocks)) !== after) { toast("Not undone, because the text has been changed since. Ctrl+Z undoes the changes in this chapter."); return; }
+    if ((forBook || ornament) && t0) editTemplate((t) => { t.blocks = t0.blocks; t.images = t0.images; t.sceneBreak = t0.sceneBreak; });
+    for (const s of book.sections) s.blocks = before.get(s.id) ?? s.blocks;
+    book.footnotes = notes;
+    emit("select", S.current, editor.state.selection.$from.index(0));
+    changed();
+  });
+}
+
+/** A message with a way back. */
+function toastUndo(text: string, undo: () => void) {
+  toast(`${text} <button class="link" id="toast-undo" type="button">Undo</button>`, 12000);
+  document.getElementById("toast-undo")!.onclick = () => { document.getElementById("toast")!.hidden = true; undo(); };
 }
 
 // ------------------------------------------------------------------ chapter headings
@@ -164,8 +309,7 @@ const PARTS: { key: keyof HeadingComponent; name: string; values: readonly (read
   { key: "sink", name: "Space above", values: [[0, "None"], [12, "Small"], [22, "Medium"], [34, "Large"], [50, "Half the page"]] },
 ];
 
-/** Right-click choices for one chapter's heading. */
-export function linkedHeadingItems(s: Section): Item[] {
+function linkedHeadingItems(s: Section): Item[] {
   if (s.kind !== "chapter" || s.hideHeading) return [];
   const now = () => s.ownHeading ?? templateHeading();
   const done = () => { emit("outline"); changed(); };
@@ -174,15 +318,32 @@ export function linkedHeadingItems(s: Section): Item[] {
   const name = `Heading of \u201C${sectionName(s)}\u201D`;
   return [
     { label: "Linked to the book's style", lead: LINK_ICON, checked: !own, keepOpen: true, tip: "Linked, this heading changes with the Styles tab. Unlinked, it keeps the look it has.", run: () => set(own ? undefined : now()) },
-    { label: "Look of this heading", lead: LOOK_ICON, sub: () => [
-      ...[...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })),
-      SEP,
-      ...PARTS.map((p) => ({ label: p.name, note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => set({ ...now(), id: "own", name, builtIn: false, [p.key]: v } as HeadingComponent) })) })),
-    ] },
-    ...(own ? [
-      { label: "Use this look for all chapters", lead: ALL_ICON, tip: "Changes the book's style, and links this heading to it again. Other unlinked headings stay as they are.", run: () => { const id = keepHeading(s.ownHeading!, name); editTemplate((t) => { t.heading = id; }); set(undefined); toast("All linked chapters now have this heading."); } },
-      { label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const id = keepHeading(s.ownHeading!, name); set({ ...s.ownHeading!, id }); toast(`Saved under Chapter headings as \u201C${name}\u201D.`); } },
-    ] as Item[] : []),
     SEP,
+    { label: "Heading style", lead: LOOK_ICON, note: [...S.library.components, ...S.options.builtInComponents].find((c) => c.id === now().id)?.name ?? "", sub: () =>
+      [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })) },
+    ...PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => set({ ...now(), id: "own", name, builtIn: false, [p.key]: v } as HeadingComponent) })) })),
+    SEP,
+    ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const id = keepHeading(s.ownHeading!, name); set({ ...s.ownHeading!, id }); toast(`Saved under Chapter headings as \u201C${name}\u201D.`); } } as Item] : []),
+    { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },
+    SEP,
+    { label: "Copy custom style", lead: COPY_ICON, run: () => { headingClip = { look: s.ownHeading ? structuredClone(s.ownHeading) : null }; toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste custom style\u201D."); } },
+    ...(headingClip ? [{ label: "Paste custom style", lead: PASTE_ICON, run: () => set(headingClip!.look ?? undefined) } as Item] : []),
+    { label: "Apply custom style to all chapter headings", lead: ALL_ICON, tip: "Every chapter heading gets this look, also those with a look of their own, and it becomes the book\u2019s style.", run: () => {
+      const before = S.book!.sections.filter((x) => x.ownHeading).map((x) => [x, x.ownHeading!] as const), old = currentTemplate()?.heading;
+      if (s.ownHeading) { const id = keepHeading(s.ownHeading, name); editTemplate((t) => { t.heading = id; }); }
+      for (const [x] of before) x.ownHeading = undefined;
+      done();
+      toastUndo("All chapter headings now have this look.", () => { if (old) editTemplate((t) => { t.heading = old; }); for (const [x, h] of before) x.ownHeading = h; done(); });
+    } },
   ];
+}
+let headingClip: { look: HeadingComponent | null } | null = null;
+export function openHeadingStyles() {
+  document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
+  setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
+}
+/** The heading's asterisk. */
+export function headingCustomItems(s: Section): Item[] {
+  const items = linkedHeadingItems(s);
+  return items.length ? [TITLE, ...items] : [];
 }

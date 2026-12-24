@@ -4,7 +4,8 @@
  * so what you see in print and in the ebook always comes from one rendering.
  */
 import type { Block, BlockFormat, Book, Inline, List, Section, Table, TextBlock } from "../model/types.js";
-import { ownLook } from "../themes/block-styles.js";
+import { blockStyles, ownKind, ownLook } from "../themes/block-styles.js";
+import { roman as toRoman } from "../themes/templates.js";
 import { blackOut, plainText } from "../model/types.js";
 import { headingAnchor } from "../model/toc.js";
 import { fieldValue } from "../model/copyright.js";
@@ -173,7 +174,8 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
       return;
     }
     if (b.type === "internal-number") {
-      push(`<div class="lb-inum" role="heading" aria-level="3"><span>${++inum}</span></div>`, i);
+      const figures = blockStyles({ ...ctx.theme.blocks, ...ownLook(b)?.own }).number.figures;
+      push(`<div class="lb-inum${ownClass(b)}" role="heading" aria-level="3"><span>${{ arabic: String, roman: toRoman, words: numberToWords }[figures](++inum)}</span></div>`, i);
       first = broke = true;
       return;
     }
@@ -190,6 +192,9 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   return out.join("\n");
 }
 
+/** The extra class of a block with a look of its own. */
+const ownClass = (b: Block) => { const mine = ownLook(b); return mine ? ` lb-own-${mine.key}` : ""; };
+
 /** A list's or table's class: the book's look, or its own when it is unlinked. */
 const listClass = (b: List | Table) => { const mine = ownLook(b); return mine ? `lb-own-${mine.key}` : `lb-${b.type}`; };
 
@@ -200,7 +205,8 @@ const listClass = (b: List | Table) => { const mine = ownLook(b); return mine ? 
  */
 function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
   const mine = ownLook(b);
-  const cls = ["lb-tblock", b.callout && mine?.kind !== "callout" ? "lb-callout" : "", b.look && !mine ? `lb-look-${b.look}` : "", mine ? `lb-own-${mine.key}` : "", ...formatClasses(b),
+  const kind = ownKind(b);
+  const cls = ["lb-tblock", kind === "text" || kind === "inset" || kind === "aligned" ? `lb-tb-${kind}` : "", b.callout && mine?.kind !== "callout" ? "lb-callout" : "", b.look && !mine ? `lb-look-${b.look}` : "", mine ? `lb-own-${mine.key}` : "", ...formatClasses(b),
     b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
     b.smallCaps === true || b.smallCaps === "line" ? "lb-tb-sc" : b.smallCaps === undefined ? "" : "lb-tb-nosc"].filter(Boolean).join(" ");
   const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
@@ -257,11 +263,11 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       return `<p${cls}>${renderInlines(b.content, ctx)}</p>`;
     }
     case "heading":
-      return `<h${b.level} class="${[`lb-h${b.level}`, ...formatClasses(b)].join(" ")}">${renderInlines(b.content, ctx)}</h${b.level}>`;
+      return `<h${b.level} class="${[`lb-h${b.level}`, ...formatClasses(b)].join(" ")}${ownClass(b)}">${renderInlines(b.content, ctx)}</h${b.level}>`;
     case "scene-break":
       return b.plain
         ? `<div class="lb-scene-break lb-scene-plain" role="separator" aria-label="Scene break"></div>`
-        : `<div class="lb-scene-break" role="separator" aria-label="Scene break">${b.ornament ? ornamentMarkup(b.ornament) ?? ctx.theme.sceneBreak(ctx.target) : ctx.theme.sceneBreak(ctx.target)}</div>`;
+        : `<div class="lb-scene-break${ownClass(b)}" role="separator" aria-label="Scene break">${b.ornament ? ornamentMarkup(b.ornament) ?? ctx.theme.sceneBreak(ctx.target) : ctx.theme.sceneBreak(ctx.target)}</div>`;
     case "divider":
       // A slice is only a placeholder in the editor: nothing at all goes into the book, so
       // the paragraphs either side keep their usual spacing and indents.
@@ -269,7 +275,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       {
         const w = b.width === "half" ? " lb-w-half" : b.width === "two-thirds" ? " lb-w-23" : "";
         const k = b.look === "dotted" || b.look === "dashed" || b.look === "dashdot" ? ` lb-${b.look}` : "";
-        return `<hr class="lb-divider${k}${w}" />`;
+        return `<hr class="lb-divider${k}${w}${ownClass(b)}" />`;
       }
     case "internal-number":
       return `<div class="lb-inum"><span>#</span></div>`;
@@ -278,9 +284,9 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       if (ctx.target === "epub" && !b.ebook) return "";
       return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":
-      return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
+      return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}${ownClass(b)}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;
     case "verse":
-      return `<div class="${["lb-verse", ...formatClasses(b)].join(" ")}">${b.lines.map((l) => (l.length ? `<p class="lb-line">${renderInlines(l, ctx)}</p>` : `<p class="lb-stanza-break"></p>`)).join("")}</div>`;
+      return `<div class="${["lb-verse", ...formatClasses(b)].join(" ")}${ownClass(b)}">${b.lines.map((l) => (l.length ? `<p class="lb-line">${renderInlines(l, ctx)}</p>` : `<p class="lb-stanza-break"></p>`)).join("")}</div>`;
     case "list": {
       const tag = b.ordered ? "ol" : "ul";
       return `<${tag} class="${listClass(b)}">${b.items.map((it) => `<li>${it.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("")}</li>`).join("")}</${tag}>`;
@@ -299,7 +305,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       const src = `images/${asset.fileName}`;
       const page = b.page && ctx.target === "print";
       const wrap = !b.page && b.align ? b.wrap : undefined;
-      const cls = ["lb-figure", page ? `lb-fig-page ${b.page === "here" ? "lb-fig-stop" : "lb-fig-float"}` : b.align ? `lb-fig-${b.align}` : "", wrap ? "lb-fig-wrap" : ""].filter(Boolean).join(" ");
+      const cls = ["lb-figure", page ? `lb-fig-page ${b.page === "here" ? "lb-fig-stop" : "lb-fig-float"}` : b.align ? `lb-fig-${b.align}` : "", wrap ? "lb-fig-wrap" : "", page ? "" : ownClass(b).trim()].filter(Boolean).join(" ");
       const lines = page ? "" : (b.caption && !b.noCaption ? renderInlines(b.caption, ctx) : "") + (b.credit ? `<span class="lb-credit">${esc(b.credit)}</span>` : "");
       const width = b.page ? 100 : b.width;
       if (wrap) {

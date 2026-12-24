@@ -65,17 +65,17 @@ export function blockToPm(b: Block): JSONContent {
     case "paragraph": return para(b.content, b.role, b);
     case "heading": {
       const c = inlinesToPm(b.content);
-      return { type: "heading", attrs: { level: b.level, noToc: !!b.noToc, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
+      return { type: "heading", attrs: { level: b.level, noToc: !!b.noToc, own: b.own ?? null, ...fmtAttrs(b) }, ...(c.length ? { content: c } : {}) };
     }
-    case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain, ornament: b.ornament ?? null } };
+    case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain, ornament: b.ornament ?? null, own: b.own ?? null } };
     case "page-break": return { type: "pageBreak" };
-    case "divider": return { type: "divider", attrs: { look: b.look ?? "line", width: b.width ?? "full" } };
+    case "divider": return { type: "divider", attrs: { look: b.look ?? "line", width: b.width ?? "full", own: b.own ?? null } };
     case "spacer": return { type: "spacer", attrs: { size: b.size, ebook: !!b.ebook } };
-    case "internal-number": return { type: "internalNumber" };
-    case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
+    case "internal-number": return { type: "internalNumber", attrs: { own: b.own ?? null } };
+    case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null, own: b.own ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
     case "verse": return {
       type: "verse",
-      attrs: { textStyle: b.textStyle ?? null },
+      attrs: { textStyle: b.textStyle ?? null, own: b.own ?? null },
       content: (b.lines.length ? b.lines : [[]]).map((l) => {
         const c = inlinesToPm(l);
         return { type: "verseLine", ...(c.length ? { content: c } : {}) };
@@ -98,7 +98,7 @@ export function blockToPm(b: Block): JSONContent {
         })),
       })),
     };
-    case "figure": return { type: "figure", attrs: { assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null, credit: b.credit ?? null, width: b.width ?? null, align: b.align ?? null, wrap: b.wrap ?? null, page: (b.page as unknown) === true ? "next" : b.page ?? null, noCaption: !!b.noCaption } };
+    case "figure": return { type: "figure", attrs: { own: b.own ?? null, assetId: b.assetId, alt: b.alt, caption: b.caption ? JSON.stringify(b.caption) : null, credit: b.credit ?? null, width: b.width ?? null, align: b.align ?? null, wrap: b.wrap ?? null, page: (b.page as unknown) === true ? "next" : b.page ?? null, noCaption: !!b.noCaption } };
     case "text-block": {
       const inner = b.blocks.filter((x) => x.type === "paragraph" || x.type === "heading").map(blockToPm);
       return {
@@ -148,6 +148,7 @@ function dropEmptyLead(blocks: Block[]): Block[] {
 }
 
 export function pmToBlock(n: JSONContent): Block | null {
+  const own = n.attrs?.own ? { own: n.attrs.own } : {};
   switch (n.type) {
     case "paragraph": {
       const p: Block = { type: "paragraph", content: pmToInlines(n.content) };
@@ -159,18 +160,19 @@ export function pmToBlock(n: JSONContent): Block | null {
       const hd: Block = { type: "heading", level: Math.min(4, Math.max(2, n.attrs?.level ?? 2)) as 2 | 3 | 4, content: pmToInlines(n.content) };
       readFmt(n.attrs, hd);
       if (n.attrs?.noToc) hd.noToc = true;
+      if (n.attrs?.own) hd.own = n.attrs.own;
       return hd;
     }
-    case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : n.attrs?.ornament ? { type: "scene-break", ornament: n.attrs.ornament } : { type: "scene-break" };
+    case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : { type: "scene-break", ...(n.attrs?.ornament ? { ornament: n.attrs.ornament } : {}), ...own };
     case "pageBreak": return { type: "page-break" };
     case "spacer": return { type: "spacer", size: Number(n.attrs?.size) || 0.35, ...(n.attrs?.ebook ? { ebook: true } : {}) };
-    case "internalNumber": return { type: "internal-number" };
+    case "internalNumber": return { type: "internal-number", ...own };
     case "divider": {
       const w = n.attrs?.width as "full" | "two-thirds" | "half" | undefined;
-      return { type: "divider", look: (n.attrs?.look as "slice" | "line" | "dotted" | "dashed" | "dashdot") ?? "line", ...(w && w !== "full" ? { width: w } : {}) };
+      return { type: "divider", look: (n.attrs?.look as "slice" | "line" | "dotted" | "dashed" | "dashdot") ?? "line", ...(w && w !== "full" ? { width: w } : {}), ...own };
     }
-    case "blockquote": return { type: "blockquote", blocks: pmToBlocks(n.content), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
-    case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
+    case "blockquote": return { type: "blockquote", blocks: pmToBlocks(n.content), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}), ...own };
+    case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}), ...own };
     case "bulletList":
     case "orderedList":
       return { type: "list", ordered: n.type === "orderedList", items: (n.content ?? []).map((li) => dropEmptyLead(pmToBlocks(li.content))), ...(n.attrs?.own ? { own: n.attrs.own } : {}) };
@@ -192,6 +194,7 @@ export function pmToBlock(n: JSONContent): Block | null {
     }
     case "figure": return {
       type: "figure",
+      ...own,
       assetId: n.attrs!.assetId,
       alt: n.attrs!.alt ?? "",
       ...(n.attrs!.caption ? { caption: JSON.parse(n.attrs!.caption) as Inline[] } : {}),

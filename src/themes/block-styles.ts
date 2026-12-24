@@ -4,8 +4,9 @@
  * and the style designer's samples all take it from here, each with its own class names.
  */
 import type { Block, TextBlock, TextBlockLook } from "../model/types.js";
+import { isObjectKind, OBJECT_DEFAULTS, OBJECT_KINDS, objectCss, type ObjectStyles } from "./object-styles.js";
 
-export interface BlockStyles {
+export interface BlockStyles extends ObjectStyles {
   list: { bullet: "disc" | "circle" | "square" | "dash"; number: "decimal" | "alpha" | "roman"; spacing: "tight" | "open" };
   table: { look: "lines" | "rules" | "grid" | "stripes"; width: "auto" | "full" };
   /**
@@ -19,6 +20,7 @@ export interface BlockStyles {
 }
 
 export const BLOCK_STYLE_DEFAULTS: BlockStyles = {
+  ...OBJECT_DEFAULTS,
   list: { bullet: "disc", number: "decimal", spacing: "tight" },
   table: { look: "lines", width: "auto" },
   callout: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" }, note: { look: "note", font: "hand" }, chat: "bubbles",
@@ -27,7 +29,8 @@ export const BLOCK_STYLE_DEFAULTS: BlockStyles = {
 /** A template's choices, with the defaults where it has none. */
 export function blockStyles(b: Partial<BlockStyles> | undefined): BlockStyles {
   const d = BLOCK_STYLE_DEFAULTS;
-  return { ...d, ...b, list: { ...d.list, ...b?.list }, table: { ...d.table, ...b?.table }, note: { ...d.note, ...noteStyle(b?.note) }, callout: { ...d.callout, ...calloutStyle(b?.callout) } };
+  const objects = Object.fromEntries(OBJECT_KINDS.map((k) => [k, { ...d[k], ...b?.[k] }])) as unknown as ObjectStyles;
+  return { ...d, ...b, ...objects, list: { ...d.list, ...b?.list }, table: { ...d.table, ...b?.table }, note: { ...d.note, ...noteStyle(b?.note) }, callout: { ...d.callout, ...calloutStyle(b?.callout) } };
 }
 
 /** The kinds of callout to start from; each can then be changed. */
@@ -68,8 +71,36 @@ export type OwnKind = keyof BlockStyles;
 export const OWN_NAME: Record<OwnKind, { one: string; all: string }> = {
   list: { one: "list", all: "lists" }, table: { one: "table", all: "tables" }, callout: { one: "callout", all: "callouts" },
   note: { one: "note", all: "written notes" }, chat: { one: "conversation", all: "conversations" },
+  text: { one: "text block", all: "text blocks" }, inset: { one: "inset", all: "insets" }, aligned: { one: "alignment block", all: "alignment blocks" },
+  sub1: { one: "subheading", all: "level 1 subheadings" }, sub2: { one: "subheading", all: "level 2 subheadings" }, sub3: { one: "subheading", all: "level 3 subheadings" },
+  quote: { one: "quotation", all: "block quotations" }, verse: { one: "verse", all: "verse" }, ornament: { one: "ornament", all: "ornaments" }, line: { one: "line", all: "horizontal lines" },
+  number: { one: "number", all: "internal numbers" }, picture: { one: "picture", all: "pictures" },
 };
-export const ownKind = (b: Pick<TextBlock, "callout" | "look">): OwnKind | null => b.look ?? (b.callout ? "callout" : null);
+/** What a text block is, from its settings. */
+export const ownKind = (b: Pick<TextBlock, "callout" | "look" | "indent" | "indentRight" | "align">): "callout" | "note" | "chat" | "text" | "inset" | "aligned" =>
+  b.look ?? (b.callout ? "callout" : b.indent && b.indentRight ? "inset" : b.align ? "aligned" : "text");
+/** The kind of any block that has a look; null for the others, such as paragraphs and page breaks. */
+export function kindOf(b: Block): OwnKind | null {
+  switch (b.type) {
+    case "list": case "table": case "verse": return b.type;
+    case "text-block": return ownKind(b);
+    case "heading": return `sub${b.level - 1}` as OwnKind;
+    case "blockquote": return "quote";
+    case "scene-break": return b.plain ? null : "ornament";
+    case "divider": return b.look === "slice" ? null : "line";
+    case "internal-number": return "number";
+    case "figure": return "picture";
+    default: return null;
+  }
+}
+/** Kinds that share their settings: a look moves with the block when it becomes the other one. */
+const FAMILIES: OwnKind[][] = [["text", "inset", "aligned"], ["sub1", "sub2", "sub3"]];
+export const family = (kind: OwnKind): OwnKind[] => FAMILIES.find((f) => f.includes(kind)) ?? [kind];
+/** A block's own look as the kind it is now; null when it has none for it. */
+export function ownFor(kind: OwnKind, own: Partial<BlockStyles> | null | undefined): Partial<BlockStyles> | null {
+  const from = own && (own[kind] ? kind : family(kind).find((k) => own[k]));
+  return from ? { [kind]: own![from] } as Partial<BlockStyles> : null;
+}
 /** A short name for a look, used as a class in the book and an attribute in the editor: "callout-box", "list-dash-roman-open". */
 export function ownKey(kind: OwnKind, own: Partial<BlockStyles>): string {
   const v = blockStyles(own)[kind];
@@ -77,9 +108,9 @@ export function ownKey(kind: OwnKind, own: Partial<BlockStyles>): string {
 }
 /** The name of a block's own look, when it is unlinked from the book's style. */
 export function ownLook(b: Block): { kind: OwnKind; key: string; own: Partial<BlockStyles> } | null {
-  const kind = b.type === "list" ? "list" : b.type === "table" ? "table" : b.type === "text-block" ? ownKind(b) : null;
-  const own = (b as { own?: Partial<BlockStyles> }).own;
-  return kind && own?.[kind] ? { kind, key: ownKey(kind, own), own } : null;
+  const kind = kindOf(b);
+  const own = kind && ownFor(kind, (b as { own?: Partial<BlockStyles> }).own);
+  return own ? { kind: kind!, key: ownKey(kind!, own), own } : null;
 }
 
 export const HAND_FONT = `Caveat, "Segoe Print", "Bradley Hand", cursive`;
@@ -193,6 +224,11 @@ export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: {
     part = k;
     if (epub) rule(sel, "margin-top: 1em; margin-bottom: 1em;");
     if (k === "callout" || (k === "note" && s.note.look !== "letter")) rule(`${sel}${n.body}p:first-child`, "margin-top: 0;");
+  }
+  for (const k of OBJECT_KINDS) {
+    if (only && k !== only.kind) continue;
+    const css = objectCss(k, s, where === "editor" ? "editor" : where.target, scope, only?.key);
+    if (css) out.push(css);
   }
   return out.join("\n");
 }

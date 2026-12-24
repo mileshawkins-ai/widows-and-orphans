@@ -202,10 +202,10 @@ export function currentTemplate(): TemplateSpec | undefined {
 }
 
 const shownOwn = new Set<string>();
-/** A callout has too many possible looks to write them all out: each is added when a block first has it. */
+/** Most kinds have too many possible looks to write them all out: each is added when a block first has it. */
 export function showOwnCss(kind: OwnKind, own: Partial<BlockStyles>) {
   const key = ownKey(kind, own);
-  if (kind !== "callout" || shownOwn.has(key)) return;
+  if (["list", "table", "note", "chat"].includes(kind) || shownOwn.has(key)) return;
   shownOwn.add(key);
   let el = document.getElementById("own-editor-css");
   if (!el) document.head.append((el = Object.assign(document.createElement("style"), { id: "own-editor-css" })));
@@ -399,6 +399,8 @@ const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "c
 
 export interface Item {
   label: string;
+  /** The menu's own name, at its top: read, not clicked. */
+  title?: boolean;
   /** CSS for the label, so the entry previews the style. */
   css?: string;
   /** On or off, or the current choice: a tick at the right. Never say "On" or "Off" in words. */
@@ -579,6 +581,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
   let aside: HTMLElement | null = null;
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
+    if (it.title) { menu.append(h("div", { class: "smenu-title" }, it.lead ? h("span", { "aria-hidden": "true" }, it.lead) : "", it.label)); continue; }
     if (it.info) {
       // Read, not clicked: it goes in a column beside the options (see below).
       aside = (h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
@@ -665,16 +668,19 @@ function openSub(row: HTMLElement, it: Item, level: number) {
   renderMenu(it.sub!(), level + 1, { x: r.right + 2, y: r.top - 5, alignRight: r.left - 2 });
 }
 
-/** Redraw the open menus after a toggle so the ticks follow (submenu stays open). */
+/** Redraw the open menus after a toggle so the ticks follow; the submenus stay open, however deep. */
 function reopen() {
   if (!active) return;
-  const openRows = [...document.querySelectorAll<HTMLElement>(".smenu[data-level='0'] .smenu-item")].findIndex((r) => r.classList.contains("open"));
-  renderMenu(active.build(), 0, active.at);
-  if (openRows >= 0) {
-    const items = active.build().filter((x) => !x.sep);
-    const row = document.querySelectorAll<HTMLElement>(".smenu[data-level='0'] .smenu-item")[openRows];
-    if (row && items[openRows]?.sub) openSub(row, items[openRows], 0);
-  }
+  const rows = (level: number) => [...document.querySelectorAll<HTMLElement>(`.smenu[data-level='${level}'] .smenu-item`)];
+  const open: number[] = [];
+  for (let level = 0, i; (i = rows(level).findIndex((r) => r.classList.contains("open"))) >= 0; level++) open.push(i);
+  let items = active.build();
+  renderMenu(items, 0, active.at);
+  open.forEach((i, level) => {
+    const it = items.filter((x) => !x.sep && !x.title && !x.info && !x.segs)[i], row = rows(level)[i];
+    items = it?.sub?.() ?? [];
+    if (row && it?.sub) openSub(row, it, level);
+  });
 }
 
 export function showMenu() {

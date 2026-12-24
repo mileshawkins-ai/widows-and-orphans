@@ -110,7 +110,7 @@ try {
   check(two.title === "Before you set out" && two.line === "solid" && two.below && two.wide, `the page has two rows, the title above (${JSON.stringify(two)})`);
   // Its own settings, in the [*] beside it.
   await page.click("#editor .tb-callout .tb-star"); await sleep(300);
-  check((await labels()).slice(0, 4).join() === "Corners,Border,Padding,Background", `a callout's settings come first in its menu (${(await labels()).slice(0, 5).join(", ")})`);
+  check((await labels()).slice(0, 6).join() === "Linked to the book's style,Kind,Corners,Border,Padding,Background", `a callout's settings come first in its menu (${(await labels()).slice(0, 6).join(", ")})`);
   const setTo = async (group, value) => { await (await item(group)).hover(); await sleep(400); await (await item(value, 1)).click(); await sleep(250); };
   await setTo("Corners", "Rounded"); await setTo("Border", "Medium"); await setTo("Padding", "Large");
   await (await item("Background")).hover(); await sleep(400); await shot("5d-title-callout"); await esc(); await settle();

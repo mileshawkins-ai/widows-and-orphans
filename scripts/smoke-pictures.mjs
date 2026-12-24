@@ -197,6 +197,14 @@ try {
   await shot("12-warning-sign");
   check(notes === "Full width! Large! Medium! Small Original!" && /low for print!$/.test(warn), `a file too small for print is flagged (${notes}; ${warn})`);
 
+  // Its asterisk: a look of its own, in the editor and in print.
+  await esc(); await page.hover(`${fig} img`); await page.waitForSelector(".ed-star:not([hidden])", { timeout: 3000 });
+  const st = await box(".ed-star"); await page.mouse.move(st.x + 9, st.y + 9, { steps: 10 }); await page.mouse.click(st.x + 9, st.y + 9); await sleep(300);
+  await item("Corners", "Rounded"); await item("Border", "Thin line"); await shot("13-customisations"); await esc(); await settle();
+  let corner = "";
+  for (const f of page.frames()) corner ||= await f.evaluate(() => { const i = innerWidth > 100 && document.querySelector(".pagedjs_pages figure[class*=lb-own-picture] img"); return i ? [getComputedStyle(i).borderTopLeftRadius, getComputedStyle(i).borderTopStyle].join(" ") : ""; }).catch(() => "");
+  check(/^9\.\d+px solid$/.test(corner) && await page.$eval(`${fig} img`, (e) => getComputedStyle(e).borderTopLeftRadius !== "0px"), `the asterisk gives a picture rounded corners and a border (${corner})`);
+
   // It can be moved as a spacer can, and deleted.
   const at = () => page.$$eval("#editor .manuscript > *", (l) => l.findIndex((e) => e.matches("figure")));
   await menu();

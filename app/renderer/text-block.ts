@@ -6,9 +6,9 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
-import { calloutItems, fitTitle, linkedItems, lookChoices } from "./linked.js";
-import { blockStyles, ownKey, ownKind } from "../../src/themes/block-styles.js";
-import { figureMenu } from "./figure.js";
+import { customFoot, customHead, fitTitle, kindAt, lookChoices, objectAround, STAR } from "./linked.js";
+import { blockStyles, ownFor, ownKey, ownKind } from "../../src/themes/block-styles.js";
+import { figureMenu, figureStyleItems } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { Editor, Extension, Node } from "@tiptap/core";
@@ -173,7 +173,7 @@ function marginLabel(n: PMNode): string {
   if (a.align) lines.push(fx("align", `<span class="tb-l-ico" title="${ALIGN_NAME[a.align]}">${alignIcon(a.align)}</span>`, "alignment"));
   if ((a.indent || a.indentRight) && t !== "inset") lines.push(fx("indent", "Indent"));
   if (a.spaceAbove || a.spaceBelow) lines.push(fx("space", "Space"));
-  { const k = ownKind({ callout: !!a.callout, look: a.look }); if (k && a.own?.[k]) lines.push(fx("own", "Own look")); }
+  { if (ownFor(textKind(a), a.own)) lines.push(fx("own", "Own look")); }
   if (a.firstIndent === true) lines.push(fx("firstIndent", "1st indent"));
   if (a.dropCap === true) lines.push(fx("dropCap", "Drop cap"));
   if (a.smallCaps && a.smallCaps !== false) lines.push(fx("smallCaps", "Sm caps"));
@@ -185,6 +185,7 @@ const FX_RESET: Record<string, Record<string, unknown>> = {
   own: { own: null }, firstIndent: { firstIndent: null }, dropCap: { dropCap: null }, smallCaps: { smallCaps: null },
 };
 
+const textKind = (a: Record<string, any>) => ownKind(a as never);
 const attr = (name: string, def: unknown = null) => ({ [name]: { default: def, rendered: false } });
 
 export const TextBlockNode = Node.create({
@@ -217,7 +218,7 @@ export const TextBlockNode = Node.create({
     return ({ node, getPos, editor }) => {
       const body = h("div", { class: "tb-body" });
       const label = h("span", { class: "tb-label", contenteditable: "false" });
-      const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Text block settings", "aria-label": "Text block settings" }, "\u2731");
+      const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Customisations", "aria-label": "Customisations" }, STAR);
       const eye = h("button", { class: "tb-eye", type: "button", contenteditable: "false" });
       // The space above and below, when set: light corner marks, and a grip to drag it taller or shorter.
       const spacer = (k: "spaceAbove" | "spaceBelow") => {
@@ -295,7 +296,7 @@ export const TextBlockNode = Node.create({
         const p = pos();
         if (p === undefined) return;
         const r = star.getBoundingClientRect();
-        popupMenu(() => [...calloutItems(editor, p), ...blockItems(editor, p)], { x: r.right + 4, y: r.top });
+        popupMenu(() => customItems(editor, p), { x: r.right + 4, y: r.top });
       });
       eye.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -319,8 +320,9 @@ export const TextBlockNode = Node.create({
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-callout", !!a.callout);
         for (const l of ["note", "chat"]) dom.classList.toggle(`tb-look-${l}`, a.look === l);
-        const kind = ownKind({ callout: !!a.callout, look: a.look });
-        if (kind && a.own?.[kind]) { dom.dataset.own = ownKey(kind, a.own); showOwnCss(kind, a.own); } else delete dom.dataset.own;
+        const kind = textKind(a), own = ownFor(kind, a.own);
+        dom.dataset.kind = kind;
+        if (own) { dom.dataset.own = ownKey(kind, own); showOwnCss(kind, own); } else delete dom.dataset.own;
         dom.classList.toggle("tb-noindent", a.firstIndent === false);
         dom.classList.toggle("tb-indent", a.firstIndent === true);
         label.innerHTML = marginLabel(n);
@@ -411,12 +413,12 @@ export const SpacerNode = Node.create({
       };
       const minus = stepBtn(-1), plus = stepBtn(1);
       let flash = false;
-      const star = h("button", { class: "sp-star", type: "button", title: "Spacer settings", "aria-label": "Spacer settings" }, "\u2731");
+      const star = h("button", { class: "sp-star", type: "button", title: "Customisations", "aria-label": "Customisations" }, STAR);
       star.addEventListener("click", (e) => {
         e.stopPropagation();
         const p = pos(); if (p === undefined) return;
         const r = star.getBoundingClientRect();
-        popupMenu(() => breakItems(editor, p, menuHooks), { x: r.right + 4, y: r.top });
+        popupMenu(() => customItems(editor, p), { x: r.right + 4, y: r.top });
       });
       const dom = h("div", { class: "ed-spacer", contenteditable: "false" }, h("span", { class: "sp-sizes" }, ...btns, gear, custom), h("span", { class: "sp-steps" }, minus, val, plus), star,
         ...["left", "right"].map((side) => h("span", { class: `sp-grip ${side}`, title: `Drag to move this spacer; hold ${COPY_KEY} while dropping to leave a copy` })));
@@ -655,7 +657,7 @@ function typeItems(editor: Editor, ref: BlockRef): Item[] {
     if (id === "aligned") return () => ALIGNMENTS.map(([v, label]) => ({ label, lead: alignIcon(v as never), checked: cur === "aligned" && attrs().align === v, run: () => make("aligned", { align: v }) }));
     if (id !== "callout" && id !== "note" && id !== "chat") return undefined;
     const now = () => {
-      const a = attrs(), own = ownKind({ callout: !!a.callout, look: a.look }) === id ? a.own : null;
+      const a = attrs(), own = textKind(a) === id ? a.own : null;
       return blockStyles({ ...currentTemplate()?.blocks, ...own });
     };
     return () => lookChoices(id, now, (own) => make(id, { own }));
@@ -892,7 +894,7 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
       const p = editor.view.posAtDOM(fig, 0);
       if (editor.state.doc.nodeAt(p)?.type.name === "figure") {
         editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, p)));
-        figureMenu(editor, p, { x: e.clientX, y: e.clientY }, hooks.replacePicture);
+        figureMenu(editor, p, { x: e.clientX, y: e.clientY }, hooks.replacePicture, () => customEntry(editor, p));
         return;
       }
     }
@@ -918,15 +920,50 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
   initBubble(editor);
 }
 
+/**
+ * The asterisk's menu for the block or object at `pos`: its look first, then what else can be set
+ * on it, then the style as a whole, to copy or to give to all of its kind.
+ */
+export function customItems(editor: Editor, pos: number): Item[] {
+  const n = editor.state.doc.nodeAt(pos);
+  if (!n) return [];
+  const set = (attrs: Record<string, unknown>) => { const now = editor.state.doc.nodeAt(pos); if (now) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...now.attrs, ...attrs })); };
+  const a = n.attrs;
+  const more = ((): Item[] => {
+    switch (n.type.name) {
+      case TB: return blockItems(editor, pos);
+      case "figure": return figureStyleItems(editor, pos);
+      case "spacer": return [
+        ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: Math.abs(Number(a.size) - sp.v) < 1e-6, keepOpen: true, run: () => set({ size: sp.v }) })), SEP,
+        { ...EBOOK_SPACE, checked: !!a.ebook, keepOpen: true, run: () => set({ ebook: !a.ebook }) }, SEP,
+        { label: "Convert to", lead: LEAD.divider, sub: () => breakItems(editor, pos, menuHooks).filter((x) => x.sep || /^Convert|^Block$/.test(x.label)) },
+      ];
+      case "divider": return [
+        { label: "Line", lead: LEAD.divider, note: LINE_LOOKS.find(([l]) => l === a.look)?.[1].replace("Horizontal line", "Solid").replace(/ line$/, ""), sub: () => LINE_LOOKS.map(([l, label, icon]) => ({ label: label.replace("Horizontal line", "Solid line"), lead: icon, checked: a.look === l, keepOpen: true, run: () => set({ look: l }) })) },
+        { label: "Width", lead: lineIcon(a.width ?? "full", a.look), note: LINE_WIDTHS.find(([w]) => w === (a.width ?? "full"))![1], sub: () => LINE_WIDTHS.map(([w, label]) => ({ label, lead: lineIcon(w, a.look), checked: (a.width ?? "full") === w, keepOpen: true, run: () => set({ width: w }) })) },
+      ];
+      case "sceneBreak": return [{ label: "Ornament", lead: ORNAMENT_LEAD, note: ORNAMENTS.find(([id]) => id === (a.ornament ?? ""))?.[1], sub: () => ORNAMENTS.map(([id, label]) => ({ label, lead: `<span style="font-size:11px;line-height:1">\u2042</span>`, checked: (a.ornament ?? "") === id, keepOpen: true, run: () => set({ ornament: id || null }) })) }];
+      case "heading": return [{ label: "Alignment", lead: alignIcon((a.align ?? "center") as never), note: ALIGNMENTS.find(([v]) => v === a.align)?.[1] ?? "", sub: () => ALIGNMENTS.slice(0, 3).map(([v, label]) => ({ label, lead: alignIcon(v as never), checked: a.align === v, keepOpen: true, run: () => set({ align: a.align === v ? null : v }) })) }];
+      default: return [];
+    }
+  })();
+  return [...customHead(editor, pos), ...more, ...(more.length ? [SEP] : []), ...customFoot(editor, pos)];
+}
+/** The same menu, as one entry of the right-click menu. */
+function customEntry(editor: Editor, pos = objectAround(editor)): Item[] {
+  return pos === null || !kindAt(editor, pos) ? [] : [{ label: "Customisations", lead: STAR, sub: () => customItems(editor, pos) }, SEP];
+}
+
 function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[] {
   const { $from, $to, empty } = editor.state.selection;
   const d = tbDepth($from);
   const items: Item[] = [...emptyLineItems(editor)];
   const hyph = word ? hyphenItem(word) : null;
   if (d) {
-    items.push(...messageItems(editor), ...linkedItems(editor), ...blockItems(editor, $from.before(d)));
+    const own = blockItems(editor, $from.before(d));
+    items.push(...messageItems(editor), ...own.slice(0, 3), ...customEntry(editor).filter((x) => !x.sep), ...own.slice(3));
   } else {
-    items.push(...linkedItems(editor));
+    items.push(...customEntry(editor));
     items.push({ label: "Set as a block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Set each paragraph as a block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
     if ($from.depth >= 1) {
@@ -1122,6 +1159,11 @@ function tableGrid(editor: Editor, insert: (rows: number, cols: number) => void)
   void editor;
 }
 
+const ORNAMENTS: [string, string][] = [["", "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks * * *"]];
+const ORNAMENT_LEAD = `<span style="font-size:13px;line-height:1">\u2767</span>`;
+const LINE_WIDTHS = [["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const;
+const EBOOK_SPACE = { label: "Also in the ebook", lead: LEAD.ebook, tip: "Off: this space is in the printed book only. Readers choose their own type size, so exact space rarely suits a screen." };
+
 /** Turn a divider or break at pos into another kind of break, or into space on a neighbour. */
 function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[] {
   const n = editor.state.doc.nodeAt(pos)!;
@@ -1133,7 +1175,6 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
   const toSpace = (size: number, _where?: "next" | "prev") => replace({ type: "spacer", attrs: { size } });
   const del = () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run();
   const sizes = SPACES.slice(1);
-  const ORN: [string, string][] = [["", "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks * * *"]];
   return [
     // On a slice the first choice takes it away; on anything else it turns it back into a slice.
     kind === "slice"
@@ -1144,7 +1185,7 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
     { label: "Convert to spacer", note: "gap",  lead: LEAD.above, checked: kind === "spacer", run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
       ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6, run: () => replace({ type: "spacer", attrs: { ...(kind === "spacer" ? n.attrs : {}), size: sp.v } }) })),
     ] },
-    ...(kind === "spacer" ? [{ label: "Also in the ebook", lead: LEAD.ebook, checked: !!n.attrs.ebook, tip: "Off: this space is in the printed book only. Readers choose their own type size, so exact space rarely suits a screen.",
+    ...(kind === "spacer" ? [{ ...EBOOK_SPACE, checked: !!n.attrs.ebook,
       run: () => editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, ebook: !n.attrs.ebook })) }] : []),
     { label: "Convert to break", note: "scene", lead: LEAD.scene, checked: kind === "plain", run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
       { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
@@ -1155,16 +1196,17 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
     ] },
     { label: "Convert to divider", lead: LEAD.divider, checked: kind === "divider" || kind === "ornament", run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
       { label: "Ornament", lead: `<span style="font-size:13px;line-height:1">\u2767</span>`, checked: kind === "ornament", sub: () =>
-        ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:11px;line-height:1">\u2042</span>`, checked: kind === "ornament" && (n.attrs.ornament ?? "") === id, run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
+        ORNAMENTS.map(([id, label]) => ({ label, lead: `<span style="font-size:11px;line-height:1">\u2042</span>`, checked: kind === "ornament" && (n.attrs.ornament ?? "") === id, run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
       // Horizontal line: solid, dotted, dashed or dash-dot, each in three widths.
       { label: "Horizontal line", lead: LEAD.divider, checked: kind === "divider", run: () => replace({ type: "divider", attrs: { look: "line", width: "full" } }), sub: () =>
         LINE_LOOKS.map(([lk, label, icon]) => ({ label: label.replace("Horizontal line", "Solid line"), lead: icon, checked: kind === "divider" && look === lk,
           run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
-            ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: lineIcon(w, lk), checked: kind === "divider" && look === lk && (n.attrs.width ?? "full") === w, run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
+            LINE_WIDTHS.map(([w, wl]) => ({ label: wl, lead: lineIcon(w, lk), checked: kind === "divider" && look === lk && (n.attrs.width ?? "full") === w, run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
     ] },
     SEP,
     { label: "Block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
     SEP,
+    ...customEntry(editor, pos),
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", run: () => document.execCommand("copy") },
     ...(kind === "slice" ? [] : [{ label: "Delete", lead: LEAD.trash, note: "Del", run: del }]),
   ];

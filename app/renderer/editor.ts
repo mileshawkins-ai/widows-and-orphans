@@ -26,7 +26,8 @@ import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectio
 import { Grammar, initGrammar } from "./grammar.js";
 import { Spelling, initSpelling } from "./spelling.js";
 import { ICONS } from "./icons.js";
-import { ownKey, type BlockStyles } from "../../src/themes/block-styles.js";
+import { headingCustomItems, kindAt, openHeadingStyles, STAR } from "./linked.js";
+import { ownFor, ownKey, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
 import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
@@ -34,8 +35,8 @@ import { Figure, patchFigure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, ChatKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
-import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, stylePicker, updatePicker, type Item } from "./style-menu.js";
+import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, ChatKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -71,6 +72,12 @@ const FormatAttrs = Extension.create({
     return [
       { types: ["paragraph", "heading"], attributes: { align: str("align", "data-align"), indent: num("indent", "data-indent"), indentRight: num("indentRight", "data-indent-r"), textStyle: str("textStyle", "data-ts") } },
       ...([["bulletList", "list"], ["orderedList", "list"], ["table", "table"]] as const).map(([type, kind]) => ({ types: [type as string], attributes: { own: { default: null, parseHTML: () => null, renderHTML: (a: Record<string, unknown>) => (a.own ? { "data-own": ownKey(kind, a.own as Partial<BlockStyles>) } : {}) } } })),
+      ...([["blockquote", () => "quote"], ["verse", () => "verse"], ["sceneBreak", () => "ornament"], ["divider", () => "line"], ["internalNumber", () => "number"], ["heading", (a) => `sub${Number(a.level) - 1}`]] as [string, (a: Record<string, unknown>) => string][]).map(([type, kind]) => ({ types: [type], attributes: { own: { default: null, parseHTML: () => null, renderHTML: (a: Record<string, unknown>) => {
+        const k = kind(a) as OwnKind, own = ownFor(k, a.own as Partial<BlockStyles> | null);
+        if (!own) return {};
+        showOwnCss(k, own);
+        return { "data-own": ownKey(k, own) };
+      } } } })),
       { types: ["blockquote", "verse"], attributes: { textStyle: str("textStyle", "data-ts") } },
     ];
   },
@@ -474,9 +481,9 @@ const SceneBreak = Node.create({
   selectable: true,
   addAttributes: () => ({ plain: { default: false, rendered: false }, ornament: { default: null, rendered: false } }),
   parseHTML: () => [{ tag: "div.scene-break" }],
-  renderHTML: ({ node }) => node.attrs.plain
+  renderHTML: ({ node, HTMLAttributes }) => node.attrs.plain
     ? ["div", { class: "scene-break plain", contenteditable: "false", title: "Scene break (blank space)" }, ["span", {}, "Scene break"]]
-    : ["div", { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }, ["span", {}, ORNAMENT_GLYPH[node.attrs.ornament as string] ?? "* * *"]],
+    : ["div", mergeAttributes(HTMLAttributes, { class: "scene-break", contenteditable: "false", title: "Ornamental scene break" }), ["span", {}, ORNAMENT_GLYPH[node.attrs.ornament as string] ?? "* * *"]],
 });
 const ORNAMENT_GLYPH: Record<string, string> = { "diamond-rule": "\u2014\u25C6\u2014", "three-dots": "\u00B7 \u00B7 \u00B7", sprig: "\u2767", "short-rule": "\u2014", asterisks: "* * *", "blank-line": "\u00A0" };
 
@@ -487,7 +494,7 @@ const InternalNumber = Node.create({
   atom: true,
   selectable: true,
   parseHTML: () => [{ tag: "div.ed-inum" }],
-  renderHTML: () => ["div", { class: "ed-inum", contenteditable: "false", title: "Internal number: numbered automatically within this chapter or part" }, ["span", {}]],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-inum", contenteditable: "false", title: "Internal number: numbered automatically within this chapter or part" }), ["span", {}]],
 });
 
 /**
@@ -594,7 +601,7 @@ const Verse = Node.create({
   content: "verseLine+",
   defining: true,
   parseHTML: () => [{ tag: "div.verse" }],
-  renderHTML: () => ["div", { class: "verse" }, 0],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "verse" }), 0],
 });
 
 const VerseLine = Node.create({
@@ -783,8 +790,10 @@ export function initEditor() {
   on("select", (id, block) => openSection(id, block));
   // The chapter heading block: its asterisk opens the heading styles.
   $("ed-head-star").addEventListener("click", () => {
-    document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
-    setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
+    const r = $("ed-head-star").getBoundingClientRect(), s = section();
+    const items = () => (s ? headingCustomItems(s) : []);
+    if (items().length) popupMenu(items, { x: r.right + 4, y: r.top });
+    else openHeadingStyles();
   });
   on("outline", () => renderHead());
   on("layout", () => { drawPageMarkers(); renderPeeks(); });
@@ -792,6 +801,7 @@ export function initEditor() {
   editor.view.dom.addEventListener("contextmenu", flagMenu, true);
   $("editor-scroll").addEventListener("contextmenu", pageMenu, true);
   initCloseX();
+  initStar();
   initHeadMenu();
   // A click on a flagged word shows it in the preview (the caret still goes where clicked).
   editor.view.dom.addEventListener("click", (e) => {
@@ -1173,6 +1183,54 @@ function initCloseX() {
     if (n.type.name === "textBlock") { editor.commands.setTextSelection(top + 2); toggleTextBlock(editor); }
     else editor.chain().focus().deleteRange({ from: top, to: top + n.nodeSize }).run();
     x.hidden = true; target = null;
+  });
+}
+
+/**
+ * The customisations of what the pointer is on: a list, table, quotation, verse, subheading, line,
+ * ornament, internal number or picture gets an asterisk at its right. Text blocks, spacers and
+ * the chapter heading have one of their own.
+ */
+const STARRED = [".ed-divider", ".scene-break", ".ed-inum", ".verse", "figure", ".tableWrapper", "table", "blockquote", "ul", "ol", "h2", "h3", "h4"].map((x) => `.manuscript > ${x}`).join(", ");
+function initStar() {
+  const scroll = document.getElementById("editor-scroll")!;
+  const star = h("button", { class: "ed-star", type: "button", hidden: true, title: "Customisations", "aria-label": "Customisations" }, STAR) as HTMLButtonElement;
+  document.body.append(star);
+  let target: HTMLElement | null = null;
+  const at = (): number | null => {
+    let pos: number | null = null;
+    editor.state.doc.forEach((_, o) => { const d = editor.view.nodeDOM(o); if (pos === null && target && d instanceof HTMLElement && (d === target || d.contains(target) || target.contains(d))) pos = o; });
+    return pos;
+  };
+  const hide = () => { star.hidden = true; target = null; };
+  const place = () => {
+    if (!target?.isConnected) return hide();
+    const r = target.getBoundingClientRect(), sheet = target.closest(".manuscript")!.getBoundingClientRect(), low = r.height < 40;
+    star.style.left = `${Math.max(r.right, sheet.right) + 12}px`;
+    star.style.top = `${low ? r.top + r.height / 2 - 9 : r.top - 6}px`;
+    star.hidden = false;
+  };
+  scroll.addEventListener("mousemove", (e) => {
+    const t = e.target as HTMLElement;
+    const el = t.closest("#editor") ? t.closest<HTMLElement>(STARRED) : null;
+    if (!el && target?.isConnected) {
+      // On the way across to the asterisk.
+      const r = target.getBoundingClientRect();
+      if (e.clientX > r.left && e.clientX < r.right + 80 && e.clientY > r.top - 10 && e.clientY < r.bottom + 10) return;
+    }
+    if (el === target) return;
+    target = el;
+    if (target) { const p = at(); if (p === null || !kindAt(editor, p)) target = null; }
+    if (target) place(); else hide();
+  });
+  scroll.addEventListener("scroll", hide);
+  scroll.addEventListener("mouseleave", (e) => { const to = e.relatedTarget as HTMLElement | null; if (to !== star && !to?.closest?.(".ed-close-x")) hide(); });
+  star.addEventListener("mousedown", (e) => e.preventDefault());
+  star.addEventListener("click", () => {
+    const p = at();
+    if (p === null) return;
+    const r = star.getBoundingClientRect();
+    popupMenu(() => customItems(editor, p), { x: r.right + 4, y: r.top });
   });
 }
 

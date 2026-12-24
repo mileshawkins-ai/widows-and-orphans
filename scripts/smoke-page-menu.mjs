@@ -81,7 +81,7 @@ try {
   // ---- the heading
   await openSec("The Road"); await openSec("Aldwick"); await settle();
   await right(ON + ".lb-chapter-head .lb-title");
-  check((await labels()).join("|").startsWith("Linked to the book's style|Look of this heading|Show heading|Show chapter number|Numbered|Include in contents"), `right-clicking the heading has its choices (${(await labels()).join(", ")})`);
+  check((await labels()).join("|").startsWith("Customisations|Show heading|Show chapter number|Numbered|Include in contents"), `right-clicking the heading has its choices (${(await labels()).join(", ")})`);
   await shot("3-heading-menu");
   await pick("Show chapter number"); await settle();
   const head = async () => (await live()).evaluate((s) => document.querySelector(s)?.innerText.trim().replace(/\s+/g, " ") ?? "", ON + ".lb-chapter-head");

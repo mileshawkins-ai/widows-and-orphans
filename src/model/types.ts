@@ -280,6 +280,8 @@ export interface Paragraph extends BlockFormat {
 }
 
 export interface Heading extends BlockFormat {
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
   type: "heading";
   /** 2..4: level 1 is reserved for section (chapter) titles. Shown as Subheading 1..3. */
   level: 2 | 3 | 4;
@@ -351,6 +353,8 @@ export interface TextBlock extends BlockFormat {
 
 export interface SceneBreak {
   type: "scene-break";
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
   /** Blank space only, no ornament. */
   plain?: boolean;
   /** A particular ornament (a scene-break component id); missing = the template's. */
@@ -372,6 +376,8 @@ export interface Spacer {
  */
 export interface InternalNumber {
   type: "internal-number";
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
 }
 
 /**
@@ -380,6 +386,8 @@ export interface InternalNumber {
  */
 export interface Divider {
   type: "divider";
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
   look?: "slice" | "line" | "dotted" | "dashed" | "dashdot";
   /** How much of the text measure a line spans, centred. Missing = full. */
   width?: "full" | "two-thirds" | "half";
@@ -387,12 +395,16 @@ export interface Divider {
 
 export interface BlockQuote {
   type: "blockquote";
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
   textStyle?: string;
   blocks: Block[];
 }
 
 export interface Verse {
   type: "verse";
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
   textStyle?: string;
   lines: Inline[][];
 }
@@ -426,6 +438,8 @@ export type ImagePage = "next" | "left" | "right" | "end" | "here";
 
 export interface Figure {
   type: "figure";
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
   assetId: string;
   alt: string;
   caption?: Inline[];

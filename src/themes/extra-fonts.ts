@@ -7,6 +7,7 @@ import type { Block, Book, Inline, Section } from "../model/types.js";
 import { filesFor, specialChars } from "./book-fonts.js";
 import type { Target } from "../render/html.js";
 import { blockStyleCss, NOTE_FONTS, noteFonts, ownLook } from "./block-styles.js";
+import { usesSans } from "./object-styles.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
 
 export const SANS_STACK = `"Source Sans 3", "Segoe UI", Arial, sans-serif`;
@@ -42,7 +43,7 @@ export function withBookFonts(theme: Theme, book: Book): Theme {
   for (const s of book.sections) marksIn(s.blocks, found, owns);
   for (const n of Object.values(book.footnotes ?? {})) marksIn(n.blocks, found, owns);
   const extra: FontFile[] = [];
-  if (found.has("sans")) extra.push(fontsource("source-sans-3", "Source Sans 3", 400, "normal"), fontsource("source-sans-3", "Source Sans 3", 400, "italic"), fontsource("source-sans-3", "Source Sans 3", 600, "normal"));
+  if (found.has("sans") || usesSans(theme.blocks) || [...owns.values()].some((o) => usesSans(o.own))) extra.push(fontsource("source-sans-3", "Source Sans 3", 400, "normal"), fontsource("source-sans-3", "Source Sans 3", 400, "italic"), fontsource("source-sans-3", "Source Sans 3", 600, "normal"));
   if (found.has("mono")) extra.push(fontsource("ibm-plex-mono", "IBM Plex Mono", 400, "normal"), fontsource("ibm-plex-mono", "IBM Plex Mono", 400, "italic"), fontsource("ibm-plex-mono", "IBM Plex Mono", 600, "normal"));
   for (const k of noteFonts(theme.blocks, found, [...owns.values()].map((o) => o.own))) {
     const { pkg, family } = NOTE_FONTS[k];

@@ -7,7 +7,8 @@ import { Node, type Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { hangRoom, TRIM_SIZES } from "../../src/export/trims.js";
-import { alignIcon, popupMenu, type Item } from "./style-menu.js";
+import { alignIcon, popupMenu, showOwnCss, type Item } from "./style-menu.js";
+import { ownKey } from "../../src/themes/block-styles.js";
 import { makeBlockDraggable } from "./tool-drag.js";
 import type { ImagePage } from "../../src/model/types.js";
 import { S, h, onSynced } from "./state.js";
@@ -103,7 +104,7 @@ export const Figure = Node.create({
   atom: true,
   addAttributes: () => ({
     assetId: { default: "" }, alt: { default: "" }, caption: { default: null }, credit: { default: null },
-    width: { default: null }, align: { default: null }, wrap: { default: null }, page: { default: null }, noCaption: { default: false },
+    width: { default: null }, align: { default: null }, wrap: { default: null }, page: { default: null }, noCaption: { default: false }, own: { default: null },
   }),
   parseHTML: () => [{ tag: "figure[data-asset]", getAttrs: (el) => { try { return JSON.parse((el as HTMLElement).dataset.fig ?? "{}"); } catch { return {}; } } }],
   // The whole picture travels with a cut or copy.
@@ -205,6 +206,7 @@ export const Figure = Node.create({
         dom.classList.toggle("fig-page", !!a.page);
         dom.classList.toggle("fig-wrap", !!a.wrap && !a.page);
         dom.dataset.align = a.align ?? "center";
+        if (a.own?.picture) { dom.dataset.own = ownKey("picture", a.own); showOwnCss("picture", a.own); } else delete dom.dataset.own;
         caption.hidden = !!a.noCaption;
         credit.hidden = a.credit === null;
         where();
@@ -232,34 +234,23 @@ export function patchFigure(editor: Editor, pos: number, attrs: Record<string, u
   editor.view.dispatch(tr);
 }
 
-/** A picture's right-click menu. */
-export function figureMenu(editor: Editor, pos: number, at: { x: number; y: number }, replace?: (pos: number) => void) {
+/** How big a picture is and where it stands in the text. */
+function sizeAndPlace(editor: Editor, pos: number): { size: Item; place: Item[] } | null {
   const set = (attrs: Record<string, unknown>) => patchFigure(editor, pos, attrs);
-  const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
-  const focusField = (cls: string) => setTimeout(() => dom?.querySelector<HTMLInputElement>(cls)?.focus(), 0);
-  popupMenu((): Item[] => {
-    const n = editor.state.doc.nodeAt(pos);
-    if (n?.type.name !== "figure") return [];
-    const a = n.attrs, img = dom?.querySelector("img") ?? null;
-    const top = editor.state.doc.resolve(pos).depth === 0;
-    const place = (align: "left" | "right", wrap: "in" | "out") => () => set({ align, wrap, page: null, width: a.width && a.width <= MAX_WRAP ? a.width : START_WRAP });
-    const beside = !!a.wrap && !a.page;
-    return [
-      ...(replace ? [{ label: "Replace image\u2026", lead: ICON_REPLACE, tip: "Choose another file; size, position, caption and attribution stay", run: () => replace(pos) }, { label: "", sep: true }] : []),
-      { label: "Size", lead: sizeIcon(8), warn: a.page ? undefined : lowRes(img, a.width ?? (a.wrap ? START_WRAP : null)), note: a.page ? "" : a.width ? `${a.width}%` : "Original", sub: () => [
-        ...SIZES.map(([v, label, w]) => ({ label, note: `${v}%`, warn: lowRes(img, v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true,
-          tip: beside && v > MAX_WRAP ? "Too wide for text beside it: turns text wrap off" : undefined,
-          run: () => set({ width: v, page: null, ...(v > MAX_WRAP ? { wrap: null } : {}) }) })),
-        { label: "", sep: true },
-        { label: "Original", lead: ICON_PICTURE, warn: lowRes(img, null), checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: null, wrap: null }) },
-      ] },
-      ...(top ? [{ label: a.page ? "Full page image" : "Convert to full page image", lead: ICON_BLEED, warn: lowRes(img, "page"), ...(a.page ? { checked: true } : {}),
-        tip: a.page ? undefined : "In print the image fills a page of its own, out to the edges: the next page, unless you choose another. In ebooks it stays here.",
-        run: a.page ? undefined : () => set({ page: "next" }), sub: () => [
-          ...PLACES.map(([v, label, tip]) => ({ label, tip, lead: pageIcon(v), checked: a.page === v, keepOpen: true, run: () => set({ page: v }) })),
-          ...(a.page ? [{ label: "", sep: true }, { label: "Convert to ordinary image", lead: ICON_PICTURE, run: () => set({ page: null }) }] : []),
-        ] }] : []),
+  const n = editor.state.doc.nodeAt(pos);
+  if (n?.type.name !== "figure") return null;
+  const a = n.attrs, img = (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector("img") ?? null;
+  const place = (align: "left" | "right", wrap: "in" | "out") => () => set({ align, wrap, page: null, width: a.width && a.width <= MAX_WRAP ? a.width : START_WRAP });
+  const beside = !!a.wrap && !a.page;
+  return {
+    size: { label: "Size", lead: sizeIcon(8), warn: a.page ? undefined : lowRes(img, a.width ?? (a.wrap ? START_WRAP : null)), note: a.page ? "" : a.width ? `${a.width}%` : "Original", sub: () => [
+      ...SIZES.map(([v, label, w]) => ({ label, note: `${v}%`, warn: lowRes(img, v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true,
+        tip: beside && v > MAX_WRAP ? "Too wide for text beside it: turns text wrap off" : undefined,
+        run: () => set({ width: v, page: null, ...(v > MAX_WRAP ? { wrap: null } : {}) }) })),
       { label: "", sep: true },
+      { label: "Original", lead: ICON_PICTURE, warn: lowRes(img, null), checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: null, wrap: null }) },
+    ] },
+    place: [
       ...([["left", "Align left"], ["center", "Centre"], ["right", "Align right"]] as const).map(([v, label]) => ({
         label, lead: alignIcon(v), checked: (a.align ?? "center") === v && !beside, disabled: !!a.page, keepOpen: true, run: () => set({ align: v === "center" ? null : v, wrap: null }) })),
       { label: "Text wrap", lead: wrapIcon("left", false), checked: beside, tip: "The text runs beside the picture; for small pictures", sub: () => [
@@ -269,10 +260,41 @@ export function figureMenu(editor: Editor, pos: number, at: { x: number; y: numb
         { label: "", sep: true },
         { label: "No text wrap", checked: !beside, keepOpen: true, run: () => set({ wrap: null }) },
       ] },
+    ],
+  };
+}
+/** The same, for the picture's customisations. */
+export function figureStyleItems(editor: Editor, pos: number): Item[] {
+  const s = sizeAndPlace(editor, pos);
+  return s ? [s.size, ...s.place] : [];
+}
+
+/** A picture's right-click menu. */
+export function figureMenu(editor: Editor, pos: number, at: { x: number; y: number }, replace?: (pos: number) => void, custom: () => Item[] = () => []) {
+  const set = (attrs: Record<string, unknown>) => patchFigure(editor, pos, attrs);
+  const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
+  const focusField = (cls: string) => setTimeout(() => dom?.querySelector<HTMLInputElement>(cls)?.focus(), 0);
+  popupMenu((): Item[] => {
+    const n = editor.state.doc.nodeAt(pos), s = sizeAndPlace(editor, pos);
+    if (!n || !s) return [];
+    const a = n.attrs, img = dom?.querySelector("img") ?? null;
+    const top = editor.state.doc.resolve(pos).depth === 0;
+    return [
+      ...(replace ? [{ label: "Replace image\u2026", lead: ICON_REPLACE, tip: "Choose another file; size, position, caption and attribution stay", run: () => replace(pos) }, { label: "", sep: true }] : []),
+      s.size,
+      ...(top ? [{ label: a.page ? "Full page image" : "Convert to full page image", lead: ICON_BLEED, warn: lowRes(img, "page"), ...(a.page ? { checked: true } : {}),
+        tip: a.page ? undefined : "In print the image fills a page of its own, out to the edges: the next page, unless you choose another. In ebooks it stays here.",
+        run: a.page ? undefined : () => set({ page: "next" }), sub: () => [
+          ...PLACES.map(([v, label, tip]) => ({ label, tip, lead: pageIcon(v), checked: a.page === v, keepOpen: true, run: () => set({ page: v }) })),
+          ...(a.page ? [{ label: "", sep: true }, { label: "Convert to ordinary image", lead: ICON_PICTURE, run: () => set({ page: null }) }] : []),
+        ] }] : []),
+      { label: "", sep: true },
+      ...s.place,
       { label: "", sep: true },
       { label: "Caption", lead: ICON_CAPTION, note: a.page ? "ebook only" : "", checked: !a.noCaption, run: () => { set({ noCaption: !a.noCaption }); if (a.noCaption) focusField(".fig-caption"); } },
       { label: "Attribution", lead: ICON_CREDIT, note: a.page ? "ebook only" : "", checked: a.credit !== null, run: () => { set({ credit: a.credit === null ? "" : null }); if (a.credit === null) focusField(".fig-credit"); } },
       { label: "", sep: true },
+      ...custom(),
       { label: "Delete", lead: ICON_BIN, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() },
     ];
   }, at);

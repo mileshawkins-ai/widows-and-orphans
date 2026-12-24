@@ -241,7 +241,7 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .style-picker .sp-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: center; }
 .style-picker .sp-extra { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: center; }
 .style-picker .sp-caret { margin-left: auto; font-size: 11px; color: var(--muted); align-self: center; }
-.smenu { position: fixed; z-index: 60; min-width: 210px; max-width: 320px; max-height: 80vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 30px rgba(0,0,0,0.16); padding: 5px; font: 13px "Segoe UI", system-ui, sans-serif; }
+.smenu { position: fixed; z-index: 60; min-width: 210px; max-width: 400px; max-height: 80vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 30px rgba(0,0,0,0.16); padding: 5px; font: 13px "Segoe UI", system-ui, sans-serif; }
 .smenu-item { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 8px; border-radius: 6px; cursor: default; font-size: 15px; color: #222; }
 .smenu-item:hover, .smenu-item.open, .smenu-item.at { background: var(--hover); }
 .smenu-check { width: 14px; flex: none; text-align: center; font: 600 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); }
@@ -1304,3 +1304,12 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .sp-chip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line-soft); border-radius: 999px; background: #fff; padding: 1px 3px 1px 9px; }
 .sp-chip button { border: 0; background: none; padding: 0 5px; color: var(--muted); }
 .sp-chip button:hover { color: var(--accent); }
+
+/* The customisations asterisk beside a list, table, quotation, subheading, line, ornament or picture. */
+.ed-star { position: fixed; z-index: 39; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #8d99a8; font: 13px/18px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.ed-star[hidden] { display: none; }
+.ed-star:hover { background: #eaf3ff; color: #4c9bff; }
+.smenu-title { display: flex; gap: 6px; align-items: center; padding: 4px 10px 3px; font-size: 11px; font-weight: 600; color: #6b7280; }
+.smenu-title span { color: #4c9bff; }
+/* Internal numbers written out, as in the book. */
+@counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
