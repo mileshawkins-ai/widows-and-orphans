@@ -162,18 +162,32 @@ try {
   // A small file: the size list and the handles warn that it would print poorly.
   const tiny = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 300; c.height = 200; c.getContext("2d").fillRect(20, 20, 200, 100); return c.toDataURL("image/png").split(",")[1]; });
   fs.writeFileSync(chosen, Buffer.from(tiny, "base64"));
+  const sign = () => page.$eval(`${fig} .fig-warn`, (e) => (e.hidden ? "" : e.title));
+  check(!(await sign()), "a sharp picture has no warning sign");
   await menu(); await item("Replace image"); await settle();
+  check(!(await sign()), "nor has a small file at a small size (221 dpi)");
   await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(3)'); await sleep(350);
-  const notes = await page.$$eval('.smenu[data-level="1"] .smenu-note', (l) => l.map((e) => e.textContent).join(" | ")); await esc();
+  const notes = await page.$$eval('.smenu[data-level="1"] .smenu-item', (l) => l.map((e) => `${e.querySelector(".smenu-label").textContent.split(",")[0]}${e.querySelector(".smenu-warn") ? "!" : ""}`).join(" "));
+  await shot("11-size-warnings"); await esc();
   const lg = await box(`${fig} .fig-grip.sw`);
   await page.mouse.move(lg.x + 5, lg.y + 5); await page.mouse.down(); await page.mouse.move(lg.x - 40, lg.y + 20, { steps: 4 }); await sleep(120);
   const warn = await page.$eval(`${fig} .fig-size`, (e) => e.textContent + (e.classList.contains("low") ? "!" : ""));
   await shot("10-low-resolution"); await page.keyboard.press("Escape"); await page.mouse.up(); await sleep(300);
-  check(/^73 dpi, low/.test(notes) && /low for print!$/.test(warn), `a file too small for print is flagged (${notes}; ${warn})`);
+  await menu(); await item("Size", "Medium"); await esc(); await sleep(300);
+  check(/^Low resolution: 146 dpi/.test(await sign()), "at a size too large for it, a warning sign stands on the picture");
+  await shot("12-warning-sign");
+  check(notes === "Full width! Large! Medium! Small Original! Full page!" && /low for print!$/.test(warn), `a file too small for print is flagged (${notes}; ${warn})`);
 
   // It can be moved as a spacer can, and deleted.
   const at = () => page.$$eval("#editor .manuscript > *", (l) => l.findIndex((e) => e.matches("figure")));
-  await menu(); await item("Text wrap", "No text"); await item("Size", "Small"); await esc();
+  await menu();
+  // One standard: icons, ticks and arrows each stand in a line of their own, and no row says On or Off.
+  const cols = await page.evaluate(() => {
+    const m = document.querySelector('.smenu[data-level="0"]'), x = (s) => new Set([...m.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().left)));
+    return { lead: x(".smenu-lead").size, label: x(".smenu-label").size, check: x(".smenu-check").size, arrow: x(".smenu-arrow").size, words: /\b(On|Off)\b/.test(m.textContent), wrap: [...m.querySelectorAll(".smenu-item")].find((e) => /Text wrap/.test(e.textContent)).classList.contains("checked") };
+  });
+  check(cols.lead === 1 && cols.label === 1 && cols.check === 1 && cols.arrow === 1 && !cols.words && cols.wrap, `icons, names, ticks and arrows line up, and Text wrap has a tick (${JSON.stringify(cols)})`);
+  await item("Text wrap", "No text"); await item("Size", "Small"); await esc();
   await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; }); await sleep(200);
   const was = await at(), f0 = await box(`${fig} img`), to = await box("#editor .manuscript > :nth-child(1)");
   await page.mouse.move(f0.x + 60, f0.y + 40); await page.mouse.down(); await page.mouse.move(to.x + 90, to.y + 3, { steps: 8 }); await page.mouse.up(); await sleep(400);

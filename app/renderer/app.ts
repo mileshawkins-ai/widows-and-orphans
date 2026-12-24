@@ -9,6 +9,8 @@ import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } 
 import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous } from "./editor.js";
 import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
+import { ICONS } from "./icons.js";
+import { initSelectMenus, popupMenu } from "./style-menu.js";
 import { initStylesTab } from "./styles-tab.js";
 import { initPreview, refresh, reveal, setView } from "./preview.js";
 import { initFind, openFind } from "./find.js";
@@ -160,30 +162,14 @@ async function doExport(kind: "pdf" | "epub" | "all") {
 
 /** The small menu under Export's arrow. */
 function exportMenu() {
-  const pop = $("popover");
   const btn = $("export-menu");
-  pop.innerHTML = "";
-  const item = (label: string, note: string, keys: string, kind: "all" | "pdf" | "epub") => {
-    const b = document.createElement("button");
-    b.className = "menu-item";
-    b.setAttribute("role", "menuitem");
-    b.innerHTML = `<kbd>${keys}</kbd>${esc(label)}<small>${esc(note)}</small>`;
-    b.onclick = () => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); doExport(kind); };
-    return b;
-  };
-  pop.setAttribute("role", "menu");
-  pop.append(
-    item("Export all", "Print PDF and ebook, saved side by side", "Ctrl+Shift+E", "all"),
-    item("Export print PDF", "Print-ready PDF at the chosen trim size", "Ctrl+P", "pdf"),
-    item("Export ebook", "EPUB 3 for Kindle, Apple Books, Kobo\u2026", "Ctrl+E", "epub"),
-  );
-  pop.hidden = false;
-  pop.style.width = "300px";
   const r = btn.getBoundingClientRect();
-  pop.style.left = `${Math.max(12, r.right - 300)}px`;
-  pop.style.top = `${r.bottom + 6}px`;
+  popupMenu(() => [
+    { label: "Export all", lead: ICONS.spread, note: "Ctrl+Shift+E", tip: "Print PDF and ebook, saved side by side", run: () => doExport("all") },
+    { label: "Export print PDF", lead: ICONS.book, note: "Ctrl+P", tip: "Print-ready PDF at the chosen trim size", run: () => doExport("pdf") },
+    { label: "Export ebook", lead: ICONS.phone, note: "Ctrl+E", tip: "EPUB 3 for Kindle, Apple Books, Kobo\u2026", run: () => doExport("epub") },
+  ], { x: r.right - 240, y: r.bottom + 6 }, () => btn.setAttribute("aria-expanded", "false"));
   btn.setAttribute("aria-expanded", "true");
-  (pop.querySelector("button") as HTMLButtonElement).focus();
 }
 
 function command(cmd: string) {
@@ -244,10 +230,11 @@ async function init() {
   const first = unwrap(await wao.ready());
   if (first) open(/\.wao$/i.test(first) ? "project" : "docx", first);
 
+  initSelectMenus();
   // Close popovers when clicking elsewhere or pressing Escape.
   document.addEventListener("pointerdown", (e) => {
     const pop = $("popover");
-    if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest(".gear, .icon-btn, #toolbar")) pop.hidden = true;
+    if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest(".gear, .icon-btn, #toolbar, .smenu")) pop.hidden = true;
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { $("popover").hidden = true; if (document.body.classList.contains("zen") && $("find-bar").hidden) toggleZen(false); }

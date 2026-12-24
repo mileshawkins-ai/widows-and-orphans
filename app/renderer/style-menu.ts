@@ -11,6 +11,7 @@
  * makes a text style (a component) that travels with the book and is offered in
  * the user's other books.
  */
+import { ICONS } from "./icons.js";
 import type { Editor } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import type { BlockFormat, TextStyle, TextStyleBase } from "../../src/model/types.js";
@@ -368,8 +369,9 @@ export interface Item {
   label: string;
   /** CSS for the label, so the entry previews the style. */
   css?: string;
+  /** On or off, or the current choice: a tick at the right. Never say "On" or "Off" in words. */
   checked?: boolean;
-  /** Radio-like groups show a dot instead of a tick. */
+  /** A short value or hotkey, before the tick. */
   note?: string;
   run?: () => void;
   /** Toggles keep the menu open so several can be combined. */
@@ -377,9 +379,9 @@ export interface Item {
   sub?: () => Item[];
   edit?: () => void;
   add?: boolean;
-  /** A small drawing at the right, e.g. the style's alignment. */
-  icon?: string;
-  /** A subtle icon before the label (context menus). */
+  /** A warning sign after the name; the text says why, when the pointer rests on it. */
+  warn?: string;
+  /** A subtle icon before the label. */
   lead?: string;
   /** A two-way switch drawn in the row, e.g. [icon] Ragged | Justified [icon]. */
   segs?: { label: string; icon: string; on: boolean; run: () => void }[];
@@ -398,7 +400,7 @@ export const SEP: Item = { label: "", sep: true };
 
 function customItems(base: TextStyleBase, cur: ReturnType<typeof current>): Item[] {
   return stylesFor(base).map(({ style, inBook }) => ({
-    icon: base === "h2" || base === "h3" || base === "h4" ? alignIcon(style.align ?? BUILT_IN_ALIGN[base]) : undefined,
+    lead: base === "h2" || base === "h3" || base === "h4" ? alignIcon(style.align ?? BUILT_IN_ALIGN[base]) : undefined,
     label: style.name,
     css: previewCss(style),
     checked: cur.textStyle === style.id,
@@ -430,10 +432,10 @@ function menuItems(): Item[] {
     {
       label: "Subheading", css: BUILT_IN_PREVIEW.h3, checked: cur.kind.startsWith("h"), run: () => applyKind("h2"),
       sub: () => [
-        { label: "Subheading 1", css: BUILT_IN_PREVIEW.h2, icon: alignIcon("center"), checked: is("h2") && !cur.align, run: () => applyKind("h2") }, ...customItems("h2", cur),
-        { label: "Subheading 2", css: BUILT_IN_PREVIEW.h3, icon: alignIcon("center"), checked: is("h3") && !cur.align, run: () => applyKind("h3") }, ...customItems("h3", cur),
-        { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, icon: alignIcon("left"), checked: is("h4") && !cur.align, run: () => applyKind("h4") },
-        { label: "Subheading 3, centred", css: BUILT_IN_PREVIEW.h4, icon: alignIcon("center"), checked: is("h4") && cur.align === "center", run: () => { applyKind("h4"); applyAlign("center", true); } },
+        { label: "Subheading 1", css: BUILT_IN_PREVIEW.h2, lead: alignIcon("center"), checked: is("h2") && !cur.align, run: () => applyKind("h2") }, ...customItems("h2", cur),
+        { label: "Subheading 2", css: BUILT_IN_PREVIEW.h3, lead: alignIcon("center"), checked: is("h3") && !cur.align, run: () => applyKind("h3") }, ...customItems("h3", cur),
+        { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, lead: alignIcon("left"), checked: is("h4") && !cur.align, run: () => applyKind("h4") },
+        { label: "Subheading 3, centred", css: BUILT_IN_PREVIEW.h4, lead: alignIcon("center"), checked: is("h4") && cur.align === "center", run: () => { applyKind("h4"); applyAlign("center", true); } },
         ...customItems("h4", cur),
         SEP, addItem(cur.kind.startsWith("h") ? baseOfCur : "h2", "New subheading style\u2026"),
       ],
@@ -457,18 +459,18 @@ function menuItems(): Item[] {
       label: "Alignment", note: cur.align ? ALIGN_NAMES[cur.align] : "As style", run: () => applyAlign(null), keepOpen: true,
       sub: () => [
         { label: "As the book style", checked: !cur.align, run: () => applyAlign(null), keepOpen: true },
-        ...(Object.keys(ALIGN_NAMES) as Align[]).map((a) => ({ label: ALIGN_NAMES[a], icon: alignIcon(a), checked: cur.align === a, run: () => applyAlign(a), keepOpen: true })),
+        ...(Object.keys(ALIGN_NAMES) as Align[]).map((a) => ({ label: ALIGN_NAMES[a], lead: alignIcon(a), checked: cur.align === a, run: () => applyAlign(a), keepOpen: true })),
         SEP, addItem(baseOfCur, "New style with this alignment\u2026", fmtPreset),
       ],
     },
     {
       label: "Indent", note: indentNote(cur), run: () => applyIndent("left", 1), keepOpen: true,
       sub: () => [
-        { label: "Left", icon: indentIcon("left"), checked: cur.indentL === 1, run: () => applyIndent("left", 1), keepOpen: true },
-        { label: "Right", icon: indentIcon("right"), checked: cur.indentR === 1, run: () => applyIndent("right", 1), keepOpen: true },
-        { label: "Deep inset left", icon: indentIcon("left", true), checked: cur.indentL >= 2, run: () => applyIndent("left", 2), keepOpen: true },
-        { label: "Deep inset right", icon: indentIcon("right", true), checked: cur.indentR >= 2, run: () => applyIndent("right", 2), keepOpen: true },
-        { label: "No indent", icon: indentIcon("none"), checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
+        { label: "Left", lead: indentIcon("left"), checked: cur.indentL === 1, run: () => applyIndent("left", 1), keepOpen: true },
+        { label: "Right", lead: indentIcon("right"), checked: cur.indentR === 1, run: () => applyIndent("right", 1), keepOpen: true },
+        { label: "Deep inset left", lead: indentIcon("left", true), checked: cur.indentL >= 2, run: () => applyIndent("left", 2), keepOpen: true },
+        { label: "Deep inset right", lead: indentIcon("right", true), checked: cur.indentR >= 2, run: () => applyIndent("right", 2), keepOpen: true },
+        { label: "No indent", lead: indentIcon("none"), checked: !cur.indentL && !cur.indentR, run: () => applyIndent("none"), keepOpen: true },
         SEP, addItem(baseOfCur, "New indentation style\u2026", { ...fmtPreset, indentLeft: fmtPreset.indentLeft ?? 2 }),
       ],
     },
@@ -495,7 +497,29 @@ function outside(e: MouseEvent) {
 }
 
 function keys(e: KeyboardEvent) {
-  if (e.key === "Escape") { e.preventDefault(); closeMenu(); }
+  const used = () => { e.preventDefault(); e.stopPropagation(); };
+  if (e.key === "Escape") { used(); closeMenu(); return; }
+  // Arrows walk the open menu, Right and Left go in and out of a submenu, Enter chooses.
+  const menus = [...document.querySelectorAll<HTMLElement>(".smenu")];
+  const at = document.querySelector<HTMLElement>(".smenu-item.at");
+  const menu = at?.closest<HTMLElement>(".smenu") ?? menus[0];
+  if (!menu) return;
+  const rows = (m: HTMLElement) => [...m.querySelectorAll<HTMLElement>(".smenu-item:not(.disabled)")];
+  const go = (r?: HTMLElement) => { if (!r) return; at?.classList.remove("at"); r.classList.add("at"); r.scrollIntoView({ block: "nearest" }); };
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    used();
+    const l = rows(menu), i = at ? l.indexOf(at) : -1, start = l.findIndex((r) => r.classList.contains("checked"));
+    go(at ? l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length] : l[Math.max(0, start)]);
+  } else if (e.key === "ArrowRight" && at?.getAttribute("aria-haspopup")) {
+    used();
+    at.dispatchEvent(new MouseEvent("mouseenter"));
+    window.setTimeout(() => { const s = [...document.querySelectorAll<HTMLElement>(".smenu")].pop(); if (s && s !== menu) go(rows(s)[0]); }, 170);
+  } else if (e.key === "ArrowLeft" && at && Number(menu.dataset.level) > 0) {
+    used();
+    const up = menus.find((m) => Number(m.dataset.level) === Number(menu.dataset.level) - 1);
+    go(up?.querySelector<HTMLElement>(".smenu-item.open") ?? undefined);
+    menu.remove();
+  } else if (e.key === "Enter" && at) { used(); at.click(); }
 }
 
 /** Open a menu (with hover submenus) at a point: the style menu, or a right-click menu. */
@@ -511,6 +535,9 @@ export function popupMenu(build: () => Item[], at: { x: number; y: number }, onC
 function renderMenu(items: Item[], level: number, at: { x: number; y: number; alignRight?: number }): HTMLElement {
   document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) >= level) m.remove(); });
   const menu = h("div", { class: "smenu", role: "menu", "data-level": String(level) });
+  // Every row has the same columns, so icons, ticks and arrows each stand in one line:
+  // icon, name, value or hotkey, tick, arrow. A menu leaves out a column that none of its rows needs.
+  const has = { lead: items.some((i) => i.lead !== undefined || i.add), check: items.some((i) => i.checked !== undefined), arrow: items.some((i) => i.sub) };
   let aside: HTMLElement | null = null;
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
@@ -537,18 +564,19 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
     }
     const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", title: it.tip ?? null, "aria-haspopup": it.sub ? "menu" : null });
     row.append(
-      h("span", { class: "smenu-check", "aria-hidden": "true" }, it.add ? "+" : it.checked ? "\u2713" : ""),
-      it.lead !== undefined ? h("span", { class: "smenu-lead", "aria-hidden": "true", html: it.lead }) : "",
+      has.lead ? h("span", { class: "smenu-lead", "aria-hidden": "true", html: it.add ? "+" : it.lead ?? "" }) : "",
       h("span", { class: "smenu-label" }, h("span", { style: it.css ?? "" }, it.label)),
+      it.warn ? h("span", { class: "smenu-warn", title: it.warn, "aria-label": it.warn, html: ICONS.warning }) : "",
       it.note ? h("span", { class: "smenu-note" }, it.note) : "",
-      it.icon ? h("span", { class: "smenu-icon", html: it.icon }) : "",
     );
+    if (it.checked !== undefined) { row.setAttribute("role", "menuitemcheckbox"); row.setAttribute("aria-checked", String(it.checked)); }
     if (it.edit) {
       const e = h("button", { class: "smenu-edit", title: "Edit this style", "aria-label": `Edit ${it.label}` }, "\u270E");
       e.addEventListener("click", (ev) => { ev.stopPropagation(); it.edit!(); });
       row.append(e);
     }
-    if (it.sub) row.append(h("span", { class: "smenu-arrow", "aria-hidden": "true" }, "\u203A"));
+    if (has.check) row.append(h("span", { class: "smenu-check", "aria-hidden": "true" }, it.checked ? "\u2713" : ""));
+    if (has.arrow) row.append(h("span", { class: "smenu-arrow", "aria-hidden": "true" }, it.sub ? "\u203A" : ""));
     row.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
     if (it.disabled) row.classList.add("disabled");
     row.addEventListener("mouseenter", () => {
@@ -634,4 +662,47 @@ export function updatePicker() {
   $("sp-name").textContent = custom?.name ?? KIND_NAMES[cur.kind];
   const extra = [cur.align ? ALIGN_NAMES[cur.align] : "", cur.indentL || cur.indentR ? `Indent: ${indentNote(cur).toLowerCase()}` : ""].filter(Boolean);
   $("sp-extra").textContent = extra.join(" \u00B7 ");
+}
+
+/**
+ * Drop-down lists open the same menu as everything else: the tick at the right shows the
+ * current choice. The list itself stays a normal form field, so its value and events do too.
+ */
+export function initSelectMenus() {
+  let openFor: HTMLSelectElement | null = null;
+  const show = (sel: HTMLSelectElement) => {
+    if (openFor === sel && document.querySelector(".smenu")) { closeMenu(); return; }
+    const r = sel.getBoundingClientRect();
+    sel.focus();
+    popupMenu(() => {
+      const items: Item[] = [];
+      let group: Element | null = null;
+      for (const o of sel.options) {
+        const g = o.parentElement instanceof HTMLOptGroupElement ? o.parentElement : null;
+        if (items.length && g !== group) items.push(SEP);
+        group = g;
+        items.push({ label: o.text, checked: o.selected, disabled: o.disabled, run: () => {
+          if (sel.value === o.value) return;
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+        } });
+      }
+      return items;
+    }, { x: r.left, y: r.bottom + 2 }, () => { openFor = null; });
+    openFor = sel;
+    const menu = document.querySelector<HTMLElement>(".smenu");
+    if (!menu) return;
+    menu.style.minWidth = `${Math.max(120, r.width)}px`;
+    // Above the field when there is no room below it.
+    if (menu.getBoundingClientRect().top < r.bottom && r.top > menu.offsetHeight + 8) menu.style.top = `${r.top - menu.offsetHeight - 2}px`;
+    const cur = menu.querySelector<HTMLElement>(".smenu-item.checked");
+    if (cur) menu.scrollTop = cur.offsetTop - menu.clientHeight / 2;
+  };
+  const field = (e: Event) => { const t = e.target; return t instanceof HTMLSelectElement && !t.disabled && !t.multiple ? t : null; };
+  document.addEventListener("mousedown", (e) => { const s = field(e); if (s && e.button === 0) { e.preventDefault(); show(s); } }, true);
+  document.addEventListener("keydown", (e) => {
+    const s = field(e);
+    if (s && !document.querySelector(".smenu") && (e.key === "Enter" || e.key === " " || e.key === "F4" || (e.altKey && e.key === "ArrowDown"))) { e.preventDefault(); show(s); }
+  }, true);
 }

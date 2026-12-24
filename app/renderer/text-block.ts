@@ -623,8 +623,8 @@ function blockItems(editor: Editor, pos: number): Item[] {
   const g = groups(editor, refAt(pos));
   const a = g.attrs();
   return [
-    { label: "Toggle text block on/off", lead: `<span class="lead-on">${ICON_TEXT_BLOCK}</span>`, note: "Ctrl+T", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
-    { label: a.hidden ? "Unhide block" : "Hide block", lead: a.hidden ? LEAD.show : LEAD.hide, run: () => g.set({ hidden: !a.hidden }) },
+    { label: "Text block", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", checked: true, run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
+    { label: "Hide block", lead: LEAD.hide, checked: !!a.hidden, run: () => g.set({ hidden: !a.hidden }) },
     { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name.replace(" block", ""), sub: () => typeItems(editor, refAt(pos)) },
     SEP,
     ...formatItems(g, a),
@@ -752,7 +752,7 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
   if (d) {
     items.push(...blockItems(editor, $from.before(d)));
   } else {
-    items.push({ label: "Toggle text block on/off", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, run: () => toggleTextBlock(editor) });
+    items.push({ label: "Text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
     if ($from.depth >= 1) {
       const top = $from.before(1);
@@ -924,8 +924,6 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
   const kind = n.type.name === "divider" ? (look === "slice" ? "slice" : "divider") : n.type.name === "spacer" ? "spacer" : n.type.name === "pageBreak" ? "page" : n.attrs.plain ? "plain" : "ornament";
   const replace = (json: Record<string, unknown>) => editor.chain().focus().insertContentAt({ from: pos, to: pos + n.nodeSize }, json).run();
   const index = editor.state.doc.resolve(pos).index(0);
-  // What it is now shows as a highlighted icon, not a tick.
-  const on = (icon: string, yes: boolean) => (yes ? `<span class="lead-on">${icon}</span>` : icon);
   /** Space in the break's place: always a Spacer, one block of its own. */
   const toSpace = (size: number, _where?: "next" | "prev") => replace({ type: "spacer", attrs: { size } });
   const del = () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run();
@@ -938,24 +936,24 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
       : { label: "Convert to slice", lead: LEAD.slice, run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
     SEP,
     // Each conversion does its default on click; its arrow holds the other choices.
-    { label: "Convert to spacer", note: "gap",  lead: on(LEAD.above, kind === "spacer"), run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
-      ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: on(sp.icon, kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6), run: () => replace({ type: "spacer", attrs: { size: sp.v } }) })),
+    { label: "Convert to spacer", note: "gap",  lead: LEAD.above, checked: kind === "spacer", run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
+      ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6, run: () => replace({ type: "spacer", attrs: { size: sp.v } }) })),
     ] },
-    { label: "Convert to break", note: "scene", lead: on(LEAD.scene, kind === "plain"), run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
+    { label: "Convert to break", note: "scene", lead: LEAD.scene, checked: kind === "plain", run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
       { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
       { label: "Paragraph break", note: "1\u00BD lines", lead: LEAD.paraBreak, run: () => toSpace(1.5, "next") },
-      { label: "Scene break", note: "blank space", lead: on(LEAD.scene, kind === "plain"), run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
-      { label: "Page break", lead: on(LEAD.pageBreak, kind === "page"), run: () => replace({ type: "pageBreak" }) },
+      { label: "Scene break", note: "blank space", lead: LEAD.scene, checked: kind === "plain", run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
+      { label: "Page break", lead: LEAD.pageBreak, checked: kind === "page", run: () => replace({ type: "pageBreak" }) },
       { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { del(); hooks.splitSection(index); } },
     ] },
-    { label: "Convert to divider", lead: on(LEAD.divider, kind === "divider" || kind === "ornament"), run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
-      { label: "Ornament", lead: on(`<span style="font-size:13px;line-height:1">\u2767</span>`, kind === "ornament"), sub: () =>
-        ORN.map(([id, label]) => ({ label, lead: on(`<span style="font-size:11px;line-height:1">\u2042</span>`, kind === "ornament" && (n.attrs.ornament ?? "") === id), run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
+    { label: "Convert to divider", lead: LEAD.divider, checked: kind === "divider" || kind === "ornament", run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
+      { label: "Ornament", lead: `<span style="font-size:13px;line-height:1">\u2767</span>`, checked: kind === "ornament", sub: () =>
+        ORN.map(([id, label]) => ({ label, lead: `<span style="font-size:11px;line-height:1">\u2042</span>`, checked: kind === "ornament" && (n.attrs.ornament ?? "") === id, run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
       // Horizontal line: solid, dotted, dashed or dash-dot, each in three widths.
-      { label: "Horizontal line", lead: on(LEAD.divider, kind === "divider"), run: () => replace({ type: "divider", attrs: { look: "line", width: "full" } }), sub: () =>
-        LINE_LOOKS.map(([lk, label, icon]) => ({ label: label.replace("Horizontal line", "Solid line"), lead: on(icon, kind === "divider" && look === lk),
+      { label: "Horizontal line", lead: LEAD.divider, checked: kind === "divider", run: () => replace({ type: "divider", attrs: { look: "line", width: "full" } }), sub: () =>
+        LINE_LOOKS.map(([lk, label, icon]) => ({ label: label.replace("Horizontal line", "Solid line"), lead: icon, checked: kind === "divider" && look === lk,
           run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
-            ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: on(lineIcon(w, lk), kind === "divider" && look === lk && (n.attrs.width ?? "full") === w), run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
+            ([["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const).map(([w, wl]) => ({ label: wl, lead: lineIcon(w, lk), checked: kind === "divider" && look === lk && (n.attrs.width ?? "full") === w, run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
     ] },
     SEP,
     { label: "Block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
@@ -986,7 +984,7 @@ function initBubble(editor: Editor) {
     const group = h("span", { class: "bb-group" }, t.b, fly);
     group.addEventListener("mouseenter", () => {
       fly.replaceChildren(...opts().map((o) => {
-        const x = h("button", { class: "bb-fly-item" + (o.on ? " on" : ""), type: "button", role: "menuitem", html: `<span class="bb-fly-ico">${o.icon}</span><span>${o.label}</span>` });
+        const x = h("button", { class: "bb-fly-item" + (o.on ? " on" : ""), type: "button", role: "menuitem", html: `<span class="bb-fly-ico">${o.icon}</span><span class="bb-fly-label">${o.label}</span><span class="smenu-check" aria-hidden="true">${o.on ? "\u2713" : ""}</span>` });
         x.addEventListener("mousedown", (e) => e.preventDefault());
         x.addEventListener("click", () => { o.run(); fly.replaceChildren(); refresh(); });
         return x;

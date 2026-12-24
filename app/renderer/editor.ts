@@ -1256,22 +1256,30 @@ function setLink() {
 }
 
 function tableMenu() {
-  const pop = $("popover");
-  pop.innerHTML = "";
-  const item = (label: string, fn: () => void) => h("button", { class: "menu-item", onclick: () => { fn(); pop.hidden = true; } }, label);
-  const inTable = editor.isActive("table");
-  pop.append(h("div", { class: "pop-title" }, "Table"),
-    ...(inTable
-      ? [
-        item("Add row below", () => editor.chain().focus().addRowAfter().run()),
-        item("Add column to the right", () => editor.chain().focus().addColumnAfter().run()),
-        item("Delete row", () => editor.chain().focus().deleteRow().run()),
-        item("Delete column", () => editor.chain().focus().deleteColumn().run()),
-        item("Header row on/off", () => editor.chain().focus().toggleHeaderRow().run()),
-        item("Delete table", () => editor.chain().focus().deleteTable().run()),
-      ]
-      : [item("Insert a 3 \u00D7 3 table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())]));
-  showPopover($("tb-insert"), 220);
+  const r = $("tb-insert").getBoundingClientRect();
+  const at = { x: r.left, y: r.bottom + 4 };
+  const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
+  const row = `<rect x="2" y="2.5" width="12" height="5" rx="0.8"/><path d="M8 2.5v5"/>`, col = `<rect x="2" y="2" width="5" height="12" rx="0.8"/><path d="M2 8h5"/>`;
+  const plus = (x: number, y: number) => `<path d="M${x - 2} ${y}h4M${x} ${y - 2}v4" stroke="#4c9bff" stroke-width="1.4"/>`, minus = (x: number, y: number) => `<path d="M${x - 2} ${y}h4" stroke="#4c9bff" stroke-width="1.4"/>`;
+  /** The first row of the table that the caret is in holds headings. */
+  const headed = () => {
+    const { $from } = editor.state.selection;
+    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === "table") return $from.node(d).firstChild?.firstChild?.type.name === "tableHeader";
+    return false;
+  };
+  const c = () => editor.chain().focus();
+  popupMenu((): Item[] => (editor.isActive("table")
+    ? [
+      { label: "Add row below", lead: ico(row + plus(8, 11.5)), run: () => c().addRowAfter().run() },
+      { label: "Add column to the right", lead: ico(col + plus(11.5, 8)), run: () => c().addColumnAfter().run() },
+      { label: "Delete row", lead: ico(row + minus(8, 11.5)), run: () => c().deleteRow().run() },
+      { label: "Delete column", lead: ico(col + minus(11.5, 8)), run: () => c().deleteColumn().run() },
+      { label: "", sep: true },
+      { label: "Header row", lead: ico(`<rect x="2" y="2.5" width="12" height="11" rx="0.8"/><path d="M2 6h12M8 6v7.5"/><path d="M2.5 4.2h11" stroke="#4c9bff" stroke-width="2.4"/>`), checked: headed(), keepOpen: true, run: () => c().toggleHeaderRow().run() },
+      { label: "", sep: true },
+      { label: "Delete table", lead: ICONS.trash, run: () => c().deleteTable().run() },
+    ]
+    : [{ label: "Insert a 3 \u00D7 3 table", lead: ICONS.table, run: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() }]), at);
 }
 
 /** The typefaces, at the top of the T menu: each "Ag" is drawn in its own face. */

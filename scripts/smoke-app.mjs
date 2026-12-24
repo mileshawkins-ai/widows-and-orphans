@@ -297,7 +297,7 @@ try {
   await openMenu();
   await (await item(0, "Subheading")).hover(); await sleep(400);
   check((await page.$$('.smenu[data-level="1"] .smenu-item')).length >= 5, "hovering Subheading opens its submenu with previews");
-  check((await page.$$('.smenu[data-level="1"] .smenu-icon svg')).length >= 4, "each subheading shows an alignment icon");
+  check((await page.$$('.smenu[data-level="1"] .smenu-lead svg')).length >= 4, "each subheading shows an alignment icon");
   await shot("1b-style-menu-subheadings");
   await (await item(1, "Subheading 3, centred")).click();
   check(await page.$('#editor .manuscript h4[data-align="center"]'), "Subheading 3, centred applies a centred subheading");
@@ -320,7 +320,7 @@ try {
   await (await item(1, "Right")).click(); await sleep(300);
   check(await page.$('#editor .manuscript p[data-align="justify"][data-indent="1"][data-indent-r="1"]'), "alignment and indents combine on one paragraph");
   check(/Justify/.test(await page.$eval("#sp-extra", (e) => e.textContent)), "the picker shows what is added to the style");
-  check((await page.$$('.smenu[data-level="1"] .smenu-icon svg')).length >= 5, "indent options carry their own icons");
+  check((await page.$$('.smenu[data-level="1"] .smenu-lead svg')).length >= 5, "indent options carry their own icons");
   await shot("1c-style-menu-combined");
   await page.keyboard.press("Escape");
   await openMenu();
@@ -482,7 +482,7 @@ try {
   const typeTop = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
   check(["Chapter", "Front matter", "Back matter"].every((x) => typeTop.includes(x)) && (await page.$$('.smenu[data-level="1"] .smenu-sep')).length >= 2, `the type menu is grouped (${typeTop.join(", ")})`);
   await (await item(1, "Chapter")).hover(); await sleep(400);
-  check((await page.$$('.smenu[data-level="2"] .smenu-icon svg')).length >= 3, "Chapter opens numbered / unnumbered / uncategorised, each with a page icon");
+  check((await page.$$('.smenu[data-level="2"] .smenu-lead svg')).length >= 3, "Chapter opens numbered / unnumbered / uncategorised, each with a page icon");
   await shot("2d-type-menu");
   await (await item(0, "Include in contents")).hover(); await sleep(300);
   await (await item(0, "Include in contents")).click(); await sleep(200);
@@ -557,7 +557,7 @@ try {
   check(await page.$("#book-tab .trim-pick .tp-icons svg"), "the trim picker shows paperback/hardcover icons");
   await page.click("#book-tab .trim-pick"); await sleep(200);
   check((await page.$$(".smenu .smenu-item")).length === 17, "the trim picker lists every size");
-  check(await page.$$eval(".smenu .smenu-icon", (els) => els.every((e) => e.children.length === 2)), "every trim row has a Pb icon and a Hc icon or an empty slot, so they line up");
+  check(await page.$$eval(".smenu .smenu-lead", (els) => els.every((e) => e.children.length === 2)), "every trim row has a Pb icon and a Hc icon or an empty slot, so they line up");
   await shot("6b-trim-picker");
   await page.keyboard.press("Escape");
   check(await page.$("#margin-check .kdp-ico svg"), "the KDP margin check carries a tick or warning icon");
@@ -665,7 +665,7 @@ try {
   const saved = await page.evaluate(() => window.wao.saveProject(false));
   check(saved.ok && saved.value.saved && fs_exists(saved.value.path), "project saves");
   await page.click("#export-menu");
-  check((await page.$$('[role="menu"] [role="menuitem"]')).length === 3, "Export caret opens a three-item menu");
+  check((await page.$$('.smenu .smenu-item')).length === 3, "Export caret opens a three-item menu");
   await shot("8a-export-menu");
   await page.keyboard.press("Escape");
   const all = await page.evaluate(() => window.wao.exportAll());
@@ -786,8 +786,8 @@ try {
     await page.mouse.click(tbx.x + 30, tbx.y + 6, { button: "right" }); await sleep(250);
     const ctx = await page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     await shot("10d0-block-right-click");
-    check(/^Toggle text block/.test(ctx[0]) && /^(Hide|Unhide) block$/.test(ctx[1]) && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
-      `the block's menu starts Toggle block, Hide block, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
+    check(ctx[0] === "Text block" && ctx[1] === "Hide block" && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
+      `the block's menu starts Text block, Hide block, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
     await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Space above").click()); await sleep(300);
     check(await count("#editor .manuscript > .ed-spacer") === sp0 + 1 && await page.$('#editor .manuscript > .ed-spacer[data-size="0.35"] + .tblock'), "clicking Space above adds a slight Spacer above the block");
     // Hovering the block shows the plus in a grey L at its bottom corner; it adds a Spacer below.

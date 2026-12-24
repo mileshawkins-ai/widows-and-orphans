@@ -62,7 +62,7 @@ function optionsBar(): HTMLElement {
   const t = tocSettings(S.book!);
   const chip = (key: "volumes" | "parts" | "chapters" | "subheadings" | "subsubheadings" | "numbers" | "pages", label: string, title: string) =>
     h("button", { class: "chip v-chip" + (t[key] ? " on" : ""), type: "button", "data-toc": key, "aria-pressed": String(t[key]), title, onclick: () => setToc({ [key]: !t[key] }) },
-      h("span", { class: "toc-tick", "aria-hidden": "true" }, t[key] ? "\u2713" : ""), label);
+      label, h("span", { class: "toc-tick", "aria-hidden": "true" }, t[key] ? "\u2713" : ""));
   return h("div", { class: "cr-bar" },
     h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Include"),
       chip("volumes", "Volumes", "List volumes"), chip("parts", "Parts", "List parts"), chip("chapters", "Chapters", "List chapters"),

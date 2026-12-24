@@ -45,7 +45,7 @@ export function initPreview() {
     e.preventDefault();
     popupMenu(() => PAPERS.map((p) => ({
       label: p.name, note: p.note, checked: p.id === paper().id,
-      icon: `<span class="paper-swatch" style="background:${p.color}"></span>`,
+      lead: `<span class="paper-swatch" style="background:${p.color}"></span>`,
       run: () => { localStorage.setItem("paper", p.id); document.documentElement.style.setProperty("--paper", p.color); post({ type: "wao-paper", color: p.color }); },
     })), { x: e.clientX, y: e.clientY });
   };

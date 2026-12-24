@@ -238,20 +238,20 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .style-picker .sp-extra { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: center; }
 .style-picker .sp-caret { margin-left: auto; font-size: 11px; color: var(--muted); align-self: center; }
 .smenu { position: fixed; z-index: 60; min-width: 210px; max-width: 320px; max-height: 80vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 30px rgba(0,0,0,0.16); padding: 5px; font: 13px "Segoe UI", system-ui, sans-serif; }
-.smenu-item { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 8px 3px 4px; border-radius: 6px; cursor: default; font-size: 15px; color: #222; }
-.smenu-item:hover, .smenu-item.open { background: var(--hover); }
-.smenu-check { width: 16px; flex: none; text-align: center; font: 600 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); }
+.smenu-item { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 8px; border-radius: 6px; cursor: default; font-size: 15px; color: #222; }
+.smenu-item:hover, .smenu-item.open, .smenu-item.at { background: var(--hover); }
+.smenu-check { width: 14px; flex: none; text-align: center; font: 600 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); }
 .smenu-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .smenu-label > span { display: inline; }
 .smenu-item:not(:has([style*="font-family"])) .smenu-label { font: 13px "Segoe UI", system-ui, sans-serif; }
 .smenu-note { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); }
-.smenu-arrow { color: var(--muted); font-size: 16px; line-height: 1; }
+.smenu-arrow { flex: none; width: 8px; text-align: center; color: var(--muted); font-size: 16px; line-height: 1; }
 .smenu-edit { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 13px; visibility: hidden; }
 .smenu-item:hover .smenu-edit { visibility: visible; }
 .smenu-edit:hover { color: var(--accent); }
 .smenu-item.add { color: var(--accent); }
 .smenu-item.add .smenu-label { font: 13px "Segoe UI", system-ui, sans-serif; }
-.smenu-item.add .smenu-check { font-size: 15px; font-weight: 400; }
+.smenu-item.add .smenu-lead { color: var(--accent); font: 400 17px/1 "Segoe UI", system-ui, sans-serif; }
 .smenu-sep { height: 1px; background: var(--line); margin: 4px 6px; }
 .ts-row { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
 .ts-row > span:first-child { color: var(--muted); }
@@ -338,6 +338,11 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .fig.ProseMirror-selectednode:not(.fig-page) .fig-grip { display: block; }
 .fig-grip.nw { left: -6px; top: -6px; cursor: nwse-resize; } .fig-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
 .fig-grip.ne { right: -6px; top: -6px; cursor: nesw-resize; } .fig-grip.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.fig-warn { position: absolute; left: 8px; bottom: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #c2620c; box-shadow: 0 0 0 1px rgba(194, 98, 12, 0.35), 0 1px 4px rgba(0, 0, 0, 0.18); cursor: help; }
+.fig-warn[hidden] { display: none; }
+.fig-warn svg { width: 15px; height: 15px; }
+.smenu-warn { flex: none; display: inline-grid; place-items: center; color: #c2620c; cursor: help; }
+.smenu-warn svg { width: 14px; height: 14px; }
 .fig-size { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 2px 8px; border-radius: 9px; background: #2f6fd6; color: #fff; font: 11px/16px "Segoe UI", system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
 .fig-size.low { background: #b4691f; }
 .fig-size[hidden], .fig-caption[hidden] { display: none !important; }
@@ -499,8 +504,6 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .page-edge { position: absolute; width: 7px; pointer-events: none; background: repeating-linear-gradient(to right, #d3cbbd 0 1px, #fbf9f4 1px 2.4px); }
 .page-edge.right { right: -7px; clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 3px), 0 100%); }
 .page-edge.left { left: -7px; clip-path: polygon(0 3px, 100% 0, 100% 100%, 0 calc(100% - 3px)); }
-.smenu-icon { flex: none; display: inline-grid; place-items: center; color: #a39b8b; margin-left: 4px; }
-.smenu-item:hover .smenu-icon, .smenu-item.checked .smenu-icon { color: var(--accent); }
 .smenu-item.disabled { opacity: 0.42; }
 .row.active .actions { display: inline-flex; }
 .toolbar .tb-ff { font-size: 13.5px; line-height: 1; }
@@ -575,8 +578,8 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .radio strong { overflow-wrap: anywhere; }
 .trim-pick { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 9px; }
 .trim-pick .tp-size { flex: 1; color: var(--ink); }
-.trim-pick .tp-icons, .smenu-icon:has(.ico-pb) { display: inline-flex; gap: 2px; color: #b4ab9a; }
-.smenu-item:hover .smenu-icon:has(.ico-pb), .smenu-item.checked .smenu-icon:has(.ico-pb) { color: #8d8371; }
+.trim-pick .tp-icons, .smenu-lead:has(.ico-pb) { display: inline-flex; gap: 2px; color: #b4ab9a; }
+.smenu-item:hover .smenu-lead:has(.ico-pb), .smenu-item.checked .smenu-lead:has(.ico-pb) { color: #8d8371; }
 .trim-pick .tp-caret { color: var(--muted); font-size: 10px; }
 .kdp-check { display: flex; gap: 6px; align-items: flex-start; }
 .kdp-check .kdp-ico { flex: none; display: inline-grid; }
@@ -744,11 +747,11 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .bubble .bb-menu { width: 30px; }
 
 /* Context-menu icons sit before the label, faint. */
-.smenu-lead { flex: none; width: 18px; display: inline-grid; place-items: center; color: #b0a796; margin-right: 2px; }
-.smenu-lead svg { width: 15px; height: 15px; }
+.smenu-lead { flex: none; width: 18px; display: inline-grid; place-items: center; color: #b0a796; }
+.smenu-lead:has(.ico-pb) { width: auto; }
+.smenu-lead svg:not(.ico-pb):not(.ico-hc) { max-width: 18px; max-height: 16px; }
 .smenu-item:hover .smenu-lead { color: #6f6758; }
 .smenu-item.checked .smenu-lead { color: var(--accent); }
-.smenu:has(.smenu-lead) .smenu-check:empty { width: 4px; }
 .row .start-svg rect, .row .start-svg path { vector-effect: non-scaling-stroke; }
 
 /* The copyright page's ready-made texts and fields sit above the page. */
@@ -818,7 +821,6 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 #tb-text .tb-aa { font: 600 13px "Segoe UI", system-ui, sans-serif; }
 #tb-text .tb-caret { font-size: 9px; margin-left: 3px; opacity: 0.6; }
 /* A text block that is on: its icon is filled in the accent colour. */
-.smenu-lead .lead-on { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
 /* A two-way switch inside a menu: [icon] Ragged | Justified [icon]. */
 .smenu-switch { display: flex; align-items: center; margin: 3px 6px; padding: 2px; border-radius: 8px; background: #f2eee7; }
 .smenu-switch.disabled { opacity: 0.42; }
@@ -1041,6 +1043,7 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .bubble .bb-fly { filter: drop-shadow(0 6px 16px rgba(0,0,0,0.16)); }
 .bubble .bb-fly-item:hover { background: var(--hover); }
 .bubble .bb-fly-item.on { color: #2f6fd6; font-weight: 600; }
+.bubble .bb-fly-label { flex: 1; }
 .bubble .bb-fly-ico { display: inline-flex; width: 16px; justify-content: center; }
 .bubble .bb-b { font: 700 14px Georgia, serif; } .bubble .bb-i { font: italic 400 15px Georgia, serif; }
 

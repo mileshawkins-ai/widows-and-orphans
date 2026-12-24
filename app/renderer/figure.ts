@@ -9,7 +9,8 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { hangRoom, TRIM_SIZES } from "../../src/export/trims.js";
 import { alignIcon, popupMenu, type Item } from "./style-menu.js";
 import { makeBlockDraggable } from "./tool-drag.js";
-import { S, h } from "./state.js";
+import { S, h, onSynced } from "./state.js";
+import { ICONS } from "./icons.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
 const HILLS = `<path d="M3.5 11.5l3-3.5 2 2 1.5-1.5 2.5 3"/>`;
@@ -35,13 +36,31 @@ const MAX_WRAP = 60, START_WRAP = 33;
 /** Print wants about 300 dots per inch; below this a picture starts to look soft. */
 const LOW_DPI = 200;
 
-/** Dots per inch when the picture is printed at this share of the text width; 0 when it does not apply. */
-function dpiAt(img: HTMLImageElement | null, pct: number): number {
+/**
+ * Dots per inch when the picture is printed at a share of the text width, at its original size
+ * (null) or on a full page; 0 when it does not apply (a drawing, or not loaded yet).
+ */
+function dpiAt(img: HTMLImageElement | null, size: number | null | "page"): number {
   const st = S.book?.settings;
   if (!img?.naturalWidth || !st || /\.svg|image\/svg/.test(img.src)) return 0;
-  const trim = TRIM_SIZES[st.trim], m = st.margins ?? trim.margins;
-  return Math.round(img.naturalWidth / ((trim.widthIn - m.inside - m.outside) * pct / 100));
+  const trim = TRIM_SIZES[st.trim], m = st.margins ?? trim.margins, w = img.naturalWidth, ht = img.naturalHeight;
+  // A full page is filled edge to edge, so the shorter side decides.
+  if (size === "page") return Math.round(Math.min(w / trim.widthIn, ht / trim.heightIn));
+  const text = trim.widthIn - m.inside - m.outside;
+  // As in print: an original is 96 dots to the inch until it meets the margins, and none is taller than 90% of the text.
+  const wide = Math.min(size === null ? Math.min(w / 96, text) : (text * size) / 100, ((trim.heightIn - m.top - m.bottom) * 0.9 * w) / ht);
+  return Math.round(w / wide);
 }
+
+/** Why a picture would look soft in print at a size, or nothing when it is sharp enough. */
+function lowRes(img: HTMLImageElement | null, size: number | null | "page"): string | undefined {
+  const dpi = dpiAt(img, size);
+  return dpi && dpi < LOW_DPI ? `Low resolution: ${dpi} dpi at this size, so it may look soft in print. Print needs at least ${LOW_DPI} dpi, ideally 300. Choose a smaller size or a larger image file. Ebooks are not affected.` : undefined;
+}
+
+/** Pictures on screen look at their resolution again when the page size or margins change. */
+const checks = new Set<() => void>();
+let listening = false;
 
 /** How far a picture hangs outside the margin, as a share of the text width: half of it, or what the outside margin has room for. */
 function hangShare(width: number): number {
@@ -74,6 +93,18 @@ export const Figure = Node.create({
       const img = url ? h("img", { src: url, alt: node.attrs.alt, draggable: "false" }) as HTMLImageElement : null;
       const tag = h("span", { class: "fig-size", hidden: true });
       const box = h("span", { class: "fig-box" }, img ?? h("div", { class: "fig-missing" }, "Picture missing"), tag);
+      const sign = h("span", { class: "fig-warn", role: "img", hidden: true, html: ICONS.warning });
+      box.append(sign);
+      const check = (width: number | null) => {
+        const a = node.attrs, why = lowRes(img, a.page ? "page" : a.wrap ? width ?? START_WRAP : width);
+        sign.hidden = !why;
+        sign.title = why ?? "";
+        sign.setAttribute("aria-label", why ?? "");
+      };
+      const recheck = () => check(node.attrs.width);
+      img?.addEventListener("load", recheck);
+      checks.add(recheck);
+      if (!listening) { listening = true; onSynced(() => checks.forEach((f) => f())); }
       const field = (cls: string, hint: string, save: (v: string) => void) => {
         const el = h("input", { class: cls, placeholder: hint, "aria-label": hint }) as HTMLInputElement;
         el.addEventListener("change", () => save(el.value.trim()));
@@ -129,6 +160,7 @@ export const Figure = Node.create({
         if (wrap === "out") dom.style[align === "left" ? "marginLeft" : "marginRight"] = `-${hangShare(w ?? START_WRAP)}%`;
         box.style.width = wrap ? "100%" : w ? `${w}%` : "";
         box.classList.toggle("sized", !!w);
+        check(width);
       };
       const apply = (n: PMNode) => {
         node = n;
@@ -149,6 +181,7 @@ export const Figure = Node.create({
         update: (n: PMNode) => { if (n.type.name !== "figure" || n.attrs.assetId !== node.attrs.assetId) return false; apply(n); return true; },
         stopEvent: (e: Event) => !!(e.target as HTMLElement).closest?.("input, .fig-grip"),
         ignoreMutation: () => true,
+        destroy: () => { checks.delete(recheck); },
       };
     };
   },
@@ -171,24 +204,23 @@ export function figureMenu(editor: Editor, pos: number, at: { x: number; y: numb
     const n = editor.state.doc.nodeAt(pos);
     if (n?.type.name !== "figure") return [];
     const a = n.attrs, img = dom?.querySelector("img") ?? null;
-    const soft = (pct: number) => { const d = dpiAt(img, pct); return d && d < LOW_DPI ? `${d} dpi, low` : `${pct}%`; };
     const top = editor.state.doc.resolve(pos).depth === 0;
     const place = (align: "left" | "right", wrap: "in" | "out") => () => set({ align, wrap, page: false, width: a.width && a.width <= MAX_WRAP ? a.width : START_WRAP });
     const beside = !!a.wrap && !a.page;
     return [
       ...(replace ? [{ label: "Replace image\u2026", lead: ICON_REPLACE, tip: "Choose another file; size, position, caption and attribution stay", run: () => replace(pos) }, { label: "", sep: true }] : []),
-      { label: "Size", lead: sizeIcon(8), note: a.page ? "Full page" : a.width ? `${a.width}%` : "Original", sub: () => [
-        ...SIZES.map(([v, label, w]) => ({ label, note: soft(v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true,
+      { label: "Size", lead: sizeIcon(8), warn: lowRes(img, a.page ? "page" : a.width ?? (a.wrap ? START_WRAP : null)), note: a.page ? "Full page" : a.width ? `${a.width}%` : "Original", sub: () => [
+        ...SIZES.map(([v, label, w]) => ({ label, note: `${v}%`, warn: lowRes(img, v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true,
           tip: beside && v > MAX_WRAP ? "Too wide for text beside it: turns text wrap off" : undefined,
           run: () => set({ width: v, page: false, ...(v > MAX_WRAP ? { wrap: null } : {}) }) })),
         { label: "", sep: true },
-        { label: "Original", lead: ICON_PICTURE, checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: false, wrap: null }) },
-        ...(top ? [{ label: "Full page, to the edges", note: "own page, bleeds", lead: ICON_BLEED, checked: !!a.page, keepOpen: true, run: () => set({ page: !a.page }) }] : []),
+        { label: "Original", lead: ICON_PICTURE, warn: lowRes(img, null), checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: false, wrap: null }) },
+        ...(top ? [{ label: "Full page, to the edges", warn: lowRes(img, "page"), tip: "In print it fills a page of its own and bleeds off the edges", lead: ICON_BLEED, checked: !!a.page, keepOpen: true, run: () => set({ page: !a.page }) }] : []),
       ] },
       { label: "", sep: true },
       ...([["left", "Align left"], ["center", "Centre"], ["right", "Align right"]] as const).map(([v, label]) => ({
         label, lead: alignIcon(v), checked: (a.align ?? "center") === v && !beside, disabled: !!a.page, keepOpen: true, run: () => set({ align: v === "center" ? null : v, wrap: null }) })),
-      { label: "Text wrap", lead: wrapIcon("left", false), note: beside ? "On" : "Off", tip: "The text runs beside the picture; for small pictures", sub: () => [
+      { label: "Text wrap", lead: wrapIcon("left", false), checked: beside, tip: "The text runs beside the picture; for small pictures", sub: () => [
         ...([["left", "in", "Left, at the margin"], ["right", "in", "Right, at the margin"], ["left", "out", "Left, half outside the margin"], ["right", "out", "Right, half outside the margin"]] as const).map(([align, wrap, label]) => ({
           label, lead: wrapIcon(align, wrap === "out"), checked: beside && a.align === align && a.wrap === wrap, keepOpen: true, run: place(align, wrap),
           tip: wrap === "out" ? "In print it stays clear of the trimmed edge and the binding, so less than half hangs out where the margin is narrow. Ebooks have no margin: it sits at the edge of the text." : undefined })),

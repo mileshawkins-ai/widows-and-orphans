@@ -526,16 +526,16 @@ function moveToMatter(s: Section, matter: Matter) {
  */
 function typeItems(sec: () => Section, done: () => void): Item[] {
   const name = (k: SectionKind) => SECTION_KINDS.find((x) => x.kind === k)?.name ?? KIND_NAMES[k] ?? k;
-  const kindItem = (k: SectionKind): Item => ({ label: name(k), icon: kindIcon(k), checked: sec().kind === k, run: () => { setKind(sec(), k); done(); } });
+  const kindItem = (k: SectionKind): Item => ({ label: name(k), lead: kindIcon(k), checked: sec().kind === k, run: () => { setKind(sec(), k); done(); } });
   const isChapter = () => sec().kind === "chapter" || sec().kind === "uncategorized";
   const numberedNow = () => sec().kind === "chapter" && (sec().numbered ?? !!sec().label);
   return [
     {
-      label: "Chapter", icon: kindIcon("chapter"), checked: isChapter(),
+      label: "Chapter", lead: kindIcon("chapter"), checked: isChapter(),
       sub: () => [
-        { label: "Numbered chapter", icon: kindIcon("chapter"), checked: numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = true; done(); } },
-        { label: "Unnumbered chapter", icon: kindIcon("chapter"), checked: sec().kind === "chapter" && !numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = false; done(); } },
-        { label: "Uncategorised section", note: "No number, not a chapter", icon: kindIcon("uncategorized"), checked: sec().kind === "uncategorized", run: () => { setKind(sec(), "uncategorized"); done(); } },
+        { label: "Numbered chapter", lead: kindIcon("chapter"), checked: numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = true; done(); } },
+        { label: "Unnumbered chapter", lead: kindIcon("chapter"), checked: sec().kind === "chapter" && !numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = false; done(); } },
+        { label: "Uncategorised section", note: "No number, not a chapter", lead: kindIcon("uncategorized"), checked: sec().kind === "uncategorized", run: () => { setKind(sec(), "uncategorized"); done(); } },
       ],
     },
     kindItem("part"),

@@ -140,7 +140,7 @@ function render() {
       ...(gi ? [{ label: "", sep: true }] : []),
       ...S.options.trims.filter((x) => x.group === g).map((t) => ({
         label: t.label, checked: t.id === st.trim,
-        icon: ICONS.paperback + (t.hardcover ? ICONS.hardcover : ICONS.blank),
+        lead: ICONS.paperback + (t.hardcover ? ICONS.hardcover : ICONS.blank),
         run: () => { trim.value = t.id; trim.dispatchEvent(new Event("change")); },
       })),
     ]), { x: r.left, y: r.bottom + 2 });
