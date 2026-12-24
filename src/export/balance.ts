@@ -4,6 +4,7 @@
  *   1. open the space round headings, scene breaks and pictures on the shorter page;
  *   2. end the longer page a line or two early (the lines move on to the next page).
  * Pages with footnotes are left alone (the notes already fill the foot of the page), as are
+ * pages with a picture that text runs beside,
  * pages where a chapter ends, and spreads nothing can level.
  *
  * Runs in the print document as a Paged.js handler, after the library's script.
@@ -77,7 +78,7 @@ export const BALANCE_SCRIPT = `<script>
         area.appendChild(w);
         try {
           const res = await new Layout(area, undefined, { ...page.settings, maxChars: chunker.maxChars }).renderTo(w, content, from);
-          if (res.error || w.querySelector("[data-note]")) return null;
+          if (res.error || w.querySelector("[data-note], .lb-fig-wrap")) return null;
           const p = w.querySelector("p");
           if (!line && p) line = parseFloat(getComputedStyle(p).lineHeight) || 0;
           return { token: res.breakToken, foot: footOf(area, w, line), gaps: gapsIn(w).length, height };

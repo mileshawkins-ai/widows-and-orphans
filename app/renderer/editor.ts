@@ -25,7 +25,7 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
-import { Figure } from "./figure.js";
+import { Figure, patchFigure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
@@ -717,7 +717,7 @@ export function initEditor() {
     // About 0.6 in a column at the least; rows up to about a page of short rows.
     return { cols: Math.max(2, Math.min(10, Math.floor(text / 0.6))), rows: Math.max(4, Math.min(30, Math.floor((t.heightIn - m.top - m.bottom) / 0.3))) };
   });
-  initEditorMenus(editor, { splitSection: splitSectionAtCaret, insertPicture: () => void insertPicture() });
+  initEditorMenus(editor, { splitSection: splitSectionAtCaret, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
@@ -1221,6 +1221,19 @@ async function insertPicture() {
     editor.chain().focus().insertContent({ type: "figure", attrs: { assetId: a.id, alt: "", caption: null } }).run();
   } catch (e) {
     toast(`<strong>Couldn't add the picture</strong><br/>${esc((e as Error).message)}`);
+  }
+}
+
+/** Another file in the same place: size, position, caption and attribution stay. */
+async function replacePicture(pos: number) {
+  const old = editor.state.doc.nodeAt(pos);
+  try {
+    const a = unwrap(await wao.addImage());
+    if (!a || !old || editor.state.doc.nodeAt(pos) !== old) return;
+    S.book!.assets[a.id] = a;
+    patchFigure(editor, pos, { assetId: a.id });
+  } catch (e) {
+    toast(`<strong>Couldn't replace the picture</strong><br/>${esc((e as Error).message)}`);
   }
 }
 

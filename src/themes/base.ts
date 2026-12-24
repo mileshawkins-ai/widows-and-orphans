@@ -77,6 +77,10 @@ figure.lb-figure { margin: 1em 0; text-align: center; page-break-inside: avoid; 
 figure.lb-figure img { max-width: 100%; ${print ? "max-height: 70%;" : ""} }
 figure.lb-fig-left, figure.lb-fig-left figcaption { text-align: left; }
 figure.lb-fig-right, figure.lb-fig-right figcaption { text-align: right; }
+figure.lb-figure.lb-fig-wrap { margin-top: 0.3em; margin-bottom: 0.5em; }
+figure.lb-fig-wrap.lb-fig-left { float: left; margin-left: 0; margin-right: 1em; }
+figure.lb-fig-wrap.lb-fig-right { float: right; margin-right: 0; margin-left: 1em; }
+figure.lb-figure.lb-fig-wrap img { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
 figure.lb-figure .lb-credit { display: block; font-size: 0.85em; font-style: normal; font-variant: normal; letter-spacing: 0; opacity: 0.8; }
 figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 

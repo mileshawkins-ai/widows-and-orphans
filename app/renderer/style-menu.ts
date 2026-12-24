@@ -385,6 +385,8 @@ export interface Item {
   segs?: { label: string; icon: string; on: boolean; run: () => void }[];
   /** Called when the pointer reaches the item, e.g. to show in the page where something will go. */
   hover?: () => void;
+  /** An explanation, shown when the pointer rests on the row. */
+  tip?: string;
   /** Shown greyed out; does nothing. */
   disabled?: boolean;
   sep?: boolean;
@@ -533,7 +535,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
       menu.append(sw);
       continue;
     }
-    const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", "aria-haspopup": it.sub ? "menu" : null });
+    const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", title: it.tip ?? null, "aria-haspopup": it.sub ? "menu" : null });
     row.append(
       h("span", { class: "smenu-check", "aria-hidden": "true" }, it.add ? "+" : it.checked ? "\u2713" : ""),
       it.lead !== undefined ? h("span", { class: "smenu-lead", "aria-hidden": "true", html: it.lead }) : "",

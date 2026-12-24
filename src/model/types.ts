@@ -383,6 +383,11 @@ export interface Figure {
   width?: number;
   /** Missing = centred. */
   align?: "left" | "right";
+  /**
+   * With `align`: the text runs beside the picture, which sits against the margin ("in") or
+   * hangs half outside it ("out"; in print only as far as is safe, in ebooks not at all).
+   */
+  wrap?: "in" | "out";
   /** In print, a page of its own, out to the trimmed edges (adds bleed to the PDF). */
   page?: boolean;
 }

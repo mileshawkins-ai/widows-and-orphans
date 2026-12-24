@@ -698,6 +698,7 @@ function customSpace(editor: Editor, pos: number, k: "spaceAbove" | "spaceBelow"
 export interface EditorMenuHooks {
   splitSection: (atBlock?: number) => void;
   insertPicture?: () => void;
+  replacePicture?: (pos: number) => void;
 }
 
 let menuHooks: EditorMenuHooks = { splitSection: () => {} };
@@ -721,7 +722,7 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
       const p = editor.view.posAtDOM(fig, 0);
       if (editor.state.doc.nodeAt(p)?.type.name === "figure") {
         editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, p)));
-        figureMenu(editor, p, { x: e.clientX, y: e.clientY });
+        figureMenu(editor, p, { x: e.clientX, y: e.clientY }, hooks.replacePicture);
         return;
       }
     }

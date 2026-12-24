@@ -276,9 +276,17 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       if (!asset) return "";
       const src = `images/${asset.fileName}`;
       const page = b.page && ctx.target === "print";
-      const cls = ["lb-figure", page ? "lb-fig-page" : b.align ? `lb-fig-${b.align}` : ""].filter(Boolean).join(" ");
+      const wrap = !b.page && b.align ? b.wrap : undefined;
+      const cls = ["lb-figure", page ? "lb-fig-page" : b.align ? `lb-fig-${b.align}` : "", wrap ? "lb-fig-wrap" : ""].filter(Boolean).join(" ");
       const lines = page ? "" : (b.caption && !b.noCaption ? renderInlines(b.caption, ctx) : "") + (b.credit ? `<span class="lb-credit">${esc(b.credit)}</span>` : "");
       const width = b.page ? 100 : b.width;
+      if (wrap) {
+        // Beside text the width is the whole figure's, so the caption keeps to it. How far a picture
+        // may hang depends on the side of the spread: see --lb-hang in the print document.
+        const w = width ?? 33;
+        const hang = wrap === "out" && ctx.target === "print" ? ` margin-${b.align}: calc(-1 * min(${w / 2}%, var(--lb-hang-${b.align}, 0in)));` : "";
+        return `<figure class="${cls}" style="width: ${w}%;${hang}"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
+      }
       return `<figure class="${cls}"><img src="${esc(src)}" alt="${esc(b.alt)}"${width && !page ? ` style="width: ${width}%; max-width: 100%;"` : ""}/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
     }
     case "page-break":

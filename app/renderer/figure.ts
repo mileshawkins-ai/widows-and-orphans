@@ -6,7 +6,7 @@
 import { Node, type Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { TRIM_SIZES } from "../../src/export/trims.js";
+import { hangRoom, TRIM_SIZES } from "../../src/export/trims.js";
 import { alignIcon, popupMenu, type Item } from "./style-menu.js";
 import { makeBlockDraggable } from "./tool-drag.js";
 import { S, h } from "./state.js";
@@ -15,6 +15,13 @@ const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill
 const HILLS = `<path d="M3.5 11.5l3-3.5 2 2 1.5-1.5 2.5 3"/>`;
 export const ICON_PICTURE = ico(`<rect x="2" y="3" width="12" height="10" rx="1"/>${HILLS}`);
 const sizeIcon = (w: number) => ico(`<path d="M1.5 2v12M14.5 2v12" opacity="0.4"/><rect x="${8 - w / 2}" y="${8 - w * 0.35}" width="${w}" height="${w * 0.7}" fill="currentColor" fill-opacity="0.15"/>`);
+/** The text wraps: a picture against the margin line, or across it. */
+const wrapIcon = (side: "left" | "right", out: boolean) => {
+  const x = out ? 1 : 3.5;
+  const d = `<path d="M3.5 1.5v13" opacity="0.4"/><rect x="${x}" y="3.5" width="5.5" height="6" fill="#4c9bff" fill-opacity="0.25" stroke="#4c9bff"/><path d="M${x + 7.5} 4h${15 - x - 7.5}M${x + 7.5} 6.5h${15 - x - 7.5}M${x + 7.5} 9h${15 - x - 7.5}M5.5 12h9.5"/>`;
+  return ico(side === "left" ? d : `<g transform="matrix(-1 0 0 1 16 0)">${d}</g>`);
+};
+const ICON_REPLACE = ico(`<rect x="1.5" y="5" width="9" height="8" rx="1"/><path d="M3 11.5l2-2.5 1.5 1.5 1-1 1.5 2"/><path d="M8 2.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4M12.3 6.5L14 8.2l1.5-1.7" stroke="#4c9bff"/>`);
 const ICON_BLEED = ico(`<rect x="3" y="1" width="10" height="14" fill="currentColor" fill-opacity="0.2"/><path d="M4.5 10.5l2.5-3 2 2 1-1 1.8 2"/>`);
 const ICON_CAPTION = ico(`<rect x="3" y="2" width="10" height="7.5"/><path d="M4 12h8M6 14.2h4" stroke="#4c9bff"/>`);
 const ICON_CREDIT = ico(`<rect x="3" y="2" width="10" height="7.5"/><path d="M8 12.6h5" stroke="#4c9bff"/>`);
@@ -22,7 +29,9 @@ const ICON_BIN = ico(`<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8
 
 /** Narrowest and widest a picture can be, as a share of the text width. */
 const MIN = 10, MAX = 100;
-const SIZES: [number, string, number][] = [[33, "Small", 4], [50, "Medium", 6.5], [75, "Large", 9.5], [100, "Full width", 13]];
+const SIZES: [number, string, number][] = [[100, "Full width, to the margins", 13], [75, "Large", 9.5], [50, "Medium", 6.5], [33, "Small", 4]];
+/** Beside text: the widest a picture can be, and where it starts. */
+const MAX_WRAP = 60, START_WRAP = 33;
 /** Print wants about 300 dots per inch; below this a picture starts to look soft. */
 const LOW_DPI = 200;
 
@@ -32,6 +41,14 @@ function dpiAt(img: HTMLImageElement | null, pct: number): number {
   if (!img?.naturalWidth || !st || /\.svg|image\/svg/.test(img.src)) return 0;
   const trim = TRIM_SIZES[st.trim], m = st.margins ?? trim.margins;
   return Math.round(img.naturalWidth / ((trim.widthIn - m.inside - m.outside) * pct / 100));
+}
+
+/** How far a picture hangs outside the margin, as a share of the text width: half of it, or what the outside margin has room for. */
+function hangShare(width: number): number {
+  const st = S.book?.settings;
+  if (!st) return 0;
+  const trim = TRIM_SIZES[st.trim], m = st.margins ?? trim.margins;
+  return Math.min(width / 2, (hangRoom(m, S.pages, false).outside / (trim.widthIn - m.inside - m.outside)) * 100);
 }
 
 const plain = (json: string | null) => {
@@ -44,7 +61,7 @@ export const Figure = Node.create({
   atom: true,
   addAttributes: () => ({
     assetId: { default: "" }, alt: { default: "" }, caption: { default: null }, credit: { default: null },
-    width: { default: null }, align: { default: null }, page: { default: false }, noCaption: { default: false },
+    width: { default: null }, align: { default: null }, wrap: { default: null }, page: { default: false }, noCaption: { default: false },
   }),
   parseHTML: () => [{ tag: "figure[data-asset]", getAttrs: (el) => { try { return JSON.parse((el as HTMLElement).dataset.fig ?? "{}"); } catch { return {}; } } }],
   // The whole picture travels with a cut or copy.
@@ -75,13 +92,13 @@ export const Figure = Node.create({
           if (e.button !== 0) return;
           e.preventDefault(); e.stopPropagation();
           grip.setPointerCapture(e.pointerId);
-          const room = dom.clientWidth, w0 = box.offsetWidth, x0 = e.clientX;
+          const wrap = !!node.attrs.wrap, room = wrap ? dom.parentElement!.clientWidth : dom.clientWidth, w0 = box.offsetWidth, x0 = e.clientX;
           // A centred picture grows on both sides at once.
           const by = (corner.endsWith("e") ? 1 : -1) * (node.attrs.align ? 1 : 2);
           let width: number | null = null;
           const move = (ev: PointerEvent) => {
             if (width === null && Math.abs(ev.clientX - x0) < 3) return;
-            width = Math.round(Math.max(MIN, Math.min(MAX, ((w0 + by * (ev.clientX - x0)) / room) * 100)));
+            width = Math.round(Math.max(MIN, Math.min(wrap ? MAX_WRAP : MAX, ((w0 + by * (ev.clientX - x0)) / room) * 100)));
             for (const [v] of SIZES) if (Math.abs(width - v) <= 1) width = v;
             draw(width);
             const dpi = dpiAt(img, width);
@@ -105,14 +122,20 @@ export const Figure = Node.create({
       }
 
       const draw = (width: number | null) => {
-        box.style.width = width ? `${width}%` : "";
-        box.classList.toggle("sized", !!width);
+        // Beside text, the caption keeps to the picture's width.
+        const { wrap, align } = node.attrs, w = wrap ? width ?? START_WRAP : width;
+        dom.style.width = wrap ? `${w}%` : "";
+        dom.style.marginLeft = dom.style.marginRight = "";
+        if (wrap === "out") dom.style[align === "left" ? "marginLeft" : "marginRight"] = `-${hangShare(w ?? START_WRAP)}%`;
+        box.style.width = wrap ? "100%" : w ? `${w}%` : "";
+        box.classList.toggle("sized", !!w);
       };
       const apply = (n: PMNode) => {
         node = n;
         const a = n.attrs;
         draw(a.page ? null : a.width);
         dom.classList.toggle("fig-page", !!a.page);
+        dom.classList.toggle("fig-wrap", !!a.wrap && !a.page);
         dom.dataset.align = a.align ?? "center";
         caption.hidden = !!a.noCaption;
         credit.hidden = a.credit === null;
@@ -131,7 +154,7 @@ export const Figure = Node.create({
   },
 });
 
-function patchFigure(editor: Editor, pos: number, attrs: Record<string, unknown>) {
+export function patchFigure(editor: Editor, pos: number, attrs: Record<string, unknown>) {
   const n = editor.state.doc.nodeAt(pos);
   if (n?.type.name !== "figure") return;
   const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, ...attrs });
@@ -140,7 +163,7 @@ function patchFigure(editor: Editor, pos: number, attrs: Record<string, unknown>
 }
 
 /** A picture's right-click menu. */
-export function figureMenu(editor: Editor, pos: number, at: { x: number; y: number }) {
+export function figureMenu(editor: Editor, pos: number, at: { x: number; y: number }, replace?: (pos: number) => void) {
   const set = (attrs: Record<string, unknown>) => patchFigure(editor, pos, attrs);
   const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
   const focusField = (cls: string) => setTimeout(() => dom?.querySelector<HTMLInputElement>(cls)?.focus(), 0);
@@ -150,15 +173,28 @@ export function figureMenu(editor: Editor, pos: number, at: { x: number; y: numb
     const a = n.attrs, img = dom?.querySelector("img") ?? null;
     const soft = (pct: number) => { const d = dpiAt(img, pct); return d && d < LOW_DPI ? `${d} dpi, low` : `${pct}%`; };
     const top = editor.state.doc.resolve(pos).depth === 0;
+    const place = (align: "left" | "right", wrap: "in" | "out") => () => set({ align, wrap, page: false, width: a.width && a.width <= MAX_WRAP ? a.width : START_WRAP });
+    const beside = !!a.wrap && !a.page;
     return [
+      ...(replace ? [{ label: "Replace image\u2026", lead: ICON_REPLACE, tip: "Choose another file; size, position, caption and attribution stay", run: () => replace(pos) }, { label: "", sep: true }] : []),
       { label: "Size", lead: sizeIcon(8), note: a.page ? "Full page" : a.width ? `${a.width}%` : "Original", sub: () => [
-        { label: "Original", lead: ICON_PICTURE, checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: false }) },
-        ...SIZES.map(([v, label, w]) => ({ label: v === 100 ? "Full width, to the margins" : label, note: soft(v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true, run: () => set({ width: v, page: false }) })),
+        ...SIZES.map(([v, label, w]) => ({ label, note: soft(v), lead: sizeIcon(w), checked: a.width === v && !a.page, keepOpen: true,
+          tip: beside && v > MAX_WRAP ? "Too wide for text beside it: turns text wrap off" : undefined,
+          run: () => set({ width: v, page: false, ...(v > MAX_WRAP ? { wrap: null } : {}) }) })),
+        { label: "", sep: true },
+        { label: "Original", lead: ICON_PICTURE, checked: !a.width && !a.page, keepOpen: true, run: () => set({ width: null, page: false, wrap: null }) },
         ...(top ? [{ label: "Full page, to the edges", note: "own page, bleeds", lead: ICON_BLEED, checked: !!a.page, keepOpen: true, run: () => set({ page: !a.page }) }] : []),
       ] },
       { label: "", sep: true },
       ...([["left", "Align left"], ["center", "Centre"], ["right", "Align right"]] as const).map(([v, label]) => ({
-        label, lead: alignIcon(v), checked: (a.align ?? "center") === v, disabled: !!a.page, keepOpen: true, run: () => set({ align: v === "center" ? null : v }) })),
+        label, lead: alignIcon(v), checked: (a.align ?? "center") === v && !beside, disabled: !!a.page, keepOpen: true, run: () => set({ align: v === "center" ? null : v, wrap: null }) })),
+      { label: "Text wrap", lead: wrapIcon("left", false), note: beside ? "On" : "Off", tip: "The text runs beside the picture; for small pictures", sub: () => [
+        ...([["left", "in", "Left, at the margin"], ["right", "in", "Right, at the margin"], ["left", "out", "Left, half outside the margin"], ["right", "out", "Right, half outside the margin"]] as const).map(([align, wrap, label]) => ({
+          label, lead: wrapIcon(align, wrap === "out"), checked: beside && a.align === align && a.wrap === wrap, keepOpen: true, run: place(align, wrap),
+          tip: wrap === "out" ? "In print it stays clear of the trimmed edge and the binding, so less than half hangs out where the margin is narrow. Ebooks have no margin: it sits at the edge of the text." : undefined })),
+        { label: "", sep: true },
+        { label: "No text wrap", checked: !beside, keepOpen: true, run: () => set({ wrap: null }) },
+      ] },
       { label: "", sep: true },
       { label: "Caption", lead: ICON_CAPTION, note: a.page ? "ebook only" : "", checked: !a.noCaption, run: () => { set({ noCaption: !a.noCaption }); if (a.noCaption) focusField(".fig-caption"); } },
       { label: "Attribution", lead: ICON_CREDIT, note: a.page ? "ebook only" : "", checked: a.credit !== null, run: () => { set({ credit: a.credit === null ? "" : null }); if (a.credit === null) focusField(".fig-credit"); } },

@@ -343,6 +343,9 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .fig-size[hidden], .fig-caption[hidden] { display: none !important; }
 .fig[data-align="left"] .fig-caption { margin-left: 0; text-align: left; } .fig[data-align="right"] .fig-caption { margin-right: 0; text-align: right; }
 .fig-caption { display: block; width: 80%; margin: 6px auto 0; border: 0; border-bottom: 1px dashed var(--line); text-align: center; font: italic 14px "WAO Garamond", Georgia, serif; background: none; }
+.manuscript figure.fig.fig-wrap { margin: 0.35em 0 0.5em; } .manuscript figure.fig-wrap .fig-caption { width: 100%; }
+.manuscript figure.fig-wrap[data-align="left"] { float: left; margin-right: 1em; } .manuscript figure.fig-wrap[data-align="right"] { float: right; margin-left: 1em; }
+.manuscript :is(h2, h3, h4, figure, blockquote, table, .tableWrapper, ul, ol, .tblock, .ed-spacer, .ed-divider, .scene-break, .page-break) { clear: both; }
 .fig-caption.fig-credit { font-size: 12px; font-style: normal; }
 .fig-missing { padding: 30px; background: #f3efe6; color: var(--muted); }
 

@@ -9,8 +9,11 @@ import JSZip from "jszip";
 
 const [docx, outDir] = process.argv.slice(2).map((p) => path.resolve(p));
 fs.mkdirSync(outDir, { recursive: true });
+// The picture that the app "chooses"; the test swaps the file to replace it.
+const chosen = path.join(outDir, "chosen.png");
+fs.copyFileSync("samples/source/salt-road-map.png", chosen);
 const proc = spawn(path.resolve("node_modules/electron/dist/electron"), [".", "--no-sandbox", "--remote-debugging-port=9341", `--user-data-dir=${path.join(outDir, "profile")}`, docx], {
-  env: { ...process.env, WAO_TEST_SAVE_DIR: outDir, WAO_TEST_IMAGE: path.resolve("samples/source/salt-road-map.png") }, stdio: "ignore",
+  env: { ...process.env, WAO_TEST_SAVE_DIR: outDir, WAO_TEST_IMAGE: chosen }, stdio: "ignore",
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -55,6 +58,10 @@ try {
         return {
           share: Math.round((r.width / a.width) * 100), left: Math.round((r.left - a.left) / k), right: Math.round((a.right - r.right) / k), ratio: +(r.width / r.height).toFixed(2),
           full: r.left <= p.left + 1 && r.right >= p.right - 1 && r.top <= p.top + 1 && r.bottom >= p.bottom - 2,
+          // Text beside it, and how far it is from the edges of the trimmed page, in inches.
+          beside: [...pg.querySelectorAll(".pagedjs_page_content p")].some((q) => { const g = document.createRange(); g.selectNodeContents(q); return [...g.getClientRects()].some((c) => c.width > 5 && c.top < r.bottom - 4 && c.bottom > r.top + 4 && (c.left >= r.right || c.right <= r.left)); }),
+          over: [...pg.querySelectorAll(".pagedjs_page_content p")].some((q) => { const g = document.createRange(); g.selectNodeContents(q); return [...g.getClientRects()].some((c) => c.width > 5 && c.top < r.bottom - 1 && c.bottom > r.top + 1 && c.left < r.right - 1 && c.right > r.left + 1); }),
+          edgeL: +((r.left - p.left) / k / 96).toFixed(2), edgeR: +((p.right - r.right) / k / 96).toFixed(2), wide: Math.round(r.width / k), recto: pg.classList.contains("pagedjs_right_page"), src: im.naturalWidth,
           cap: im.closest("figure").querySelector("figcaption")?.innerText ?? "",
           alone: pg.querySelector(".pagedjs_page_content").textContent.trim() === "",
           pages: document.querySelectorAll(".pagedjs_pages > .pagedjs_page").length,
@@ -106,7 +113,7 @@ try {
 
   // A page of its own, to the edges.
   const before = p.pages;
-  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item'); await sleep(350); await shot("4-size-menu");
+  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(3)'); await sleep(350); await shot("4-size-menu");
   await item("Size", "Full page"); await esc(); await settle(); p = await printed();
   check(p.full && p.alone, `Full page fills a page of its own, edge to edge (${JSON.stringify(p)}, ${before} pages before)`);
   await page.click(`${fig} img`); await sleep(300); await shot("5-full-page");
@@ -118,9 +125,55 @@ try {
   const x = (await Promise.all(zip.file(/\.xhtml$/).map((f) => f.async("string")))).find((t) => /Map: A\. Thale/.test(t)) ?? "";
   check(/<figure class="lb-figure lb-fig-right"><img [^>]*width: 100%/.test(x) && /The road north<span class="lb-credit">Map: A\. Thale/.test(x), "the ebook shows it full width, with its caption and attribution");
 
+  // Sizes run from the full width down.
+  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(3)'); await sleep(350);
+  const sizes = await page.$$eval('.smenu[data-level="1"] .smenu-label', (l) => l.map((e) => e.textContent.trim().split(",")[0]).join(" "));
+  check(sizes === "Full width Large Medium Small Original Full page", `the sizes run downwards (${sizes})`);
+  // Text beside it: at the margin, then half outside.
+  await item("Text wrap", "Left, at"); await esc(); await settle(); p = await printed();
+  check(p.beside && !p.over && p.left === 0 && p.share === 33, `Left, at the margin: text runs beside it (${JSON.stringify(p)})`);
+  await shot("6-wrap-left");
+  await menu(); await item("Text wrap", "Right, at"); await esc(); await settle(); p = await printed();
+  check(p.beside && !p.over && p.right === 0, `Right, at the margin (${p.left}, ${p.right})`);
+  for (const [name, side, edge] of [["Right, half", "right", "edgeR"], ["Left, half", "left", "edgeL"]]) {
+    await menu(); await item("Text wrap", name); await esc(); await settle(); p = await printed();
+    const outer = (side === "right") === p.recto;
+    check(p.beside && !p.over && p[side] < -5 && -p[side] <= p.wide / 2 + 1 && p[edge] >= (outer ? 0.245 : 0.37), `${name} outside: hangs ${-p[side]} of ${p.wide} px, ${p[edge]} in from the ${outer ? "trimmed edge" : "binding"}`);
+    await shot(side === "right" ? "7-hang-right" : "8-hang-left");
+  }
+  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(8)'); await sleep(350); await shot("9-wrap-menu"); await esc();
+  // Another file in its place: everything else stays.
+  const was0 = p;
+  fs.copyFileSync("build/icon.png", chosen);
+  await menu(); await item("Replace image"); await settle(); p = await printed();
+  check(p.src !== was0.src && p.share === was0.share && p.left === was0.left && p.cap === was0.cap && (await page.$$(fig)).length === 1, `Replace image swaps the file and keeps the rest (${was0.src} to ${p.src} px, ${p.share}%, ${JSON.stringify(p.cap)})`);
+  // Too wide for text beside it: the wrap ends.
+  await menu(); await item("Size", "Large"); await esc(); await settle(); p = await printed();
+  check(!p.beside && p.share === 75 && p.left >= 0, "Large turns the wrap off");
+  await menu(); await item("Text wrap", "Right, half"); await esc(); await settle();
+  // The ebook has no margin to hang into: the picture floats at the edge of the text.
+  fs.renameSync(epub, path.join(outDir, "full-page.epub")); fs.renameSync(pdf, path.join(outDir, "full-page.pdf"));
+  await page.click("#export-all");
+  for (let i = 0; i < 120 && !(fs.existsSync(epub) && fs.existsSync(pdf)); i++) await sleep(500);
+  await sleep(2500);
+  const zip2 = await JSZip.loadAsync(fs.readFileSync(epub));
+  const x2 = (await Promise.all(zip2.file(/\.xhtml$/).map((f) => f.async("string")))).find((t) => /Map: A\. Thale/.test(t)) ?? "";
+  check(/<figure class="lb-figure lb-fig-right lb-fig-wrap" style="width: 33%;"><img/.test(x2), `the ebook floats it at the edge of the text (${x2.match(/<figure[^>]*>/)?.[0]})`);
+  // A small file: the size list and the handles warn that it would print poorly.
+  const tiny = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 300; c.height = 200; c.getContext("2d").fillRect(20, 20, 200, 100); return c.toDataURL("image/png").split(",")[1]; });
+  fs.writeFileSync(chosen, Buffer.from(tiny, "base64"));
+  await menu(); await item("Replace image"); await settle();
+  await menu(); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(3)'); await sleep(350);
+  const notes = await page.$$eval('.smenu[data-level="1"] .smenu-note', (l) => l.map((e) => e.textContent).join(" | ")); await esc();
+  const lg = await box(`${fig} .fig-grip.sw`);
+  await page.mouse.move(lg.x + 5, lg.y + 5); await page.mouse.down(); await page.mouse.move(lg.x - 40, lg.y + 20, { steps: 4 }); await sleep(120);
+  const warn = await page.$eval(`${fig} .fig-size`, (e) => e.textContent + (e.classList.contains("low") ? "!" : ""));
+  await shot("10-low-resolution"); await page.keyboard.press("Escape"); await page.mouse.up(); await sleep(300);
+  check(/^73 dpi, low/.test(notes) && /low for print!$/.test(warn), `a file too small for print is flagged (${notes}; ${warn})`);
+
   // It can be moved as a spacer can, and deleted.
   const at = () => page.$$eval("#editor .manuscript > *", (l) => l.findIndex((e) => e.matches("figure")));
-  await menu(); await item("Size", "Small"); await esc();
+  await menu(); await item("Text wrap", "No text"); await item("Size", "Small"); await esc();
   await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; }); await sleep(200);
   const was = await at(), f0 = await box(`${fig} img`), to = await box("#editor .manuscript > :nth-child(1)");
   await page.mouse.move(f0.x + 60, f0.y + 40); await page.mouse.down(); await page.mouse.move(to.x + 90, to.y + 3, { steps: 8 }); await page.mouse.up(); await sleep(400);

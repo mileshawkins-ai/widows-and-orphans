@@ -19,7 +19,7 @@ import { packageDir } from "../util/pkg.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 import { bookStart, isTwoPage } from "../model/outline.js";
-import { TRIM_SIZES, type TrimSize } from "./trims.js";
+import { hangRoom, TRIM_SIZES, type TrimSize } from "./trims.js";
 
 const require = createRequire(import.meta.url);
 
@@ -801,6 +801,8 @@ function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
   const top = m.top + b, bottom = m.bottom + b, outside = m.outside + b, inside = m.inside;
   const noBoxes = "@top-center { content: none; } @bottom-center { content: none; } @top-left { content: none; } @top-right { content: none; }";
   const textAreaH = trim.heightIn - m.top - m.bottom;
+  // The page count is not known before layout: about 1,800 characters of the book file fill a page.
+  const hang = hangRoom(m, JSON.stringify(book.sections).length / 1800, b > 0);
 
   return `
 @page {
@@ -854,6 +856,8 @@ section.lb-start-either { break-before: page; }
 .lb-fullpage.lb-bleed img { width: ${pageW}in; height: ${pageH}in; max-width: none; max-height: none; object-fit: cover; }
 /* Pictures in the text: never taller than a page; or a page of their own, edge to edge. */
 figure.lb-figure img { max-height: ${(textAreaH * 0.9).toFixed(3)}in; object-fit: contain; }
+.pagedjs_left_page { --lb-hang-left: ${hang.outside.toFixed(3)}in; --lb-hang-right: ${hang.inside.toFixed(3)}in; }
+.pagedjs_right_page { --lb-hang-left: ${hang.inside.toFixed(3)}in; --lb-hang-right: ${hang.outside.toFixed(3)}in; }
 figure.lb-figure.lb-fig-left img { object-position: left; }
 figure.lb-figure.lb-fig-right img { object-position: right; }
 figure.lb-figure.lb-fig-page { page: edge; margin: 0; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; break-before: page; break-after: page; }
