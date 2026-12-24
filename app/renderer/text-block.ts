@@ -6,6 +6,7 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
+import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { Editor, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
@@ -396,7 +397,9 @@ export const SpacerNode = Node.create({
         const r = star.getBoundingClientRect();
         popupMenu(() => breakItems(editor, p, menuHooks), { x: r.right + 4, y: r.top });
       });
-      const dom = h("div", { class: "ed-spacer", contenteditable: "false" }, h("span", { class: "sp-sizes" }, ...btns, gear, custom), h("span", { class: "sp-steps" }, minus, val, plus), star);
+      const dom = h("div", { class: "ed-spacer", contenteditable: "false" }, h("span", { class: "sp-sizes" }, ...btns, gear, custom), h("span", { class: "sp-steps" }, minus, val, plus), star,
+        ...["left", "right"].map((side) => h("span", { class: `sp-grip ${side}`, title: `Drag to move this spacer; hold ${COPY_KEY} while dropping to leave a copy` })));
+      makeBlockDraggable(editor, dom, pos, () => SPACER_SIZES[1].icon);
       for (const b of [...btns, gear, star, minus, plus]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
       const apply = (n: PMNode) => {
         node = n;

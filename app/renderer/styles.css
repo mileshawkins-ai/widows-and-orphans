@@ -857,6 +857,13 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .ed-spacer::before { left: -11px; border-right: 0; }
 .manuscript .ed-spacer::after { right: -11px; border-left: 0; }
 .manuscript .ed-spacer:hover, .manuscript .ed-spacer.ProseMirror-selectednode { --sp-line: #4c9bff; background: rgba(76, 155, 255, 0.04); outline: none; }
+/* Dragged by its brackets, or by the empty middle. */
+.manuscript .ed-spacer { cursor: grab; user-select: none; }
+.manuscript .ed-spacer .sp-grip { position: absolute; top: -2px; bottom: -2px; width: 14px; cursor: grab; }
+.manuscript .ed-spacer .sp-grip.left { left: -16px; } .manuscript .ed-spacer .sp-grip.right { right: -16px; }
+.manuscript .ed-spacer.moving { opacity: 0.4; }
+body.tool-dragging .manuscript .ed-spacer, body.tool-dragging .manuscript .ed-spacer * { cursor: grabbing; }
+.tool-ghost.copy::after { content: "+"; position: absolute; right: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #4c9bff; color: #fff; font: 600 12px/13px "Segoe UI", system-ui, sans-serif; text-align: center; }
 .manuscript .ed-spacer .sp-sizes { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; opacity: 0.55; }
 .manuscript .ed-spacer:hover .sp-sizes, .manuscript .ed-spacer.ProseMirror-selectednode .sp-sizes { opacity: 1; }
 .manuscript .ed-spacer .sp-size { width: 22px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: #a39b8b; cursor: pointer; }

@@ -9,7 +9,8 @@
  *   size). The choice stays on the button for the next click or drag.
  */
 import type { Editor } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { popupMenu, type Item } from "./style-menu.js";
 
@@ -143,6 +144,110 @@ export function makeDraggable(btn: HTMLElement, editor: () => Editor, spec: Drag
     };
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
+  });
+}
+
+// ------------------------------------------------------------------ moving a block that is already there
+
+const MAC = /Mac/.test(navigator.platform);
+/** The key that makes a drag leave a copy: Ctrl, or Option on a Mac (where Ctrl+click opens menus). */
+export const COPY_KEY = MAC ? "Option" : "Ctrl";
+const copying = (e: MouseEvent | KeyboardEvent) => (MAC ? e.altKey : e.ctrlKey);
+
+/**
+ * Drag a block (a spacer) by its brackets or its empty middle. A line shows the gap that it will
+ * snap into, between any two top-level blocks. With the copy key held when it is dropped, the
+ * original stays and a copy goes there. Esc gives up; near the top or bottom the page scrolls.
+ */
+export function makeBlockDraggable(editor: Editor, dom: HTMLElement, getPos: () => number | undefined, icon: () => string) {
+  dom.addEventListener("dragstart", (e) => { e.preventDefault(); e.stopPropagation(); });
+  dom.addEventListener("mousedown", (e) => { if (e.button === 0 && !(e.target as HTMLElement).closest("button, input")) e.preventDefault(); });
+  dom.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input")) return;
+    const sheet = editor.view.dom as HTMLElement;
+    const scroller = sheet.closest<HTMLElement>("#editor-scroll");
+    const x0 = e.clientX, y0 = e.clientY;
+    let x = x0, y = y0, dragging = false, copy = copying(e), frame = 0;
+    /** The gap to drop into; none when the pointer is away from the page, or a move would change nothing. */
+    const target = () => {
+      const r = sheet.getBoundingClientRect(), from = getPos();
+      if (from === undefined || x < r.left - 120 || x > r.right + 120 || y < r.top - 30 || y > r.bottom + 30) return null;
+      const g = gapAt(editor, y);
+      const size = editor.state.doc.nodeAt(from)?.nodeSize ?? 0;
+      return g && (copy || g.pos < from || g.pos > from + size) ? g : null;
+    };
+    const draw = () => {
+      ghost!.style.left = `${x + 10}px`;
+      ghost!.style.top = `${y + 10}px`;
+      ghost!.classList.toggle("copy", copy);
+      dom.classList.toggle("moving", !copy);
+      const g = target();
+      if (!g) { line?.remove(); line = null; return; }
+      if (!line) { line = document.createElement("div"); line.className = "drop-line spacer-line"; document.body.append(line); }
+      const r = sheet.getBoundingClientRect();
+      line.style.left = `${r.left}px`; line.style.width = `${r.width}px`; line.style.top = `${g.y - 1}px`;
+    };
+    const scroll = () => {
+      frame = requestAnimationFrame(scroll);
+      const r = scroller!.getBoundingClientRect(), edge = 48;
+      const by = y < r.top + edge ? y - r.top - edge : y > r.bottom - edge ? y - r.bottom + edge : 0;
+      if (!by) return;
+      const was = scroller!.scrollTop;
+      scroller!.scrollTop += Math.max(-14, Math.min(14, by / 3));
+      if (scroller!.scrollTop !== was) draw();
+    };
+    const move = (ev: PointerEvent) => {
+      x = ev.clientX; y = ev.clientY; copy = copying(ev);
+      if (!dragging) {
+        if (Math.hypot(x - x0, y - y0) < MOVE_PX) return;
+        dragging = true;
+        document.body.classList.add("tool-dragging");
+        ghost = document.createElement("div");
+        ghost.className = "tool-ghost";
+        ghost.innerHTML = icon();
+        document.body.append(ghost);
+        if (scroller) frame = requestAnimationFrame(scroll);
+      }
+      draw();
+    };
+    const key = (ev: KeyboardEvent) => {
+      if (!dragging) return;
+      if (ev.type === "keydown" && ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(); return; }
+      if (copying(ev) !== copy) { copy = copying(ev); draw(); }
+    };
+    const end = () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", end);
+      document.removeEventListener("keydown", key, true);
+      document.removeEventListener("keyup", key, true);
+      dom.classList.remove("moving");
+      clearMarks();
+    };
+    const up = (ev: PointerEvent) => {
+      x = ev.clientX; y = ev.clientY; copy = copying(ev);
+      const g = dragging ? target() : null, from = getPos();
+      end();
+      const node = from === undefined ? null : editor.state.doc.nodeAt(from);
+      if (from === undefined || !node) return;
+      // A plain click selects the block; a drop moves or copies it, as one step to undo.
+      const tr = editor.state.tr;
+      let at = from;
+      if (g) {
+        closeHistory(tr);
+        at = g.pos;
+        if (!copy) { tr.delete(from, from + node.nodeSize); at = tr.mapping.map(g.pos); }
+        tr.insert(at, node.type.create(node.attrs, node.content, node.marks));
+      } else if (dragging) return;
+      editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at)));
+      editor.view.focus();
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", end);
+    document.addEventListener("keydown", key, true);
+    document.addEventListener("keyup", key, true);
   });
 }
 
