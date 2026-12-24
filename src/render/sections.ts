@@ -152,12 +152,13 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
       return `<div class="lb-fullpage${s.image.bleed ? " lb-bleed" : ""}">${tag}</div>`;
     }
     case "testimonials":
-      return `<h1 class="lb-section-title">${esc(s.title || `Praise for ${book.meta.title}`)}</h1>
+      return `${s.hideHeading ? "" : `<h1 class="lb-section-title">${esc(s.title || `Praise for ${book.meta.title}`)}</h1>`}
 <div class="lb-testimonials-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, ' class="lb-first"').replace(/ class="lb-opening"/g, "")}</div>`;
     case "volume":
     case "part":
+      if (s.hideHeading) return `<header class="lb-part-head"></header>\n${renderBlocks(s.blocks, ctx)}`;
       return `<header class="lb-part-head">
-<p class="lb-label">${esc(theme.formatLabel(s))}</p>
+${s.hideLabel ? "" : `<p class="lb-label">${esc(theme.formatLabel(s))}</p>`}
 ${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}
 </header>
 ${renderBlocks(s.blocks, ctx)}`;
@@ -165,16 +166,16 @@ ${renderBlocks(s.blocks, ctx)}`;
     case "epigraph":
       return `<div class="lb-${s.kind}-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, "")}</div>`;
     case "chapter": {
-      const label = theme.formatLabel(s);
-      const head = `<header class="lb-chapter-head">
+      const label = s.hideLabel ? "" : theme.formatLabel(s);
+      const head = s.hideHeading ? "" : `<header class="lb-chapter-head">
 ${label ? `<p class="lb-label">${esc(label)}</p>` : ""}
-${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : `<h1 class="lb-title lb-title-empty">${esc(label)}</h1>`}
+${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : label ? `<h1 class="lb-title lb-title-empty">${esc(label)}</h1>` : ""}
 ${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
 </header>`;
       return `${head}\n<div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
     }
     default:
-      return `<header class="lb-chapter-head">${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}</header>
+      return `<header class="lb-chapter-head">${s.title && !s.hideHeading ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}</header>
 <div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
   }
 }

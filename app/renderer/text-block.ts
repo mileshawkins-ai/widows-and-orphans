@@ -13,7 +13,7 @@ import { Editor, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { h, toast } from "./state.js";
+import { S, changed, h, toast } from "./state.js";
 import { ACTION, alignIcon, indentIcon, popupMenu, SEP, type Item } from "./style-menu.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -28,6 +28,7 @@ export const LEAD = {
   begins: ico(`<path d="M2.5 3h4.5v5H2.5z"/><path d="M9 4h4.5M9 7h4.5M2.5 10.5h11M2.5 13.5h8"/>`),
   above: ico(`<path d="M3 2.5h10"/><path d="M8 4.5v4M6.2 6.3 8 4.5l1.8 1.8" stroke="${ACTION}"/><path d="M3 11h10M3 13.5h7"/>`),
   below: ico(`<path d="M3 2.5h10M3 5h7"/><path d="M8 7.5v4M6.2 9.7 8 11.5l1.8-1.8" stroke="${ACTION}"/><path d="M3 13.5h10"/>`),
+  ebook: ico(`<rect x="3" y="1.2" width="10" height="13.6" rx="1.5"/><path d="M5.5 5h5M5.5 10h5" opacity="0.55"/><path d="M8 6.2v2.6" stroke="${ACTION}"/>`),
   divider: ico(`<path d="M2 8h12"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
   slice: ico(`<path d="M1.5 8h13" stroke-dasharray="1.6 1.6" stroke="${ACTION}"/><path d="M1.5 5.5v5M14.5 5.5v5" opacity="0.5"/>`),
   /** Slice above / below: a blade, edge down, slanting to the right, trailing a thin blue cut line along the bottom. */
@@ -124,7 +125,7 @@ export function setSpaceBeside(editor: Editor, pos: number, side: "above" | "bel
   if (n.type.name === TB && n.attrs[k]) tr = tr.setNodeMarkup(pos, undefined, { ...n.attrs, [k]: 0 });
   const sp = spacerBeside(editor, pos, side);
   const spacer = editor.state.schema.nodes.spacer;
-  if (sp) tr = size > 0 ? tr.setNodeMarkup(sp.pos, undefined, { size }) : tr.delete(sp.pos, sp.pos + sp.node.nodeSize);
+  if (sp) tr = size > 0 ? tr.setNodeMarkup(sp.pos, undefined, { ...sp.node.attrs, size }) : tr.delete(sp.pos, sp.pos + sp.node.nodeSize);
   else if (size > 0) tr = tr.insert(side === "above" ? pos : pos + n.nodeSize, spacer.create({ size }));
   editor.view.dispatch(tr);
 }
@@ -354,13 +355,13 @@ export const SpacerNode = Node.create({
   group: "block",
   atom: true,
   selectable: true,
-  addAttributes: () => ({ size: { default: 0.35, rendered: false } }),
-  parseHTML: () => [{ tag: "div.ed-spacer", getAttrs: (el) => ({ size: Number((el as HTMLElement).dataset.size) || 0.35 }) }],
-  renderHTML: ({ node }) => ["div", { class: "ed-spacer", "data-size": String(node.attrs.size) }],
+  addAttributes: () => ({ size: { default: 0.35, rendered: false }, ebook: { default: false, rendered: false } }),
+  parseHTML: () => [{ tag: "div.ed-spacer", getAttrs: (el) => ({ size: Number((el as HTMLElement).dataset.size) || 0.35, ebook: (el as HTMLElement).dataset.ebook === "1" }) }],
+  renderHTML: ({ node }) => ["div", { class: "ed-spacer", "data-size": String(node.attrs.size), ...(node.attrs.ebook ? { "data-ebook": "1" } : {}) }],
   addNodeView() {
     return ({ node, getPos, editor }) => {
       const pos = () => (typeof getPos === "function" ? getPos() : undefined);
-      const set = (size: number) => { const p = pos(); if (p !== undefined) editor.view.dispatch(editor.state.tr.setNodeMarkup(p, undefined, { size })); };
+      const set = (size: number) => { const p = pos(); if (p !== undefined) editor.view.dispatch(editor.state.tr.setNodeMarkup(p, undefined, { ...node.attrs, size })); };
       const btns = SPACER_SIZES.map((sz) => {
         const b = h("button", { class: "sp-size", type: "button", title: `${sz.label} (${sz.v} line${sz.v === 1 ? "" : "s"})`, "aria-label": sz.label, html: sz.icon });
         b.addEventListener("click", (e) => { e.stopPropagation(); flash = true; set(sz.v); });
@@ -656,6 +657,7 @@ function sliceItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
   const put = (side: "above" | "below", json: Record<string, unknown>) => editor.chain().focus().insertContentAt(side === "above" ? top : after(), json).run();
   const one = (side: "above" | "below"): Item => ({
     label: side === "above" ? "Slice above" : "Slice below", lead: side === "above" ? LEAD.sliceAbove : LEAD.sliceBelow,
+    hover: () => showSplit(editor, side),
     run: () => put(side, { type: "divider", attrs: { look: "slice" } }),
     sub: () => [
       { label: side === "above" ? "Slice above" : "Slice below", lead: LEAD.slice, run: () => put(side, { type: "divider", attrs: { look: "slice" } }) },
@@ -663,7 +665,7 @@ function sliceItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
       { label: `Page break ${side}`, lead: LEAD.pageBreak, run: () => put(side, { type: "pageBreak" }) },
       { label: `Scene break ${side}`, lead: LEAD.scene, run: () => put(side, { type: "sceneBreak" }) },
       { label: `Chapter break ${side}`, note: "starts a new chapter", lead: LEAD.chapter, run: () => hooks.splitSection(side === "above" ? index : index + 1) },
-    ],
+    ].map((it) => (it === SEP ? it : { ...it, hover: () => showSplit(editor, side) })),
   });
   return [one("above"), one("below")];
 }
@@ -703,6 +705,69 @@ export interface EditorMenuHooks {
 
 let menuHooks: EditorMenuHooks = { splitSection: () => {} };
 
+/**
+ * A light line where a choice in the menu would divide the text: across the page above or below
+ * the caret's block, or, inside a paragraph, along the foot of the text that stays, up at the
+ * caret, and on over the text that moves.
+ */
+function showSplit(editor: Editor, where: "above" | "below" | "caret") {
+  clearSplit();
+  const { $from } = editor.state.selection;
+  const box = editor.view.dom.getBoundingClientRect();
+  const line = (l: number, t: number, w: number, tall = 0) => document.body.append(h("div", { class: `split-line${tall ? " up" : ""}`, "aria-hidden": "true", style: `left:${l}px;top:${t}px;width:${w}px;height:${tall}px` }));
+  if (where === "caret" && $from.parent.isTextblock && $from.parentOffset > 0 && $from.parentOffset < $from.parent.content.size) {
+    const c = editor.view.coordsAtPos($from.pos);
+    line(box.left, c.bottom, c.left - box.left);
+    line(c.left, c.top, 0, c.bottom - c.top);
+    line(c.left, c.top, box.right - c.left);
+    return;
+  }
+  const side = where !== "caret" ? where : $from.parentOffset === 0 && $from.parent.content.size ? "above" : "below";
+  const dom = $from.depth >= 1 ? editor.view.nodeDOM($from.before(1)) : null;
+  if (!(dom instanceof HTMLElement)) return;
+  const r = dom.getBoundingClientRect(), near = (side === "above" ? dom.previousElementSibling : dom.nextElementSibling)?.getBoundingClientRect();
+  line(box.left, side === "above" ? (near ? (near.bottom + r.top) / 2 : r.top - 3) : near ? (r.bottom + near.top) / 2 : r.bottom + 3, box.width);
+}
+function clearSplit() { document.querySelectorAll(".split-line").forEach((x) => x.remove()); }
+
+/** The word at a position in the text, if there is one. */
+function wordAt(editor: Editor, pos: number): string {
+  const $p = editor.state.doc.resolve(pos);
+  if (!$p.parent.isTextblock) return "";
+  const text = $p.parent.textBetween(0, $p.parent.content.size, "\n", "\n"), re = /[\p{L}\p{M}'\u2019]+/gu;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) if (m.index <= $p.parentOffset && m.index + m[0].length >= $p.parentOffset) return m[0].replace(/^['\u2019]+|['\u2019]+$/g, "");
+  return "";
+}
+
+const HYPHEN_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M6 11.5h8" opacity="0.6"/><path d="M11 4.5h3M2 11.5h1.5" stroke="${ACTION}"/></svg>`;
+/** Whether a word may break at the end of a line in print, for the whole book. */
+export function hyphenItem(word: string): Item | null {
+  const st = S.book?.settings;
+  const key = word.toLowerCase();
+  if (!st || word.length < 7 || st.hyphenate === false) return null;
+  const never = !!st.noHyphen?.includes(key);
+  return { label: `Hyphenate \u201C${word}\u201D`, lead: HYPHEN_ICON, checked: !never, tip: "Whether this word may break at the end of a line in the printed book, wherever it appears", run: () => {
+    const rest = (st.noHyphen ?? []).filter((w) => w !== key);
+    const now = never ? rest : [...rest, key].sort();
+    st.noHyphen = now.length ? now : undefined;
+    changed();
+  } };
+}
+
+/** An empty line: turned into a space of an exact height. */
+function emptyLineItems(editor: Editor): Item[] {
+  const { $from } = editor.state.selection;
+  if ($from.depth !== 1 || $from.parent.type.name !== "paragraph" || $from.parent.content.size) return [];
+  const pos = $from.before(1);
+  const put = (size: number) => editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + 2, editor.state.schema.nodes.spacer.create({ size })));
+  return [{ label: "Space here", note: "one empty line", lead: LEAD.above, tip: "Set how much space this empty line leaves in the printed book", sub: () => [
+    ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, run: () => put(sp.v) })),
+    SEP,
+    { label: "Custom\u2026", lead: GEAR, run: () => { put(1); (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(".sp-size.gear")?.click(); } },
+  ] }, SEP];
+}
+
 export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
   menuHooks = hooks;
   editor.view.dom.addEventListener("contextmenu", (e) => {
@@ -740,15 +805,17 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
     const at = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
     const { from, to } = editor.state.selection;
     if (at && (at.pos < from || at.pos > to)) editor.commands.setTextSelection(at.pos);
-    popupMenu(() => contextItems(editor, hooks), { x: e.clientX, y: e.clientY });
+    const word = at ? wordAt(editor, at.pos) : "";
+    popupMenu(() => contextItems(editor, hooks, word), { x: e.clientX, y: e.clientY }, clearSplit, clearSplit);
   });
   initBubble(editor);
 }
 
-function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
+function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[] {
   const { $from, $to, empty } = editor.state.selection;
   const d = tbDepth($from);
-  const items: Item[] = [];
+  const items: Item[] = [...emptyLineItems(editor)];
+  const hyph = word ? hyphenItem(word) : null;
   if (d) {
     items.push(...blockItems(editor, $from.before(d)));
   } else {
@@ -767,9 +834,33 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
     { label: "Cut", lead: LEAD.cut, note: "Ctrl+X", disabled: empty, run: () => document.execCommand("cut") },
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", disabled: empty, run: () => document.execCommand("copy") },
     { label: "Paste", lead: LEAD.paste, note: "Ctrl+V", run: () => { editor.commands.focus(); document.execCommand("paste"); } },
-    ...(d ? [] : [SEP, { label: "Split the chapter here", note: "at the caret", lead: LEAD.split, run: () => hooks.splitSection() }]),
+    ...(hyph ? [SEP, hyph] : []),
+    ...(d ? [] : [SEP, ...breakHereItems(editor), { label: "Split the chapter here", note: "at the caret", lead: LEAD.split, hover: () => showSplit(editor, "caret"), run: () => hooks.splitSection() }]),
   );
   return items;
+}
+
+/** Breaks at the caret itself; inside a paragraph they divide it there. */
+function breakHereItems(editor: Editor): Item[] {
+  const { $from } = editor.state.selection;
+  if ($from.depth !== 1 || !$from.parent.isTextblock || !$from.parent.content.size) return [];
+  const hover = () => showSplit(editor, "caret");
+  /** Divide the paragraph at the caret (at its ends there is nothing to divide) and put a break between. */
+  const put = (json: Record<string, unknown>) => {
+    const sel = editor.state.selection.$from;
+    const at = sel.parentOffset === 0 ? sel.before(1) : sel.after(1);
+    if (sel.parentOffset === 0 || sel.parentOffset === sel.parent.content.size) { editor.chain().focus().insertContentAt(at, json).run(); return; }
+    const tr = editor.state.tr.split(sel.pos);
+    tr.insert(tr.mapping.map(sel.pos, -1) + 1, editor.schema.nodeFromJSON(json));
+    editor.view.dispatch(tr);
+    editor.commands.focus();
+  };
+  return [{ label: "Break here", note: "at the caret", lead: LEAD.lineBreak, hover, sub: () => [
+    { label: "Line break", note: "Shift+Enter", lead: LEAD.lineBreak, hover, run: () => editor.chain().focus().setHardBreak().run() },
+    { label: "Paragraph break", note: "Enter", lead: LEAD.paraBreak, hover, run: () => editor.chain().focus().splitBlock().run() },
+    { label: "Scene break", lead: LEAD.scene, hover, run: () => put({ type: "sceneBreak" }) },
+    { label: "Page break", lead: LEAD.pageBreak, hover, run: () => put({ type: "pageBreak" }) },
+  ] }];
 }
 
 /** The top-level blocks the selection touches, with their positions. */
@@ -937,8 +1028,10 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
     SEP,
     // Each conversion does its default on click; its arrow holds the other choices.
     { label: "Convert to spacer", note: "gap",  lead: LEAD.above, checked: kind === "spacer", run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
-      ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6, run: () => replace({ type: "spacer", attrs: { size: sp.v } }) })),
+      ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6, run: () => replace({ type: "spacer", attrs: { ...(kind === "spacer" ? n.attrs : {}), size: sp.v } }) })),
     ] },
+    ...(kind === "spacer" ? [{ label: "Also in the ebook", lead: LEAD.ebook, checked: !!n.attrs.ebook, tip: "Off: this space is in the printed book only. Readers choose their own type size, so exact space rarely suits a screen.",
+      run: () => editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, ebook: !n.attrs.ebook })) }] : []),
     { label: "Convert to break", note: "scene", lead: LEAD.scene, checked: kind === "plain", run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
       { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
       { label: "Paragraph break", note: "1\u00BD lines", lead: LEAD.paraBreak, run: () => toSpace(1.5, "next") },

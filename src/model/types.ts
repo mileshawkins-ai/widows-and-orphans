@@ -129,6 +129,16 @@ export interface Section {
   ignoreFlags?: string[];
   /** Pages of this section printed without their page number, counted from 0 at its first page. They still count. */
   hiddenFolios?: number[];
+  /** No page numbers on any page of this section. */
+  noFolios?: boolean;
+  /** Pages of this section printed without their header, counted from 0. */
+  hiddenHeads?: number[];
+  /** No headers on any page of this section. */
+  noHeads?: boolean;
+  /** The heading is left out of the pages; the section keeps its place and name in the contents. */
+  hideHeading?: boolean;
+  /** The chapter (or part) number is left out of the heading; it is still counted. */
+  hideLabel?: boolean;
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
   start?: StartPage;
   /** A part's two-page opening: a left-hand page facing its title page. Missing = on for parts. */
@@ -169,6 +179,10 @@ export interface BookSettings {
   margins?: { top: number; bottom: number; inside: number; outside: number };
   /** Facing pages end on the same line; undefined = on. */
   balance?: boolean;
+  /** Words may break at the end of a line in print; undefined = yes. */
+  hyphenate?: boolean;
+  /** Words (in lower case) that never break in print, whatever `hyphenate` says. */
+  noHyphen?: string[];
   /** Renumber chapters, parts and volumes in reading order. */
   autoNumber: boolean;
   /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */
@@ -318,6 +332,8 @@ export interface SceneBreak {
 export interface Spacer {
   type: "spacer";
   size: number;
+  /** Also a gap in the ebook; missing = print only. */
+  ebook?: boolean;
 }
 
 /**

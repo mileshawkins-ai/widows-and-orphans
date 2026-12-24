@@ -40,8 +40,11 @@ export interface PrintHtmlOptions {
   sharedDir?: string;
 }
 
-/** Tells AFTER_LAYOUT which of the section's pages print without a number. */
-const noFolio = (s: Section) => (s.hiddenFolios?.length ? ` data-no-folio="${s.hiddenFolios.join(" ")}"` : "");
+/** Tells AFTER_LAYOUT which of the section's pages print without a number or a header. */
+const noFolio = (s: Section) => {
+  const attr = (name: string, all?: boolean, pages?: number[]) => (all ? ` ${name}="all"` : pages?.length ? ` ${name}="${pages.join(" ")}"` : "");
+  return attr("data-no-folio", s.noFolios, s.hiddenFolios) + attr("data-no-head", s.noHeads, s.hiddenHeads);
+};
 
 /** Write the paged HTML for `input` into opts.dir; returns the path of book.html. */
 export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promise<string> {
@@ -61,7 +64,7 @@ export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promi
   copyOnce(path.join(packageDir("pagedjs"), "dist", "paged.polyfill.js"), path.join(assetDir, "paged.polyfill.js"));
   const base = shared ? path.relative(dir, shared).split(path.sep).join("/") + "/" : "";
 
-  const hyphenate = await loadHyphenator(book.meta.language);
+  const hyphenate = await bookHyphenator(book);
   const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [], traceBlocks: opts.preview };
 
   let firstBody = true;
@@ -117,14 +120,17 @@ const AFTER_LAYOUT = `() => {
   // right-hand title page, so right-hand pages keep odd numbers.
   const start = Math.max(0, pages.findIndex((p) => p.querySelector(".lb-first-body.lb-two-page") ? p.querySelector(".lb-first-body.lb-two-page .lb-part-head") : p.querySelector(".lb-first-body")));
   // --lb-folio is the page's number; --lb-folio-shown is what is printed, empty where the author hid it.
-  let hidden = [], nth = -1;
+  let hidden = [], bare = [], nth = -1;
+  const off = (list) => list.includes("all") || list.includes(String(nth));
   pages.forEach((p, i) => {
     const folio = i >= start ? '"' + (i - start + 1) + '"' : '""';
     const sec = p.querySelector("section[id], section[data-id]");
-    if (sec && !sec.hasAttribute("data-split-from")) { hidden = (sec.dataset.noFolio || "").split(" "); nth = -1; }
+    if (sec && !sec.hasAttribute("data-split-from")) { hidden = (sec.dataset.noFolio || "").split(" "); bare = (sec.dataset.noHead || "").split(" "); nth = -1; }
     if (sec) p.dataset.nth = String(++nth);
     p.style.setProperty("--lb-folio", folio);
-    p.style.setProperty("--lb-folio-shown", sec && hidden.includes(String(nth)) ? '""' : folio);
+    p.style.setProperty("--lb-folio-shown", sec && off(hidden) ? '""' : folio);
+    const head = p.querySelector(".pagedjs_margin-top-center");
+    if (head && sec && off(bare)) { head.style.visibility = "hidden"; p.dataset.noHead = "1"; }
   });
   // Contents page numbers: the folio printed on each entry's page (a two-page part counts from its title page).
   document.querySelectorAll('ol.lb-toc a[href^="#"]').forEach((a) => {
@@ -187,7 +193,7 @@ export async function buildPreviewParts(input: Book, opts: { theme: Theme; trim:
   if (!fs.existsSync(paged)) fs.copyFileSync(path.join(packageDir("pagedjs"), "dist", "paged.polyfill.js"), paged);
   const base = path.relative(dir, sharedDir).split(path.sep).join("/") + "/";
 
-  const hyphenate = await loadHyphenator(book.meta.language);
+  const hyphenate = await bookHyphenator(book);
   const ctx: RenderContext = { book, theme, target: "print", hyphenate, notes: [], traceBlocks: true };
   const css = `${fontFaceCss(theme.fonts, (f) => `${base}fonts/${fontFileName(f)}`)}
 ${baseCss("print")}
@@ -344,6 +350,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     }, 30);
     buildStrip();
     buildNav();
+    initPointing();
     reportSections();
     show();
   }
@@ -448,6 +455,51 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       }
     }
     post({ type: "wao-flags", flags });
+  }
+  /**
+   * The words of one section that are broken at the end of a line: the block, how far into it,
+   * the word, and how much of it stands before the break. Asked for a section at a time.
+   */
+  function reportHyphens(id) {
+    const SHY = "\u00AD", SKIP = ".lb-footnote, .footnote-call, [data-footnote-call], .pagedjs_footnote";
+    const sel = '[data-wb^="' + CSS.escape(id) + ':"]';
+    const mine = st.pages.filter((p) => p.querySelector(sel));
+    mine.forEach((p) => { p.style.display = "block"; });
+    const letter = (c) => !!c && /[\\p{L}\\p{M}'\u2019]/u.test(c);
+    const words = [], done = new Map(), r = document.createRange();
+    const bottom = (n, k) => { r.setStart(n, k); r.setEnd(n, k + 1); const b = [...r.getClientRects()].pop(); return b && b.width > 0 ? b : null; };
+    mine.forEach((p) => p.querySelectorAll(sel).forEach((el) => {
+      const wb = el.dataset.wb, page = st.pages.indexOf(p) + 1;
+      let base = done.get(wb) || 0;
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; const ns = [];
+      while ((n = tw.nextNode())) if (!n.parentElement.closest(SKIP)) ns.push(n);
+      const add = (offset, head, tail) => words.push({ id, block: Number(wb.split(":")[1]), offset, word: head + tail, at: head.length, page });
+      ns.forEach((t, j) => {
+        const d = t.data;
+        for (let k = 0; k < d.length; k++) {
+          if (d[k] !== SHY) { base++; continue; }
+          if (k === 0 || k === d.length - 1) continue;
+          const a = bottom(t, k - 1), b = bottom(t, k + 1);
+          if (!a || !b || b.top < a.bottom - 1 && Math.abs(b.bottom - a.bottom) < a.height * 0.6) continue;
+          let s = k, e = k;
+          while (s > 0 && (letter(d[s - 1]) || d[s - 1] === SHY)) s--;
+          while (e < d.length && (letter(d[e]) || d[e] === SHY)) e++;
+          const head = d.slice(s, k).split(SHY).join("");
+          add(base - head.length, head, d.slice(k, e).split(SHY).join(""));
+        }
+        // A word that runs on to the next page: Paged.js wrote its hyphen into the text.
+        if (j === ns.length - 1 && d.endsWith("-") && t.parentElement.classList.contains("pagedjs_hyphen")) {
+          base--;
+          const all = [...document.querySelectorAll('[data-wb="' + wb + '"]')].filter((x) => !x.closest("#wao-strip")), next = all[all.indexOf(el) + 1];
+          const head = (d.slice(0, -1).split(SHY).join("").match(/[\\p{L}\\p{M}'\u2019]+$/u) || [""])[0];
+          const tail = next ? (next.textContent.split(SHY).join("").match(/^\\s*([\\p{L}\\p{M}'\u2019]+)/u) || ["", ""])[1] : "";
+          if (head && tail) add(base - head.length, head, tail);
+        }
+      });
+      done.set(wb, base);
+    }));
+    mine.forEach((p) => { p.style.display = ""; });
+    post({ type: "wao-hyphens", id, words });
   }
   /** Each section's first page and side, and how many pages it fills (for the navigator's icons). */
   function reportSections() {
@@ -584,6 +636,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     markStrip(vis);
     navState(vis);
     vis.forEach(folioTool);
+    vis.forEach(headTool);
     layout();
     const i = st.index;
     post({ type: "wao-page", page: i + 1, total: st.pages.length, side: isRight(i) ? "right" : "left",
@@ -643,6 +696,95 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     box.classList.add("wao-fol-box");
     box.append(f);
   }
+  /** The same for the header: brackets when pointed at, and an eye to leave it off this page. */
+  function headTool(i) {
+    const p = st.pages[i];
+    if (!p || p.dataset.nth === undefined || p.querySelector(".wao-head")) return;
+    const m = p.querySelector(".pagedjs_margin-top-center"), box = m && m.querySelector(".pagedjs_margin-content");
+    if (!box) return;
+    const c = getComputedStyle(box, "::after").content, text = /^"/.test(c) ? c.slice(1, -1).replace(/\\\\(.)/g, "$1").trim() : "";
+    if (!text) return;
+    const f = document.createElement("span");
+    f.className = "wao-fol wao-head";
+    const no = document.createElement("span"); no.className = "wao-fol-no"; no.textContent = text;
+    const btn = document.createElement("button"); btn.type = "button";
+    const paint = (hid) => {
+      f.classList.toggle("wao-fol-hid", hid);
+      btn.innerHTML = hid ? ${JSON.stringify(EYE_OFF)} : ${JSON.stringify(EYE)};
+      btn.title = hid ? "Unhide: print this header again" : "Hide: leave the header off this page";
+      btn.setAttribute("aria-label", btn.title);
+    };
+    paint(p.dataset.noHead === "1");
+    m.style.visibility = "";
+    f.append(no, btn);
+    f.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!btn.contains(e.target)) return;
+      const hide = !f.classList.contains("wao-fol-hid");
+      paint(hide);
+      post({ type: "wao-head", section: st.sectionOfPage[i], nth: Number(p.dataset.nth), hide });
+    });
+    box.classList.add("wao-fol-box");
+    box.append(f);
+  }
+  /** What the pointer is on: a page number, a header, a heading's line, a picture or an ornament. */
+  const PARTS = ".lb-chapter-head > *, .lb-part-head > *, .lb-section-title, .lb-book-title, .lb-book-subtitle, .lb-book-author, .lb-book-publisher, figure.lb-figure, .lb-scene-break, table.lb-table, .lb-tblock, .lb-quote, .lb-verse";
+  function kindOf(el) {
+    if (el.closest("#wao-strip")) return "thumb";
+    const f = el.closest(".wao-fol");
+    if (f) return f.classList.contains("wao-head") ? "head" : "folio";
+    return el.closest(".lb-chapter-head, .lb-part-head, .lb-section-title") ? "heading" : "page";
+  }
+  /** The page a click or the pointer is on, as its place in the book. */
+  function pageAt(el) {
+    const th = el.closest(".wao-th");
+    if (th) return Number(th.dataset.i);
+    const p = el.closest(".pagedjs_page");
+    return p ? st.pages.indexOf(p) : -1;
+  }
+  function askMenu(el, i, x, y) {
+    const p = st.pages[i];
+    if (!p) return;
+    show();
+    const has = (sel) => !!p.querySelector(sel);
+    const lit = p.classList.contains("wao-on");
+    // A page not on show is shown for a moment, so that its margins can be read.
+    if (!lit) { p.classList.add("wao-on"); folioTool(i); headTool(i); p.classList.remove("wao-on"); }
+    post({ type: "wao-menu", el, section: st.sectionOfPage[i], nth: p.dataset.nth === undefined ? -1 : Number(p.dataset.nth), page: i + 1, folio: has(".wao-fol:not(.wao-head)"), head: has(".wao-head"), x, y });
+  }
+  function initPointing() {
+    const box = document.createElement("div");
+    box.id = "wao-hov"; box.setAttribute("aria-hidden", "true");
+    document.body.append(box);
+    const gear = document.createElement("button");
+    gear.id = "wao-gear"; gear.type = "button"; gear.textContent = "\u2731";
+    document.body.append(gear);
+    let at = -1;
+    const clear = () => { box.style.display = "none"; };
+    addEventListener("mousemove", (e) => {
+      const t = e.target;
+      if (!(t instanceof Element) || t.closest("#wao-gear, .wao-nav")) { clear(); return; }
+      if (!t.closest("#wao-strip")) { const i = pageAt(t); if (i >= 0) at = i; }
+      const p = t.closest("#wao-strip") ? null : t.closest(PARTS);
+      if (!p) { clear(); return; }
+      // A heading's line runs the width of the page; the brackets hold its words.
+      const r = document.createRange(); r.selectNodeContents(p);
+      const rs = p.matches("figure, table, .lb-tblock, .lb-quote, .lb-verse") ? [p.getBoundingClientRect()] : [...r.getClientRects()].filter((x) => x.width > 0.5);
+      if (!rs.length) { clear(); return; }
+      const l = Math.min(...rs.map((x) => x.left)), top = Math.min(...rs.map((x) => x.top)), rt = Math.max(...rs.map((x) => x.right)), b = Math.max(...rs.map((x) => x.bottom));
+      box.style.cssText = "display:block;left:" + (l - 7) + "px;top:" + (top - 2) + "px;width:" + (rt - l + 14) + "px;height:" + (b - top + 4) + "px";
+    });
+    document.addEventListener("mouseleave", clear);
+    addEventListener("scroll", clear, true);
+    gear.addEventListener("mouseenter", () => { const i = visible().includes(at) ? at : st.index; gear.title = "Settings for page " + (i + 1); });
+    gear.addEventListener("click", (e) => { e.stopPropagation(); const r = gear.getBoundingClientRect(); askMenu("page", visible().includes(at) ? at : st.index, r.left, r.bottom + 4); });
+    addEventListener("pointerdown", () => post({ type: "wao-down" }), true);
+    addEventListener("contextmenu", (e) => {
+      const i = pageAt(e.target);
+      e.preventDefault();
+      if (i >= 0) { clear(); askMenu(kindOf(e.target), i, e.clientX, e.clientY); }
+    });
+  }
   /** The L/R icon beside the page is gone: the scrubber's thumb says which side the page is on. */
   function sideTag(s) {
     const old = document.getElementById("wao-side");
@@ -675,31 +817,41 @@ const previewScript = (pageW: number, pageH: number) => `<script>
   function showFlag(d) {
     const i = d.page - 1, pg = st.pages[i];
     if (!pg) return;
-    const el = [...pg.querySelectorAll('p[data-wb="' + d.id + ':' + d.block + '"]')][0];
+    const el = [...pg.querySelectorAll('[data-wb="' + d.id + ':' + d.block + '"]')][0];
     if (!el) return;
     if (!visible().includes(i)) { st.index = i; show(); }
     // The words' boxes: the whole fragment for a widow or orphan, the last words for a short line.
     let rects = [];
-    const want = (d.text || "").replace(/\s+/g, " ").trim();
-    if (d.kind === "short" && want) {
+    const want = (d.text || "").replace(/\\s+/g, " ").trim();
+    if ((d.kind === "short" || d.kind === "hyphen") && want) {
       const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const ns = []; let n;
       while ((n = tw.nextNode())) ns.push(n);
       let acc = "", map = [];
       for (const t of ns) for (let k = 0; k < t.data.length; k++) { if (t.data[k] === "\u00AD") continue; acc += t.data[k]; map.push([t, k]); }
-      const at = acc.replace(/\s/g, " ").lastIndexOf(want);
-      if (at >= 0) { const r = document.createRange(); r.setStart(map[at][0], map[at][1]); const e2 = map[at + want.length - 1]; r.setEnd(e2[0], e2[1] + 1); rects = [...r.getClientRects()].filter((x) => x.width > 0.5); }
+      const flat = acc.replace(/\\s/g, " ");
+      const boxes = (at, len) => { const r = document.createRange(); r.setStart(map[at][0], map[at][1]); const e2 = map[at + len - 1]; r.setEnd(e2[0], e2[1] + 1); return [...r.getClientRects()].filter((x) => x.width > 0.5); };
+      if (d.kind === "short") { const at = flat.lastIndexOf(want); if (at >= 0) rects = boxes(at, want.length); }
+      else {
+        // The place where the word stands on two lines, or its first part at the foot of the page.
+        for (let at = flat.indexOf(want); at >= 0; at = flat.indexOf(want, at + 1)) { const b = boxes(at, want.length); if (b.some((x) => x.top > b[0].bottom - 2)) { rects = b; break; } }
+        const part = want.slice(0, d.at) + "-";
+        if (!rects.length && flat.trimEnd().endsWith(part)) rects = boxes(flat.trimEnd().length - part.length, part.length);
+      }
     }
     if (!rects.length) { const r = document.createRange(); r.selectNodeContents(el); rects = [...r.getClientRects()].filter((x) => x.width > 0.5); }
     if (!rects.length) rects = [el.getBoundingClientRect()];
     const pr = pg.getBoundingClientRect(), k = pr.width / (pg.offsetWidth || pr.width);
     pg.querySelectorAll(".wao-ring").forEach((x) => x.remove());
-    const l = Math.min(...rects.map((x) => x.left)), t = Math.min(...rects.map((x) => x.top));
-    const r2 = Math.max(...rects.map((x) => x.right)), b = Math.max(...rects.map((x) => x.bottom));
-    const ring = document.createElement("div");
-    ring.className = "wao-ring wao-ring-" + (d.kind === "short" ? "short" : "wo");
-    ring.style.cssText = "left:" + ((l - pr.left) / k - 4) + "px;top:" + ((t - pr.top) / k - 2) + "px;width:" + ((r2 - l) / k + 8) + "px;height:" + ((b - t) / k + 4) + "px";
-    pg.append(ring);
-    setTimeout(() => ring.remove(), 2400);
+    // A broken word has a ring round each of its parts; anything else has one ring round it all.
+    for (const rs of d.kind === "hyphen" ? [rects.filter((x) => x.top < rects[0].bottom - 2), rects.filter((x) => x.top >= rects[0].bottom - 2)].filter((x) => x.length) : [rects]) {
+      const l = Math.min(...rs.map((x) => x.left)), t = Math.min(...rs.map((x) => x.top));
+      const r2 = Math.max(...rs.map((x) => x.right)), b = Math.max(...rs.map((x) => x.bottom));
+      const ring = document.createElement("div");
+      ring.className = "wao-ring wao-ring-" + (d.kind === "short" || d.kind === "hyphen" ? "short" : "wo");
+      ring.style.cssText = "left:" + ((l - pr.left) / k - 4) + "px;top:" + ((t - pr.top) / k - 2) + "px;width:" + ((r2 - l) / k + 8) + "px;height:" + ((b - t) / k + 4) + "px";
+      pg.append(ring);
+      setTimeout(() => ring.remove(), 2400);
+    }
   }
   function pageOf(el) { const p = el && el.closest(".pagedjs_page"); return p ? st.pages.indexOf(p) : -1; }
   window.addEventListener("message", (e) => {
@@ -709,6 +861,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     else if (d.type === "wao-view") { st.view = d.view; show(); }
     else if (d.type === "wao-paper") document.documentElement.style.setProperty("--wao-paper", d.color);
     else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
+    else if (d.type === "wao-hyphens-of") { if (st.ready) reportHyphens(d.id); }
     else if (d.type === "wao-show-flag") showFlag(d);
     else if (d.type === "wao-reveal" || d.type === "wao-scroll") {
       let el = d.block >= 0 ? document.querySelector('[data-wb="' + d.id + ':' + d.block + '"]') : null;
@@ -734,6 +887,12 @@ const PREVIEW_CSS = `
   .pagedjs_margin-content.wao-fol-box::after { content: none !important; }
   .pagedjs_margin .pagedjs_margin-content.wao-fol-box .wao-fol { position: relative; display: inline-block !important; cursor: default; }
   #wao-strip .wao-fol { pointer-events: none; }
+  #wao-hov { display: none; position: fixed; z-index: 12; pointer-events: none; }
+  #wao-hov::before, #wao-hov::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; border: 1.2px solid #4c9bff; opacity: 0.75; }
+  #wao-hov::before { left: 0; border-right: 0; } #wao-hov::after { right: 0; border-left: 0; }
+  #wao-gear { position: fixed; top: 8px; right: 40px; z-index: 16; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #8a8374; font: 14px/24px "Segoe UI", system-ui, sans-serif; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+  body:hover #wao-gear, #wao-gear:focus-visible { opacity: 1; }
+  #wao-gear:hover { background: #eaf3ff; color: #2f6fd6; }
   .wao-fol::before { content: ""; position: absolute; inset: -7px -14px; }
   .wao-fol-no { position: relative; }
   .wao-fol-no::before, .wao-fol-no::after { content: ""; position: absolute; top: -2px; bottom: -2px; width: 4px; border: 1.2px solid #4c9bff; opacity: 0; }
@@ -897,6 +1056,18 @@ ${book.settings.lineHeight ? `body { line-height: ${book.settings.lineHeight}; }
 function runheadCss(theme: Theme): string {
   const m = theme.css("print").match(/\.lb-runhead\s*\{([^}]*)\}/);
   return m ? m[1] : "";
+}
+
+/** The language's hyphenation with the author's choices: off for the whole book, or for some words. */
+async function bookHyphenator(book: Book): Promise<((t: string) => string) | undefined> {
+  if (book.settings?.hyphenate === false) return undefined;
+  const base = await loadHyphenator(book.meta.language);
+  const never = new Set(book.settings?.noHyphen ?? []);
+  if (!base || !never.size) return base;
+  return (t) => base(t).replace(/[\p{L}\p{M}\u00AD'\u2019]+/gu, (w) => {
+    const plain = w.replace(/\u00AD/g, "");
+    return never.has(plain.toLowerCase()) ? plain : w;
+  });
 }
 
 async function loadHyphenator(lang: string): Promise<((t: string) => string) | undefined> {

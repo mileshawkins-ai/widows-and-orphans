@@ -32,14 +32,14 @@ try {
   const go = async (n) => { await page.click("#pg-input", { clickCount: 3 }); await page.keyboard.type(String(n)); await page.keyboard.press("Enter"); await sleep(500); };
   /** The page on show: its number tool, and where it is on the screen. */
   const tool = async () => (await live()).evaluate(() => {
-    const p = document.querySelector(".pagedjs_page.wao-on"), f = p.querySelector(".wao-fol");
+    const p = document.querySelector(".pagedjs_page.wao-on"), f = p.querySelector(".wao-fol:not(.wao-head)");
     if (!f) return null;
     const o = frameElement.getBoundingClientRect(), r = f.querySelector(".wao-fol-no").getBoundingClientRect(), b = f.querySelector("button").getBoundingClientRect(), k = o.width / innerWidth, pr = p.getBoundingClientRect();
     return { no: f.textContent.trim(), tip: f.querySelector("button").title.split(":")[0], strokes: f.querySelectorAll("button svg path").length, hidden: f.classList.contains("wao-fol-hid"), x: o.x + (r.x + r.width / 2) * k, y: o.y + (r.y + r.height / 2) * k, bx: o.x + (b.x + b.width / 2) * k, by: o.y + (b.y + b.height / 2) * k,
       brackets: getComputedStyle(f.querySelector(".wao-fol-no"), "::before").opacity, colour: getComputedStyle(f.querySelector(".wao-fol-no"), "::before").borderLeftColor, inside: b.left >= pr.left && b.right <= pr.right, ink: getComputedStyle(f.querySelector(".wao-fol-no")).color, shown: p.style.getPropertyValue("--lb-folio-shown") };
   });
   /** Screenshots drop the pointer inside the preview; keyboard focus shows the same controls. */
-  const focused = async (name) => { const f = await live(); await f.evaluate(() => document.querySelector(".pagedjs_page.wao-on .wao-fol button").focus({ focusVisible: true })); await page.keyboard.press("Shift"); await shot(name); await f.evaluate(() => document.activeElement.blur()); };
+  const focused = async (name) => { const f = await live(); await f.evaluate(() => document.querySelector(".pagedjs_page.wao-on .wao-fol:not(.wao-head) button").focus({ focusVisible: true })); await page.keyboard.press("Shift"); await shot(name); await f.evaluate(() => document.activeElement.blur()); };
   const press = async () => { let t = await tool(); await page.mouse.move(t.x, t.y); await sleep(200); t = await tool(); await page.mouse.move(t.bx, t.by, { steps: 6 }); await sleep(100); await page.mouse.click(t.bx, t.by); await sleep(200); };
 
   await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
@@ -89,7 +89,7 @@ try {
   check(!(await tool()).hidden, "Unhide brings the number back");
   // A spread, and a style with its numbers at the outer top corner.
   await page.click('#view [data-view="spread"]'); await sleep(500);
-  check(await (await live()).evaluate(() => [...document.querySelectorAll(".pagedjs_pages .pagedjs_page.wao-on")].filter((p) => !p.closest("#wao-strip")).every((p) => p.querySelector(".wao-fol") || !p.dataset.nth)), "both pages of a spread have it");
+  check(await (await live()).evaluate(() => [...document.querySelectorAll(".pagedjs_pages .pagedjs_page.wao-on")].filter((p) => !p.closest("#wao-strip")).every((p) => p.querySelector(".wao-fol:not(.wao-head)") || !p.dataset.nth)), "both pages of a spread have it");
   await page.click('#view [data-view="single"]'); await sleep(300);
   await page.click('#tabs [data-tab="styles-tab"]'); await sleep(500);
   await page.evaluate(() => { const c = [...document.querySelectorAll("#style-designer .tpl-card, #styles-tab .tpl-card, .tpl-card")].find((x) => /Meridian/.test(x.textContent)); c?.click(); }); await settle();

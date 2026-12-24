@@ -1201,3 +1201,16 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 .cb-tick input { margin: 0; accent-color: #4c9bff; }
 .cb-value { flex: 1; min-width: 60px; margin-left: 4px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
 .cb-value:focus { outline: none; border-color: #4c9bff; }
+
+/* Words that break at the end of a line in print: a faint dotted underline, and a fainter mark at the break. */
+.wo-hyphen { cursor: pointer; text-decoration: underline dotted #cfd6e2; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.wo-hyphen-a { box-shadow: 1px 0 0 #dfe4ec; }
+.wo-hyphen:hover { text-decoration-color: #4c9bff; }
+.wo-hyphen-a:hover { box-shadow: 1px 0 0 #4c9bff; }
+/* Where a choice in the right-click menu would divide the text. */
+.split-line { position: fixed; z-index: 60; border-top: 1px dashed #4c9bff; pointer-events: none; }
+.split-line.up { border-top: 0; border-left: 1px dashed #4c9bff; }
+/* An entry dragged onto a part or volume goes inside it. */
+#nav .row.drop-into { box-shadow: inset 0 0 0 1.5px #4c9bff; background: #eaf3ff; border-radius: 6px; }
+/* A heading left out of the book's pages. */
+.ed-head.off .ed-title, .ed-head.off .ed-subtitle { opacity: 0.4; text-decoration: line-through; text-decoration-color: #b9b2a4; text-decoration-thickness: 1px; }

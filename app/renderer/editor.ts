@@ -24,6 +24,7 @@ import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
+import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
 import { Figure, patchFigure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
@@ -149,6 +150,43 @@ const LayoutFlags = Extension.create({
     })];
   },
 });
+
+const hyphenKey = new PluginKey<DecorationSet>("hyphens");
+/** A faint underline on words that break at the end of a line in print, and a fainter mark where they do. */
+const HyphenMarks = Extension.create({
+  name: "hyphenMarks",
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: hyphenKey,
+      state: {
+        init: () => DecorationSet.empty,
+        apply: (tr, set) => (tr.getMeta(hyphenKey) as DecorationSet | undefined) ?? set.map(tr.mapping, tr.doc),
+      },
+      props: { decorations: (state) => hyphenKey.getState(state) },
+    })];
+  },
+});
+
+export const hyphensShown = () => localStorage.getItem("wao-hyphens") !== "0";
+export function showHyphens(on: boolean) { localStorage.setItem("wao-hyphens", on ? "1" : "0"); drawHyphens(); }
+
+function drawHyphens() {
+  if (!editor) return;
+  const doc = editor.state.doc;
+  const decos: Decoration[] = [];
+  if (hyphensShown() && S.hyphens.id === S.current) S.hyphens.words.forEach((w, i) => {
+    if (w.block >= doc.childCount) return;
+    // The occurrence nearest to where the layout counted it.
+    const plain = doc.child(w.block).textContent;
+    let idx = -1;
+    for (let k = plain.indexOf(w.word); k >= 0; k = plain.indexOf(w.word, k + 1)) if (idx < 0 || Math.abs(k - w.offset) < Math.abs(idx - w.offset)) idx = k;
+    if (idx < 0 || Math.abs(idx - w.offset) > 60) return;
+    const from = posInBlock(w.block, idx), mid = posInBlock(w.block, idx + w.at), to = posInBlock(w.block, idx + w.word.length);
+    const attrs = { "data-hyphen": String(i), title: `Breaks at the end of a line on page ${w.page}: ${w.word.slice(0, w.at)}-${w.word.slice(w.at)}. Click to see it; right-click to stop it.` };
+    decos.push(Decoration.inline(from, mid, { class: "wo-hyphen wo-hyphen-a", ...attrs }), Decoration.inline(mid, to, { class: "wo-hyphen", ...attrs }));
+  });
+  editor.view.dispatch(editor.state.tr.setMeta(hyphenKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+}
 
 const FLAG_TEXT: Record<string, { name: string; what: string; why: string; fix: string }> = {
   widow: { name: "Widow", what: "A paragraph's last line, left alone at the top of a page.", why: "The paragraph's last line sits alone at the top of page", fix: "Add or cut a few words nearby to fix it." },
@@ -688,7 +726,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, SmallCaps, FontSans, FontMono, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -739,12 +777,17 @@ export function initEditor() {
   });
   on("outline", () => renderHead());
   on("layout", () => { drawPageMarkers(); renderPeeks(); });
-  on("flags", () => drawLayoutFlags());
+  on("flags", () => { drawLayoutFlags(); drawHyphens(); });
   editor.view.dom.addEventListener("contextmenu", flagMenu, true);
+  $("editor-scroll").addEventListener("contextmenu", pageMenu, true);
   initCloseX();
+  initHeadMenu();
   // A click on a flagged word shows it in the preview (the caret still goes where clicked).
   editor.view.dom.addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const hy = (e.target as HTMLElement).closest<HTMLElement>(".wo-hyphen");
+    const w = hy && S.hyphens.words[Number(hy.dataset.hyphen)];
+    if (w) { emit("show-flag", { id: w.id, block: w.block, kind: "hyphen", page: w.page, text: w.word, at: w.at }); return; }
     const el = (e.target as HTMLElement).closest<HTMLElement>(".wo-flag");
     if (!el) return;
     const f = S.layoutFlags.find((x) => x.id === S.current && flagKeyOf(x) === el.dataset.flag);
@@ -791,6 +834,8 @@ function renderHead() {
   if (document.activeElement !== t) t.value = s.title ?? "";
   const st = $("ed-subtitle") as HTMLInputElement;
   if (document.activeElement !== st) st.value = s.subtitle ?? "";
+  $("ed-head").classList.toggle("off", !!s.hideHeading);
+  $("ed-title").title = s.hideHeading ? "Left out of the book's pages, but kept in the contents. Right-click to show it." : "";
   $("ed-subtitle").hidden = !(s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || s.kind === "uncategorized");
 }
 
@@ -837,6 +882,7 @@ export function openSection(id: string, block?: number) {
   lastBlock = caretBlock(); // the preview has already been sent to this spot
   drawPageMarkers();
   drawLayoutFlags();
+  drawHyphens();
   renderContinuous();
 }
 
@@ -985,12 +1031,56 @@ export function showPopover(anchor: HTMLElement, width = 320) {
   pop.style.top = `${top}px`;
 }
 
+/**
+ * Right-click beside or below the text, where there is nothing to act on: write or insert at the
+ * end of the section, its settings, and what the editor shows.
+ */
+function pageMenu(e: MouseEvent) {
+  const t = e.target as HTMLElement;
+  const sheet = t.closest<HTMLElement>(".sheet:not(.ed-peek)");
+  const s = section();
+  if (!sheet || !s || t.closest("input, button, .toc-pane")) return;
+  const ms = editor.view.dom, last = ms.lastElementChild?.getBoundingClientRect();
+  if (ms.contains(t) && !(t === ms && last && e.clientY > last.bottom)) return; // on the text: its own menu
+  e.preventDefault(); e.stopPropagation();
+  const open = !$("editor").hidden && editor.isEditable;
+  /** The caret at the end, in an empty paragraph. */
+  const atEnd = () => {
+    const doc = editor.state.doc, n = doc.lastChild;
+    if (n?.type.name === "paragraph" && !n.content.size) editor.chain().focus("end").run();
+    else editor.chain().focus().insertContentAt(doc.content.size, { type: "paragraph" }).setTextSelection(doc.content.size + 1).run();
+  };
+  const click = (id: string) => () => document.getElementById(id)?.click();
+  const continuous = isContinuous();
+  popupMenu(() => [
+    ...(open ? [
+      { label: "Write at the end", lead: LEAD.para, run: atEnd },
+      { label: "Insert at the end", lead: ICONS.plus, sub: () => insertItems().map((it) => atTheEnd(it, atEnd)) },
+      { label: "", sep: true },
+    ] : []),
+    { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: "\u2731", run: () => { document.querySelector<HTMLElement>('#tabs [data-tab="contents-tab"]')?.click(); setTimeout(() => document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"] .gear`)?.click(), 60); } },
+    { label: "", sep: true },
+    { label: "Continuous mode", lead: ICONS.list, checked: continuous, tip: "The whole book in one scroll", run: click(continuous ? "view-chapter" : "view-continuous") },
+    { label: "Show all brackets", lead: ICON_TEXT_BLOCK, checked: document.body.classList.contains("show-marks"), run: click("view-marks") },
+    { label: "Mark hyphenated words", lead: ICONS.divider, checked: hyphensShown(), tip: "A faint underline on words that break at the end of a line in print", run: () => showHyphens(!hyphensShown()) },
+    { label: "Zen mode", lead: ICONS.page, note: "F9", checked: document.body.classList.contains("zen"), run: click("zen") },
+  ] as Item[], { x: e.clientX, y: e.clientY });
+}
+/** An Insert choice (and those in its submenu) that first goes to the end of the text. */
+function atTheEnd(it: Item, go: () => void): Item {
+  return { ...it, hover: undefined, ...(it.run ? { run: () => { go(); it.run!(); } } : {}), ...(it.sub ? { sub: () => it.sub!().map((x) => atTheEnd(x, go)) } : {}) };
+}
+
 /** The Insert button: special objects and features, each with its icon. */
 function insertMenu() {
   const r = document.getElementById("tb-insert")!.getBoundingClientRect();
+  popupMenu(insertItems, { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
+}
+
+function insertItems(): Item[] {
   const ORN = ([[null, "The template's ornament"], ["diamond-rule", "Diamond on a rule"], ["three-dots", "Three dots"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["asterisks", "Asterisks"]] as const);
   const put = (json: Record<string, unknown>) => insertAfterBlock(json);
-  popupMenu(() => [
+  return [
     { label: "Text block", lead: ICON_TEXT_BLOCK, run: () => insertBlockItems(editor)[0].run?.(), sub: () => insertBlockItems(editor) },
     { label: "Break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () => [
       { label: "Ornamental break", lead: ICONS.scene, run: () => put({ type: "sceneBreak", attrs: { plain: false, ornament: null } }), sub: () =>
@@ -1007,7 +1097,7 @@ function insertMenu() {
     { label: "", sep: true },
     { label: "Footnote", lead: ICONS.footnote, run: () => insertFootnote() },
     { label: "Endnote", lead: ICONS.endnote, run: () => insertFootnote(true) },
-  ], { x: r.left, y: r.bottom + 4 }, () => { spacerLine(null); updateToolbar(); }, () => spacerLine(null));
+  ];
 }
 
 /**

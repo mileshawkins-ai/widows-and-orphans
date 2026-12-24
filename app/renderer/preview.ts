@@ -8,9 +8,10 @@ import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { roman } from "../../src/themes/templates.js";
 import type { Block, Inline } from "../../src/model/types.js";
 import { isNumbered, renumber } from "../../src/model/outline.js";
-import { popupMenu } from "./style-menu.js";
+import { closeMenu, popupMenu } from "./style-menu.js";
+import { openPreviewMenu, setPageMark } from "./page-menu.js";
 import { getEditor } from "./editor.js";
-import { $, S, changed, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
+import { $, S, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
 
 let frames: HTMLIFrameElement[] = [];
 let active = 0;
@@ -26,11 +27,21 @@ let stripH = Number(localStorage.getItem("strip-h")) || 130;
 const stripHeight = () => (stripOpen && mode() === "print" ? stripH : 0);
 /** Where the caret is (section and block): kept in view, also after each new layout. */
 let target: { id: string; block: number } | null = null;
+/** Turn to a page. It stays on show, and is not left for the caret's page at the next layout. */
+function turnTo(to: { page: number } | { delta: number }) {
+  target = null;
+  post({ type: "wao-go", ...to });
+}
 
 const mode = () => (S.view === "ebook" ? "ebook" : "print");
 
 function frame() {
   return frames[active];
+}
+
+/** Which words of the open section break at a line's end? The answer comes back as "wao-hyphens". */
+function askHyphens() {
+  if (mode() === "print" && S.current) post({ type: "wao-hyphens-of", id: S.current });
 }
 
 function post(msg: unknown) {
@@ -39,7 +50,7 @@ function post(msg: unknown) {
 
 export function initPreview() {
   frames = [$("preview-a") as HTMLIFrameElement, $("preview-b") as HTMLIFrameElement];
-  on("select", () => setTimeout(sectionStats));
+  on("select", () => setTimeout(() => { sectionStats(); askHyphens(); }));
   document.documentElement.style.setProperty("--paper", paper().color);
   // The paper colour: right-click either print icon.
   const paperMenu = (e: MouseEvent) => {
@@ -60,8 +71,8 @@ export function initPreview() {
   initPageInput();
   $("pg-prev-ch").onclick = () => goChapter(-1);
   $("pg-next-ch").onclick = () => goChapter(1);
-  $("pg-prev").onclick = () => post({ type: "wao-go", delta: -1 });
-  $("pg-next").onclick = () => post({ type: "wao-go", delta: 1 });
+  $("pg-prev").onclick = () => turnTo({ delta: -1 });
+  $("pg-next").onclick = () => turnTo({ delta: 1 });
   $("zoom-in").onclick = () => setZoom(zoom * 1.15);
   $("zoom-out").onclick = () => setZoom(zoom / 1.15);
   $("zoom-fit").onclick = () => setZoom(1);
@@ -130,7 +141,7 @@ function initPageInput() {
       if (b !== a + 1 || a % 2 !== 0 || b > total) { revert(); toast(`Pages ${a} and ${b} don't face each other. A spread is an even page and the next one, like ${a % 2 ? a - 1 || 2 : a}-${a % 2 ? (a - 1 || 2) + 1 : a + 1}.`); return; }
       if (S.view !== "spread") setView("spread");
     }
-    post({ type: "wao-go", page: a });
+    turnTo({ page: a });
     inp.blur();
   });
 }
@@ -147,7 +158,7 @@ function goChapter(dir: -1 | 1) {
   const starts = chapterStarts();
   const [first, last] = shownPages.length ? [shownPages[0], shownPages[shownPages.length - 1]] : [page, page];
   const to = dir > 0 ? starts.find((p) => p > last) : [...starts].reverse().find((p) => p < first);
-  if (to) post({ type: "wao-go", page: to });
+  if (to) turnTo({ page: to });
 }
 
 /** The print view (page or spread) to return to from the ebook. */
@@ -387,6 +398,8 @@ function onMessage(e: MessageEvent) {
     if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); showZoom(Math.round(zoom * 100)); }
     else { S.pages = d.pages; post({ type: "wao-view", view: S.view }); } // reports the page shown
     if (target) post({ type: "wao-reveal", ...target });
+    // Measured once the page is on screen, so it doesn't hold it up.
+    setTimeout(askHyphens, 60);
     stats();
     if (again) refresh();
     return;
@@ -410,6 +423,7 @@ function onMessage(e: MessageEvent) {
     return;
   }
   if (fromNext !== active) return;
+  if (d.type === "wao-hyphens") { S.hyphens = { id: d.id, words: d.words }; emit("flags"); return; }
   if (d.type === "wao-page") {
     page = d.page;
     const side = d.side === "right" ? "Right page" : "Left page";
@@ -430,14 +444,15 @@ function onMessage(e: MessageEvent) {
     ($("pg-next-ch") as HTMLButtonElement).disabled = !starts.some((p) => p > d.shown[d.shown.length - 1]);
     ($("pg-prev") as HTMLButtonElement).disabled = d.shown[0] <= 1;
     ($("pg-next") as HTMLButtonElement).disabled = d.shown[d.shown.length - 1] >= d.total;
-  } else if (d.type === "wao-folio") {
-    // A page number hidden or shown again: kept with its section, by the page's place in it.
-    const sec = S.book?.sections.find((x) => x.id === d.section);
-    if (!sec) return;
-    const rest = (sec.hiddenFolios ?? []).filter((n) => n !== d.nth);
-    const now = d.hide ? [...rest, d.nth].sort((a, b) => a - b) : rest;
-    sec.hiddenFolios = now.length ? now : undefined;
-    changed();
+  } else if (d.type === "wao-folio" || d.type === "wao-head") {
+    // A page number or header hidden or shown again: kept with its section, by the page's place in it.
+    setPageMark(d.section, d.type === "wao-folio" ? "folio" : "head", d.nth, d.hide);
+  } else if (d.type === "wao-down") {
+    closeMenu(); // a click in the preview is outside any open menu
+    target = null; // and what is changed from here keeps its page on show
+  } else if (d.type === "wao-menu") {
+    const r = frame().getBoundingClientRect();
+    openPreviewMenu({ ...d, x: r.left + d.x, y: r.top + d.y });
   } else if (d.type === "wao-scale") {
     lastScale = d.scale; showZoom(Math.round(d.scale * 100));
   } else if (d.type === "wao-pick") {
@@ -449,7 +464,7 @@ function onMessage(e: MessageEvent) {
 /** Turn to a widow, orphan or short last line in the preview and draw the eye to it. */
 on("show-flag", (f) => {
   if (mode() === "ebook") return;
-  post({ type: "wao-show-flag", id: f.id, block: f.block, kind: f.kind, page: f.page, text: f.text });
+  post({ type: "wao-show-flag", id: f.id, block: f.block, kind: f.kind, page: f.page, text: f.text, at: f.at });
 });
 
 export function reveal(id: string, block: number, force = false, flash = false) {
@@ -583,7 +598,7 @@ function drawScrub() {
       if (x - lastX < Math.max(16, m.num.length * 7)) continue;
       lastX = x;
       out.push(h("button", { type: "button", class: "scrub-num" + (kind === "part" ? " roman" : ""), style: `left:${at(m.page)}%`, title: `${m.name} \u2014 page ${m.page}`,
-        onclick: () => post({ type: "wao-go", page: m.page }) }, m.num));
+        onclick: () => turnTo({ page: m.page }) }, m.num));
     }
     el.replaceChildren(...out);
     el.hidden = !out.length;
@@ -624,7 +639,7 @@ function initScrub() {
     last = p;
     // Pages turn as the thumb moves, at most every 50 ms.
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => post({ type: "wao-go", page: p }), 50);
+    timer = window.setTimeout(() => turnTo({ page: p }), 50);
   };
   track.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;

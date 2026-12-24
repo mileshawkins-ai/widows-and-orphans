@@ -70,7 +70,7 @@ export function blockToPm(b: Block): JSONContent {
     case "scene-break": return { type: "sceneBreak", attrs: { plain: !!b.plain, ornament: b.ornament ?? null } };
     case "page-break": return { type: "pageBreak" };
     case "divider": return { type: "divider", attrs: { look: b.look ?? "line", width: b.width ?? "full" } };
-    case "spacer": return { type: "spacer", attrs: { size: b.size } };
+    case "spacer": return { type: "spacer", attrs: { size: b.size, ebook: !!b.ebook } };
     case "internal-number": return { type: "internalNumber" };
     case "blockquote": return { type: "blockquote", attrs: { textStyle: b.textStyle ?? null }, content: b.blocks.length ? b.blocks.map(blockToPm) : [para([])] };
     case "verse": return {
@@ -161,7 +161,7 @@ export function pmToBlock(n: JSONContent): Block | null {
     }
     case "sceneBreak": return n.attrs?.plain ? { type: "scene-break", plain: true } : n.attrs?.ornament ? { type: "scene-break", ornament: n.attrs.ornament } : { type: "scene-break" };
     case "pageBreak": return { type: "page-break" };
-    case "spacer": return { type: "spacer", size: Number(n.attrs?.size) || 0.35 };
+    case "spacer": return { type: "spacer", size: Number(n.attrs?.size) || 0.35, ...(n.attrs?.ebook ? { ebook: true } : {}) };
     case "internalNumber": return { type: "internal-number" };
     case "divider": {
       const w = n.attrs?.width as "full" | "two-thirds" | "half" | undefined;

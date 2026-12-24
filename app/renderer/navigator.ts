@@ -376,6 +376,15 @@ function startDrag(e: PointerEvent, id: string, rowEl?: HTMLElement) {
   srcRow.classList.add("dragging");
   document.body.classList.add("nav-dragging");
   let target: { beforeId: string | null; depth: number; matter: Matter } | null = null;
+  /** The part or volume under the pointer: dropped there, the entry goes inside it, at its end. */
+  let into: HTMLElement | null = null;
+  const moved = book.sections.find((x) => x.id === id)!;
+  const holds = (r: HTMLElement) => {
+    const s = book.sections.find((x) => x.id === r.dataset.id);
+    if (!s || moved.kind === "volume" || !(s.kind === "volume" || (s.kind === "part" && moved.kind !== "part"))) return false;
+    const [a, b] = subtreeRange(book.sections, book.sections.indexOf(moved)), i = book.sections.indexOf(s);
+    return i < a || i >= b;
+  };
 
   /** Every place an entry can land, in every group: before each entry, and at the end of each group. */
   const gaps = () => {
@@ -395,6 +404,9 @@ function startDrag(e: PointerEvent, id: string, rowEl?: HTMLElement) {
   };
 
   const move = (ev: PointerEvent) => {
+    into?.classList.remove("drop-into");
+    into = [...nav.querySelectorAll<HTMLElement>(".row[data-id]")].find((r) => { const b = r.getBoundingClientRect(); return r !== srcRow && ev.clientY > b.top + b.height * 0.28 && ev.clientY < b.bottom - b.height * 0.28 && holds(r); }) ?? null;
+    if (into) { into.classList.add("drop-into"); indicator.hidden = true; return; }
     let best: ReturnType<typeof gaps>[number] | null = null;
     for (const g of gaps()) if (!best || Math.abs(g.y - ev.clientY) < Math.abs(best.y - ev.clientY)) best = g;
     if (!best) return;
@@ -416,6 +428,15 @@ function startDrag(e: PointerEvent, id: string, rowEl?: HTMLElement) {
     justDragged = true;
     setTimeout(() => { justDragged = false; }, 0);
     if (renderPending) { renderPending = false; render(); }
+    into?.classList.remove("drop-into");
+    if (into) {
+      // After everything the part holds already, one level in.
+      const rest = fixDepths(book.sections), a = rest.findIndex((x) => x.id === id);
+      rest.splice(a, subtreeRange(rest, a)[1] - a);
+      const p = rest.findIndex((x) => x.id === into!.dataset.id), after = rest[subtreeRange(rest, p)[1]];
+      folded.delete(into.dataset.id!);
+      target = { beforeId: after?.matter === rest[p].matter ? after.id : null, depth: rest[p].depth! + 1, matter: rest[p].matter };
+    }
     if (!target) return;
     const index = book.sections.findIndex((x) => x.id === id);
     const next = moveAcross(book.sections, index, target.beforeId, target.depth, target.matter);
@@ -575,6 +596,25 @@ function putInside(sec: Section, parentId: string | null): boolean {
   return true;
 }
 
+export const START_NAMES: Record<StartPage, string> = { right: "Right-hand page", left: "Left-hand page", either: "Next page, left or right" };
+/** A spread with the page shaded that a section starts on. */
+export const sideIcon = (side: StartPage) => `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "left" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/><rect x="9.5" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "right" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/></svg>`;
+
+/** Put a blank page straight before or after a section. */
+export function addBlankBeside(id: string, side: "before" | "after") {
+  const book = S.book!;
+  const secs = fixDepths(book.sections);
+  const i = secs.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const s = secs[i], next = secs[i + 1];
+  // After a part comes its first chapter: the blank page goes inside the part with it.
+  const depth = side === "after" && next && next.matter === s.matter ? Math.max(s.depth!, next.depth!) : s.depth!;
+  secs.splice(side === "before" ? i : i + 1, 0, { id: newSectionId(), kind: "uncategorized", matter: s.matter, depth, inToc: false, start: "either", blocks: [] });
+  book.sections = secs;
+  emit("outline");
+  changed();
+}
+
 /**
  * Right-click menu for an entry: the everyday settings without opening the
  * settings panel (start page, contents, numbering, which part it sits in, type,
@@ -583,7 +623,7 @@ function putInside(sec: Section, parentId: string | null): boolean {
 function entryMenu(id: string, at: { x: number; y: number }) {
   const sec = () => S.book!.sections.find((x) => x.id === id)!;
   const done = () => { emit("outline"); changed(); };
-  const startName: Record<StartPage, string> = { right: "Right-hand page", left: "Left-hand page", either: "Next page, left or right" };
+  const startName = START_NAMES;
   const build = (): Item[] => {
     const s = sec();
     if (!s) return [];
@@ -596,15 +636,14 @@ function entryMenu(id: string, at: { x: number; y: number }) {
     const parent = parentOf(book.sections, idx);
     const containers = containersFor(s);
     const move = (fn: (secs: Section[], i: number) => Section[] | null) => () => { const n = fn(book.sections, book.sections.indexOf(sec())); if (n) { book.sections = n; done(); } };
-    const startIcon = (side: StartPage) => `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "left" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/><rect x="9.5" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "right" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/></svg>`;
     return [
       { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: ASTERISK, run: () => { const row = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"]`); if (row) entrySettings(sec(), row); } },
       SEP,
       {
-        label: "Starts on", lead: startIcon(s.start ?? dflt), note: s.start ? startName[s.start].split(",")[0].replace("Next page", "Next page") : "Book default", disabled: spreadLocked,
+        label: "Starts on", lead: sideIcon(s.start ?? dflt), note: s.start ? startName[s.start].split(",")[0].replace("Next page", "Next page") : "Book default", disabled: spreadLocked,
         sub: () => [
-          { label: `Book default (${startName[dflt].toLowerCase()})`, lead: startIcon(dflt), checked: !sec().start, run: () => { sec().start = undefined; done(); }, keepOpen: true },
-          ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], lead: startIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
+          { label: `Book default (${startName[dflt].toLowerCase()})`, lead: sideIcon(dflt), checked: !sec().start, run: () => { sec().start = undefined; done(); }, keepOpen: true },
+          ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], lead: sideIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
         ],
       },
       s.kind === "part" ? { label: "Two-page opening", lead: ICONS.spread, note: "left page faces the title", checked: isTwoPage(s), run: () => { const x = sec(); x.twoPage = !isTwoPage(x); done(); }, keepOpen: true } : null,

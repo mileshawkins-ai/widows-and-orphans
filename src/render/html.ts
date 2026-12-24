@@ -256,6 +256,8 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
     case "internal-number":
       return `<div class="lb-inum"><span>#</span></div>`;
     case "spacer":
+      // Extra space is a print matter: on a reader's screen it is left out unless the author wants it.
+      if (ctx.target === "epub" && !b.ebook) return "";
       return `<div class="lb-spacer" style="height: ${Math.max(0, Number(b.size) || 0)}em" aria-hidden="true"></div>`;
     case "blockquote":
       return `<blockquote class="${["lb-quote", ...formatClasses(b)].join(" ")}">\n${renderBlocks(b.blocks, ctx).replace(/class="lb-first lb-opening"|class="lb-opening"/g, 'class="lb-first"')}\n</blockquote>`;

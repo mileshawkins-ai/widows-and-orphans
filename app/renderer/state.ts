@@ -24,6 +24,8 @@ export const S = {
   /** From the last print layout: each section's first page, its side and how many pages it fills. */
   /** From the last print layout: where each page begins in the manuscript. */
   layoutFlags: [] as { id: string; block: number; offset: number; length: number; kind: "widow" | "orphan" | "short"; page: number; folio?: string; text: string }[],
+  /** The words of the open section that break at the end of a line in print. */
+  hyphens: { id: "", words: [] as { id: string; block: number; offset: number; word: string; at: number; page: number }[] },
   /** The page that each full-page image in the text prints on. */
   imagePages: [] as { id: string; block: number; page: number; side: "left" | "right" }[],
   pageBreaks: [] as { page: number; side: "left" | "right"; id: string; block: number; offset: number }[],
@@ -50,7 +52,7 @@ type Events = {
   /** Text in the open section changed (after the editor has written it to S.book). */
   content: [];
   /** Show a widow, orphan or short last line in the preview. */
-  "show-flag": [flag: (typeof S.layoutFlags)[number]];
+  "show-flag": [flag: { id: string; block: number; kind: "widow" | "orphan" | "short" | "hyphen"; page: number; text: string; at?: number }];
   /** The print layout found widows, orphans or short last lines (S.layoutFlags). */
   flags: [];
   /** A print layout finished (S.pages is up to date). */
