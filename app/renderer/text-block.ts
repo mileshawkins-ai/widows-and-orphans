@@ -6,6 +6,8 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
+import { linkedItems } from "./linked.js";
+import { ownKey, ownKind } from "../../src/themes/block-styles.js";
 import { figureMenu } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
@@ -171,6 +173,7 @@ function marginLabel(n: PMNode): string {
   if (a.align && !(t === "centred" && a.align === "center")) lines.push(fx("align", `<span class="tb-l-ico" title="${ALIGN_NAME[a.align]}">${alignIcon(a.align)}</span>`, "alignment"));
   if ((a.indent || a.indentRight) && t !== "inset") lines.push(fx("indent", "Indent"));
   if (a.spaceAbove || a.spaceBelow) lines.push(fx("space", "Space"));
+  { const k = ownKind({ callout: !!a.callout, look: a.look }); if (k && a.own?.[k]) lines.push(fx("own", "Own look")); }
   if (a.firstIndent === true) lines.push(fx("firstIndent", "1st indent"));
   if (a.dropCap === true) lines.push(fx("dropCap", "Drop cap"));
   if (a.smallCaps && a.smallCaps !== false) lines.push(fx("smallCaps", "Sm caps"));
@@ -179,7 +182,7 @@ function marginLabel(n: PMNode): string {
 /** What the minus beside an effect resets. */
 const FX_RESET: Record<string, Record<string, unknown>> = {
   align: { align: null }, indent: { indent: 0, indentRight: 0 }, space: { spaceAbove: 0, spaceBelow: 0 },
-  firstIndent: { firstIndent: null }, dropCap: { dropCap: null }, smallCaps: { smallCaps: null },
+  own: { own: null }, firstIndent: { firstIndent: null }, dropCap: { dropCap: null }, smallCaps: { smallCaps: null },
 };
 
 const attr = (name: string, def: unknown = null) => ({ [name]: { default: def, rendered: false } });
@@ -191,7 +194,7 @@ export const TextBlockNode = Node.create({
   defining: true,
   addAttributes: () => ({
     ...attr("align"), ...attr("indent", 0), ...attr("indentRight", 0), ...attr("spaceAbove", 0), ...attr("spaceBelow", 0),
-    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false), ...attr("look"),
+    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false), ...attr("look"), ...attr("own"),
   }),
   parseHTML: () => [{ tag: "div.tblock" }],
   renderHTML: () => ["div", { class: "tblock" }, 0],
@@ -316,6 +319,8 @@ export const TextBlockNode = Node.create({
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-callout", !!a.callout);
         for (const l of ["note", "letter", "chat"]) dom.classList.toggle(`tb-look-${l}`, a.look === l);
+        const kind = ownKind({ callout: !!a.callout, look: a.look });
+        if (kind && a.own?.[kind]) dom.dataset.own = ownKey(kind, a.own); else delete dom.dataset.own;
         dom.classList.toggle("tb-noindent", a.firstIndent === false);
         dom.classList.toggle("tb-indent", a.firstIndent === true);
         label.innerHTML = marginLabel(n);
@@ -897,8 +902,9 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
   const items: Item[] = [...emptyLineItems(editor)];
   const hyph = word ? hyphenItem(word) : null;
   if (d) {
-    items.push(...messageItems(editor), ...blockItems(editor, $from.before(d)));
+    items.push(...messageItems(editor), ...linkedItems(editor), ...blockItems(editor, $from.before(d)));
   } else {
+    items.push(...linkedItems(editor));
     items.push({ label: "Text block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Convert each paragraph to a text block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
     if ($from.depth >= 1) {

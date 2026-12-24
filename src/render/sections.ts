@@ -56,7 +56,7 @@ export function effectiveStart(s: Section): StartPage {
 
 export function sectionClasses(s: Section, start: StartPage = effectiveStart(s)): string {
   const edge = s.kind === "full-page-image" && (s.image?.bleed || s.image?.spread) ? " lb-edge" : "";
-  return [`lb-section lb-${s.kind} lb-${s.matter} lb-start-${start}${edge}`, ...lookClasses(s)].join(" ");
+  return [`lb-section lb-${s.kind} lb-${s.matter} lb-start-${start}${edge}`, ...(s.kind === "chapter" && s.ownHeading ? [`lb-oh-${s.id}`] : []), ...lookClasses(s)].join(" ");
 }
 
 /** Inner HTML for one section (without the outer <section> element). */
@@ -166,7 +166,7 @@ ${renderBlocks(s.blocks, ctx)}`;
     case "epigraph":
       return `<div class="lb-${s.kind}-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, "")}</div>`;
     case "chapter": {
-      const label = s.hideLabel ? "" : theme.formatLabel(s);
+      const label = s.hideLabel ? "" : (theme.openingLabel ?? theme.formatLabel).call(theme, s);
       const head = s.hideHeading ? "" : `<header class="lb-chapter-head">
 ${label ? `<p class="lb-label">${esc(label)}</p>` : ""}
 ${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : label ? `<h1 class="lb-title lb-title-empty">${esc(label)}</h1>` : ""}

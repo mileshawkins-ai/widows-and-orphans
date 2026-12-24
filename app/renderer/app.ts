@@ -55,7 +55,10 @@ function initSplitters() {
   const root = document.documentElement;
   const saved = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
   root.style.setProperty("--sidebar-w", `${saved("sidebar-w", 320)}px`);
-  root.style.setProperty("--preview-w", `${saved("preview-w", Math.round(window.innerWidth * 0.36))}px`);
+  // Until it is dragged, the preview keeps its share of the window, whatever size that becomes.
+  const share = () => root.style.setProperty("--preview-w", `${saved("preview-w", Math.round(window.innerWidth * 0.36))}px`);
+  share();
+  window.addEventListener("resize", share);
   const drag = (id: string, prop: string, sign: 1 | -1, min: number, max: () => number) => {
     const el = $(id);
     el.addEventListener("pointerdown", (e) => {

@@ -83,10 +83,12 @@ export function blockToPm(b: Block): JSONContent {
     };
     case "list": return {
       type: b.ordered ? "orderedList" : "bulletList",
+      attrs: { own: b.own ?? null },
       content: (b.items.length ? b.items : [[]]).map((it) => ({ type: "listItem", content: nested(it) })),
     };
     case "table": return {
       type: "table",
+      attrs: { own: b.own ?? null },
       content: b.rows.map((r, ri) => ({
         type: "tableRow",
         content: r.map((c) => ({
@@ -103,7 +105,7 @@ export function blockToPm(b: Block): JSONContent {
         type: "textBlock",
         attrs: {
           align: b.align ?? null, indent: b.indent ?? 0, indentRight: b.indentRight ?? 0, spaceAbove: b.spaceAbove ?? 0, spaceBelow: b.spaceBelow ?? 0,
-          firstIndent: b.firstIndent ?? null, dropCap: b.dropCap ?? null, smallCaps: b.smallCaps ?? null, hidden: !!b.hidden, callout: !!b.callout, look: b.look ?? null,
+          firstIndent: b.firstIndent ?? null, dropCap: b.dropCap ?? null, smallCaps: b.smallCaps ?? null, hidden: !!b.hidden, callout: !!b.callout, look: b.look ?? null, own: b.own ?? null,
         },
         content: inner.length ? inner : [para([])],
       };
@@ -171,7 +173,7 @@ export function pmToBlock(n: JSONContent): Block | null {
     case "verse": return { type: "verse", lines: (n.content ?? []).map((l) => pmToInlines(l.content)), ...(n.attrs?.textStyle ? { textStyle: n.attrs.textStyle } : {}) };
     case "bulletList":
     case "orderedList":
-      return { type: "list", ordered: n.type === "orderedList", items: (n.content ?? []).map((li) => dropEmptyLead(pmToBlocks(li.content))) };
+      return { type: "list", ordered: n.type === "orderedList", items: (n.content ?? []).map((li) => dropEmptyLead(pmToBlocks(li.content))), ...(n.attrs?.own ? { own: n.attrs.own } : {}) };
     case "table": {
       const rows = (n.content ?? []).map((r) => r.content ?? []);
       let headerRows = 0;
@@ -179,6 +181,7 @@ export function pmToBlock(n: JSONContent): Block | null {
       return {
         type: "table",
         headerRows,
+        ...(n.attrs?.own ? { own: n.attrs.own } : {}),
         rows: rows.map((r) => r.map((c): TableCell => {
           const cell: TableCell = { blocks: pmToBlocks(c.content) };
           if ((c.attrs?.colspan ?? 1) > 1) cell.colSpan = c.attrs!.colspan;
@@ -212,6 +215,7 @@ export function pmToBlock(n: JSONContent): Block | null {
       if (a.hidden) tb.hidden = true;
       if (a.callout) tb.callout = true;
       if (["note", "letter", "chat"].includes(a.look)) tb.look = a.look;
+      if (a.own) tb.own = a.own;
       return tb;
     }
     default: return null;

@@ -11,7 +11,7 @@ import { exportPdf } from "../src/export/pdf.js";
 import { TRIM_SIZES } from "../src/export/trims.js";
 import { themeFromTemplate } from "../src/themes/template-theme.js";
 import { LIBRARY } from "../src/themes/templates.js";
-import type { BlockStyles } from "../src/themes/block-styles.js";
+import { BLOCK_STYLE_DEFAULTS, type BlockStyles } from "../src/themes/block-styles.js";
 
 const out = path.resolve(process.argv[2] ?? "out");
 fs.mkdirSync(out, { recursive: true });
@@ -45,4 +45,14 @@ for (const [i, b] of looks.entries()) {
   fs.writeFileSync(path.join(out, `look-${i}.pdf`), pdf);
   console.log(`look ${i}: ${pageCount} pages`);
 }
+// The same blocks unlinked from the book's style, beside linked ones, and a heading of its own.
+const mixed = book();
+mixed.sections[0].blocks = [...mixed.sections[0].blocks, ...structuredClone(blocks).map((b) => (b.type === "list" || b.type === "table" || b.type === "text-block" ? { ...b, own: { ...BLOCK_STYLE_DEFAULTS, ...looks[1] } } : b))];
+mixed.sections[0].ownHeading = { kind: "heading", id: "own", name: "Own", labelFormat: "roman", labelPrefix: "", labelStyle: "numeral-large", titleStyle: "bold", align: "left", rule: "long", sink: 12 };
+mixed.sections.push({ ...book().sections[0], id: "s2", title: "Linked", label: "2", blocks: [p(FILL)] });
+const theme = themeFromTemplate({ ...LIBRARY[0], id: "mixed" });
+fs.writeFileSync(path.join(out, "mixed.epub"), await exportEpub(mixed, { theme }));
+const { pdf, pageCount } = await exportPdf(mixed, { theme, trim: TRIM_SIZES["5.5x8.5"] });
+fs.writeFileSync(path.join(out, "mixed.pdf"), pdf);
+console.log(`mixed: ${pageCount} pages`);
 process.exit(0);

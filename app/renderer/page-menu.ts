@@ -6,6 +6,7 @@
 import type { Section } from "../../src/model/types.js";
 import { isTwoPage } from "../../src/model/outline.js";
 import { ICONS } from "./icons.js";
+import { linkedHeadingItems } from "./linked.js";
 import { addBlankBeside, sideIcon, START_NAMES } from "./navigator.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, S, changed, emit, KIND_NAMES, sectionName, toast } from "./state.js";
@@ -91,7 +92,7 @@ export function headingItems(id: string): Item[] {
   const s = byId(id);
   if (!s) return [];
   const kind = (KIND_NAMES[s.kind] ?? "Section").toLowerCase();
-  const items: Item[] = [];
+  const items: Item[] = linkedHeadingItems(s);
   if (HEADED.includes(s.kind)) items.push({ label: "Show heading", lead: ICON.heading, checked: !s.hideHeading, keepOpen: true, tip: "Off: the heading is left out of the book's pages. It stays in the contents.", run: () => { s.hideHeading = !s.hideHeading || undefined; done(); } });
   if (NUMBERED.includes(s.kind)) {
     const numbered = s.numbered ?? !!s.label;

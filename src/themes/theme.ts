@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Section } from "../model/types.js";
 import type { Target } from "../render/html.js";
 import type { BlockStyles } from "./block-styles.js";
+import type { HeadingComponent } from "./templates.js";
 import { packageDir } from "../util/pkg.js";
 
 
@@ -42,6 +43,8 @@ export interface Theme {
   sceneBreak(target: Target): string;
   /** How lists, tables and set-apart blocks look; missing = the defaults. */
   blocks?: Partial<BlockStyles>;
+  /** The CSS of one chapter's own heading, when it is unlinked from the style. */
+  headingCss?(heading: HeadingComponent, target: Target, scope: string): string;
   /** Theme CSS, layered over the shared base CSS. */
   css(target: Target): string;
 }

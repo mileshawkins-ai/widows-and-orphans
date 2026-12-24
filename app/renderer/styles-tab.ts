@@ -95,6 +95,13 @@ function touched() {
 }
 
 /** Change the book's template; a built-in one is copied to "(my version)" first. */
+/** The same, from a menu outside the Styles tab. */
+export const editTemplate = (fn: (t: TemplateSpec) => void) => edit(fn);
+/** The heading the book's style has now. */
+export const templateHeading = (): HeadingComponent => heading(currentSpec().heading);
+/** Keep a heading among the user's own components; returns its id. */
+export const keepHeading = (c: HeadingComponent, name: string): string => duplicate(c, name).id;
+
 function edit(fn: (t: TemplateSpec) => void) {
   let t = currentSpec();
   if (t.builtIn) t = makeCopy(t);

@@ -50,7 +50,7 @@ function sceneBreakMarkup(c: SceneBreakComponent): string {
   return `<span class="lb-glyph-break" style="font-size: ${c.size}em">${esc(c.glyph)}</span>`;
 }
 
-function headingCss(h: HeadingComponent, font: string, target: Target): string {
+function headingCss(h: HeadingComponent, font: string, target: Target, scope = ""): string {
   const print = target === "print";
   const label: Record<HeadingComponent["labelStyle"], string> = {
     "small-caps": "font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.22em; font-size: 1em; font-weight: 400; font-style: normal; line-height: 1.3;",
@@ -70,12 +70,12 @@ function headingCss(h: HeadingComponent, font: string, target: Target): string {
     ? "content: none;"
     : `content: ""; display: block; width: ${h.rule === "short" ? "2.6rem" : "100%"}; margin: ${ruleMargin}; border-top: 0.6pt solid currentColor;`;
   return `
-.lb-chapter-head { text-align: ${h.align}; ${print ? `padding-top: ${h.sink}%; margin: 0 0 2.4em;` : "margin: 2.5em 0 2em; padding-top: 0;"} }
-.lb-chapter-head .lb-label { font-family: ${font}; text-align: ${h.align}; text-indent: 0; margin: 0; ${label[h.labelStyle]} }
-.lb-chapter-head .lb-label::after { ${rule} }
-.lb-chapter-head .lb-title { font-family: ${font}; text-align: ${h.align}; margin-top: 0.6em; ${title[h.titleStyle]} }
-.lb-chapter-head .lb-title-empty { display: none; }
-.lb-chapter-head .lb-subtitle { text-align: ${h.align}; text-indent: 0; }
+${scope}.lb-chapter-head { text-align: ${h.align}; ${print ? `padding-top: ${h.sink}%; margin: 0 0 2.4em;` : "margin: 2.5em 0 2em; padding-top: 0;"} }
+${scope}.lb-chapter-head .lb-label { font-family: ${font}; text-align: ${h.align}; text-indent: 0; margin: 0; ${label[h.labelStyle]} }
+${scope}.lb-chapter-head .lb-label::after { ${rule} }
+${scope}.lb-chapter-head .lb-title { font-family: ${font}; text-align: ${h.align}; margin-top: 0.6em; ${title[h.titleStyle]} }
+${scope}.lb-chapter-head .lb-title-empty { display: none; }
+${scope}.lb-chapter-head .lb-subtitle { text-align: ${h.align}; text-indent: 0; }
 `;
 }
 
@@ -157,12 +157,14 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       return formatChapterLabel(heading, labelToNumber(s.label), s.label);
     },
     openingLabel(s: Section) {
+      if (s.kind === "chapter" && s.ownHeading) return s.label ? formatChapterLabel(s.ownHeading, labelToNumber(s.label), s.label) : "";
       const ps = spec.sections?.parts, full = this.formatLabel(s);
       if (!ps || (s.kind !== "part" && s.kind !== "volume")) return full;
       if (ps.look === "title-only" && s.title) return "";
       return ps.look === "numeral" && s.label ? full.replace(/^(Part|Volume)\s+/, "") : full;
     },
     blocks: spec.blocks,
+    headingCss: (h: HeadingComponent, target: Target, scope: string) => headingCss(h, stack(spec.headingFont), target, scope),
     sceneBreak: (t: Target) => (sceneChanged ? sceneBreakMarkup(scene) : base.sceneBreak(t)),
     css,
   };

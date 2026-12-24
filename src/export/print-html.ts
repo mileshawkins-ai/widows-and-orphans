@@ -729,7 +729,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     box.append(f);
   }
   /** What the pointer is on: a page number, a header, a heading's line, a picture or an ornament. */
-  const PARTS = ".lb-chapter-head > *, .lb-part-head > *, .lb-section-title, .lb-book-title, .lb-book-subtitle, .lb-book-author, .lb-book-publisher, figure.lb-figure, .lb-scene-break, table.lb-table, .lb-tblock, .lb-quote, .lb-verse";
+  const PARTS = ".lb-chapter-head > *, .lb-part-head > *, .lb-section-title, .lb-book-title, .lb-book-subtitle, .lb-book-author, .lb-book-publisher, figure.lb-figure, .lb-scene-break, table.lb-table, table[class^='lb-own-'], .lb-tblock, .lb-quote, .lb-verse";
   function kindOf(el) {
     if (el.closest("#wao-strip")) return "thumb";
     const f = el.closest(".wao-fol");

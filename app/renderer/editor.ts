@@ -24,6 +24,7 @@ import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
+import { ownKey, type BlockStyles } from "../../src/themes/block-styles.js";
 import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
 import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
@@ -67,6 +68,7 @@ const FormatAttrs = Extension.create({
     });
     return [
       { types: ["paragraph", "heading"], attributes: { align: str("align", "data-align"), indent: num("indent", "data-indent"), indentRight: num("indentRight", "data-indent-r"), textStyle: str("textStyle", "data-ts") } },
+      ...([["bulletList", "list"], ["orderedList", "list"], ["table", "table"]] as const).map(([type, kind]) => ({ types: [type as string], attributes: { own: { default: null, parseHTML: () => null, renderHTML: (a: Record<string, unknown>) => (a.own ? { "data-own": ownKey(kind, a.own as Partial<BlockStyles>) } : {}) } } })),
       { types: ["blockquote", "verse"], attributes: { textStyle: str("textStyle", "data-ts") } },
     ];
   },
@@ -836,6 +838,9 @@ function renderHead() {
   const st = $("ed-subtitle") as HTMLInputElement;
   if (document.activeElement !== st) st.value = s.subtitle ?? "";
   $("ed-head").classList.toggle("off", !!s.hideHeading);
+  const unlinked = !!s.ownHeading && s.kind === "chapter";
+  $("ed-head").classList.toggle("unlinked", unlinked);
+  $("ed-head").querySelector(".blk-label")!.textContent = `${kindName} heading${unlinked ? " \u00B7 own look" : ""}`;
   $("ed-title").title = s.hideHeading ? "Left out of the book's pages, but kept in the contents. Right-click to show it." : "";
   $("ed-subtitle").hidden = !(s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || s.kind === "uncategorized");
 }
@@ -849,7 +854,6 @@ export function openSection(id: string, block?: number) {
   refreshStyleCss();
   $("editor-scroll").dataset.kind = s.kind;
   renderHead();
-  $("ed-head").querySelector(".blk-label")!.textContent = `${KIND_NAMES[s.kind] ?? "Section"} heading`;
   const generated = GENERATED_NOTE[s.kind];
   const hidden = (!!generated || s.kind === "copyright" || s.kind === "toc") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;

@@ -17,7 +17,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import type { BlockFormat, TextStyle, TextStyleBase } from "../../src/model/types.js";
 import { TEXT_STYLE_BASES, textStyleDeclarations } from "../../src/themes/text-styles.js";
 import { newId, type TemplateSpec } from "../../src/themes/templates.js";
-import { blockStyleCss } from "../../src/themes/block-styles.js";
+import { blockStyleCss, ownKey, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import { $, S, changed, h, info, wao } from "./state.js";
 import { showPopover } from "./editor.js";
 
@@ -195,10 +195,24 @@ function applyTextStyle(t: TextStyle) {
 }
 
 /** The template the book uses: its own copy, one from the user's library, or a built-in one. */
-function currentTemplate(): TemplateSpec | undefined {
+export function currentTemplate(): TemplateSpec | undefined {
   const st = S.book?.settings;
   const own = (st?.template as { spec?: TemplateSpec } | undefined)?.spec;
   return own?.id === st?.style ? own : [...S.library.templates, ...S.options.library].find((t) => t.id === st?.style);
+}
+
+let OWN_CSS: string | undefined;
+/** Every look an unlinked list, table or block can have, for the editor. */
+function allOwnCss(): string {
+  const all: [OwnKind, Partial<BlockStyles>][] = [
+    ...(["shade", "box", "bar", "rules"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["callout", { callout: v }]),
+    ...(["hand", "italic", "card"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["note", { note: v }]),
+    ...(["plain", "italic", "hand"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["letter", { letter: v }]),
+    ...(["bubbles", "outline", "plain"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["chat", { chat: v }]),
+    ...(["lines", "rules", "grid", "stripes"] as const).flatMap((look) => (["auto", "full"] as const).map((width): [OwnKind, Partial<BlockStyles>] => ["table", { table: { look, width } }])),
+    ...(["disc", "circle", "square", "dash"] as const).flatMap((bullet) => (["decimal", "alpha", "roman"] as const).flatMap((number) => (["tight", "open"] as const).map((spacing): [OwnKind, Partial<BlockStyles>] => ["list", { list: { bullet, number, spacing } }]))),
+  ];
+  return all.map(([kind, own]) => blockStyleCss(own, "editor", { kind, key: ownKey(kind, own) })).join("\n");
 }
 
 /** Show lists, tables, set-apart blocks and custom text styles in the editor as they will print (fonts aside). */
@@ -208,7 +222,7 @@ export function refreshStyleCss() {
   const fonts = { body: "inherit", heading: "inherit" };
   el.textContent = (S.book?.settings?.textStyles ?? []).map((t) =>
     `.manuscript [data-ts="${t.id}"] { ${textStyleDeclarations(t, fonts)}; }\n.manuscript [data-ts="${t.id}"] p { font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; }`).join("\n")
-    + "\n" + blockStyleCss(currentTemplate()?.blocks, "editor");
+    + "\n" + blockStyleCss(currentTemplate()?.blocks, "editor") + "\n" + (OWN_CSS ??= allOwnCss());
 }
 
 /** Inline CSS for a menu preview of a text style (no margins; very large sizes capped). */

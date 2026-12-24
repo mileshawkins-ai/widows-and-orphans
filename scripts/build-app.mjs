@@ -34,7 +34,7 @@ for (const [pkg, family] of [["eb-garamond", "WAO ext"], ["source-sans-3", "Sour
   const dir = `node_modules/@fontsource/${pkg}`;
   for (const [key, range] of Object.entries(JSON.parse(fs.readFileSync(`${dir}/unicode.json`, "utf8")))) {
     const subset = key.replace(/[[\]]/g, "");
-    if (subset === "latin" && !family.startsWith("WAO")) continue;
+    if (subset === "latin" && (family === "WAO ext" || !family.startsWith("WAO"))) continue;
     // Emoji proper only: older signs such as the sun or a heart come from the symbol fonts.
     const r = pkg === "noto-emoji" ? range.split(",").filter((x) => parseInt(x.slice(2).split("-")[0], 16) >= 0x1f000).join(",") : pkg === "noto-sans-math" ? covered(/"noto-sans-math": \{\s*"latin": "([^"]+)"/) : range;
     if (!r) continue;

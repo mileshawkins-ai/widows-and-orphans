@@ -3,7 +3,8 @@
  * Styles (themes) only add CSS and a few layout choices; the markup is the same,
  * so what you see in print and in the ebook always comes from one rendering.
  */
-import type { Block, BlockFormat, Book, Inline, Section, TextBlock } from "../model/types.js";
+import type { Block, BlockFormat, Book, Inline, List, Section, Table, TextBlock } from "../model/types.js";
+import { ownLook } from "../themes/block-styles.js";
 import { blackOut, plainText } from "../model/types.js";
 import { headingAnchor } from "../model/toc.js";
 import { fieldValue } from "../model/copyright.js";
@@ -189,13 +190,17 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   return out.join("\n");
 }
 
+/** A list's or table's class: the book's look, or its own when it is unlinked. */
+const listClass = (b: List | Table) => { const mine = ownLook(b); return mine ? `lb-own-${mine.key}` : `lb-${b.type}`; };
+
 /**
  * A text block: its paragraphs inside a div carrying the block's own formatting. The first
  * paragraph begins as the text flow says (no indent after a heading, drop cap at the opening)
  * unless the block sets its own indent, drop cap or small-caps lead-in.
  */
 function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
-  const cls = ["lb-tblock", b.callout ? "lb-callout" : "", b.look ? `lb-look-${b.look}` : "", ...formatClasses(b),
+  const mine = ownLook(b);
+  const cls = ["lb-tblock", b.callout && mine?.kind !== "callout" ? "lb-callout" : "", b.look && !mine ? `lb-look-${b.look}` : "", mine ? `lb-own-${mine.key}` : "", ...formatClasses(b),
     b.dropCap === true ? "lb-tb-dropcap" : b.dropCap === false ? "lb-tb-nodropcap" : "",
     b.smallCaps === true || b.smallCaps === "line" ? "lb-tb-sc" : b.smallCaps === undefined ? "" : "lb-tb-nosc"].filter(Boolean).join(" ");
   const style = [b.spaceAbove ? `margin-top:${b.spaceAbove}em` : "", b.spaceBelow ? `margin-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
@@ -278,7 +283,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       return `<div class="${["lb-verse", ...formatClasses(b)].join(" ")}">${b.lines.map((l) => (l.length ? `<p class="lb-line">${renderInlines(l, ctx)}</p>` : `<p class="lb-stanza-break"></p>`)).join("")}</div>`;
     case "list": {
       const tag = b.ordered ? "ol" : "ul";
-      return `<${tag} class="lb-list">${b.items.map((it) => `<li>${it.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("")}</li>`).join("")}</${tag}>`;
+      return `<${tag} class="${listClass(b)}">${b.items.map((it) => `<li>${it.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("")}</li>`).join("")}</${tag}>`;
     }
     case "table": {
       const rows = b.rows.map((r, ri) => {
@@ -286,7 +291,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
         return `<tr>${r.map((c) => `<${cellTag}${c.colSpan ? ` colspan="${c.colSpan}"` : ""}${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ""}>${c.blocks.map((x) => (x.type === "paragraph" ? renderInlines(x.content, ctx) : renderBlock(x, ctx))).join("<br/>")}</${cellTag}>`).join("")}</tr>`;
       });
       const head = rows.slice(0, b.headerRows), body = rows.slice(b.headerRows);
-      return `<table class="lb-table">${head.length ? `<thead>${head.join("")}</thead>` : ""}<tbody>${body.join("")}</tbody></table>`;
+      return `<table class="${listClass(b)}">${head.length ? `<thead>${head.join("")}</thead>` : ""}<tbody>${body.join("")}</tbody></table>`;
     }
     case "figure": {
       const asset = ctx.book.assets[b.assetId];

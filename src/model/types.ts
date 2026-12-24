@@ -9,6 +9,9 @@
  * matter already have a place, even where the first exporters render them simply.
  */
 
+import type { BlockStyles } from "../themes/block-styles.js";
+import type { HeadingComponent } from "../themes/templates.js";
+
 export interface Book {
   meta: BookMeta;
   sections: Section[];
@@ -145,6 +148,8 @@ export interface Section {
   twoPage?: boolean;
   /** Copyright page: where its text sits, in books saved before `layout` and `look`. */
   vAlign?: "top" | "middle" | "bottom";
+  /** A chapter heading unlinked from the book's style: a look of its own. */
+  ownHeading?: HeadingComponent;
   /** How a special section is set: a layout's id, or "custom" (see src/model/looks.ts). Missing = as the book style sets it. */
   layout?: string;
   /** The author's own choices, used when layout is "custom" and kept while another is tried. */
@@ -332,6 +337,8 @@ export interface TextBlock extends BlockFormat {
   look?: TextBlockLook;
   /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
   hidden?: boolean;
+  /** Unlinked from the book's style: a look of its own. */
+  own?: Partial<BlockStyles>;
 }
 
 export interface SceneBreak {
@@ -386,12 +393,14 @@ export interface List {
   type: "list";
   ordered: boolean;
   items: Block[][];
+  own?: Partial<BlockStyles>;
 }
 
 export interface Table {
   type: "table";
   rows: TableCell[][];
   headerRows: number;
+  own?: Partial<BlockStyles>;
 }
 
 export interface TableCell {

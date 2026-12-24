@@ -90,7 +90,12 @@ export function filesFor(chars: number[], fonts: FontFile[]): { fonts: FontFile[
     const sub = c >= fb.from ? holder(fb.pkg, c) : undefined;
     if (!sub) continue;
     more.add(fb.family);
-    if (fb.pkg === "eb-garamond") for (const [w, st] of [[400, "normal"], [400, "italic"], [600, "normal"]] as const) add(file(fb.pkg, fb.family, sub, w, st));
+    if (fb.pkg === "eb-garamond") for (const [w, st] of [[400, "normal"], [400, "italic"], [600, "normal"]] as const) {
+      const f = file(fb.pkg, fb.family, sub, w, st);
+      // From the Latin file, only the letters the book's type lacks: it must not take over the rest.
+      if (sub === "latin") f.range = [...lacking].filter((x) => holder(fb.pkg, x) === "latin").map((x) => `U+${x.toString(16)}`).join(", ");
+      add(f);
+    }
     else add(file(fb.pkg, fb.family, sub, 400, "normal", fb.from));
     break;
   }
@@ -99,9 +104,13 @@ export function filesFor(chars: number[], fonts: FontFile[]): { fonts: FontFile[
   return { fonts: out, after };
 }
 
-/** The CSS with the extra families written in after each of the book's own. */
+/**
+ * The CSS with the extra families written in beside each of the book's own. Families of letters
+ * go before it: asked first, the main file would build \u0100 from an A and a loose accent. They hold
+ * nothing the main file has, so they take over no other letter. Signs and emoji go after it.
+ */
 export function withExtraFamilies(css: string, after: Record<string, string[]> | undefined): string {
-  for (const [family, more] of Object.entries(after ?? {})) if (more.length)
-    css = css.replaceAll(`"${family}",`, `"${family}", ${more.map((m) => `"${m}"`).join(", ")},`);
+  for (const [family, more] of Object.entries(after ?? {})) if (more.length && !family.endsWith(" ext"))
+    css = css.replaceAll(`"${family}",`, [...more.filter((m) => m.endsWith(" ext")), family, ...more.filter((m) => !m.endsWith(" ext"))].map((m) => `"${m}",`).join(" "));
   return css;
 }
