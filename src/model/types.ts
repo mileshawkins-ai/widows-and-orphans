@@ -375,6 +375,16 @@ export interface Figure {
   assetId: string;
   alt: string;
   caption?: Inline[];
+  /** The caption is kept but not shown. */
+  noCaption?: boolean;
+  /** Who made the picture, on a line of its own; missing = no such line. */
+  credit?: string;
+  /** Percent of the text width; missing = the picture's own size, at most the text width. */
+  width?: number;
+  /** Missing = centred. */
+  align?: "left" | "right";
+  /** In print, a page of its own, out to the trimmed edges (adds bleed to the PDF). */
+  page?: boolean;
 }
 
 export interface PageBreak {

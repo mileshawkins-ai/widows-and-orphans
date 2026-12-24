@@ -6,6 +6,7 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
+import { figureMenu } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { Editor, Node } from "@tiptap/core";
@@ -713,6 +714,16 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
     if (multi.length && at0 && at0.pos >= sel.from - 1 && at0.pos <= sel.to + 1) {
       popupMenu(() => [...multiItems(editor), SEP, ...contextItems(editor, hooks).filter((it) => !it.sep && ["Cut", "Copy", "Paste"].includes(it.label))], { x: e.clientX, y: e.clientY });
       return;
+    }
+    // On a picture: its own menu.
+    const fig = (e.target as HTMLElement).closest?.("figure.fig");
+    if (fig) {
+      const p = editor.view.posAtDOM(fig, 0);
+      if (editor.state.doc.nodeAt(p)?.type.name === "figure") {
+        editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, p)));
+        figureMenu(editor, p, { x: e.clientX, y: e.clientY });
+        return;
+      }
     }
     // On a divider or a break: select it and offer what it can become.
     const brk = (e.target as HTMLElement).closest?.(".ed-divider, .scene-break, .ed-spacer, .page-break");

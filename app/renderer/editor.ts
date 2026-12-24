@@ -25,6 +25,7 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { ICONS } from "./icons.js";
 import { FindHighlight } from "./find.js";
+import { Figure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
@@ -554,32 +555,6 @@ const VerseLine = Node.create({
   renderHTML: () => ["p", { class: "verse-line" }, 0],
 });
 
-const Figure = Node.create({
-  name: "figure",
-  group: "block",
-  atom: true,
-  draggable: true,
-  addAttributes: () => ({ assetId: { default: "" }, alt: { default: "" }, caption: { default: null } }),
-  parseHTML: () => [{ tag: "figure[data-asset]" }],
-  renderHTML: ({ node }) => ["figure", { "data-asset": node.attrs.assetId }],
-  addNodeView() {
-    return ({ node, getPos, editor }) => {
-      const url = S.book?.assets[node.attrs.assetId]?.url ?? "";
-      let captionText = "";
-      try { captionText = node.attrs.caption ? (JSON.parse(node.attrs.caption) as { text?: string }[]).map((i) => i.text ?? "").join("") : ""; } catch { /* keep empty */ }
-      const input = h("input", { class: "fig-caption", placeholder: "Caption (optional)", value: captionText });
-      input.addEventListener("change", () => {
-        const pos = typeof getPos === "function" ? getPos() : undefined;
-        if (pos === undefined) return;
-        const caption = input.value.trim() ? JSON.stringify([{ type: "text", text: input.value.trim() }]) : null;
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, caption, alt: node.attrs.alt || input.value.trim() }));
-      });
-      const dom = h("figure", { class: "fig", contenteditable: "false" }, url ? h("img", { src: url, alt: node.attrs.alt }) : h("div", { class: "fig-missing" }, "Picture missing"), input);
-      return { dom, stopEvent: (e: Event) => e.target === input, ignoreMutation: () => true };
-    };
-  },
-});
-
 /** Subheadings left out of the contents page keep that choice while they are edited. */
 const HeadingToc = Extension.create({
   name: "headingToc",
@@ -1048,10 +1023,12 @@ function initCloseX() {
   let target: HTMLElement | null = null;
   const place = () => {
     if (!target || !target.isConnected) { x.hidden = true; target = null; return; }
-    const r = target.getBoundingClientRect();
-    const inset = target.classList.contains("tblock") || target.classList.contains("ed-spacer") ? 11 : 4;
+    // On a picture it sits inside the corner, clear of the resize handle.
+    const pic = target.querySelector(":scope > .fig-box");
+    const r = (pic ?? target).getBoundingClientRect();
+    const inset = pic ? -8 : target.classList.contains("tblock") || target.classList.contains("ed-spacer") ? 11 : 4;
     x.style.left = `${r.right + inset - 15}px`;
-    x.style.top = `${r.top - 7}px`;
+    x.style.top = `${r.top + (pic ? 8 : -7)}px`;
     x.hidden = false;
   };
   scroll.addEventListener("mousemove", (e) => {

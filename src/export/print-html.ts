@@ -781,9 +781,9 @@ function cssString(s: string | undefined) {
 /** Standard print bleed (KDP, IngramSpark): 0.125 in on the top, bottom and outside edges. */
 export const BLEED_IN = 0.125;
 
-/** True when any full-page image bleeds; the whole PDF then carries bleed, as printers require. */
+/** True when any full-page image or picture in the text bleeds; the whole PDF then carries bleed, as printers require. */
 export function bookHasBleed(book: Book): boolean {
-  return book.sections.some((s) => s.kind === "full-page-image" && s.image?.bleed);
+  return book.sections.some((s) => (s.kind === "full-page-image" && s.image?.bleed) || s.blocks.some((b) => b.type === "figure" && b.page && book.assets[b.assetId]));
 }
 
 /** CSS Paged Media rules: page size, mirrored margins, running heads, folios, openers, start pages, image pages. */
@@ -852,6 +852,12 @@ section.lb-start-either { break-before: page; }
 .lb-fullpage img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .lb-fullpage.lb-bleed { height: ${(pageH - 0.01).toFixed(3)}in; }
 .lb-fullpage.lb-bleed img { width: ${pageW}in; height: ${pageH}in; max-width: none; max-height: none; object-fit: cover; }
+/* Pictures in the text: never taller than a page; or a page of their own, edge to edge. */
+figure.lb-figure img { max-height: ${(textAreaH * 0.9).toFixed(3)}in; object-fit: contain; }
+figure.lb-figure.lb-fig-left img { object-position: left; }
+figure.lb-figure.lb-fig-right img { object-position: right; }
+figure.lb-figure.lb-fig-page { page: edge; margin: 0; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; break-before: page; break-after: page; }
+figure.lb-figure.lb-fig-page img { display: block; width: ${pageW}in; height: ${pageH}in; max-width: none; max-height: none; object-fit: cover; border: 0; padding: 0; }
 .lb-spread-half { width: ${pageW}in; height: ${(pageH - 0.01).toFixed(3)}in; overflow: hidden; position: relative; }
 .lb-spread-half img { position: absolute; top: 0; width: ${2 * pageW}in; height: ${pageH}in; object-fit: cover; }
 .lb-spread-left img { left: 0; }

@@ -323,9 +323,27 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .manuscript th { background: #f6f2ea; font-weight: 600; }
 .manuscript td p, .manuscript th p { text-indent: 0; }
 .manuscript .selectedCell { background: var(--accent-soft); }
-.manuscript figure.fig { margin: 1em auto; text-align: center; }
-.manuscript figure.fig img { max-width: 100%; max-height: 360px; border-radius: 2px; }
+.manuscript figure.fig { margin: 1em 0; text-align: center; cursor: grab; user-select: none; }
+.manuscript figure.fig.ProseMirror-selectednode { outline: none; }
+.manuscript figure.fig.moving { opacity: 0.4; }
+.manuscript figure.fig[data-align="left"] { text-align: left; } .manuscript figure.fig[data-align="right"] { text-align: right; }
+.fig-box { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.fig-box img { max-width: 100%; max-height: 360px; border-radius: 2px; }
+.fig-box.sized img, .fig-page .fig-box img { width: 100%; max-height: none; }
+.fig-page .fig-box { width: 100%; }
+.fig-page .fig-box::after { content: "Full page in print, to the edges"; position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 9px; background: rgba(255, 255, 255, 0.92); color: #2f6fd6; font: 11px/16px "Segoe UI", system-ui, sans-serif; }
+.fig.ProseMirror-selectednode .fig-box { outline: 1.5px solid #4c9bff; outline-offset: 1px; }
+.fig-grip { display: none; position: absolute; width: 11px; height: 11px; border: 1.5px solid #4c9bff; border-radius: 2px; background: #fff; touch-action: none; }
+.fig-grip::before { content: ""; position: absolute; inset: -6px; }
+.fig.ProseMirror-selectednode:not(.fig-page) .fig-grip { display: block; }
+.fig-grip.nw { left: -6px; top: -6px; cursor: nwse-resize; } .fig-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.fig-grip.ne { right: -6px; top: -6px; cursor: nesw-resize; } .fig-grip.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.fig-size { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 2px 8px; border-radius: 9px; background: #2f6fd6; color: #fff; font: 11px/16px "Segoe UI", system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+.fig-size.low { background: #b4691f; }
+.fig-size[hidden], .fig-caption[hidden] { display: none !important; }
+.fig[data-align="left"] .fig-caption { margin-left: 0; text-align: left; } .fig[data-align="right"] .fig-caption { margin-right: 0; text-align: right; }
 .fig-caption { display: block; width: 80%; margin: 6px auto 0; border: 0; border-bottom: 1px dashed var(--line); text-align: center; font: italic 14px "WAO Garamond", Georgia, serif; background: none; }
+.fig-caption.fig-credit { font-size: 12px; font-style: normal; }
 .fig-missing { padding: 30px; background: #f3efe6; color: var(--muted); }
 
 /* ---------- preview (right) ---------- */

@@ -17,7 +17,7 @@ export const BALANCE_SCRIPT = `<script>
   /** The next page begins here because the author or the style says so, not because this one is full. */
   const forced = (t) => {
     const el = t.node.nodeType === 1 ? t.node : t.offset ? null : t.node.parentElement;
-    return !!el && !!el.dataset && (PAGE_BREAKS.includes(el.dataset.breakBefore) || PAGE_BREAKS.includes(el.dataset.previousBreakAfter));
+    return !!el && !!el.dataset && (PAGE_BREAKS.includes(el.dataset.breakBefore) || PAGE_BREAKS.includes(el.dataset.previousBreakAfter) || !!el.dataset.page);
   };
   /** The foot of the last line (or picture) in a laid-out page, measured from the top of its text area. */
   const footOf = (area, wrapper, line) => {
@@ -73,7 +73,7 @@ export const BALANCE_SCRIPT = `<script>
       // Lay out one page of text, note where it ends, and take it away again.
       const attempt = async (from, height) => {
         area.style.height = height ? height + "px" : "";
-        const w = document.createElement("div");
+        const w = document.createElement("div"), cls = page.element.className;
         area.appendChild(w);
         try {
           const res = await new Layout(area, undefined, { ...page.settings, maxChars: chunker.maxChars }).renderTo(w, content, from);
@@ -81,7 +81,7 @@ export const BALANCE_SCRIPT = `<script>
           const p = w.querySelector("p");
           if (!line && p) line = parseFloat(getComputedStyle(p).lineHeight) || 0;
           return { token: res.breakToken, foot: footOf(area, w, line), gaps: gapsIn(w).length, height };
-        } finally { w.remove(); area.style.height = ""; }
+        } finally { w.remove(); page.element.className = cls; area.style.height = ""; }
       };
       const size = area.getBoundingClientRect().height;
       const full = await attempt(token);

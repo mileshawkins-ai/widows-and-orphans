@@ -275,7 +275,11 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
       const asset = ctx.book.assets[b.assetId];
       if (!asset) return "";
       const src = `images/${asset.fileName}`;
-      return `<figure class="lb-figure"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${b.caption ? `<figcaption>${renderInlines(b.caption, ctx)}</figcaption>` : ""}</figure>`;
+      const page = b.page && ctx.target === "print";
+      const cls = ["lb-figure", page ? "lb-fig-page" : b.align ? `lb-fig-${b.align}` : ""].filter(Boolean).join(" ");
+      const lines = page ? "" : (b.caption && !b.noCaption ? renderInlines(b.caption, ctx) : "") + (b.credit ? `<span class="lb-credit">${esc(b.credit)}</span>` : "");
+      const width = b.page ? 100 : b.width;
+      return `<figure class="${cls}"><img src="${esc(src)}" alt="${esc(b.alt)}"${width && !page ? ` style="width: ${width}%; max-width: 100%;"` : ""}/>${lines ? `<figcaption>${lines}</figcaption>` : ""}</figure>`;
     }
     case "page-break":
       return `<div class="lb-page-break"></div>`;

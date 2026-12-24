@@ -75,6 +75,9 @@ table.lb-table th, table.lb-table td { border-top: 0.5pt solid currentColor; bor
 table.lb-table th { font-weight: 600; }
 figure.lb-figure { margin: 1em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
 figure.lb-figure img { max-width: 100%; ${print ? "max-height: 70%;" : ""} }
+figure.lb-fig-left, figure.lb-fig-left figcaption { text-align: left; }
+figure.lb-fig-right, figure.lb-fig-right figcaption { text-align: right; }
+figure.lb-figure .lb-credit { display: block; font-size: 0.85em; font-style: normal; font-variant: normal; letter-spacing: 0; opacity: 0.8; }
 figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 
 /* --- front matter --- */
