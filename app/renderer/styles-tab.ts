@@ -23,7 +23,7 @@ import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
 import { refreshStyleCss } from "./style-menu.js";
-import { GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
+import { detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
 let editingComponent: string | null = null;
 let designing = false;
@@ -158,21 +158,28 @@ function renderOutline() {
   if (!S.book) return;
   flushEditor();
   counts = instances(S.book.sections);
-  root.append(
-    h("div", { class: "so-head" }, h("strong", {}, "Book design"),
-      info("Choose what to style; its page opens in the middle. A number is how many of them the manuscript has. Whatever you set there applies to the whole book.")),
-    ...GROUPS.map((g) => {
-      const det = h("details", { class: "so-group", open: !folded(g.id), "data-group": g.id }, h("summary", {}, g.name),
-        h("ol", { class: "so-list" }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
-          const list = countOf(x), on = x.id === openType;
-          return h("li", { class: "so-el" + (on ? " open" : "") + (list && !list.length ? " none" : ""), "data-el": x.id },
-            h("button", { class: "so-item", type: "button", "aria-current": on ? "true" : null, title: list?.length ? `${list.length} instance${list.length === 1 ? "" : "s"}` : null, onclick: () => open(x.id) },
-              h("span", { class: "so-name" }, x.name), list?.length ? h("span", { class: "so-count" }, String(list.length)) : null));
-        }))) as HTMLDetailsElement;
-      det.addEventListener("toggle", () => localStorage.setItem(`style-group-${g.id}`, det.open ? "open" : "closed"));
-      return det;
-    }),
-  );
+  const t = currentSpec();
+  for (const g of GROUPS) {
+    const closed = folded(g.id);
+    const toggle = () => { localStorage.setItem(`style-group-${g.id}`, closed ? "open" : "closed"); renderOutline(); };
+    root.append(h("div", { class: "acc-head" + (closed ? " collapsed" : ""), "data-group": g.id },
+      h("button", { class: "acc-toggle", type: "button", "aria-expanded": String(!closed), onclick: toggle }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name))));
+    if (closed) continue;
+    root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
+      const on = x.id === openType, detail = detailOf(x, t), list = countOf(x);
+      const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
+        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null);
+      li.addEventListener("keydown", (e) => {
+        const rows = [...root.querySelectorAll<HTMLElement>(".so-el")], i = rows.indexOf(li);
+        const to = e.key === "ArrowDown" ? rows[i + 1] : e.key === "ArrowUp" ? rows[i - 1] : e.key === "Enter" || e.key === " " ? li : null;
+        if (!to) return;
+        e.preventDefault();
+        open(to.dataset.el!);
+        root.querySelector<HTMLElement>(`.so-el[data-el="${to.dataset.el}"]`)?.focus();
+      });
+      return li;
+    })));
+  }
   root.scrollTop = keep;
 }
 
@@ -209,7 +216,11 @@ function having(x: StyleType, v: Value): TemplateSpec {
   return t;
 }
 const sizeOf = (x: StyleType) => ("page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
-const drawn = (x: StyleType, t: TemplateSpec): HTMLElement => ("page" in x.sample ? sampleView(t, x.sample, 0.42, x.id === "headings" || x.id === "subtitles") : "spread" in x.sample ? sampleView(t, x.sample, 0.42) : sampleView(t, x.sample, 0.68));
+/** Drawn at the book's size and line spacing, unless the type is about those. */
+function drawn(x: StyleType, t: TemplateSpec, v: Value = {}): HTMLElement {
+  const text = { size: settings().fontSize, line: settings().lineHeight, ...x.text?.({ ...x.get(t), ...v }) };
+  return sampleView(t, x.sample, "blocks" in x.sample ? 0.68 : 0.42, ["headings", "subtitles", "headfont"].includes(x.id), text);
+}
 
 const SEE = `<svg viewBox="0 0 20 16" width="19" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4C8.2 2.6 5.6 2.2 2 2.4v10.2c3.6-.2 6.2.2 8 1.6 1.8-1.4 4.4-1.8 8-1.6V2.4C14.4 2.2 11.8 2.6 10 4Z"/><path d="M5.4 8.2S7 5.7 10 5.7s4.6 2.5 4.6 2.5-1.6 2.5-4.6 2.5-4.6-2.5-4.6-2.5Z" stroke="#4c9bff" fill="var(--sd-bg, #f7f5ef)"/><circle cx="10" cy="8.2" r="1.1" fill="#4c9bff" stroke="none"/></svg>`;
 
@@ -238,16 +249,21 @@ function renderDesigner() {
   if (!S.book) return;
   const x = typeOf(openType), t = currentSpec(), now = x.get(t), list = countOf(x);
   if (list && shownInstance >= list.length) shownInstance = list.length - 1;
-  const put = (v: Value) => edit((s) => x.set(s, { ...x.get(s), ...v }));
+  const put = (v: Value) => x.put ? (x.put({ ...now, ...v }), render()) : edit((s) => x.set(s, { ...x.get(s), ...v }));
 
   const galleries = x.galleries().map((g, i) => {
     const on = g.presets.findIndex((p) => matches(now, p.value));
-    const options = g.presets.map((p, n): TileOption => ({ label: p.name, tip: p.tip, on: n === on, preview: drawn(x, having(x, p.value)), pick: () => put(p.value) }));
+    const options = g.presets.map((p, n): TileOption => ({ label: p.name, tip: p.tip, on: n === on, preview: drawn(x, having(x, p.value), p.value), pick: () => put(p.value) }));
     if (on < 0) options.unshift({ label: "As set now", tip: "The settings below, which are none of these styles", on: true, preview: drawn(x, t), pick: () => {} });
     return [i || g.title !== "Styles" ? h("h2", {}, g.title) : null, tiles(options, sizeOf(x))];
   }).flat();
-  const settings = x.settings(now).map((c) => setting(c, now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : { [c.key]: v })));
-  if (x.id === "text") (settings as HTMLElement[]).unshift(...textSliders().map((e) => { e.classList.add("sd-slide"); return e; }));
+  const rows = x.settings(now).map((c) => setting(c, now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : { [c.key]: v })));
+  if (x.put) {
+    const e = textSliders()[x.id === "size" ? 0 : 1];
+    e.classList.add("sd-slide");
+    e.addEventListener("change", () => setTimeout(render)); // let go of, or typed
+    (rows as HTMLElement[]).push(e);
+  }
 
   root.append(
     h("div", { class: "sd-top" },
@@ -255,7 +271,7 @@ function renderDesigner() {
       list ? instanceBox(x, list) : null),
     h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id },
       ...(x.id === "template" ? templatePage(t) : galleries),
-      settings.length ? h("h2", {}, "Settings") : null, settings.length ? h("div", { class: "sd-sets" }, ...settings) : null,
+      rows.length ? h("h2", {}, "Settings") : null, rows.length ? h("div", { class: "sd-sets" }, ...rows) : null,
       ...(x.id === "headings" || x.id === "breaks" ? ownDesigns(x.id === "headings" ? "heading" : "scene-break", t) : [])));
   root.scrollTop = keep;
 }

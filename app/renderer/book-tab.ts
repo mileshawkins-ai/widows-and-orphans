@@ -250,7 +250,7 @@ function markMargin(k: string | null) {
 /** The text's size and line spacing, here and in the Styles tab. */
 function sizeSliders() {
   const st = settings();
-  const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
+  const defaults = textDefaults();
   const fontSlider = markedSlider({
     min: 8, max: 14, step: 0.25, unit: "pt", value: st.fontSize, styleValue: defaults.fontSize,
     marks: [9, 10, 10.5, 11, 11.5, 12, 13, 14].map((v) => ({ v, label: Number.isInteger(v) ? String(v) : "" })),
@@ -265,6 +265,8 @@ function sizeSliders() {
   });
   return [fontSlider, lhSlider];
 }
+/** The size and line spacing of the book's style, where the author has set none. */
+export const textDefaults = () => styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
 export function textSliders(): HTMLElement[] {
   const [size, line] = sizeSliders();
   return [h("div", { class: "pf" }, h("span", {}, "Size"), size), h("div", { class: "pf" }, h("span", {}, "Line spacing"), line)];

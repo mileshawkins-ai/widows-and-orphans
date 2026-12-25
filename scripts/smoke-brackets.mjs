@@ -39,7 +39,7 @@ try {
   const css = async (sel, prop) => (await live()).evaluate((s, p) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[p] : null; }, sel, prop);
   const text = async (sel) => (await live()).evaluate((s) => document.querySelector(s)?.innerText.trim() ?? "", sel);
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
-  const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
+  const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
   /** One setting of the type that is open: a button of its row, or a value of its list. */
   const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.firstElementChild.textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };

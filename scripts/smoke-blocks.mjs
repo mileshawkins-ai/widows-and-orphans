@@ -127,10 +127,10 @@ try {
   await page.evaluate(() => document.getElementById("tb-bullets")?.click()); await sleep(200);
   await page.keyboard.type("A lantern"); await key("Enter"); await page.keyboard.type("Two days' bread"); await settle();
   await page.click('#tabs [data-tab="styles-tab"]'); await sleep(500);
-  await page.evaluate(() => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith("Bulleted lists")).click()); await sleep(900);
+  await page.evaluate(() => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith("Bulleted lists")).click()); await sleep(900);
   await shot("6-style-choices");
-  const choose = async (type, label) => { await page.evaluate((n) => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith(n)).click(), type); await sleep(400); await page.evaluate((t) => [...document.querySelectorAll("#style-designer .sd-tile")].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), label); await sleep(500); };
-  await choose("Text conversations", "Outlined bubbles"); await choose("Written notes", "Handwritten card"); await choose("Bulleted lists", "Dashes"); await settle();
+  const choose = async (type, label) => { await page.evaluate((n) => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith(n)).click(), type); await sleep(400); await page.evaluate((t) => [...document.querySelectorAll("#style-designer .sd-tile")].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), label); await sleep(500); };
+  await choose("Conversations", "Outlined bubbles"); await choose("Written notes", "Handwritten card"); await choose("Bulleted lists", "Dashes"); await settle();
   const looks = { chat: await css(ON + ".lb-look-chat .lb-msg:not(.lb-msg-out):not(.lb-msg-name)", "borderTopStyle"), note: await css(".pagedjs_pages .lb-look-note", "borderTopStyle"), list: await css(ON + "ul.lb-list", "listStyleType") };
   check(looks.chat === "solid" && looks.note === "solid" && looks.list.includes("\u2013"), `choices show in the book (${JSON.stringify(looks)})`);
   await shot("7-more-choices");

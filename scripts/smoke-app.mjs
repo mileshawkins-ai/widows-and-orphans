@@ -589,7 +589,7 @@ try {
   await page.evaluate(() => [...document.querySelectorAll("#style-designer .tpl-card")].find((c) => c.textContent.includes("Linden")).click());
   console.log("pages in Linden:", await done);
   await idle();
-  const typeOf = async (id) => { await page.click(`#styles-tab .so-el[data-el="${id}"] .so-item`); await sleep(200); };
+  const typeOf = async (id) => { await page.click(`#styles-tab .so-el[data-el="${id}"]`); await sleep(200); };
   const setTo = (key, label) => page.evaluate((k, l) => [...document.querySelectorAll(`#style-designer .sd-set[data-key="${k}"] .seg button`)].find((b) => b.textContent === l).click(), key, label);
   const tile = (secId, label) => page.evaluate((s, l) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((t) => t.querySelector(".sd-tile-label").textContent.trim() === l).click(), secId, label);
   await typeOf("opening");
@@ -607,7 +607,7 @@ try {
   await tile("images", "Line with a gap");
   await done; await idle();
   check(await page.$eval('#sd-images .sd-tile.on .sd-tile-label', (e) => e.textContent) === "Line with a gap", "picture border option applies");
-  check((await page.$$("#styles-tab .so-item")).length >= 7, "the sidebar lists the types");
+  check((await page.$$("#styles-tab .so-el")).length >= 7, "the sidebar lists the types");
   await typeOf("template");
   await shot("7-style-designer");
   await typeOf("headings");

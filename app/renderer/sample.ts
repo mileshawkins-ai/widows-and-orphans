@@ -41,7 +41,7 @@ function spread(theme: Theme): string {
 }
 
 /** The sample's class says how much is seen of it: "page", "near" (no space above an opening) or "piece". */
-export function sampleView(spec: TemplateSpec, what: Sample, zoom: number, near = false): HTMLElement {
+export function sampleView(spec: TemplateSpec, what: Sample, zoom: number, near = false, text: { size?: number; line?: number } = {}): HTMLElement {
   if (!ready) { base.replaceSync(`${baseCss("print")}`); ready = true; }
   const theme = themeFromTemplate(spec, S.library.components);
   const host = h("div", { class: "sd-sample", "aria-hidden": "true" });
@@ -55,7 +55,8 @@ export function sampleView(spec: TemplateSpec, what: Sample, zoom: number, near 
   const body = document.createElement("body");
   body.className = "page" in what ? `page${near ? " near" : ""}` : "blocks" in what ? "piece" : "";
   if ("spread" in what) body.style.height = "100%";
-  body.style.fontSize = `${theme.bodySize(5.5)}pt`;
+  body.style.fontSize = `${text.size ?? theme.bodySize(5.5)}pt`;
+  if (text.line) body.style.lineHeight = String(text.line);
   body.style.zoom = String(zoom);
   body.innerHTML = html.replaceAll("images/sample.svg", PICTURE);
   root.append(body);

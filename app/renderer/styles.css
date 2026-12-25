@@ -547,20 +547,16 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .s-rule { border-top: 0.6px solid #444; margin: 4px 0; }
 .s-rule.short { width: 30px; } .s-rule.short.al-center { margin-left: auto; margin-right: auto; } .s-rule.short.al-right { margin-left: auto; }
 /* sidebar outline */
-.so-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 10px; font-size: 13px; }
-.so-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.so-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
-.so-item:hover { background: var(--hover); }
-.so-item .so-name { display: block; font-size: 13px; color: #2b2f35; }
-.so-item small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* a type in the Styles tab, and how many of them the manuscript has */
-.so-el .so-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
-.so-el .so-name { flex: 1; min-width: 0; }
-.so-el.none .so-name { color: #8f897d; }
-.so-count { flex: none; min-width: 20px; padding: 0 5px; border-radius: 8px; background: #ebe7df; color: #6f685c; font-size: 11px; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-.so-el.open .so-item { background: #fff; box-shadow: 0 0 0 1px #e2dccf, inset 3px 0 0 var(--accent); }
-.so-el.open .so-name { font-weight: 600; color: #2b2f35; }
+/* The Styles tab's list is built like the Contents: folding categories, a line for each type, and at
+   its right end what it is set to. */
+#styles-tab { padding: 4px 8px; }
+#styles-tab .tree + .acc-head { margin-top: 2px; }
+#styles-tab .row { gap: 10px; padding-left: 28px; }
+#styles-tab .row.none:not(.active) .name { color: #8f897d; }
+.so-detail { flex: 0 1 auto; min-width: 0; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #a29a8b; }
+#styles-tab .row .name { flex: 1 0 auto; max-width: 100%; }
+.row.active .so-detail { color: var(--accent); opacity: 0.75; }
 /* the arrows through its instances */
 .se-steps { display: flex; align-items: center; flex: none; color: #4b5563; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .se-step { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #4c9bff; cursor: pointer; }
@@ -1227,11 +1223,6 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 .manuscript .tb-look-chat p[data-align="right"] { text-indent: 0; }
 
 /* Styles: groups that fold, in the sidebar and in the designer */
-.so-group summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
-.so-group summary::-webkit-details-marker { display: none; }
-.so-group summary::before { content: ""; width: 5px; height: 5px; margin: 0 3px 2px; border-right: 1.4px solid #8a7f6d; border-bottom: 1.4px solid #8a7f6d; transform: rotate(-45deg); transition: transform 0.12s; }
-.so-group[open] summary::before { transform: rotate(45deg); }
-.so-group summary { padding: 9px 4px 5px; font: 600 11px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #6f685c; }
 /* Samples of section openings, set as the base style sets them before the choices are added. */
 
 /* Formatting marks: drawn over the text, so nothing moves when they are shown. */
