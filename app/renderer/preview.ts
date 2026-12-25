@@ -7,8 +7,10 @@ import { showImagePages } from "./figure.js";
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { roman } from "../../src/themes/templates.js";
 import type { Block, Inline } from "../../src/model/types.js";
-import { isNumbered, renumber } from "../../src/model/outline.js";
+import { isNumbered, isTwoPage, renumber } from "../../src/model/outline.js";
+import { ruler } from "./ruler.js";
 import { closeMenu, popupMenu } from "./style-menu.js";
+import { folioOf } from "./toc-editor.js";
 import { openPreviewMenu, setPageMark } from "./page-menu.js";
 import { getEditor } from "./editor.js";
 import { $, S, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
@@ -556,9 +558,10 @@ function flashEditorBlock(block: number) {
 // ------------------------------------------------------------------ the book scrubber
 
 /**
- * A line the width of the preview standing for the whole book: a mark where each chapter or
- * section begins, and a thumb at the page shown. Drag along it to move through the book; near
- * a mark the thumb snaps to that section's first page.
+ * A ruler the width of the preview standing for the whole book. Under its line are the printed page
+ * numbers, as many as fit; over it a mark where each chapter or section begins, with its number. The
+ * thumb is at the page shown: drag it to move through the book. Near a mark it snaps to that
+ * section's first page, though never over a page there is room to stop at.
  */
 function scrubMarks() {
   const secs = S.book?.sections ?? [];
@@ -573,10 +576,29 @@ function scrubMarks() {
   }).filter((m): m is typeof m & { page: number } => !!m.page);
 }
 
+/** The position of the page printed as 1. */
+function firstNumbered(total: number) {
+  const body = S.book?.sections.find((x) => x.matter !== "front");
+  const no = body ? Number(folioOf(body.id)) : 0, at = body && S.sectionPages[body.id]?.page;
+  // A two-page part is numbered from its second page.
+  return no && at ? at + (isTwoPage(body!) ? 1 : 0) : total + 1;
+}
+
+function drawRuler(total: number, at: (p: number) => number) {
+  const el = $("scrub-ruler"), w = el.getBoundingClientRect().width;
+  const first = firstNumbered(total), r = ruler(total, first, w || 300);
+  const x = (p: number) => Math.round((at(p) / 100) * w) + 0.5;
+  const line = (size: string, y: number) => `<path class="${size}" d="${r.ticks.filter((t) => t.size === size).map((t) => `M${x(t.page)} 0v${y}`).join("")}"/>`;
+  const front = first > 1 ? x(Math.min(first, total)) : 0;
+  el.innerHTML = `<svg width="100%" height="8" aria-hidden="true"><rect class="front" width="${front}" height="3"/>${line("small", 3)}${line("middle", 5)}${line("main", 7)}</svg>`
+    + r.numbers.map((n) => `<span class="scrub-page" style="left:${at(n.page)}%">${n.no}</span>`).join("");
+  el.dataset.every = String(r.every);
+}
+
 function drawScrub() {
   const total = S.pageTotal ?? 0;
   const ticks = $("scrub-ticks");
-  if (!total) { ticks.replaceChildren(); return; }
+  if (!total) { ticks.replaceChildren(); $("scrub-ruler").replaceChildren(); return; }
   const at = (p: number) => (total > 1 ? ((p - 1) / (total - 1)) * 100 : 0);
   ticks.replaceChildren(...scrubMarks().map((m) => {
     const t = document.createElement("span");
@@ -586,7 +608,8 @@ function drawScrub() {
     t.title = `${m.name} \u2014 page ${m.page}`;
     return t;
   }));
-  // Part numbers above the line and chapter numbers below it, each a quick jump (crowded ones are left out).
+  drawRuler(total, at);
+  // Part numbers and under them chapter numbers, over the line, each a quick jump (crowded ones are left out).
   const row = (id: string, kind: string) => {
     const el = $(id);
     const w = $("scrub-ticks").getBoundingClientRect().width || 300;
@@ -613,6 +636,7 @@ function drawScrub() {
 }
 
 function initScrub() {
+  new ResizeObserver(() => drawScrub()).observe($("scrub-ticks"));
   const track = document.querySelector<HTMLElement>("#scrub .scrub-track")!;
   const tip = $("scrub-tip");
   let last = 0, timer = 0;
@@ -622,17 +646,20 @@ function initScrub() {
     const r = track.getBoundingClientRect();
     const f = Math.max(0, Math.min(1, (x - r.left) / r.width));
     let p = Math.round(f * (total - 1)) + 1;
-    // Snap to a section's first page within 6 px of its mark.
-    for (const m of scrubMarks()) if (Math.abs(((m.page - 1) / Math.max(1, total - 1)) * r.width - (x - r.left)) <= 6) { p = m.page; break; }
+    // Snap to a section's first page near its mark: within half a page, or 2 px where pages are finer than that.
+    const px = r.width / Math.max(1, total - 1), near = px > 4 ? Math.min(6, px / 2) : 2;
+    for (const m of scrubMarks()) if (Math.abs((m.page - 1) * px - (x - r.left)) <= near) { p = m.page; break; }
     return p;
   };
   const label = (p: number, x: number) => {
     const marks = scrubMarks().filter((m) => m.page <= p);
     const sec = marks[marks.length - 1];
-    tip.textContent = `${p}${sec ? ` \u00B7 ${sec.name}` : ""}`;
+    const total = S.pageTotal ?? 0, no = p - firstNumbered(total) + 1;
+    tip.replaceChildren(h("b", {}, no > 0 ? `Page ${no}` : "No number"), h("span", {}, `${sec ? `${sec.name} \u00B7 ` : ""}${p} of ${total}`));
     tip.hidden = false;
-    const r = track.getBoundingClientRect();
-    tip.style.left = `${Math.max(0, Math.min(r.width - 10, x - r.left))}px`;
+    // Over the pointer, within the panel.
+    const r = track.getBoundingClientRect(), half = tip.offsetWidth / 2;
+    tip.style.left = `${Math.max(half - 10, Math.min(r.width - half + 10, x - r.left))}px`;
   };
   const go = (p: number) => {
     if (!p || p === last) return;

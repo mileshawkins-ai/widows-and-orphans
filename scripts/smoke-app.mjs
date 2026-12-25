@@ -226,8 +226,8 @@ try {
     const nums = await page.$$eval("#scrub-nums .scrub-num", (b) => b.map((x) => x.textContent));
     check(nums.length >= 3 && nums[0] === "1", `the scrubber shows chapter numbers (${nums.join(" ")})`);
     const parts = await page.$$eval("#scrub-parts .scrub-num", (b) => b.map((x) => ({ t: x.textContent, y: x.getBoundingClientRect().bottom, p: Number(x.title.match(/page (\d+)/)[1]) })));
-    const [trackTop, trackBottom, numTop] = await page.evaluate(() => [document.querySelector(".scrub-track").getBoundingClientRect().top, document.querySelector(".scrub-track").getBoundingClientRect().bottom, document.querySelector("#scrub-nums .scrub-num").getBoundingClientRect().top]);
-    check(parts.map((x) => x.t).join() === "I,II" && parts.every((x) => x.y <= trackTop) && numTop >= trackBottom, `part numbers run above the line as Roman numerals, chapters below (${parts.map((x) => x.t)})`);
+    const [trackTop, numTop] = await page.evaluate(() => [document.querySelector(".scrub-track").getBoundingClientRect().top, document.querySelector("#scrub-nums .scrub-num").getBoundingClientRect().top]);
+    check(parts.map((x) => x.t).join() === "I,II" && parts.every((x) => x.y <= numTop) && numTop < trackTop, `part numbers run along the top as Roman numerals, chapters under them (${parts.map((x) => x.t)})`);
     if (nums.length >= 3) {
       await page.evaluate(() => document.querySelectorAll("#scrub-parts .scrub-num")[1].click()); await sleep(600);
       const at2 = await page.$eval("#pg-input", (e) => e.value);
