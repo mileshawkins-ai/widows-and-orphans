@@ -12,6 +12,7 @@ import { blockStyles, CALLOUT_KINDS, calloutKind, family, kindOf, OWN_NAME, ownF
 import type { HeadingComponent } from "../../src/themes/templates.js";
 import { pmToBlock } from "./convert.js";
 import { flushEditor } from "./editor.js";
+import { asterisk } from "../../src/util/asterisk.js";
 import { ICONS } from "./icons.js";
 import { S, changed, emit, sectionName, toast } from "./state.js";
 import { currentTemplate, SEP, type Item } from "./style-menu.js";
@@ -98,7 +99,7 @@ export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockS
 
 // ------------------------------------------------------------------ customisations
 
-export const STAR = "\u2731";
+export const STAR = asterisk(15);
 const TITLE: Item = { label: "Customisations", lead: STAR, title: true };
 const COPY_ICON = ico(`<path d="M9.5 2.5 13.5 6.5 8 12 4 8Z" stroke="#4c9bff"/><path d="M6 10 2.5 13.5"/>`);
 const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
@@ -111,7 +112,7 @@ const SHADE_ICON = ico(`<circle cx="8" cy="8" r="5"/><path d="M8 3a5 5 0 0 1 0 1
 const PLACE_ICON = ico(`<path d="M2.5 2.5v11" opacity="0.5"/><path d="M6 5h7M6 8h5M6 11h7" stroke="#4c9bff"/>`);
 const MARK_ICON = ico(`<path d="M3 3v10" stroke="#4c9bff" stroke-width="1.8"/><path d="M6 5h7M6 8h7M6 11h4"/>`);
 const WEIGHT_ICON = ico(`<path d="M2 4h12" stroke-width="0.7"/><path d="M2 7.5h12" stroke="#4c9bff" stroke-width="1.5"/><path d="M2 12h12" stroke="#4c9bff" stroke-width="2.6"/>`);
-const COUNT_ICON = ico(`<path d="M4 4.2 5.5 3v6M9 4.3c.6-1.6 3.4-1.4 3.2.5C12 6.500 9 7 9 9h3.400" stroke="#4c9bff"/><path d="M3 12.500h10"/>`);
+const COUNT_ICON = ico(`<path d="M4 4.2 5.5 3v6M9 4.3c.6-1.6 3.4-1.4 3.2.5C12 6.5 9 7 9 9h3.4" stroke="#4c9bff"/><path d="M3 12.5h10"/>`);
 const TYPEFACE: Setting = { key: "face", label: "Typeface", icon: TEXT_ICON, values: [["book", "The book\u2019s typeface"], ["italic", "Italic"], ["sans", "Sans serif"]] };
 const SIZES: readonly Choice[] = [["small", "Small"], ["normal", "Normal"], ["large", "Large"]];
 const SIZE: Setting = { key: "size", label: "Size", icon: SIZE_ICON, values: SIZES };

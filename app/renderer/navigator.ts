@@ -5,6 +5,7 @@
  * nest it inside the entry above (right) or take it out again (left), and a
  * settings button for the entry's type, title, numbering, start page and so on.
  */
+import { asterisk } from "../../src/util/asterisk.js";
 import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
 import { isNumbered, isTwoPage, renumber, openAsBook } from "../../src/model/outline.js";
 import { fixDepths, indent, moveAcross, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
@@ -95,7 +96,7 @@ export function kindIcon(kind: SectionKind): string {
  * last entry that is one left-hand page).
  */
 /** The entry settings button: an asterisk. */
-const ASTERISK = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M3.2 5.25l9.6 5.5M12.8 5.25l-9.6 5.5"/></svg>`;
+const ASTERISK = asterisk(14);
 
 function startIcon(s: Section, index: number): { svg: string; title: string } {
   const at = S.sectionPages[s.id];

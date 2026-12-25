@@ -6,6 +6,7 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
+import { asterisk } from "../../src/util/asterisk.js";
 import { customFoot, customHead, fitTitle, kindAt, lookChoices, objectAround, STAR } from "./linked.js";
 import { blockStyles, ownFor, ownKey, ownKind } from "../../src/themes/block-styles.js";
 import { figureMenu, figureStyleItems } from "./figure.js";
@@ -68,8 +69,10 @@ const TB = "textBlock";
 const HOLDS = ["paragraph", "heading"];
 
 export const ICON_TEXT_BLOCK = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.6"/></svg>`;
-/** The text block's type: an asterisk inside the blue square brackets. */
-export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M8 4.8v6.4M5.3 6.4l5.4 3.2M10.7 6.4 5.3 9.6" stroke-width="1.1"/></svg>`;
+/** The toolbar's button: square blue brackets, for whatever the caret is in. */
+export const ICON_BRACKETS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="${ACTION}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2"/></svg>`;
+/** The type of a block: a text block's brackets with the asterisk inside. */
+export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5H2.2v11h2.3M11.5 2.5h2.3v11h-2.3" fill="none" stroke="${ACTION}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><svg x="3.5" y="3.5" width="9" height="9" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "").replace(/<path/g, '<path fill="currentColor"')}</svg></svg>`;
 
 const SC_NAME: Record<string, string> = { false: "None", true: "First line", line: "First line", clause: "First clause", words: "First words" };
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified", "justify-center": "justified, last line centred", "justify-right": "justified, last line right" };
@@ -158,18 +161,14 @@ function labelFor(n: PMNode): string {
   return bits.join(" \u00B7 ");
 }
 
-/**
- * The same, stacked in the left margin: the block's type (a button that opens the list of
- * types), then one line per effect added to it, each with a minus that takes it off.
- */
+/** What is changed on the block, stacked in the left margin: one line for each, with a minus that takes it off. */
 function marginLabel(n: PMNode): string {
   const a = n.attrs;
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const t = blockTypeOf(a);
-  const kind = a.hidden ? "Hidden" : n.firstChild?.type.name === "heading" && (t === "body" || t === "aligned") ? `Sub ${Number(n.firstChild.attrs.level) - 1}` : BLOCK_TYPES.find((x) => x.id === t)!.name.replace(/ block|Text |Written /, "").replace(/^./, (c) => c.toUpperCase());
   const MINUS = `<svg viewBox="0 0 10 10" width="9" height="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 5h5"/></svg>`;
   const fx = (key: string, html: string, name = html) => `<span class="tb-l tb-fx" data-fx="${key}"><button type="button" class="tb-fx-rm" data-rm="${key}" title="Remove ${esc(name.toLowerCase())}" aria-label="Remove ${esc(name.toLowerCase())}">${MINUS}</button><span>${html}</span></span>`;
-  const lines = [`<button type="button" class="tb-l tb-l-kind" data-act="type" title="Change the block type" aria-haspopup="menu">${esc(kind)}<span class="tb-l-caret">\u25BE</span></button>`];
+  const lines: string[] = [];
   if (a.align) lines.push(fx("align", `<span class="tb-l-ico" title="${ALIGN_NAME[a.align]}">${alignIcon(a.align)}</span>`, "alignment"));
   if ((a.indent || a.indentRight) && t !== "inset") lines.push(fx("indent", "Indent"));
   if (a.spaceAbove || a.spaceBelow) lines.push(fx("space", "Space"));
@@ -201,7 +200,7 @@ export const TextBlockNode = Node.create({
   renderHTML: () => ["div", { class: "tblock" }, 0],
   addKeyboardShortcuts() {
     return {
-      "Mod-t": () => { toggleTextBlock(this.editor); return true; },
+      "Mod-t": () => { blockHere(this.editor); return true; },
       // Ctrl+A inside a block selects the block's text, not the chapter's.
       "Mod-a": () => {
         const { $from, $to } = this.editor.state.selection;
@@ -218,7 +217,9 @@ export const TextBlockNode = Node.create({
     return ({ node, getPos, editor }) => {
       const body = h("div", { class: "tb-body" });
       const label = h("span", { class: "tb-label", contenteditable: "false" });
-      const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Customisations", "aria-label": "Customisations" }, STAR);
+      const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Customisations", "aria-label": "Customisations", html: STAR });
+      // Above the left bracket's top corner: what type of block it is, and a click to change it.
+      const type = h("button", { class: "tb-type", type: "button", contenteditable: "false", "aria-haspopup": "menu" });
       const eye = h("button", { class: "tb-eye", type: "button", contenteditable: "false" });
       // The space above and below, when set: light corner marks, and a grip to drag it taller or shorter.
       const spacer = (k: "spaceAbove" | "spaceBelow") => {
@@ -277,10 +278,10 @@ export const TextBlockNode = Node.create({
         return b;
       };
       const addAbove = adder("spaceAbove"), addBelow = adder("spaceBelow");
-      const dom = h("div", { class: "tblock" }, label, star, eye, above, below, addAbove, addBelow, body);
+      const dom = h("div", { class: "tblock" }, label, type, star, eye, above, below, addAbove, addBelow, body);
       const pos = () => (typeof getPos === "function" ? getPos() : undefined);
-      for (const b of [star, eye]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
-      // The label: the type opens the list of types; a minus takes one effect off.
+      for (const b of [star, eye, type]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      // The label: a minus takes one effect off.
       label.addEventListener("mousedown", (e) => { if ((e.target as HTMLElement).closest("button")) { e.preventDefault(); e.stopPropagation(); } });
       label.addEventListener("click", (e) => {
         const t = e.target as HTMLElement;
@@ -288,8 +289,15 @@ export const TextBlockNode = Node.create({
         if (p === undefined) return;
         const rm = t.closest<HTMLElement>("[data-rm]");
         if (rm) { e.stopPropagation(); setBlockAttrs(editor, p, FX_RESET[rm.dataset.rm!] ?? {}); fitTitle(editor, p); return; }
-        const ty = t.closest<HTMLElement>("[data-act='type']");
-        if (ty) { e.stopPropagation(); const r = ty.getBoundingClientRect(); popupMenu(() => typeItems(editor, refAt(p)), { x: r.left, y: r.bottom + 4 }); }
+      });
+      type.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const p = pos();
+        if (p === undefined) return;
+        const { $from } = editor.state.selection, d = tbDepth($from);
+        if (!d || $from.before(d) !== p) editor.commands.setTextSelection(p + 2);
+        const r = type.getBoundingClientRect();
+        popupMenu(() => typeItems(editor, refAt(p)), { x: r.left, y: r.bottom + 4 });
       });
       star.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -327,6 +335,11 @@ export const TextBlockNode = Node.create({
         dom.classList.toggle("tb-indent", a.firstIndent === true);
         label.innerHTML = marginLabel(n);
         label.title = labelFor(n);
+        const now = BLOCK_TYPES.find((x) => x.id === blockTypeOf(a))!;
+        type.innerHTML = now.icon;
+        type.dataset.type = now.id;
+        type.title = `${now.name}: click to change the type of block`;
+        type.setAttribute("aria-label", type.title);
         eye.innerHTML = a.hidden ? EYE_OFF : EYE;
         eye.title = a.hidden ? "Hidden from the preview, the PDF and the ebook. Click to show it." : "Hide this block from the preview, the PDF and the ebook";
         eye.setAttribute("aria-label", eye.title);
@@ -336,7 +349,7 @@ export const TextBlockNode = Node.create({
         dom,
         contentDOM: body,
         update: (n: PMNode) => { if (n.type.name !== TB) return false; apply(n); return true; },
-        stopEvent: (e: Event) => [star, eye, above, below, addAbove, addBelow].some((x) => x.contains(e.target as globalThis.Node)) || !!(e.target as HTMLElement).closest?.(".tb-label button"),
+        stopEvent: (e: Event) => [star, eye, type, above, below, addAbove, addBelow].some((x) => x.contains(e.target as globalThis.Node)) || !!(e.target as HTMLElement).closest?.(".tb-label button"),
         ignoreMutation: (m: MutationRecord | { type: "selection"; target: globalThis.Node }) => m.type !== "selection" && !body.contains(m.target),
       };
     };
@@ -413,7 +426,7 @@ export const SpacerNode = Node.create({
       };
       const minus = stepBtn(-1), plus = stepBtn(1);
       let flash = false;
-      const star = h("button", { class: "sp-star", type: "button", title: "Customisations", "aria-label": "Customisations" }, STAR);
+      const star = h("button", { class: "sp-star", type: "button", title: "Customisations", "aria-label": "Customisations", html: STAR });
       star.addEventListener("click", (e) => {
         e.stopPropagation();
         const p = pos(); if (p === undefined) return;
@@ -518,6 +531,92 @@ export function toggleTextBlock(editor: Editor, each = false) {
   } else tr.wrap(range, [{ type }]);
   editor.view.dispatch(tr.scrollIntoView());
   editor.commands.focus();
+}
+
+/** The empty line the caret is in: an empty paragraph (with any next to it), or a blank line inside a paragraph. */
+function emptyLine(editor: Editor): { parent: PMNode; at: number; before: PMNode[]; after: PMNode[]; lines: number } | null {
+  const { $from, empty } = editor.state.selection;
+  const depth = $from.depth - 1, p = $from.parent;
+  if (!empty || p.type.name !== "paragraph" || (depth > 0 && !(depth === 1 && $from.node(1).type.name === TB))) return null;
+  const parent = $from.node(depth), kids: PMNode[] = [];
+  parent.forEach((c) => kids.push(c));
+  const blank = (n?: PMNode) => n?.type.name === "paragraph" && n.content.size === 0;
+  let a = $from.index(depth), b = a + 1;
+  const at = depth ? $from.before(depth) : 0;
+  if (blank(p)) {
+    while (blank(kids[a - 1])) a--;
+    while (blank(kids[b])) b++;
+    return { parent, at, before: kids.slice(0, a), after: kids.slice(b), lines: b - a };
+  }
+  // Shift+Enter twice: the line between two line breaks.
+  const isBreak = (n: PMNode | null | undefined) => n?.type.name === "hardBreak";
+  if (!isBreak($from.nodeBefore) || !isBreak($from.nodeAfter)) return null;
+  const bits: PMNode[] = [];
+  p.forEach((c) => bits.push(c));
+  let i = $from.index(), j = i; // the breaks run from i to j, the caret between two of them
+  while (isBreak(bits[i - 1])) i--;
+  while (isBreak(bits[j])) j++;
+  const part = (from: number, to: number) => (from < to ? [p.type.create(p.attrs, bits.slice(from, to))] : []);
+  return { parent, at, before: [...kids.slice(0, a), ...part(0, i)], after: [...part(j, bits.length), ...kids.slice(b)], lines: j - i - 1 };
+}
+
+/** A block's settings for what is split off its end: what belongs to a beginning stays with the first part. */
+function restAttrs(a: Record<string, any>): Record<string, unknown> {
+  const own = a.own?.callout?.kind === "title" ? { ...a.own, callout: { ...a.own.callout, kind: "box" } } : a.own;
+  return { ...a, own, spaceAbove: 0, firstIndent: null, dropCap: a.dropCap === true ? null : a.dropCap, smallCaps: a.smallCaps ? null : a.smallCaps };
+}
+
+/**
+ * The [ ] button and Ctrl+T, for whatever the caret is in. An empty line becomes a spacer as high as it was
+ * (inside a block, the block divides around it); text selected inside a block becomes a block of its
+ * own; anything else becomes a text block, or stops being one.
+ */
+export function blockHere(editor: Editor) {
+  const { state } = editor, sel = state.selection;
+  const N = state.schema.nodes;
+  const put = (at: number, to: number, nodes: PMNode[], select: number) => {
+    const tr = state.tr.replaceWith(at, to, nodes);
+    let pos = at;
+    for (let i = 0; i < select; i++) pos += nodes[i].nodeSize;
+    const n = nodes[select];
+    tr.setSelection(n.type.name === "spacer" ? NodeSelection.create(tr.doc, pos) : TextSelection.create(tr.doc, pos + 2, pos + n.nodeSize - 2));
+    editor.view.dispatch(tr.scrollIntoView());
+    editor.view.focus();
+  };
+  const gap = emptyLine(editor);
+  // An empty chapter is not a space between anything: there the button starts a text block.
+  if (gap && (gap.before.length || gap.after.length)) {
+    const spacer = N.spacer.create({ size: Math.min(12, gap.lines) });
+    if (gap.parent.type.name !== TB) {
+      const nodes = [...gap.before, spacer, ...gap.after];
+      put(0, state.doc.content.size, nodes, gap.before.length);
+      return;
+    }
+    const a = gap.parent.attrs;
+    const nodes = [
+      ...(gap.before.length ? [N[TB].create(gap.after.length ? { ...a, spaceBelow: 0 } : a, gap.before)] : []), spacer,
+      ...(gap.after.length ? [N[TB].create(gap.before.length ? restAttrs(a) : a, gap.after)] : []),
+    ];
+    put(gap.at, gap.at + gap.parent.nodeSize, nodes, gap.before.length ? 1 : 0);
+    return;
+  }
+  const { $from, $to } = sel, d = tbDepth($from);
+  if (d && !sel.empty && $to.depth >= d && $to.before(d) === $from.before(d)) {
+    const block = $from.node(d), at = $from.before(d), single = $from.sameParent($to);
+    const all = $from.pos <= at + 2 && $to.pos >= at + block.nodeSize - 2;
+    if (!all) {
+      const kids: PMNode[] = [];
+      block.forEach((c) => kids.push(c));
+      const a = $from.index(d), b = $to.index(d), p = $from.parent;
+      const cut = (from: number, to: number) => (single && to > from ? [p.copy(p.content.cut(from, to))] : []);
+      const before = [...kids.slice(0, a), ...cut(0, $from.parentOffset)], after = [...cut($to.parentOffset, p.content.size), ...kids.slice(b + 1)];
+      const mine = (single ? cut($from.parentOffset, $to.parentOffset) : kids.slice(a, b + 1)).map((n) => (n.type.name === "paragraph" ? n.type.create(null, n.content) : n));
+      const nodes = [...(before.length ? [block.type.create(after.length ? { ...block.attrs, spaceBelow: 0 } : block.attrs, before)] : []), block.type.create(null, mine), ...(after.length ? [block.type.create(before.length ? restAttrs(block.attrs) : block.attrs, after)] : [])];
+      put(at, at + block.nodeSize, nodes, before.length ? 1 : 0);
+      return;
+    }
+  }
+  toggleTextBlock(editor);
 }
 
 /** A getter for the text block being formatted (its position), and its attributes. */
@@ -628,9 +727,6 @@ export function insertBlockItems(editor: Editor): Item[] {
   })).concat([SEP,
     { label: "Block quotation", lead: LEAD.quote, run: () => insertAfter(editor, { type: "blockquote", content: [{ type: "paragraph" }] }) },
     { label: "Verse", lead: LEAD.verse, run: () => insertAfter(editor, { type: "verse", content: [{ type: "verseLine" }] }) }]);
-}
-export function blockTypeItems(editor: Editor): Item[] {
-  return typeItems(editor, refSelection(editor));
 }
 const ALIGNMENTS: [string, string][] = [["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Justified"]];
 function typeItems(editor: Editor, ref: BlockRef): Item[] {
@@ -1248,8 +1344,7 @@ function initBubble(editor: Editor) {
   const ALIGNS: [string, string][] = [["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Justified"], ["justify-center", "Justified, last line centred"], ["justify-right", "Justified, last line right"]];
   const curAlign = () => (inTextBlock(editor) ? (g.attrs().align as string | null) : null);
   const tools = [
-    tool("Toggle text block on/off (Ctrl+T)", ICON_TEXT_BLOCK, () => toggleTextBlock(editor), () => inTextBlock(editor)),
-    tool("Text block type", ICON_BLOCK_TYPE, open(() => typeItems(editor, ref)), () => inTextBlock(editor) && curType() !== "body", true),
+    tool("Toggle text block on/off (Ctrl+T)", ICON_BRACKETS, () => blockHere(editor), () => inTextBlock(editor)),
     tool("Subheading (click); hover for the subheading levels", LEAD.heading, () => editor.chain().focus().toggleHeading({ level: 2 }).run(), () => editor.isActive("heading")),
     tool("Bold (Ctrl+B)", `<span class="bb-b">B</span>`, () => editor.chain().focus().toggleBold().run(), () => editor.isActive("bold")),
     tool("Italic (Ctrl+I)", `<span class="bb-i">I</span>`, () => editor.chain().focus().toggleItalic().run(), () => editor.isActive("italic")),
@@ -1262,15 +1357,14 @@ function initBubble(editor: Editor) {
   ];
   const bar = [
     withFly(tools[0], () => BLOCK_TYPES.map((t) => ({ label: t.name, icon: t.icon, on: curType() === t.id, run: () => { if (!inTextBlock(editor)) toggleTextBlock(editor); setType(t.id); } }))),
-    tools[1].b,
     h("span", { class: "bb-sep" }),
-    withFly(tools[2], () => [
+    withFly(tools[1], () => [
       { label: "Body text", icon: LEAD.para, on: !level(), run: () => editor.chain().focus().setParagraph().run() },
       ...[2, 3, 4].map((lv) => ({ label: `Subheading ${lv - 1}`, icon: LEAD.heading, on: level() === lv, run: () => editor.chain().focus().setHeading({ level: lv as 2 | 3 | 4 }).run() })),
     ]),
-    tools[3].b, tools[4].b,
+    tools[2].b, tools[3].b,
     h("span", { class: "bb-sep" }),
-    withFly(tools[5], () => ALIGNS.map(([v, label]) => ({ label, icon: alignIcon(v as never), on: curAlign() === v, run: () => g.set({ align: v }) }))),
+    withFly(tools[4], () => ALIGNS.map(([v, label]) => ({ label, icon: alignIcon(v as never), on: curAlign() === v, run: () => g.set({ align: v }) }))),
   ];
   const label = h("span", { class: "bb-space" });
   bubble = h("div", { class: "bubble", role: "toolbar", "aria-label": "Selection" }, ...bar, label);
@@ -1280,7 +1374,7 @@ function initBubble(editor: Editor) {
     const { empty, from, to } = editor.state.selection;
     if (empty || !editor.isFocused || !editor.isEditable || editor.state.selection instanceof NodeSelection) { bubble!.hidden = true; return; }
     for (const t of tools) t.b.classList.toggle("on", t.active());
-    tools[5].b.innerHTML = alignIcon((curAlign() ?? "left") as never);
+    tools[4].b.innerHTML = alignIcon((curAlign() ?? "left") as never);
     const a = editor.view.coordsAtPos(from), b = editor.view.coordsAtPos(to);
     bubble!.hidden = false;
     const w = bubble!.offsetWidth;

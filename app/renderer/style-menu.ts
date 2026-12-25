@@ -581,7 +581,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
   let aside: HTMLElement | null = null;
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
-    if (it.title) { menu.append(h("div", { class: "smenu-title" }, it.lead ? h("span", { "aria-hidden": "true" }, it.lead) : "", it.label)); continue; }
+    if (it.title) { menu.append(h("div", { class: "smenu-title" }, it.lead ? h("span", { "aria-hidden": "true", html: it.lead }) : "", it.label)); continue; }
     if (it.info) {
       // Read, not clicked: it goes in a column beside the options (see below).
       aside = (h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },

@@ -148,9 +148,8 @@ try {
   // The editor toolbar starts with the text block toggle, then subheading, then the scalpel; no undo or redo.
   {
     const firstIds = await page.$$eval("#toolbar .tb-left > button.tb", (b) => b.map((x) => x.id));
-    const divAfterType = await page.$eval("#tb-blocktype", (b) => !!b.nextElementSibling?.classList.contains("sep") || b.nextElementSibling?.tagName !== "BUTTON");
-    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-blocktype" && divAfterType && firstIds[2] === "tb-subheading" && firstIds[3] === "tb-slice" && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
-      `the toolbar starts text block, block type, a divider, then subheading and scalpel, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
+    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-subheading" && firstIds[2] === "tb-slice" && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
+      `the toolbar starts with the [ ] button, then subheading and scalpel, with no undo/redo (${firstIds.slice(0, 3).join(", ")})`);
     {
       const p3 = await page.$("#editor .manuscript > p:nth-of-type(3)");
       const b3 = await p3.boundingBox();
@@ -158,11 +157,7 @@ try {
       await page.hover("#tb-textblock"); await sleep(150);
       check(await page.$eval(".tb-would-block", (e) => !e.hidden && e.getBoundingClientRect().height > 10), "hovering the text block button outlines the paragraph it would make a block");
       await shot("1g-text-block-hover");
-      await page.click("#tb-blocktype"); await sleep(250);
-      const bt = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
-      await shot("1h-block-type-menu");
-      check(bt.some((t) => /Callout/.test(t)) && bt.some((t) => /Inset/.test(t)), `the [*] button lists the block types (${bt.join(", ")})`);
-      await page.keyboard.press("Escape"); await sleep(150);
+      check(await page.$eval("#tb-textblock svg path", (e) => getComputedStyle(e).stroke) === "rgb(76, 155, 255)", "its brackets are blue");
       await page.mouse.move(5, 300);
     }
     await page.click("#tb-insert"); await sleep(250);
@@ -756,10 +751,10 @@ try {
     await sleep(300);
     const bbs = await page.$$(".bubble .bb");
     const bbTitles = await page.$$eval(".bubble .bb", (bs) => bs.map((b) => b.title.split(" (")[0]));
-    check(bbs.length === 6 && /^Toggle text block/.test(bbTitles[0]) && /type/.test(bbTitles[1]) && /^Subheading/.test(bbTitles[2]) && /^Bold/.test(bbTitles[3]) && /^Italic/.test(bbTitles[4]) && /^Alignment/.test(bbTitles[5]),
-      `the selection toolbar has text block, block type, subheading, bold, italic and alignment (${bbTitles.join(" | ")})`);
+    check(bbs.length === 5 && /^Toggle text block/.test(bbTitles[0]) && /^Subheading/.test(bbTitles[1]) && /^Bold/.test(bbTitles[2]) && /^Italic/.test(bbTitles[3]) && /^Alignment/.test(bbTitles[4]),
+      `the selection toolbar has text block, subheading, bold, italic and alignment (${bbTitles.join(" | ")})`);
     // Hovering the alignment tool opens all six alignments; one click makes a text block aligned so.
-    await bbs[5].hover(); await sleep(250);
+    await bbs[4].hover(); await sleep(250);
     const flyN = await page.$$eval(".bubble .bb-fly .bb-fly-item", (x) => x.length);
     await shot("10e0a-toolbar-alignment-hover");
     await page.evaluate(() => [...document.querySelectorAll(".bubble .bb-fly .bb-fly-item")].find((x) => x.textContent.includes("last line centred")).click()); await sleep(300);
@@ -771,7 +766,7 @@ try {
     await page.click('#editor .manuscript > .tblock .tb-label [data-rm="align"]'); await sleep(250);
     check(await page.$eval("#editor .manuscript > .tblock", (e) => !e.dataset.align), "the minus beside an effect removes it");
     // The type in the label opens the list of block types.
-    await page.click('#editor .manuscript > .tblock .tb-label [data-act="type"]'); await sleep(250);
+    await page.click('#editor .manuscript > .tblock .tb-type'); await sleep(250);
     const types = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()));
     await shot("10e0c-block-type-menu");
     await item("Callout"); await sleep(300);

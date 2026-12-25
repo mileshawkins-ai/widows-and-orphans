@@ -654,10 +654,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock:hover { --tb-line: #c9c4ba; }
 .manuscript .tblock.tb-active { --tb-line: #4c9bff; }
 .manuscript .tblock .tb-label { position: absolute; right: calc(100% + 16px); top: 1px; width: 74px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font: 9.5px/1.15 "Segoe UI", system-ui, sans-serif; text-align: right; color: #4c9bff; opacity: 0; white-space: nowrap; pointer-events: none; text-indent: 0; font-style: normal; font-weight: 400; letter-spacing: 0; }
-.manuscript .tblock .tb-label .tb-l-kind { font-weight: 600; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 0; padding: 1px 3px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
-.manuscript .tblock .tb-label .tb-l-caret { font-size: 8px; opacity: 0.7; }
 .manuscript .tblock.tb-active .tb-label { pointer-events: auto; }
-.manuscript .tblock.tb-active .tb-label .tb-l-kind:hover { background: #e3efff; }
 .manuscript .tblock .tb-label .tb-fx { display: inline-flex; align-items: center; gap: 3px; }
 .manuscript .tblock .tb-label .tb-fx-rm { width: 12px; height: 12px; padding: 0; display: none; place-items: center; border: 0; border-radius: 50%; background: #e3efff; color: #4c9bff; cursor: pointer; }
 .manuscript .tblock.tb-active .tb-label .tb-fx-rm { display: grid; }
@@ -666,6 +663,11 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock:hover .tb-label { opacity: 1; color: #a39b8b; }
 .manuscript .tblock.tb-active .tb-label { opacity: 1; color: #4c9bff; }
 .manuscript .tblock .tb-star, .manuscript .tblock .tb-eye { position: absolute; right: -30px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #c9c4ba; font: 13px/18px "Segoe UI", system-ui, sans-serif; text-indent: 0; cursor: pointer; opacity: 0; display: grid; place-items: center; }
+.manuscript .tblock .tb-type { position: absolute; left: -21px; top: -22px; width: 20px; height: 19px; padding: 0; border: 0; border-radius: 4px; background: #fff; color: #a39b8b; z-index: 1; cursor: pointer; opacity: 0; display: grid; place-items: center; }
+.manuscript .tblock .tb-type svg { display: block; width: 16px; height: 16px; }
+.manuscript .tblock:hover .tb-type, body.show-marks .manuscript .tblock .tb-type { opacity: 0.75; }
+.manuscript .tblock.tb-active .tb-type { opacity: 1; color: #4b5563; }
+.manuscript .tblock .tb-type:hover { background: #eaf3ff; opacity: 1; }
 .manuscript .tblock .tb-star { top: -6px; }
 .manuscript .tblock .tb-eye { top: 14px; }
 .manuscript .tblock:hover .tb-star, .manuscript .tblock:hover .tb-eye, .manuscript .tblock.tb-hidden .tb-eye { opacity: 1; }
@@ -866,7 +868,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock .tb-step:hover { background: #4c9bff; color: #fff; }
 /* Light blue plus at the bracket's top and bottom corners of the selected block. */
 /* Hover a block: a grey L off the bracket's top or bottom corner outlines the gap a click would add, with a plus inside. */
-.manuscript .tblock .tb-add { position: absolute; left: -11px; width: 30px; height: 16px; padding: 0 0 0 7px; display: flex; align-items: center; border: 0 solid #c4c8ce; border-left-width: 1px; background: transparent; color: #9aa0a8; opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 0.12s; text-indent: 0; }
+.manuscript .tblock .tb-add { position: absolute; left: -11px; width: 36px; height: 16px; padding: 0 0 0 14px; display: flex; align-items: center; border: 0 solid #c4c8ce; border-left-width: 1px; background: transparent; color: #9aa0a8; opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 0.12s; text-indent: 0; }
 .manuscript .tblock .tb-add[hidden] { display: none; }
 .manuscript .tblock .tb-add.above { top: -17px; border-top-width: 1px; }
 .manuscript .tblock .tb-add.below { bottom: -17px; border-bottom-width: 1px; }
@@ -1058,10 +1060,7 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 #toolbar .tb-ins .tb-caret { font-size: 9px; opacity: 0.6; }
 
 /* Toolbar text block toggle: grey and flat when off; blue brackets, pressed in, when on */
-#toolbar #tb-textblock:not(.on) svg path, #toolbar #tb-blocktype:not(.on) svg path { stroke: #a3a8b0; }
-#toolbar #tb-blocktype:hover svg path:last-child { stroke: #4c9bff; }
-#toolbar #tb-textblock.on, #toolbar #tb-blocktype.on { background: #e8f1fe; color: #2f6fd6; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.25), inset 0 0 0 1px rgba(76, 155, 255, 0.35); }
-#toolbar #tb-textblock.on svg path:first-child { stroke: #4c9bff; }
+#toolbar #tb-textblock.on { background: #e8f1fe; color: #2f6fd6; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.25), inset 0 0 0 1px rgba(76, 155, 255, 0.35); }
 /* Hovering the toggle outlines the paragraph a click would make a block */
 .tb-would-block { position: fixed; z-index: 30; pointer-events: none; }
 .tb-would-block[hidden] { display: none; }
@@ -1313,3 +1312,5 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .smenu-title span { color: #4c9bff; }
 /* Internal numbers written out, as in the book. */
 @counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
+.tb-star svg, .sp-star svg, .blk-star svg, .ed-star svg { display: block; margin: auto; }
+.smenu-title svg { display: block; width: 13px; height: 13px; }

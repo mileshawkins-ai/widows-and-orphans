@@ -67,7 +67,7 @@ try {
   await insert("Written note"); await page.keyboard.type("Gone to the island. Don't wait up."); await settle();
   check(/Caveat/.test(await css(ON + ".lb-look-note", "fontFamily")) && await (await live()).evaluate(() => document.fonts.check("16px Caveat") && [...document.fonts].some((f) => /Caveat/.test(f.family) && f.status === "loaded")), "a written note prints in handwriting, with its typeface in the book");
   // Its [*] menu has a note's looks and lettering: here it becomes a letter, on a typewriter.
-  await page.click("#editor .tb-look-note .tb-l-kind"); await sleep(300);
+  await page.click("#editor .tb-look-note .tb-type"); await sleep(300);
   check(await page.evaluate((e) => e.classList.contains("checked"), await item("Written note")), "its label opens the types, with Written note ticked");
   await (await item("Written note")).hover(); await sleep(400);
   const looksIn = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((e) => e.textContent.trim()));
@@ -80,12 +80,12 @@ try {
   check(/Courier Prime/.test(await page.$eval("#editor .tb-look-note", (e) => getComputedStyle(e).fontFamily)), "and shows so in the editor");
   await shot("5-typed-letter");
   // Alignment is a type with a choice of its own.
-  await page.click("#editor .tb-look-note .tb-l-kind"); await sleep(300); await (await item("Alignment block")).hover(); await sleep(400);
+  await page.click("#editor .tb-look-note .tb-type"); await sleep(300); await (await item("Alignment block")).hover(); await sleep(400);
   check((await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((e) => e.textContent.trim()))).join() === "Left,Centred,Right,Justified", "an alignment block is left, centred, right or justified");
   await shot("5b-alignment");
   await (await item("Right", 1)).click(); await sleep(300); await esc();
   check(await page.$('#editor .tblock[data-align="right"]') && !(await page.$("#editor .tb-look-note")), "choosing Right makes it a right-aligned block, no longer a note");
-  await page.click('#editor .tblock[data-align="right"] .tb-l-kind'); await sleep(300);
+  await page.click('#editor .tblock[data-align="right"] .tb-type'); await sleep(300);
   check(await page.evaluate((e) => e.classList.contains("checked"), await item("Alignment block")), "with Alignment block ticked");
   await (await item("Block quotation")).click(); await sleep(400);
   check(await page.$$eval("#editor .manuscript > blockquote p", (l) => l.at(-1)?.textContent.startsWith("The house")), "a block can become a block quotation");
@@ -95,7 +95,7 @@ try {
   await insert("Callout"); await page.keyboard.type("Never cross after the second bell."); await settle();
   const boxed = async (sel) => (await live()).evaluate((s) => { const c = getComputedStyle(document.querySelector(s)); return `${c.borderTopStyle} ${c.backgroundColor}`; }, ON + sel);
   check(await boxed(".lb-callout") === "none rgb(236, 236, 236)", `a callout is a solid grey box without a border (${await boxed(".lb-callout")})`);
-  await page.click("#editor .tb-callout .tb-l-kind"); await sleep(300); await (await item("Callout")).hover(); await sleep(400);
+  await page.click("#editor .tb-callout .tb-type"); await sleep(300); await (await item("Callout")).hover(); await sleep(400);
   const kindsOf = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((e) => e.textContent.trim()));
   check(kindsOf.slice(0, 3).join() === "Solid box,Hollow box,Title callout", `its submenu has the kinds of callout (${kindsOf.join(", ")})`);
   await shot("5c-callout-kinds");
@@ -117,7 +117,7 @@ try {
   await page.evaluate(() => document.querySelector("#editor .tb-callout").scrollIntoView({ block: "center" })); await shot("5e-callout-settings");
   const style = async () => (await live()).evaluate((s) => { const c = getComputedStyle(document.querySelector(s)); return { radius: parseFloat(c.borderTopLeftRadius) > 5, border: +(parseFloat(c.borderTopWidth)).toFixed(1), bg: c.backgroundColor }; }, ON + "[class*=lb-own-callout-]");
   { const s = await style(); check(s.radius && s.border >= 1, `corners and border show on the page (${JSON.stringify(s)})`); }
-  await page.click("#editor .tb-callout .tb-l-kind"); await sleep(300); await (await item("Callout")).hover(); await sleep(400); await (await item("Hollow box", 1)).click(); await sleep(300); await esc();
+  await page.click("#editor .tb-callout .tb-type"); await sleep(300); await (await item("Callout")).hover(); await sleep(400); await (await item("Hollow box", 1)).click(); await sleep(300); await esc();
   await page.click("#editor .tb-callout .tb-star"); await sleep(300); await setTo("Border", "None"); await esc(); await settle();
   { const s = await style(); check(s.border === 0 && s.bg === "rgb(236, 236, 236)", `taking the border from a hollow box gives it a background, so it never vanishes (${JSON.stringify(s)})`); }
   check(await rows() === "text:Before you set out | text:Remember: Never cross after the second bell.", `back to a solid box, the title becomes ordinary text (${await rows()})`);

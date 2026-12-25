@@ -112,7 +112,7 @@ function startsItem(s: Section): Item {
 }
 
 function sectionSettings(s: Section): Item {
-  return { label: "All settings\u2026", lead: "\u2731", run: () => {
+  return { label: "All settings\u2026", lead: STAR, run: () => {
     document.querySelector<HTMLElement>('#tabs [data-tab="contents-tab"]')?.click();
     setTimeout(() => document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"] .gear`)?.click(), 60);
   } };

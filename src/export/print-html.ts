@@ -3,6 +3,7 @@
  * Used both by the command line (headless Chrome via puppeteer) and the desktop app
  * (Electron's own Chromium), so print output is identical in both.
  */
+import { asterisk } from "../util/asterisk.js";
 import { BALANCE_SCRIPT, HYPHEN_SCRIPT } from "./balance.js";
 import { FLOAT_SCRIPT } from "./float-pages.js";
 import fs from "node:fs";
@@ -758,7 +759,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     box.id = "wao-hov"; box.setAttribute("aria-hidden", "true");
     document.body.append(box);
     const gear = document.createElement("button");
-    gear.id = "wao-gear"; gear.type = "button"; gear.textContent = "\u2731";
+    gear.id = "wao-gear"; gear.type = "button"; gear.innerHTML = '${asterisk(16)}';
     document.body.append(gear);
     let at = -1;
     const clear = () => { box.style.display = "none"; };

@@ -35,7 +35,7 @@ import { Figure, patchFigure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BLOCK_TYPE, blockTypeItems, insertBlockItems, ChatKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -789,6 +789,7 @@ export function initEditor() {
   }
   on("select", (id, block) => openSection(id, block));
   // The chapter heading block: its asterisk opens the heading styles.
+  $("ed-head-star").innerHTML = STAR;
   $("ed-head-star").addEventListener("click", () => {
     const r = $("ed-head-star").getBoundingClientRect(), s = section();
     const items = () => (s ? headingCustomItems(s) : []);
@@ -1083,7 +1084,7 @@ function pageMenu(e: MouseEvent) {
       { label: "Insert at the end", lead: ICONS.plus, sub: () => insertItems().map((it) => atTheEnd(it, atEnd)) },
       { label: "", sep: true },
     ] : []),
-    { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: "\u2731", run: () => { document.querySelector<HTMLElement>('#tabs [data-tab="contents-tab"]')?.click(); setTimeout(() => document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"] .gear`)?.click(), 60); } },
+    { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: STAR, run: () => { document.querySelector<HTMLElement>('#tabs [data-tab="contents-tab"]')?.click(); setTimeout(() => document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"] .gear`)?.click(), 60); } },
     { label: "", sep: true },
     { label: "Continuous mode", lead: ICONS.list, checked: continuous, tip: "The whole book in one scroll", run: click(continuous ? "view-chapter" : "view-continuous") },
     { label: "Show all brackets", lead: ICON_TEXT_BLOCK, checked: document.body.classList.contains("show-marks"), run: click("view-marks") },
@@ -1194,7 +1195,7 @@ function initCloseX() {
 const STARRED = [".ed-divider", ".scene-break", ".ed-inum", ".verse", "figure", ".tableWrapper", "table", "blockquote", "ul", "ol", "h2", "h3", "h4"].map((x) => `.manuscript > ${x}`).join(", ");
 function initStar() {
   const scroll = document.getElementById("editor-scroll")!;
-  const star = h("button", { class: "ed-star", type: "button", hidden: true, title: "Customisations", "aria-label": "Customisations" }, STAR) as HTMLButtonElement;
+  const star = h("button", { class: "ed-star", type: "button", hidden: true, title: "Customisations", "aria-label": "Customisations", html: STAR }) as HTMLButtonElement;
   document.body.append(star);
   let target: HTMLElement | null = null;
   const at = (): number | null => {
@@ -1224,7 +1225,7 @@ function initStar() {
     if (target) place(); else hide();
   });
   scroll.addEventListener("scroll", hide);
-  scroll.addEventListener("mouseleave", (e) => { const to = e.relatedTarget as HTMLElement | null; if (to !== star && !to?.closest?.(".ed-close-x")) hide(); });
+  scroll.addEventListener("mouseleave", (e) => { const to = e.relatedTarget as HTMLElement | null; if (!star.contains(to) && !to?.closest?.(".ed-close-x")) hide(); });
   star.addEventListener("mousedown", (e) => e.preventDefault());
   star.addEventListener("click", () => {
     const p = at();
@@ -1492,8 +1493,6 @@ function buildToolbar() {
   // paragraph tools and inserts on the right.
   const groups: (Tool | "style" | "textblock" | "|" | "right")[] = [
     "textblock",
-    { id: "blocktype", title: "Text block type: make the paragraph, or turn the selection into, a body, callout, inset or centred block", icon: ICON_BLOCK_TYPE,
-      run: () => { const r = document.getElementById("tb-blocktype")!.getBoundingClientRect(); popupMenu(() => blockTypeItems(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar); } },
     "|",
     { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
       run: () => { editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
@@ -1525,14 +1524,12 @@ function buildToolbar() {
     { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.plus}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
   ];
   const left = h("div", { class: "tb-area tb-left" });
-  const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_TEXT_BLOCK}</span>` });
+  const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_BRACKETS}</span>` });
   tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
-  tbBtn.addEventListener("click", () => toggleTextBlock(editor));
-  tbBtn.title = "Text block (Ctrl+T): click to make this paragraph, or the selection, a block; drag onto a paragraph to make it one";
-  makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => toggleTextBlock(editor));
-  // The text block button shows whether the caret is in a block; a click turns the paragraph
-  // into a block, or the block back into body text.
-  tbBtn.title = "Text block on/off (Ctrl+T): blue when the caret is in a text block; click to make this paragraph a block, or the block body text again";
+  tbBtn.addEventListener("click", () => blockHere(editor));
+  makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => blockHere(editor));
+  // Blue when the caret is in a block; a click makes one, or takes it away again.
+  tbBtn.title = "Block (Ctrl+T): makes this paragraph, or the selected text, a text block, or turns the block back into body text. In an empty line: makes the gap a spacer. Or drag it onto a paragraph.";
   tbBtn.setAttribute("aria-label", "Toggle text block on/off");
   // An outline drawn over the paragraph (not a class on it, which the editor would undo).
   const hintBox = h("div", { class: "tb-would-block", hidden: true });
@@ -1586,7 +1583,7 @@ function updateToolbar() {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
       text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
-subheading: () => editor.isActive("heading"), blocktype: () => inTextBlock(editor), bullets: () => editor.isActive("bulletList"),
+subheading: () => editor.isActive("heading"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());
