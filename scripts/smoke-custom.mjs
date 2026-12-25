@@ -99,7 +99,7 @@ try {
   await page.evaluate(() => getSelection().removeAllRanges()); const p2 = (await page.$$(".tblock p"))[1]; await p2.click(); await p2.click({ button: "right" }); await sleep(400);
   const cu = await item("Customisations", 0); await cu.hover(); await sleep(400); await shot("6-paste");
   await (await item("Paste style customisation settings", 1)).click(); await sleep(400); await esc(); await esc(); await settle();
-  let w = await own(); check(/Sans/.test(w[1]) && w[0] === w[1], `a text block's settings can be pasted onto another one, from its right-click menu (${w.join(" | ")})`);
+  let w = await own(); await page.mouse.move(700, 300); await shot("6-margin"); check(/Sans/.test(w[1]) && w[0] === w[1], `a text block's settings can be pasted onto another one, from its right-click menu (${w.join(" | ")})`);
   await page.click("#tb-undo").catch(async () => { await p2.click(); await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); }); await sleep(400); await settle();
   w = await own(); check(!/Sans/.test(w[1]), `and undone (${w.join(" | ")})`);
   const two = await page.$$(".tblock"); await two[1].hover(); await (await two[1].$(".tb-star")).click(); await sleep(350); await (await item("Apply custom style to all text blocks")).click(); await sleep(500); await settle();

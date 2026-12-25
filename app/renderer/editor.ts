@@ -1123,7 +1123,7 @@ function insertItems(): Item[] {
       { label: "Page break", lead: ICONS.pageBreak, run: () => put({ type: "pageBreak" }) },
       { label: "Horizontal line", lead: ICONS.divider, run: () => put({ type: "divider", attrs: { look: "line", width: "full" } }) },
     ] },
-    { label: "Spacer", lead: ICON_SPACER, sub: spacerItems },
+    { label: "Spacer", lead: ICONS.spacer, sub: spacerItems },
     { label: "", sep: true },
     { label: "Picture\u2026", lead: ICONS.picture, run: insertPicture },
     { label: "Table", lead: ICONS.table, run: tableMenu },
@@ -1257,7 +1257,6 @@ type Tool = { id: string; title: string; icon: string; run: () => void; active?:
 let spacerSize = 0.35;
 let sceneAttrs: { plain: boolean; ornament: string | null } = { plain: false, ornament: null };
 let dragAlign: string | null = null;
-const ICON_SPACER = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12" opacity="0.5"/><path d="M8 4.5v7M6.4 6.1 8 4.5l1.6 1.6M6.4 9.9 8 11.5l1.6-1.6" stroke="#4c9bff"/></svg>`;
 
 /** Insert a node between blocks, after the block that holds the caret. */
 function insertAfterBlock(json: Record<string, unknown>) {
@@ -1323,7 +1322,7 @@ function spacerItems(): Item[] {
       sub: () => [
         ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, hover, run: () => add(side, sp.v) })),
         { label: "", sep: true },
-        { label: "Custom\u2026", lead: ICON_SPACER, hover, run: () => { setTimeout(() => { spacerLine(side); customSpacer((v) => add(side, v)); }, 0); } },
+        { label: "Custom\u2026", lead: ICONS.spacer, hover, run: () => { setTimeout(() => { spacerLine(side); customSpacer((v) => add(side, v)); }, 0); } },
       ],
     };
   });
@@ -1513,7 +1512,7 @@ function buildToolbar() {
     { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
     { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
-    { id: "spacer", title: "Spacer", icon: ICON_SPACER, run: spacerMenu,
+    { id: "spacer", title: "Spacer", icon: ICONS.spacer, run: spacerMenu,
       drag: { kind: "insert", json: () => ({ type: "spacer", attrs: { size: spacerSize } }),
         options: () => [
           ...SPACES.slice(1).map((sp) => ({ label: sp.label, note: `${sp.v} lines`, checked: spacerSize === sp.v, run: () => { spacerSize = sp.v; setSpacerTip(); } })),
@@ -1521,7 +1520,7 @@ function buildToolbar() {
           { label: "Custom\u2026", note: SPACES.some((sp) => sp.v === spacerSize) ? "" : `${spacerSize} lines`, checked: !SPACES.some((sp) => sp.v === spacerSize), run: () => customSpacer() },
         ] } },
     "|",
-    { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.plus}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
+    { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.insert}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
   ];
   const left = h("div", { class: "tb-area tb-left" });
   const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_BRACKETS}</span>` });

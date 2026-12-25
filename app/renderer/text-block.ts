@@ -12,6 +12,7 @@ import { blockStyles, ownFor, ownKey, ownKind } from "../../src/themes/block-sty
 import { figureMenu, figureStyleItems } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
+import { ICONS } from "./icons.js";
 import { Editor, Extension, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
@@ -36,8 +37,9 @@ export const LEAD = {
   scene: ico(`<path d="M2 8h3.5M10.5 8H14"/><path d="M8 5.5 10.5 8 8 10.5 5.5 8Z"/>`),
   split: ico(`<path d="M3.5 1.5h9v4.5h-9zM3.5 10h9v4.5h-9z"/><path d="M1 8h14" stroke-dasharray="1.6 1.4" stroke="${ACTION}"/>`),
   begins: ico(`<path d="M2.5 3h4.5v5H2.5z"/><path d="M9 4h4.5M9 7h4.5M2.5 10.5h11M2.5 13.5h8"/>`),
-  above: ico(`<path d="M3 2.5h10"/><path d="M8 4.5v4M6.2 6.3 8 4.5l1.8 1.8" stroke="${ACTION}"/><path d="M3 11h10M3 13.5h7"/>`),
-  below: ico(`<path d="M3 2.5h10M3 5h7"/><path d="M8 7.5v4M6.2 9.7 8 11.5l1.8-1.8" stroke="${ACTION}"/><path d="M3 13.5h10"/>`),
+  /** Space above / below: the block in its brackets, and the gap over or under it. */
+  above: ico(`<path d="M3 1.5h10M8 3.2v3.4M6.4 4.7 8 3.2l1.6 1.5"/><path d="M4.8 8.3H2v6.2h2.8M11.2 8.3H14v6.2h-2.8" stroke="${ACTION}"/><path d="M5.5 10.3h5M5.5 12.5h3" stroke-width="1" opacity="0.6"/>`),
+  below: ico(`<path d="M3 14.5h10M8 12.8V9.4M6.4 11.3 8 12.8l1.6-1.5"/><path d="M4.8 1.5H2v6.2h2.8M11.2 1.5H14v6.2h-2.8" stroke="${ACTION}"/><path d="M5.5 3.5h5M5.5 5.7h3" stroke-width="1" opacity="0.6"/>`),
   ebook: ico(`<rect x="3" y="1.2" width="10" height="13.6" rx="1.5"/><path d="M5.5 5h5M5.5 10h5" opacity="0.55"/><path d="M8 6.2v2.6" stroke="${ACTION}"/>`),
   divider: ico(`<path d="M2 8h12"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
   slice: ico(`<path d="M1.5 8h13" stroke-dasharray="1.6 1.6" stroke="${ACTION}"/><path d="M1.5 5.5v5M14.5 5.5v5" opacity="0.5"/>`),
@@ -46,7 +48,7 @@ export const LEAD = {
   sliceBelow: ico(`<path d="M3 2.5h10M3 5h10M3 7.5h7"/><path d="M2.5 14.2h11" stroke="${ACTION}" stroke-width="1"/><path d="M9.5 10.9 13.6 13.3 12.4 14.1Z" fill="currentColor" stroke-width="0.6"/><path d="M9.5 10.9 7.3 9.7" stroke-width="1.1"/>`),
   dotted: ico(`<path d="M2 8h12" stroke-dasharray="0.1 2.2" stroke-width="1.6"/>`),
   element: ico(`<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 5.5v5M5.5 8h5"/>`),
-  heading: ico(`<path d="M3 3.5v9M9 3.5v9M3 8h6M11.5 7v5.5"/>`),
+  heading: ICONS.heading,
   para: ico(`<path d="M2.5 4h11M2.5 7h11M2.5 10h11M2.5 13h7"/>`),
   inum: ico(`<path d="M4 4.5h8M4 11.5h8" opacity="0.5"/><path d="M7.2 6.3 8.4 5.6v4.8"/>`),
   verse: ico(`<path d="M3 4h8M5 7h8M3 10h7M5 13h6"/>`),
@@ -336,7 +338,8 @@ export const TextBlockNode = Node.create({
         label.innerHTML = marginLabel(n);
         label.title = labelFor(n);
         const now = BLOCK_TYPES.find((x) => x.id === blockTypeOf(a))!;
-        type.innerHTML = now.icon;
+        // Its brackets are drawn like the block's own (in the style sheet), so only what is inside them.
+        type.innerHTML = now.icon.replace(/<path d="M5 2\.5[^"]*" stroke="#4c9bff"\/>/, "");
         type.dataset.type = now.id;
         type.title = `${now.name}: click to change the type of block`;
         type.setAttribute("aria-label", type.title);
@@ -964,7 +967,7 @@ function emptyLineItems(editor: Editor): Item[] {
   if ($from.depth !== 1 || $from.parent.type.name !== "paragraph" || $from.parent.content.size) return [];
   const pos = $from.before(1);
   const put = (size: number) => editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + 2, editor.state.schema.nodes.spacer.create({ size })));
-  return [{ label: "Space here", note: "one empty line", lead: LEAD.above, tip: "Set how much space this empty line leaves in the printed book", sub: () => [
+  return [{ label: "Space here", note: "one empty line", lead: ICONS.spacer, tip: "Set how much space this empty line leaves in the printed book", sub: () => [
     ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, run: () => put(sp.v) })),
     SEP,
     { label: "Custom\u2026", lead: GEAR, run: () => { put(1); (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(".sp-size.gear")?.click(); } },
@@ -1123,7 +1126,7 @@ function multiItems(editor: Editor): Item[] {
   const items: Item[] = [];
   if (spacers.length >= 2) {
     const total = Math.round(spacers.reduce((s, t) => s + (Number(t.node.attrs.size) || 0), 0) * 100) / 100;
-    items.push({ label: `Merge ${spacers.length} spacers into one`, note: `${total} lines`, lead: LEAD.above, run: () => {
+    items.push({ label: `Merge ${spacers.length} spacers into one`, note: `${total} lines`, lead: ICONS.spacer, run: () => {
       let tr = editor.state.tr;
       for (const t of [...spacers].reverse()) tr = tr.delete(tr.mapping.map(t.pos), tr.mapping.map(t.pos + t.node.nodeSize));
       tr = tr.insert(tr.mapping.map(spacers[0].pos, -1), editor.state.schema.nodes.spacer.create({ size: total }));
@@ -1281,7 +1284,7 @@ function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[]
       : { label: "Convert to slice", lead: LEAD.slice, run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
     SEP,
     // Each conversion does its default on click; its arrow holds the other choices.
-    { label: "Convert to spacer", note: "gap",  lead: LEAD.above, checked: kind === "spacer", run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
+    { label: "Convert to spacer", note: "gap",  lead: ICONS.spacer, checked: kind === "spacer", run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
       ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6, run: () => replace({ type: "spacer", attrs: { ...(kind === "spacer" ? n.attrs : {}), size: sp.v } }) })),
     ] },
     ...(kind === "spacer" ? [{ ...EBOOK_SPACE, checked: !!n.attrs.ebook,

@@ -21,7 +21,8 @@ import { editTemplate, keepHeading, templateHeading } from "./styles-tab.js";
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const LINK_ICON = ico(`<path d="M6.8 9.2 9.2 6.8" stroke="#4c9bff"/><path d="M7.4 4.9 9 3.3a2.6 2.6 0 0 1 3.7 3.7l-1.6 1.6M8.6 11.1 7 12.7A2.6 2.6 0 0 1 3.3 9l1.6-1.6"/>`);
 const LOOK_ICON = ico(`<rect x="2.5" y="3" width="11" height="10" rx="1"/><path d="M5 6.5h6M5 9.5h4" stroke="#4c9bff"/>`);
-const ALL_ICON = ico(`<rect x="2" y="5.5" width="8" height="8.5" rx="0.8"/><path d="M5 5.5V2.8a.8.8 0 0 1 .8-.8h7.4a.8.8 0 0 1 .8.8v7.4a.8.8 0 0 1-.8.8H10" stroke="#4c9bff"/>`);
+/** The whole book: open, with the same look on every page. */
+const ALL_ICON = ico(`<path d="M8 4.2C6.4 3 4.2 2.7 1.8 2.9v9.6c2.4-.2 4.6.1 6.2 1.3 1.6-1.2 3.8-1.5 6.2-1.3V2.9C11.8 2.7 9.6 3 8 4.2Zm0 0v9.6"/><path d="M4 6.2l1.9.3M4 9.2l1.9.3M12 6.2l-1.9.3M12 9.2l-1.9.3" stroke="#4c9bff"/>`);
 
 type Choice = readonly [value: string, label: string];
 /** A written note's shape, and what it is lettered in. */
@@ -100,7 +101,7 @@ export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockS
 // ------------------------------------------------------------------ customisations
 
 export const STAR = asterisk(15);
-const COPY_ICON = ico(`<path d="M9.5 2.5 13.5 6.5 8 12 4 8Z" stroke="#4c9bff"/><path d="M6 10 2.5 13.5"/>`);
+const COPY_ICON = ico(`<rect x="2" y="5.5" width="8" height="8.5" rx="0.8"/><path d="M5 5.5V2.8a.8.8 0 0 1 .8-.8h7.4a.8.8 0 0 1 .8.8v7.4a.8.8 0 0 1-.8.8H10" stroke="#4c9bff"/>`);
 const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
 
 interface Setting { key: string; label: string; icon: string; tip?: string; values: readonly Choice[] }

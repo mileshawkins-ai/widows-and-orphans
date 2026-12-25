@@ -61,8 +61,8 @@ try {
   // ---- the caret in a paragraph
   await setDoc(1); await press(); let o = await outline();
   check(o[1] === `[${start[1]}]` && await page.$eval(".tblock .tb-type", (e) => e.dataset.type) === "body", `with the caret in a paragraph it becomes a text block (${o.slice(0, 3).join(" | ")})`);
-  const at = await page.evaluate(() => { const t = document.querySelector(".tblock .tb-type").getBoundingClientRect(), b = document.querySelector(".tblock").getBoundingClientRect(); return { above: b.top - 2 - t.bottom, side: t.right - (b.left - 11) }; });
-  check(at.above >= 0 && at.above < 6 && at.side > 0 && at.side < 20, `its type is an icon above the left bracket's corner (${JSON.stringify(at)})`); await shot("1-paragraph");
+  const at = await page.evaluate(() => { const t = document.querySelector(".tblock .tb-type").getBoundingClientRect(), b = document.querySelector(".tblock").getBoundingClientRect(); return { above: b.top - 2 - t.bottom, side: t.right - (b.left - 11), line: [getComputedStyle(document.querySelector(".tblock .tb-type"), "::after").borderRightWidth, getComputedStyle(document.querySelector(".tblock"), "::before").borderLeftWidth] }; });
+  check(at.above >= 0 && at.above < 6 && at.side === 1 && at.line[0] === at.line[1], `its type is an icon in the same lines, straight above the left bracket's corner (${JSON.stringify(at)})`); await shot("1-paragraph");
   const ico = await page.$eval(".tblock .tb-type", (e) => e.innerHTML);
   await page.click(".tblock .tb-type"); await sleep(300); await shot("2-type-menu"); await (await item("Inset")).click(); await sleep(300); await esc();
   check(await page.$eval(".tblock .tb-type", (e, was) => e.dataset.type === "inset" && e.innerHTML !== was, ico), "changing the type changes the icon");

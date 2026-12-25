@@ -48,6 +48,10 @@ export const ICONS = {
   volume: svg(`<path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2Z"/><path d="M3 11.5a2 2 0 0 1 2-2h7.5"/>`),
   front: svg(`<path d="M4 2h8v12H4Z"/><path d="M6.5 6h3"/>`),
   image: svg(`<rect x="3" y="2" width="10" height="12" rx="1"/><path d="m3.5 11 3-2.8 2.2 2 1.6-1.3 2.2 2.1"/>`),
-  heading: svg(`<path d="M4 3.5v9M10 3.5v9M4 8h6"/>`),
+  /** The Insert button: a plain plus in a block's brackets. */
+  insert: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M8 5.2v5.6M5.2 8h5.6"/>`),
+  /** A spacer: the gap, in brackets, between the paragraphs above and below. */
+  spacer: svg(`<path d="M2 1.8h12M2 14.2h12" opacity="0.5"/><path d="M5.4 4.6H2.8v6.8h2.6M10.6 4.6h2.6v6.8h-2.6" stroke="${A}"/>`),
+  heading: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M5.7 5v6M10.3 5v6M5.7 8h4.6"/>`),
   trash: svg(`<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/>`),
 };
