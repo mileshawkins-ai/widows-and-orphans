@@ -1195,7 +1195,7 @@ function initCloseX() {
 const STARRED = [".ed-divider", ".scene-break", ".ed-inum", ".verse", "figure", ".tableWrapper", "table", "blockquote", "ul", "ol", "h2", "h3", "h4"].map((x) => `.manuscript > ${x}`).join(", ");
 function initStar() {
   const scroll = document.getElementById("editor-scroll")!;
-  const star = h("button", { class: "ed-star", type: "button", hidden: true, title: "Customisations", "aria-label": "Customisations", html: STAR }) as HTMLButtonElement;
+  const star = h("button", { class: "ed-star", type: "button", hidden: true, title: "Block customisations", "aria-label": "Block customisations", html: STAR }) as HTMLButtonElement;
   document.body.append(star);
   let target: HTMLElement | null = null;
   const at = (): number | null => {

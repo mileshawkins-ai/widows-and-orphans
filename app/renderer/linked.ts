@@ -100,7 +100,6 @@ export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockS
 // ------------------------------------------------------------------ customisations
 
 export const STAR = asterisk(15);
-const TITLE: Item = { label: "Customisations", lead: STAR, title: true };
 const COPY_ICON = ico(`<path d="M9.5 2.5 13.5 6.5 8 12 4 8Z" stroke="#4c9bff"/><path d="M6 10 2.5 13.5"/>`);
 const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
 
@@ -187,7 +186,7 @@ function patch(editor: Editor, pos: number, attrs: Record<string, unknown>) {
 /** The first part of the menu: whether it follows the book's style, and its look. */
 export function customHead(editor: Editor, pos: number): Item[] {
   const k = kindAt(editor, pos), kind = k && ownable(k);
-  if (!kind) return k ? [TITLE] : [];
+  if (!kind) return [];
   const own = () => ownFor(kind, attrsAt(editor, pos).own);
   const now = () => bookStyles(own());
   /** Any choice made here unlinks the block: it is this one's, not the book's. */
@@ -196,7 +195,6 @@ export function customHead(editor: Editor, pos: number): Item[] {
   const value = (key: string) => (now()[kind] as unknown as Record<string, string>)[key];
   const { one } = OWN_NAME[kind], linked = !own();
   return [
-    TITLE,
     { label: "Linked to the book's style", lead: LINK_ICON, checked: linked, keepOpen: true, tip: `Linked, this ${one} changes with the Styles tab. Unlinked, it keeps the look it has.`, run: () => patch(editor, pos, { own: linked ? { [kind]: now()[kind] } : null }) },
     SEP,
     ...(kind === "chat" ? lookChoices("chat", now, pick) : kind === "callout" ? [
@@ -345,6 +343,5 @@ export function openHeadingStyles() {
 }
 /** The heading's asterisk. */
 export function headingCustomItems(s: Section): Item[] {
-  const items = linkedHeadingItems(s);
-  return items.length ? [TITLE, ...items] : [];
+  return linkedHeadingItems(s);
 }

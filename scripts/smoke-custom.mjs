@@ -60,9 +60,9 @@ try {
   // ---- a line in one chapter, and two in another
   await insert(1, "Break", "Horizontal line"); await insert(4, "Break", "Horizontal line"); await insert(6, "Break", "Ornamental break"); await settle();
   await star(".ed-divider");
-  check((await page.$eval(".smenu-title", (e) => e.textContent)).includes("Customisations"), "the asterisk beside a line opens its customisations");
+  check((await all())[0] === "Linked to the book's style" && await page.$eval(".smenu", (e) => !e.textContent.includes("Customisations")), "the asterisk beside a line opens straight onto its options");
   let l = await all(); await shot("1-line");
-  check(["Thickness", "Shade", "Alignment", "Space above and below", "Line", "Width"].every((x) => l.includes(x)) && l.at(-2) === "Copy custom style" && l.at(-1) === "Apply custom style to all horizontal lines", `a line has a style, and ends with copy and apply to all (${l.join(", ")})`);
+  check(await page.$eval(".ed-star", (e) => e.title) === "Block customisations" && l.slice(1, 7).join() === "Line,Width,Thickness,Shade,Alignment,Space above and below" && l.at(-2) === "Copy custom style" && l.at(-1) === "Apply custom style to all horizontal lines", `a line has a style, and ends with copy and apply to all (${l.join(", ")})`);
   await choose2("Thickness", "Thick"); await choose2("Width", "Half width"); await choose2("Line", "Dotted"); await (await item("Copy custom style")).click(); await sleep(300); await esc(); await settle();
   const lines = () => page.$$eval(".ed-divider", (x) => x.map((e) => [e.dataset.look, e.dataset.width, getComputedStyle(e.querySelector("hr")).borderTopWidth].join(" ")));
   let v = await lines(); check(v[0].startsWith("dotted half") && v[1].startsWith("line full"), `only this line changes (${v.join(" | ")})`);

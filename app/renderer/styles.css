@@ -1308,9 +1308,6 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .ed-star { position: fixed; z-index: 39; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #8d99a8; font: 13px/18px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 .ed-star[hidden] { display: none; }
 .ed-star:hover { background: #eaf3ff; color: #4c9bff; }
-.smenu-title { display: flex; gap: 6px; align-items: center; padding: 4px 10px 3px; font-size: 11px; font-weight: 600; color: #6b7280; }
-.smenu-title span { color: #4c9bff; }
 /* Internal numbers written out, as in the book. */
 @counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
 .tb-star svg, .sp-star svg, .blk-star svg, .ed-star svg { display: block; margin: auto; }
-.smenu-title svg { display: block; width: 13px; height: 13px; }

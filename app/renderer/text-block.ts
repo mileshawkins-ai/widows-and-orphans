@@ -217,7 +217,7 @@ export const TextBlockNode = Node.create({
     return ({ node, getPos, editor }) => {
       const body = h("div", { class: "tb-body" });
       const label = h("span", { class: "tb-label", contenteditable: "false" });
-      const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Customisations", "aria-label": "Customisations", html: STAR });
+      const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Block customisations", "aria-label": "Block customisations", html: STAR });
       // Above the left bracket's top corner: what type of block it is, and a click to change it.
       const type = h("button", { class: "tb-type", type: "button", contenteditable: "false", "aria-haspopup": "menu" });
       const eye = h("button", { class: "tb-eye", type: "button", contenteditable: "false" });
@@ -426,7 +426,7 @@ export const SpacerNode = Node.create({
       };
       const minus = stepBtn(-1), plus = stepBtn(1);
       let flash = false;
-      const star = h("button", { class: "sp-star", type: "button", title: "Customisations", "aria-label": "Customisations", html: STAR });
+      const star = h("button", { class: "sp-star", type: "button", title: "Block customisations", "aria-label": "Block customisations", html: STAR });
       star.addEventListener("click", (e) => {
         e.stopPropagation();
         const p = pos(); if (p === undefined) return;
@@ -1043,7 +1043,10 @@ export function customItems(editor: Editor, pos: number): Item[] {
       default: return [];
     }
   })();
-  return [...customHead(editor, pos), ...more, ...(more.length ? [SEP] : []), ...customFoot(editor, pos)];
+  const head = customHead(editor, pos), rest = [...more, ...(more.length ? [SEP] : [])];
+  // What sort of line it is comes before how it is drawn.
+  const first = n.type.name === "divider" ? 2 : head.length;
+  return [...head.slice(0, first), ...rest, ...head.slice(first), ...customFoot(editor, pos)];
 }
 /** The same menu, as one entry of the right-click menu. */
 function customEntry(editor: Editor, pos = objectAround(editor)): Item[] {

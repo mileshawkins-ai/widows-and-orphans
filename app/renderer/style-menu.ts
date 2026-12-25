@@ -399,8 +399,6 @@ const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "c
 
 export interface Item {
   label: string;
-  /** The menu's own name, at its top: read, not clicked. */
-  title?: boolean;
   /** CSS for the label, so the entry previews the style. */
   css?: string;
   /** On or off, or the current choice: a tick at the right. Never say "On" or "Off" in words. */
@@ -581,7 +579,6 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
   let aside: HTMLElement | null = null;
   for (const it of items) {
     if (it.sep) { menu.append(h("div", { class: "smenu-sep", role: "separator" })); continue; }
-    if (it.title) { menu.append(h("div", { class: "smenu-title" }, it.lead ? h("span", { "aria-hidden": "true", html: it.lead }) : "", it.label)); continue; }
     if (it.info) {
       // Read, not clicked: it goes in a column beside the options (see below).
       aside = (h("div", { class: `smenu-info ${it.info.tone ?? "note"}`, role: "note" },
@@ -677,7 +674,7 @@ function reopen() {
   let items = active.build();
   renderMenu(items, 0, active.at);
   open.forEach((i, level) => {
-    const it = items.filter((x) => !x.sep && !x.title && !x.info && !x.segs)[i], row = rows(level)[i];
+    const it = items.filter((x) => !x.sep && !x.info && !x.segs)[i], row = rows(level)[i];
     items = it?.sub?.() ?? [];
     if (row && it?.sub) openSub(row, it, level);
   });
