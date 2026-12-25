@@ -40,35 +40,36 @@ try {
   const text = async (sel) => (await live()).evaluate((s) => document.querySelector(s)?.innerText.trim() ?? "", sel);
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
   const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
+  /** One setting of the type that is open: a button of its row, or a value of its list. */
+  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.firstElementChild.textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
   /** The part's title page: the second page of its two-page opening. */
   const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
 
   // ---- the Styles tab in groups
   await tab("styles-tab");
-  const groups = await page.$$eval("#style-designer .sd-group > summary", (l) => l.map((e) => e.childNodes[0].textContent));
-  check(groups.join() === "Template,Whole book,Book sections,Blocks and components", `the Styles tab runs from the whole book down to blocks (${groups.join(", ")})`);
-  await page.click('#style-designer [data-group="template"] > summary'); await sleep(300);
-  check(!(await page.$eval('#styles-tab [data-group="template"]', (e) => e.open)), "folding a group folds it in the sidebar too");
-  await shot("1-groups");
-  await page.click('#style-designer [data-group="template"] > summary'); await sleep(300);
+  const groups = await page.$$eval("#styles-tab .so-group > summary", (l) => l.map((e) => e.textContent));
+  check(groups.length === 7 && groups[0] === "Whole book" && groups.includes("Text blocks"), `the types are listed in groups (${groups.join(", ")})`);
+  await page.click('#styles-tab [data-group="book"] > summary'); await sleep(300);
+  check(!(await page.$eval('#styles-tab [data-group="book"]', (e) => e.open)), "a group folds");
+  await shot("1-groups"); await page.click('#styles-tab [data-group="book"] > summary'); await sleep(300);
 
   // ---- parts
   await openPart("Part 1"); const before = await css(ON + ".lb-part-head .lb-title", "fontSize");
   await tab("styles-tab"); await jump("Parts and volumes"); await shot("2-part-styles");
-  await choose("parts", "Flush left, ruled"); await choose("parts", "I, II, III"); await settle(); await openPart("Part 1");
+  await choose("parts", "Flush left, ruled"); await setting("Number", "I, II, III"); await settle(); await openPart("Part 1");
   check(await css(ON + ".lb-part-head", "textAlign") === "left" && await css(ON + ".lb-part-head .lb-title", "borderTopStyle") === "solid" && /^Part I$/i.test(await text(ON + ".lb-part-head .lb-label")), `a part takes the design chosen (${before} to ${await css(ON + ".lb-part-head .lb-title", "fontSize")}, ${await text(ON + ".lb-part-head .lb-label")})`);
   await shot("3-part-opening");
 
   // ---- subtitle, after a break, front and back matter
   await openSec("Aldwick"); await page.click("#ed-subtitle"); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
-  await tab("styles-tab"); await jump("Chapter headings"); await choose("headings", "Small"); await choose("headings", "Spaced capitals"); await settle();
-  await page.evaluate(() => { const hd = [...document.querySelectorAll("#sd-headings h3")].find((e) => e.textContent === "Subtitles"); [...hd.nextElementSibling.querySelectorAll(".sd-tile")].find((e) => e.textContent.trim().endsWith("Small capitals")).click(); }); await settle();
+  await tab("styles-tab"); await jump("Chapter headings"); await choose("headings", "Spaced capitals"); await settle();
+  await jump("Subtitles"); await choose("subtitles", "Small capitals"); await settle();
   await tab("contents-tab"); await openSec("Aldwick"); await settle();
   check(/small-caps/.test(await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")), `the subtitle's style applies (${await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")})`);
   await shot("4-subtitle");
-  await tab("styles-tab"); await jump("First paragraphs"); await page.evaluate(() => { const e = [...document.querySelectorAll("#sd-opening h3")].at(-1); e.scrollIntoView({ block: "center" }); }); await shot("5-after-a-break");
-  await choose("opening", "Drop cap"); await settle(); await page.click("#pg-next"); await sleep(700);
+  await tab("styles-tab"); await jump("First paragraphs"); await shot("5-after-a-break");
+  await setting("After a scene break", "Drop cap"); await settle(); await page.click("#pg-next"); await sleep(700);
   check(/2/.test(await (await live()).evaluate((s) => { const e = document.querySelector(s); return e ? getComputedStyle(e, "::first-letter").initialLetter ?? getComputedStyle(e, "::first-letter").webkitInitialLetter : ""; }, ON + "p.lb-after-break")), "the first paragraph after a scene break can have a drop cap");
   await jump("Front and back matter"); await choose("matter", "Bold, left"); await settle(); await tab("contents-tab"); await openSec("Acknowledgements"); await settle();
   check(await css(ON + ".lb-chapter-head .lb-title", "textAlign") === "left" && await css(ON + ".lb-chapter-head .lb-title", "fontWeight") === "600", "back matter headings have a style of their own");

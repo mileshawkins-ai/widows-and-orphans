@@ -40,6 +40,8 @@ try {
   const text = async (sel) => (await live()).evaluate((s) => document.querySelector(s)?.innerText.trim() ?? "", sel);
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
   const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
+  /** One setting of the type that is open: a button of its row, or a value of its list. */
+  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.firstElementChild.textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
   /** The part's title page: the second page of its two-page opening. */
   const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
@@ -58,9 +60,11 @@ try {
   const insert = async (after, ...path) => { await setDoc(after); await page.click("#tb-insert"); await sleep(350); for (const [i, l] of path.entries()) { const e = await item(l, i); if (i < path.length - 1) { await e.hover(); await sleep(350); } else await e.click(); } await sleep(400); };
 
   const el = (id) => `.so-el[data-el="${id}"]`;
-  const row = (id) => page.$eval(el(id), (e) => ({ count: e.querySelector("small").textContent, at: e.querySelector(".se-at")?.textContent ?? "", open: e.classList.contains("open"), opts: [...e.querySelectorAll(".se-row > span")].map((x) => x.childNodes[0].textContent) }));
-  const step = async (id, dir = "next") => { await page.click(`${el(id)} .se-${dir}`); await sleep(500); };
-  const set = async (id, label, value) => { await page.evaluate((s, l, v) => { const r = [...document.querySelectorAll(`${s} .se-row`)].find((x) => x.textContent.startsWith(l)); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, el(id), label, value); await settle(); };
+  const open = async (id) => { if (!(await page.$(`#sd-${id}`))) { await page.click(`${el(id)} .so-item`); await sleep(350); } };
+  /** What the page of a type says of it: how many, which one is on show, its styles and its settings. */
+  const row = async (id) => { await open(id); return page.$eval("#style-designer", (e) => ({ count: (e.querySelector(".se-count")?.textContent ?? "").replace(/^\d+ of /, ""), own: e.querySelector(".se-count")?.title ?? "", at: e.querySelector(".se-count")?.textContent.match(/^\d+ of \d+/)?.[0] ?? "", tiles: [...e.querySelectorAll(".sd-tile-label")].map((x) => x.textContent), chosen: [...e.querySelectorAll(".sd-tile.on .sd-tile-label")].map((x) => x.textContent).join(), opts: [...e.querySelectorAll(".sd-set")].map((x) => x.firstElementChild.textContent) })); };
+  const step = async (id, dir = "next") => { await open(id); await page.click(`#style-designer .se-${dir}`); await sleep(500); };
+  const set = async (id, label, value) => { await open(id); await setting(label, value); await settle(); };
   /** The marked element: whether it is on the page shown, and what it is. */
   const marked = async () => (await live()).evaluate(() => {
     const m = [...document.querySelectorAll(".wao-inst")].filter((x) => !x.closest("#wao-strip")), p = m[0]?.closest(".pagedjs_page");
@@ -79,10 +83,20 @@ try {
   let r = await row("breaks"); const total = Number(r.count.match(/^\d+/)?.[0]);
   const inPages = async () => (await live()).evaluate(() => [...document.querySelectorAll(".pagedjs_pages .lb-scene-break:not(.lb-scene-plain)")].filter((x) => !x.closest("#wao-strip")).length);
   check(total >= 4 && total === await inPages(), `ornamental breaks are counted (${r.count}; ${await inPages()} in the pages)`);
-  check((await row("line")).count === "1 instance in manuscript" && /^\d+ instances/.test((await row("headings")).count) && (await row("table")).count === "None in manuscript yet" && !(await page.$(`${el("table")} .se-next`)), "one, several, or none yet");
-  await shot("1-sidebar");
+  check((await row("line")).count === "1 instance" && /^\d+ instances/.test((await row("headings")).count) && (await row("table")).count === "No instances" && !(await page.$("#style-designer .se-next")), "one, several, or none yet");
+  // ---- every type has its page: styles to choose from, one of them (or "As set now") marked, each drawn
+  const poor = [];
+  for (const id of await page.$$eval("#styles-tab .so-el", (l) => l.map((e) => e.dataset.el))) {
+    await open(id);
+    const g = await page.$$eval("#style-designer .sd-tile", (l) => l.map((e) => { const b = e.querySelector(".sd-sample").shadowRoot.querySelector("body"), q = b.getBoundingClientRect(); return { on: e.classList.contains("on"), ok: q.width > 100 && q.height > 40 && (b.textContent.trim().length > 5 || !!b.querySelector("img")) }; }));
+    if (g.length < 3 || !g.some((x) => x.on) || !g.every((x) => x.ok)) poor.push(`${id} ${JSON.stringify(g)}`);
+    if (await page.$eval("#style-designer", (e) => e.scrollWidth > e.clientWidth + 1)) poor.push(`${id} too wide`);
+  }
+  check(!poor.length, `every type has a gallery drawn for it (${poor.join("; ") || names.length})`);
+  await open("callout"); await shot("1-callouts"); await open("quote"); await shot("1b-quotations"); await open("pages"); await shot("1c-headers"); await open("template"); await shot("1d-templates");
 
   // ---- stepping through
+  await open("breaks"); await page.click("#style-designer .se-see"); await sleep(600); check((await marked()).shown && (await row("breaks")).at === `1 of ${total}`, "See in book shows the first one"); await step("breaks", "prev");
   const seen = [];
   for (let i = 0; i < total; i++) { await step("breaks"); seen.push(await marked()); }
   check((await row("breaks")).at === `${total} of ${total}` && seen.every((m) => m.n === 1 && m.shown && /lb-scene-break/.test(m.cls)), `the arrows bring each one up, marked (pages ${seen.map((m) => m.page).join(", ")})`);
@@ -95,7 +109,7 @@ try {
   const was = await marked(); r = await row("breaks");
   await set("breaks", "Size", "Large"); await set("breaks", "Shade", "Grey");
   const now = await marked();
-  check(now.n === 1 && now.shown && r.opts.join() === "Ornament,Size,Space above and below,Shade", `its options are under it, and it stays in view and marked while they change (page ${was.page}, then ${now.page}; ${r.opts.join(", ")})`);
+  check(now.n === 1 && now.shown && r.opts.join() === "Size,Space above and below,Shade", `its options are under it, and it stays in view and marked while they change (page ${was.page}, then ${now.page}; ${r.opts.join(", ")})`);
   check((await row("breaks")).at === `${total - 1} of ${total}`, "at the same place in the count"); await shot("3-changed");
 
   // ---- the other kinds of place: a section's opening, text inside it, and elements the middle panel doesn't have
@@ -106,13 +120,16 @@ try {
   for (let i = 0; i < quotes; i++) { await step("quote"); m = await marked(); if (/gives nothing back/.test(m.text)) break; }
   check(m.shown && m.tag === "blockquote" && /gives nothing back/.test(m.text), `quotations (${m.text})`);
   await set("quote", "Typeface", "Sans serif"); check(/Source Sans/.test(await inBook("blockquote", "fontFamily") ?? "") && (await marked()).shown, "a quotation's look can be set for the whole book"); await shot("4-quotation");
-  await page.click(`${el("text")} .so-item`); await sleep(500); await shot("5-text");
-  check((await page.$$(`${el("text")} input[type=range]`)).length === 2 && (await marked()).n === 0, "text has its typeface, size, line spacing and paragraphs, and nothing is marked");
+  check((await row("quote")).chosen === "As set now", "settings that are none of the styles are shown as they are");
+  await page.evaluate(() => [...document.querySelectorAll("#sd-quote .sd-tile")].find((e) => e.textContent.trim() === "Italic between rules").click()); await settle(); r = await row("quote");
+  check(r.chosen === "Italic between rules" && await inBook("blockquote", "borderTopStyle") === "solid" && await inBook("blockquote", "fontStyle") === "italic", `choosing a style sets all of its settings (${r.chosen})`); await shot("4b-quotation-style");
+  await open("text"); await shot("5-text");
+  check((await page.$$("#sd-text input[type=range]")).length === 2 && (await marked()).n === 0, "text has its typeface, size, line spacing and paragraphs, and nothing is marked");
 
   // ---- one unlinked, one taken away: the count follows
   await tab("contents-tab"); await openSec("Aldwick"); check((await marked()).n === 0, "no mark outside the Styles tab");
   await star(".scene-break:not(.plain)"); await choose2("Size", "Small"); await esc(); await settle();
-  await tab("styles-tab"); check(/1 with a style of its own/.test((await row("breaks")).count), `one with its own style is said so (${(await row("breaks")).count})`);
+  await tab("styles-tab"); check(/^1 with a style of its own/.test((await row("breaks")).own), `one with its own style is said so (${(await row("breaks")).own})`);
   await tab("contents-tab"); await page.evaluate(() => document.querySelector(".scene-break:not(.plain)").scrollIntoView({ block: "center" })); await page.click(".scene-break:not(.plain)"); await page.keyboard.press("Delete"); await sleep(400);
   await tab("styles-tab"); check((await row("breaks")).count.startsWith(`${total - 1} instance`), `the count follows the manuscript (${(await row("breaks")).count})`);
 } finally {

@@ -18,9 +18,9 @@ export interface Ruler {
 export function ruler(total: number, first: number, width: number): Ruler {
   const px = total > 1 ? width / (total - 1) : width;
   const last = total - first + 1;
-  const room = (step: number) => step * px >= String(last).length * 6 + 9;
+  const room = (step: number) => step * px >= String(last).length * 5 + 12;
   const every = STEPS.find(room) ?? STEPS[STEPS.length - 1];
-  const small = STEPS.find((s) => every % s === 0 && s * px >= 2.5) ?? every;
+  const small = STEPS.find((s) => every % s === 0 && s * px >= 4) ?? every;
   const half = every % 2 === 0 && (every / 2) % small === 0 && every / 2 > small ? every / 2 : 0;
   const ticks: Ruler["ticks"] = [], numbers: Ruler["numbers"] = [];
   for (let page = 1; page <= total; page++) {

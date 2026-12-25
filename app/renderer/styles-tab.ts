@@ -1,29 +1,29 @@
 /**
  * Styles: the book's design.
  *
- * While the Styles tab is open, the middle panel becomes the style designer (the
- * manuscript editor steps aside) and the preview on the right shows each choice
- * as it is made. The designer is a page of visual choices: template, text,
- * first paragraph, chapter headings, scene breaks, pictures, page headers, and
- * the user's own components. The sidebar keeps a short outline of the current
- * choices that jumps to each part of the designer.
+ * While the Styles tab is open, the sidebar lists every type of element, in groups, and the
+ * middle panel (the manuscript editor steps aside) has the page of the one chosen: how many the
+ * manuscript has, with arrows to step through them in the preview, a gallery of styles, and the
+ * settings one by one. The preview on the right shows each choice as it is made.
  *
  * Changing anything on a built-in template first makes the user's own copy
  * ("… (my version)"), so the library templates never change. Custom templates
  * are kept in the user's library and travel inside the book's project file.
  */
 import {
-  formatChapterLabel, newId,
-  type Component, type FontId, type HeadingComponent, type SceneBreakComponent, type TemplateSpec,
+  newId,
+  type Component, type HeadingComponent, type SceneBreakComponent, type TemplateSpec,
 } from "../../src/themes/templates.js";
-import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js";
+import { instances, type Instance } from "../../src/model/instances.js";
 import { TRIM_SIZES } from "../../src/export/trims.js";
+import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js";
+import { textSliders } from "./book-tab.js";
+import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
-import { PART_DEFAULT, sectionStyleCss, type PartStyle, type SectionStyles } from "../../src/themes/section-styles.js";
-import { elementList, leaveElements, type Designer } from "./style-elements.js";
+import { markInstance } from "./preview.js";
+import { sampleView } from "./sample.js";
 import { refreshStyleCss } from "./style-menu.js";
-import { CALLOUT_LOOKS, CALLOUT_SETTINGS, changeCallout, NOTE_LETTERING, NOTE_LOOKS } from "./linked.js";
-import { blockStyleCss, blockStyles, CALLOUT_KINDS, calloutKind, type BlockStyles } from "../../src/themes/block-styles.js";
+import { GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
 let editingComponent: string | null = null;
 let designing = false;
@@ -44,7 +44,7 @@ function setDesigning(on: boolean) {
   $("toolbar").hidden = on;
   $("editor-scroll").hidden = on;
   if (on) render();
-  else leaveElements();
+  else { shownInstance = -1; markInstance(null); } // out of here, nothing is marked in the preview
 }
 
 function allTemplates(): TemplateSpec[] {
@@ -55,7 +55,6 @@ function allTemplates(): TemplateSpec[] {
   return list;
 }
 const allComponents = (): Component[] => [...S.library.components, ...S.options.builtInComponents];
-const fontFamily = (id: FontId) => S.options.fonts.find((f) => f.id === id)?.family ?? "serif";
 const heading = (id: string) => (allComponents().find((c) => c.kind === "heading" && c.id === id) ?? S.options.builtInComponents[0]) as HeadingComponent;
 const currentSpec = (): TemplateSpec => allTemplates().find((t) => t.id === settings().style) ?? S.options.library[0];
 
@@ -134,73 +133,57 @@ export function render() {
   if (designing) renderDesigner();
 }
 
-// ------------------------------------------------------------------ sidebar outline
+// ------------------------------------------------------------------ sidebar: the types, in groups
 
-const PART_LOOKS: [PartStyle["look"], string][] = [["style", "As the template"], ["numeral", "Large numeral"], ["left", "Flush left, ruled"], ["capitals", "Spaced capitals"], ["title-only", "Title only"]];
-const MATTER_LOOKS: [NonNullable<SectionStyles["matter"]>, string][] = [["style", "As the template"], ["italic", "Italic"], ["capitals", "Spaced capitals"], ["left", "Bold, left"]];
+/** The type whose page is open in the middle panel, and which of its instances is on show in the preview. */
+let openType = "template";
+let shownInstance = -1;
 
-/** From what shapes the whole book down to single blocks; each group folds. */
-const GROUPS: { id: string; name: string; note: string }[] = [
-  { id: "template", name: "Template", note: "A starting point for the whole design." },
-  { id: "book", name: "Whole book", note: "Text and pages, everywhere in the book." },
-  { id: "sections", name: "Book sections", note: "Chapters, parts, and the pages before and after the story." },
-  { id: "blocks", name: "Blocks and components", note: "Things inside a section: breaks, pictures, lists, tables, callouts and so on." },
-];
 const folded = (id: string) => localStorage.getItem(`style-group-${id}`) === "closed";
+let counts: ReturnType<typeof instances> = {};
+const countOf = (x: StyleType): Instance[] | null => (x.kind ? counts[x.kind] ?? [] : null);
+
+function open(id: string) {
+  if (id === openType) return;
+  openType = id; shownInstance = -1;
+  markInstance(null);
+  render();
+  $("style-designer").scrollTop = 0;
+}
 
 function renderOutline() {
   const root = $("styles-tab");
   const keep = root.scrollTop;
   root.innerHTML = "";
   if (!S.book) return;
-  const d: Designer = { spec: currentSpec(), templates: allTemplates(), components: allComponents(), edit, jump, apply: (t) => { apply(t); render(); } };
+  flushEditor();
+  counts = instances(S.book.sections);
   root.append(
     h("div", { class: "so-head" }, h("strong", {}, "Book design"),
-      info("Each element has its options here, for the whole book, and larger pictures of the main ones in the middle panel. The arrows step through the places where it is used, in the preview on the right. Changing a built-in template makes your own copy, so the library stays as it is.")),
-    ...GROUPS.map((g) => group(g, "so-group", elementList(d, g.id, renderOutline))),
+      info("Choose what to style; its page opens in the middle. A number is how many of them the manuscript has. Whatever you set there applies to the whole book.")),
+    ...GROUPS.map((g) => {
+      const det = h("details", { class: "so-group", open: !folded(g.id), "data-group": g.id }, h("summary", {}, g.name),
+        h("ol", { class: "so-list" }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
+          const list = countOf(x), on = x.id === openType;
+          return h("li", { class: "so-el" + (on ? " open" : "") + (list && !list.length ? " none" : ""), "data-el": x.id },
+            h("button", { class: "so-item", type: "button", "aria-current": on ? "true" : null, title: list?.length ? `${list.length} instance${list.length === 1 ? "" : "s"}` : null, onclick: () => open(x.id) },
+              h("span", { class: "so-name" }, x.name), list?.length ? h("span", { class: "so-count" }, String(list.length)) : null));
+        }))) as HTMLDetailsElement;
+      det.addEventListener("toggle", () => localStorage.setItem(`style-group-${g.id}`, det.open ? "open" : "closed"));
+      return det;
+    }),
   );
   root.scrollTop = keep;
 }
 
-/** A group that folds; the sidebar and the designer fold together. */
-function group(g: (typeof GROUPS)[number], cls: string, ...kids: Node[]) {
-  const det = h("details", { class: cls, open: !folded(g.id), "data-group": g.id }, h("summary", {}, g.name, info(g.note)), ...kids) as HTMLDetailsElement;
-  det.addEventListener("toggle", () => {
-    localStorage.setItem(`style-group-${g.id}`, det.open ? "open" : "closed");
-    document.querySelectorAll<HTMLDetailsElement>(`details[data-group="${g.id}"]`).forEach((d) => { if (d.open !== det.open) d.open = det.open; });
-  });
-  return det;
-}
+// ------------------------------------------------------------------ the page of one type (middle panel)
 
-function jump(id: string, heading?: string) {
-  if (!designing) document.querySelector<HTMLButtonElement>('#tabs [data-tab="styles-tab"]')?.click();
-  const el = document.getElementById(`sd-${id}`);
-  const fold = el?.closest("details");
-  if (fold && !fold.open) fold.open = true;
-  const h3 = heading && [...(el?.querySelectorAll("h3") ?? [])].find((x) => x.textContent === heading);
-  (h3 || el)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  el?.classList.add("flash");
-  setTimeout(() => el?.classList.remove("flash"), 900);
-}
+interface TileOption { label: string; preview: Node; on: boolean; tip?: string; pick: () => void }
 
-// ------------------------------------------------------------------ the designer (middle panel)
-
-interface TileOption<T> { value: T; label: string; preview: Node | string; note?: string }
-
-/** A row of visual choices; the chosen one is outlined. */
-function tiles<T>(options: TileOption<T>[], current: T, pick: (v: T) => void, cls = "") {
-  return h("div", { class: `sd-tiles ${cls}`, role: "radiogroup" }, ...options.map((o) => {
-    const on = o.value === current;
-    const b = h("button", { class: "sd-tile" + (on ? " on" : ""), role: "radio", "aria-checked": String(on), title: o.note ?? o.label },
-      h("div", { class: "sd-tile-pv" }, o.preview), h("div", { class: "sd-tile-label" }, o.label));
-    b.addEventListener("click", () => pick(o.value));
-    return b;
-  }));
-}
-
-function sec(id: string, title: string, note: string, ...kids: (Node | null)[]) {
-  return h("section", { class: "sd-sec", id: `sd-${id}` }, h("h2", {}, title, info(note)), ...kids.filter(Boolean) as Node[]);
-}
+/** Visual choices; the chosen one is outlined. */
+const tiles = (options: TileOption[], cls = "") => h("div", { class: `sd-tiles ${cls}`, role: "radiogroup" }, ...options.map((o) =>
+  h("button", { class: "sd-tile" + (o.on ? " on" : ""), type: "button", role: "radio", "aria-checked": String(o.on), title: o.tip ?? o.label, onclick: o.pick },
+    h("div", { class: "sd-tile-pv" }, o.preview), h("div", { class: "sd-tile-label" }, o.label))));
 
 function select<T extends string>(value: T, options: [T, string][], onChange: (v: T) => void) {
   const el = h("select", {}, ...options.map(([v, n]) => h("option", { value: v, selected: v === value }, n))) as HTMLSelectElement;
@@ -209,237 +192,115 @@ function select<T extends string>(value: T, options: [T, string][], onChange: (v
 }
 const row = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label, hint ? info(hint) : null), el);
 
-const SAMPLE = "The road ran out of the town and down to the flats, where the tide came in faster than a man could walk.";
+/** One setting: a row of buttons, or a list where there are many or long values. */
+function setting(c: Choice, now: unknown, pick: (v: string | number | boolean) => void) {
+  const long = c.values.length > 4 || c.values.reduce((n, [, l]) => n + l.length + 4, 0) > 62;
+  const control = long
+    ? select(String(now), c.values.map(([v, l]) => [String(v), l]), (v) => pick(c.values.find(([x]) => String(x) === v)![0]))
+    : h("div", { class: "seg", role: "radiogroup", "aria-label": c.label }, ...c.values.map(([v, l]) => h("button", { type: "button", role: "radio", class: v === now ? "on" : "", "aria-checked": String(v === now), onclick: () => pick(v) }, l)));
+  return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), control);
+}
+
+const matches = (now: Value, v: Value) => Object.entries(v).every(([k, x]) => now[k] === x);
+/** The template with some values of one type changed: what a tile of its gallery shows. */
+function having(x: StyleType, v: Value): TemplateSpec {
+  const t = structuredClone(currentSpec());
+  x.set(t, { ...x.get(t), ...v });
+  return t;
+}
+const sizeOf = (x: StyleType) => ("page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
+const drawn = (x: StyleType, t: TemplateSpec): HTMLElement => ("page" in x.sample ? sampleView(t, x.sample, 0.42, x.id === "headings" || x.id === "subtitles") : "spread" in x.sample ? sampleView(t, x.sample, 0.42) : sampleView(t, x.sample, 0.68));
+
+const SEE = `<svg viewBox="0 0 20 16" width="19" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4C8.2 2.6 5.6 2.2 2 2.4v10.2c3.6-.2 6.2.2 8 1.6 1.8-1.4 4.4-1.8 8-1.6V2.4C14.4 2.2 11.8 2.6 10 4Z"/><path d="M5.4 8.2S7 5.7 10 5.7s4.6 2.5 4.6 2.5-1.6 2.5-4.6 2.5-4.6-2.5-4.6-2.5Z" stroke="#4c9bff" fill="var(--sd-bg, #f7f5ef)"/><circle cx="10" cy="8.2" r="1.1" fill="#4c9bff" stroke="none"/></svg>`;
+
+/** How many there are, the arrows through them, and a way to see one in the book. */
+function instanceBox(x: StyleType, list: Instance[]) {
+  const n = list.length, own = list.filter((i) => i.own).length;
+  const show = (i: number, focus: string) => {
+    shownInstance = i;
+    markInstance(list[i], true);
+    renderDesigner();
+    document.querySelector<HTMLElement>(`#style-designer ${focus}`)?.focus({ preventScroll: true });
+  };
+  const step = (by: number) => show(shownInstance < 0 ? (by > 0 ? 0 : n - 1) : (shownInstance + by + n) % n, by > 0 ? ".se-next" : ".se-prev");
+  const arrow = (by: number) => h("button", { class: `se-step ${by > 0 ? "se-next" : "se-prev"}`, type: "button", title: by > 0 ? "Next" : "Previous", "aria-label": `${by > 0 ? "Next" : "Previous"} of ${x.name.toLowerCase()}`, onclick: () => step(by),
+    html: `<svg viewBox="0 0 12 12" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${by > 0 ? "M4.5 2.5 8 6l-3.5 3.5" : "M7.5 2.5 4 6l3.5 3.5"}"/></svg>` });
+  return h("div", { class: "sd-inst" },
+    n ? h("div", { class: "se-steps" }, h("button", { class: "se-see", type: "button", title: "See in book", "aria-label": "See in book", html: SEE, onclick: () => show(Math.max(0, shownInstance), ".se-see") }), arrow(-1), arrow(1)) : null,
+    h("div", { class: "se-count", "aria-live": "polite", title: own ? `${own} with ${own === 1 ? "a style of its own" : "styles of their own"}: the settings here leave ${own === 1 ? "it" : "them"} as ${own === 1 ? "it is" : "they are"}` : null },
+      `${shownInstance >= 0 ? `${shownInstance + 1} of ` : ""}${n || "No"} instance${n === 1 ? "" : "s"}`));
+}
 
 function renderDesigner() {
   const root = $("style-designer");
   const keep = root.scrollTop;
   root.innerHTML = "";
   if (!S.book) return;
-  const t = currentSpec();
-  const bf = fontFamily(t.bodyFont), hf = fontFamily(t.headingFont);
+  const x = typeOf(openType), t = currentSpec(), now = x.get(t), list = countOf(x);
+  if (list && shownInstance >= list.length) shownInstance = list.length - 1;
+  const put = (v: Value) => edit((s) => x.set(s, { ...x.get(s), ...v }));
 
-  // ---- template
-  const grid = h("div", { class: "tpl-grid sd-grid" });
-  for (const x of allTemplates()) {
-    const hc = heading(x.heading);
-    const sample = h("div", { class: "tpl-sample", style: `--hf: "${fontFamily(x.headingFont)}"; --bf: "${fontFamily(x.bodyFont)}"` },
-      h("div", { class: `s-label ls-${hc.labelStyle} al-${hc.align}` }, formatChapterLabel(hc, 1) || "\u00A0"),
-      h("div", { class: `s-title ts-${hc.titleStyle} al-${hc.align}` }, "The Salt Road"),
-      h("div", { class: "s-body" + (x.dropCap ? " dc" : "") }, "The road ran out of the town and down to the flats."));
-    const card = h("div", { class: "tpl-card" + (x.id === t.id ? " selected" : ""), role: "button", tabindex: 0, title: x.description },
-      sample,
+  const galleries = x.galleries().map((g, i) => {
+    const on = g.presets.findIndex((p) => matches(now, p.value));
+    const options = g.presets.map((p, n): TileOption => ({ label: p.name, tip: p.tip, on: n === on, preview: drawn(x, having(x, p.value)), pick: () => put(p.value) }));
+    if (on < 0) options.unshift({ label: "As set now", tip: "The settings below, which are none of these styles", on: true, preview: drawn(x, t), pick: () => {} });
+    return [i || g.title !== "Styles" ? h("h2", {}, g.title) : null, tiles(options, sizeOf(x))];
+  }).flat();
+  const settings = x.settings(now).map((c) => setting(c, now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : { [c.key]: v })));
+  if (x.id === "text") (settings as HTMLElement[]).unshift(...textSliders().map((e) => { e.classList.add("sd-slide"); return e; }));
+
+  root.append(
+    h("div", { class: "sd-top" },
+      h("div", { class: "sd-title" }, h("h1", {}, x.name, info(x.note))),
+      list ? instanceBox(x, list) : null),
+    h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id },
+      ...(x.id === "template" ? templatePage(t) : galleries),
+      settings.length ? h("h2", {}, "Settings") : null, settings.length ? h("div", { class: "sd-sets" }, ...settings) : null,
+      ...(x.id === "headings" || x.id === "breaks" ? ownDesigns(x.id === "headings" ? "heading" : "scene-break", t) : [])));
+  root.scrollTop = keep;
+}
+
+function templatePage(t: TemplateSpec): (Node | null)[] {
+  const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
+    const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : ""), role: "button", tabindex: 0, title: x.description },
+      h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
       h("div", { class: "tpl-meta" }, h("strong", {}, x.name), x.builtIn ? null : h("span", { class: "badge" }, "Mine"), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
     card.addEventListener("click", () => { apply(x); render(); });
-    card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); apply(x); render(); } });
-    grid.append(card);
-  }
-  const nameInput = h("input", { value: t.name, disabled: !!t.builtIn }) as HTMLInputElement;
-  nameInput.onchange = () => edit((s) => { s.name = nameInput.value.trim() || s.name; });
-
-  // ---- text
-  const fontTiles = (cur: FontId, pick: (f: FontId) => void, sample: string) => tiles(S.options.fonts.map((f) => ({
-    value: f.id, label: f.family, note: f.note,
-    preview: h("div", { class: "sd-font", style: `font-family: "${f.family}", serif` }, sample),
-  })), cur, pick, "fonts");
-  const paraPreview = (spaced: boolean) => h("div", { class: "sd-paras" + (spaced ? " spaced" : ""), style: `font-family: "${bf}", serif` },
-    h("p", {}, "The road ran out of the town and down to the flats."), h("p", {}, "Nobody walked it after dark, and nobody said why."));
-
-  // ---- first paragraph
-  const opening = (drop: 0 | 2 | 3, lead: boolean) => h("div", { class: `sd-open dc${drop}${lead ? " lead" : ""}`, style: `font-family: "${bf}", serif` }, SAMPLE);
-
-  // ---- headings
-  const headingTiles = tiles(allComponents().filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({
-    value: c.id, label: c.name + (c.builtIn ? "" : " (mine)"),
-    preview: h("div", { class: "sd-head tpl-sample", style: `--hf: "${hf}"; --bf: "${bf}"` },
-      h("div", { class: `s-label ls-${c.labelStyle} al-${c.align}` }, formatChapterLabel(c, 7) || "\u00A0"),
-      c.rule !== "none" ? h("div", { class: `s-rule ${c.rule} al-${c.align}` }) : null,
-      h("div", { class: `s-title ts-${c.titleStyle} al-${c.align}` }, "The Salt Road")),
-  })), t.heading, (v) => edit((s) => { s.heading = v; }), "headings");
-  const customHeading = S.library.components.find((c) => c.id === t.heading && c.kind === "heading") as HeadingComponent | undefined;
-
-  // ---- scene breaks
-  const breakTiles = tiles(allComponents().filter((c): c is SceneBreakComponent => c.kind === "scene-break").map((c) => ({
-    value: c.id, label: c.name + (c.builtIn ? "" : " (mine)"),
-    preview: h("div", { class: "sd-break", style: `font-family: "${bf}", serif` },
-      c.svg ? h("span", { html: c.svg }) : h("span", { style: `font-size: ${c.size}em` }, c.glyph || "\u00A0")),
-  })), t.sceneBreak, (v) => edit((s) => { s.sceneBreak = v; }), "breaks");
-  const customBreak = S.library.components.find((c) => c.id === t.sceneBreak && c.kind === "scene-break") as SceneBreakComponent | undefined;
-
-  // ---- pictures
-  const im = t.images ?? { border: "none", caption: "italic", width: 100 };
-  const setIm = <K extends keyof NonNullable<TemplateSpec["images"]>>(k: K) => (v: NonNullable<TemplateSpec["images"]>[K]) =>
-    edit((s) => { s.images = { ...(s.images ?? { border: "none", caption: "italic", width: 100 }), [k]: v }; });
-  const pic = (border: string, width = 100) => h("div", { class: `sd-pic b-${border}`, style: `--w: ${width}%` }, h("div", { class: "sd-pic-img" }));
-  const cap = (style: string) => h("div", { class: "sd-pic-cap-pv" }, pic(im.border), h("div", { class: `sd-cap c-${style}`, style: `font-family: "${bf}", serif` }, "The harbour at low water, 1903"));
-
-  // ---- subtitles, paragraphs after a break, parts, front and back matter
-  const ss = t.sections ?? {};
-  const setSs = (part: Partial<SectionStyles>) => edit((s) => { s.sections = { ...s.sections, ...part }; });
-  const sub = ss.subtitle ?? { style: "italic" as const, size: "normal" as const };
-  const ps = ss.parts ?? PART_DEFAULT;
-  const setPart = (part: Partial<PartStyle>) => setSs({ parts: { ...ps, ...part } });
-  const secSample = (html: string, part: Partial<SectionStyles>) => {
-    const id = `sd-sec-${Math.random().toString(36).slice(2, 9)}`;
-    return h("div", { class: `sd-blk sd-secs ${id}`, style: `font-family: "${hf}", serif` }, h("style", {}, sectionStyleCss({ ...ss, ...part }, "inherit", "epub", `.${id} `)), h("div", { html }));
-  };
-  const SUB = `<header class="lb-chapter-head"><h1 class="lb-title">Aldwick</h1><p class="lb-subtitle">In which the tide turns</p></header>`;
-  const AFTER = `<div class="sd-after">* * *</div><p class="lb-first lb-after-break">${SAMPLE}</p>`;
-  const MATTER = `<section class="lb-back"><header class="lb-chapter-head"><h1 class="lb-title">Acknowledgements</h1></header></section>`;
-  const partSample = (look: PartStyle["look"], number: PartStyle["number"]) => {
-    const no = { words: "One", numerals: "1", roman: "I" }[number];
-    return `<header class="lb-part-head">${look === "title-only" ? "" : `<p class="lb-label">${look === "numeral" ? no : `Part ${no}`}</p>`}<h1 class="lb-title">The Coast</h1></header>`;
-  };
-
-  // ---- lists, tables and blocks
-  const bs = blockStyles(t.blocks);
-  const setBs = (part: Partial<BlockStyles>) => edit((s) => { s.blocks = { ...s.blocks, ...part }; });
-  /** One look, drawn by the same rules as the book: `part` is what this tile would change. */
-  let samples = "";
-  const blk = (html: string, part: Partial<BlockStyles>) => {
-    const id = `sd-blk-${samples.split("/*").length}`;
-    samples += `/* ${id} */\n${blockStyleCss({ ...bs, ...part }, { target: "print", scope: `.${id}` })}\n`;
-    return h("div", { class: `sd-blk ${id}`, style: `font-family: "${bf}", serif`, html });
-  };
-  const UL = `<ul class="lb-list"><li>A lantern</li><li>Two days\u2019 bread</li><li>The ledger</li></ul>`, OL = UL.replace(/ul/g, "ol");
-  const TABLE = `<table class="lb-table"><thead><tr><th>Tide</th><th>Time</th></tr></thead><tbody><tr><td>High</td><td>05.40</td></tr><tr><td>Low</td><td>11.52</td></tr><tr><td>High</td><td>18.06</td></tr></tbody></table>`;
-  const CALL = `<div class="lb-callout"><p>Never cross after the second bell.</p></div>`;
-  const NOTE = `<div class="lb-look-note"><p>Dear Mara,</p><p>Gone to the island. Don\u2019t wait up.</p></div>`;
-  const CHAT = `<div class="lb-look-chat"><p class="lb-msg lb-msg-name">Tomas</p><p class="lb-msg">Where are you?</p><p class="lb-msg lb-msg-out">On the road</p></div>`;
-  const opts = <K extends keyof BlockStyles>(key: K, html: string, list: [BlockStyles[K], string][]) =>
-    tiles(list.map(([value, label]) => ({ value, label, preview: blk(html, { [key]: value } as Partial<BlockStyles>) })), bs[key], (v) => setBs({ [key]: v } as Partial<BlockStyles>));
-  const listOpts = <K extends keyof BlockStyles["list"]>(key: K, html: string, list: [BlockStyles["list"][K], string][]) =>
-    tiles(list.map(([value, label]) => ({ value, label, preview: blk(html, { list: { ...bs.list, [key]: value } }) })), bs.list[key], (v) => setBs({ list: { ...bs.list, [key]: v } }));
-  const tableOpts = <K extends keyof BlockStyles["table"]>(key: K, list: [BlockStyles["table"][K], string][]) =>
-    tiles(list.map(([value, label]) => ({ value, label, preview: blk(TABLE, { table: { ...bs.table, [key]: value } }) })), bs.table[key], (v) => setBs({ table: { ...bs.table, [key]: v } }));
-  const noteOpts = <K extends keyof BlockStyles["note"]>(key: K, list: readonly (readonly [string, string])[]) =>
-    tiles(list.map(([value, label]) => ({ value: value as BlockStyles["note"][K], label, preview: blk(NOTE, { note: { ...bs.note, [key]: value } }) })), bs.note[key], (v) => setBs({ note: { ...bs.note, [key]: v } }));
-  const blocksSec = sec("blocks", "Lists, tables and blocks", "How lists, tables, callouts, written notes and text conversations look wherever they are used in the book.",
-    h("h3", {}, "Bulleted lists"), listOpts("bullet", UL, [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]]),
-    h("h3", {}, "Numbered lists"), listOpts("number", OL, [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]]),
-    h("h3", {}, "Space between list items"), listOpts("spacing", UL, [["tight", "None"], ["open", "Half a line"]]),
-    h("h3", {}, "Tables"), tableOpts("look", [["lines", "Line under each row"], ["rules", "Top, heading and foot"], ["grid", "Grid"], ["stripes", "Shaded rows"]]),
-    h("h3", {}, "Table width"), tableOpts("width", [["auto", "As wide as needed"], ["full", "Full width"]]),
-    h("h3", {}, "Callouts"), tiles(CALLOUT_LOOKS.map(([v, label]) => { const c = CALLOUT_KINDS[v as keyof typeof CALLOUT_KINDS]; return { value: v, label, preview: blk(CALL, { callout: v === calloutKind(bs.callout) ? bs.callout : c }) }; }), calloutKind(bs.callout) as string, (v) => setBs({ callout: { ...CALLOUT_KINDS[v as keyof typeof CALLOUT_KINDS] } })),
-    h("div", { class: "pf-row four sd-callout" }, ...CALLOUT_SETTINGS.map((s) => row(s.label, select(bs.callout[s.key], s.values as [string, string][], (v) => setBs({ callout: changeCallout(bs.callout, s.key, v) }))))),
-    h("h3", {}, "Written notes"), noteOpts("look", NOTE_LOOKS),
-    h("h3", {}, "Lettering of written notes"), noteOpts("font", NOTE_LETTERING),
-    h("h3", {}, "Text conversations"), opts("chat", CHAT, [["bubbles", "Bubbles"], ["outline", "Outlined bubbles"], ["plain", "Plain text"]]));
-  blocksSec.prepend(h("style", {}, samples));
-
-  // ---- page headers
-  const heads: [TemplateSpec["runningHeads"]["verso"], string][] = [["author", "Author"], ["title", "Book title"], ["chapter", "Chapter title"], ["none", "Nothing"]];
-
-  root.append(
-    h("div", { class: "sd-intro" },
-      h("div", {}, h("h1", {}, "Book design"), h("p", { class: "muted" }, t.builtIn
-        ? `Using ${t.name}. Any change below makes your own copy, \u201C${t.name} (my version)\u201D.`
-        : `Editing your template \u201C${t.name}\u201D. Changes show in the preview straight away.`)),
-      t.builtIn ? null : row("Template name", nameInput)),
-
-    group(GROUPS.find((g) => g.id === "template")!, "sd-group",
-    sec("template", "Template", "Choose a starting point for the whole book. You can change every part of it below.", grid)),
-
-    group(GROUPS.find((g) => g.id === "book")!, "sd-group",
-    sec("text", "Text", "The typeface for the running text and how paragraphs are separated.",
-      h("h3", {}, "Text typeface"), fontTiles(t.bodyFont, (f) => edit((s) => { s.bodyFont = f; }), "Aa Bb Cc \u2014 the tide came in"),
-      h("h3", {}, "Paragraphs"),
-      tiles([
-        { value: "indented", label: "Indented", note: "First line indented, no space between paragraphs (fiction)", preview: paraPreview(false) },
-        { value: "spaced", label: "Spaced", note: "No indent, a space between paragraphs (non-fiction)", preview: paraPreview(true) },
-      ], t.paragraphs, (v) => edit((s) => { s.paragraphs = v as TemplateSpec["paragraphs"]; }), "wide")),
-
-    sec("pages", "Page headers and numbers", "What runs along the top of left and right pages, and where page numbers go.",
-      h("div", { class: "pf-row two" },
-        row("Left page header", select(t.runningHeads.verso, heads, (v) => edit((s) => { s.runningHeads.verso = v; }))),
-        row("Right page header", select(t.runningHeads.recto, heads, (v) => edit((s) => { s.runningHeads.recto = v; })))),
-      tiles([
-        { value: "bottom-center", label: "Bottom centre", preview: h("div", { class: "sd-folio bottom" }, h("span", {}, "27")) },
-        { value: "top-outside", label: "Top, outside corner", preview: h("div", { class: "sd-folio top" }, h("span", {}, "27")) },
-      ], t.runningHeads.folio, (v) => edit((s) => { s.runningHeads.folio = v as TemplateSpec["runningHeads"]["folio"]; })))),
-
-    group(GROUPS.find((g) => g.id === "sections")!, "sd-group",
-    sec("headings", "Chapter headings", "The design of each chapter's opening heading, and the typeface for headings.",
-      headingTiles,
-      customHeading ? h("div", { class: "sd-sub" }, h("h3", {}, `Adjust \u201C${customHeading.name}\u201D`), headingEditor(customHeading)) : null,
-      h("div", { class: "pf-row" }, h("button", { class: "small", onclick: () => { const c = duplicate(heading(t.heading), `${heading(t.heading).name} (mine)`); edit((s) => { s.heading = c.id; }); } }, "+ Make my own from the chosen heading")),
-      h("h3", {}, "Heading typeface"), fontTiles(t.headingFont, (f) => edit((s) => { s.headingFont = f; }), "Chapter Seven"),
-      h("h3", {}, "Subtitles"),
-      tiles(([["italic", "Italic"], ["regular", "Upright"], ["small-caps", "Small capitals"], ["caps", "Spaced capitals"]] as const).map(([value, label]) => ({ value, label, preview: secSample(SUB, { subtitle: { style: value, size: sub.size } }) })), sub.style, (v) => setSs({ subtitle: { ...sub, style: v } })),
-      tiles(([["small", "Small"], ["normal", "Text size"], ["large", "Large"]] as const).map(([value, label]) => ({ value, label, preview: secSample(SUB, { subtitle: { style: sub.style, size: value } }) })), sub.size, (v) => setSs({ subtitle: { ...sub, size: v } }))),
-
-    sec("opening", "First paragraphs", "How each chapter's first paragraph begins: a drop cap, and whether the first line is in small capitals.",
-      h("h3", {}, "Drop cap"),
-      tiles([0, 2, 3].map((d) => ({ value: d as 0 | 2 | 3, label: d ? `${d} lines` : "None", preview: opening(d as 0 | 2 | 3, t.leadIn) })), t.dropCap, (v) => edit((s) => { s.dropCap = v; }), "wide"),
-      h("h3", {}, "Opening line"),
-      tiles([
-        { value: false, label: "Normal", preview: opening(0, false) },
-        { value: true, label: "Small capitals", preview: opening(0, true) },
-      ], t.leadIn, (v) => edit((s) => { s.leadIn = v; }), "wide"),
-      h("h3", {}, "After a scene break"),
-      tiles(([["flush", "No indent"], ["indent", "Indented"], ["small-caps", "Small capitals"], ["drop-cap", "Drop cap"]] as const).map(([value, label]) => ({ value, label, preview: secSample(AFTER, { afterBreak: value }) })), ss.afterBreak ?? "flush", (v) => setSs({ afterBreak: v === "flush" ? undefined : v }), "wide")),
-
-    sec("parts", "Parts and volumes", "The page that opens each part or volume. A single part can have a layout of its own: choose it above its page in the editor. Which page they begin on is set in the Book tab.",
-      tiles(PART_LOOKS.map(([value, label]) => ({ value, label, preview: secSample(partSample(value, ps.number), { parts: { ...ps, look: value } }) })), ps.look, (v) => setPart({ look: v }), "headings"),
-      h("h3", {}, "Number"),
-      tiles(([["words", "One, two, three"], ["numerals", "1, 2, 3"], ["roman", "I, II, III"]] as const).map(([value, label]) => ({ value, label, preview: secSample(partSample(ps.look, value), { parts: { ...ps, number: value } }) })), ps.number, (v) => setPart({ number: v })),
-      h("h3", {}, "Place on the page"),
-      tiles(([["top", "Top"], ["upper", "Upper third"], ["middle", "Middle"]] as const).map(([value, label]) => ({ value, label, preview: h("div", { class: `sd-folio sd-place ${value}` }) })), ps.place, (v) => setPart({ place: v }))),
-
-    sec("matter", "Front and back matter", "Headings of the pages before and after the story, such as the foreword, contents, acknowledgements and about the author. Each page can also have a layout of its own: choose it above the page in the editor.",
-      tiles(MATTER_LOOKS.map(([value, label]) => ({ value, label, preview: secSample(MATTER, { matter: value }) })), ss.matter ?? "style", (v) => setSs({ matter: v === "style" ? undefined : v })))),
-
-    group(GROUPS.find((g) => g.id === "blocks")!, "sd-group",
-    sec("breaks", "Scene breaks", "The ornament between scenes within a chapter.",
-      breakTiles,
-      customBreak ? h("div", { class: "sd-sub" }, h("h3", {}, `Adjust \u201C${customBreak.name}\u201D`), breakEditor(customBreak)) : null,
-      h("div", { class: "pf-row" }, h("button", { class: "small", onclick: () => { const c = duplicate({ kind: "scene-break", id: "", name: "", glyph: "\u2766", size: 1.2 }, "My scene break"); edit((s) => { s.sceneBreak = c.id; }); } }, "+ Make my own ornament"))),
-
-    sec("images", "Pictures", "How pictures in the text are framed, captioned and sized. Full-page pictures are set in each entry's settings.",
-      h("h3", {}, "Border"),
-      tiles([
-        { value: "none", label: "None", preview: pic("none") },
-        { value: "hairline", label: "Hairline", preview: pic("hairline") },
-        { value: "frame", label: "Frame", note: "A fine line with a little white space inside", preview: pic("frame") },
-      ], im.border, setIm("border")),
-      h("h3", {}, "Caption"),
-      tiles([
-        { value: "italic", label: "Italic, centred", preview: cap("italic") },
-        { value: "small-caps", label: "Small capitals", preview: cap("small-caps") },
-        { value: "plain-left", label: "Plain, left", preview: cap("plain-left") },
-      ], im.caption, setIm("caption")),
-      h("h3", {}, "Largest width"),
-      tiles([100, 75, 50].map((w) => ({ value: w as 100 | 75 | 50, label: w === 100 ? "Full width" : `${w}%`, preview: pic(im.border, w) })), im.width, setIm("width"))),
-
-    blocksSec,
-
-    sec("components", "My components", "Chapter headings and scene breaks you have made. They can be used in any of your templates.", componentsList())),
-  );
-  root.scrollTop = keep;
+    card.addEventListener("keydown", (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); apply(x); render(); } });
+    return card;
+  }));
+  const name = h("input", { value: t.name }) as HTMLInputElement;
+  name.onchange = () => edit((s) => { s.name = name.value.trim() || s.name; });
+  return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name))];
 }
 
-// ------------------------------------------------------------------ components
+// ------------------------------------------------------------------ headings and ornaments of the user's own
 
-function componentsList() {
-  const mine = S.library.components;
-  if (!mine.length) return h("p", { class: "muted" }, "None yet. Use \u201CMake my own\u201D under Chapter headings or Scene breaks.");
-  const list = h("div", { class: "comp-list" });
-  for (const c of mine) {
-    const open = editingComponent === c.id;
-    list.append(h("div", { class: "comp" + (open ? " open" : "") },
-      h("div", { class: "comp-head" },
-        h("span", { class: "kind-ico", html: c.kind === "heading" ? ICONS.heading : ICONS.scene }),
-        h("span", { class: "name" }, c.name),
-        h("span", { class: "tag" }, c.kind === "heading" ? "chapter heading" : "scene break"),
-        h("span", { class: "spacer" }),
-        h("button", { class: "small", onclick: () => { duplicate(c); render(); } }, "Duplicate"),
-        h("button", { class: "small", onclick: () => { editingComponent = open ? null : c.id; render(); } }, open ? "Close" : "Edit"),
-        h("button", { class: "small", title: "Delete", onclick: () => removeComponent(c) }, h("span", { html: ICONS.trash }))),
-      open ? (c.kind === "heading" ? headingEditor(c) : breakEditor(c)) : null));
-  }
-  return list;
+function ownDesigns(kind: "heading" | "scene-break", t: TemplateSpec): (Node | null)[] {
+  const mine = S.library.components.filter((c) => c.kind === kind), used = kind === "heading" ? t.heading : t.sceneBreak;
+  const make = () => {
+    const c = kind === "heading" ? duplicate(heading(t.heading), `${heading(t.heading).name} (mine)`) : duplicate({ kind: "scene-break", id: "", name: "", glyph: "\u2766", size: 1.2 }, "My ornament");
+    editingComponent = c.id;
+    edit((s) => { if (kind === "heading") s.heading = c.id; else s.sceneBreak = c.id; });
+  };
+  return [
+    h("h2", {}, "Your own"),
+    mine.length ? h("div", { class: "comp-list" }, ...mine.map((c) => {
+      const open = editingComponent === c.id;
+      return h("div", { class: "comp" + (open ? " open" : "") },
+        h("div", { class: "comp-head" },
+          h("span", { class: "kind-ico", html: kind === "heading" ? ICONS.heading : ICONS.scene }),
+          h("span", { class: "name" }, c.name), c.id === used ? h("span", { class: "tag" }, "in use") : null,
+          h("span", { class: "spacer" }),
+          h("button", { class: "small", onclick: () => { duplicate(c); render(); } }, "Duplicate"),
+          h("button", { class: "small", onclick: () => { editingComponent = open ? null : c.id; render(); } }, open ? "Close" : "Edit"),
+          h("button", { class: "small", title: "Delete", onclick: () => removeComponent(c) }, h("span", { html: ICONS.trash }))),
+        open ? (c.kind === "heading" ? headingEditor(c) : breakEditor(c)) : null);
+    })) : null,
+    h("div", { class: "pf-row" }, h("button", { class: "small", onclick: make }, kind === "heading" ? "+ Make my own from the chosen heading" : "+ Make my own ornament")),
+  ];
 }
 
 function duplicate(c: Component, name?: string): Component {

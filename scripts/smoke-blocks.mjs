@@ -129,13 +129,11 @@ try {
   await page.click('#tabs [data-tab="styles-tab"]'); await sleep(500);
   await page.evaluate(() => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith("Bulleted lists")).click()); await sleep(900);
   await shot("6-style-choices");
-  const heads = await page.$$eval("#sd-blocks h3", (l) => l.map((e) => e.textContent));
-  check(heads.length === 9, `the Styles tab has a part for them (${heads.join(", ")})`);
-  const choose = async (group, label) => { await page.evaluate((g, t) => { const hd = [...document.querySelectorAll("#sd-blocks h3")].find((e) => e.textContent === g); [...hd.nextElementSibling.querySelectorAll(".sd-tile")].find((e) => e.textContent.trim().endsWith(t)).click(); }, group, label); await sleep(500); };
-  await choose("Text conversations", "Outlined bubbles"); await choose("Written notes", "Card with a border"); await choose("Bulleted lists", "Dash"); await settle();
+  const choose = async (type, label) => { await page.evaluate((n) => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith(n)).click(), type); await sleep(400); await page.evaluate((t) => [...document.querySelectorAll("#style-designer .sd-tile")].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), label); await sleep(500); };
+  await choose("Text conversations", "Outlined bubbles"); await choose("Written notes", "Handwritten card"); await choose("Bulleted lists", "Dashes"); await settle();
   const looks = { chat: await css(ON + ".lb-look-chat .lb-msg:not(.lb-msg-out):not(.lb-msg-name)", "borderTopStyle"), note: await css(".pagedjs_pages .lb-look-note", "borderTopStyle"), list: await css(ON + "ul.lb-list", "listStyleType") };
   check(looks.chat === "solid" && looks.note === "solid" && looks.list.includes("\u2013"), `choices show in the book (${JSON.stringify(looks)})`);
-  await page.evaluate(() => { const s = document.getElementById("sd-blocks"); document.getElementById("style-designer").scrollTop = s.offsetTop + s.offsetHeight - 850; }); await shot("7-more-choices");
+  await shot("7-more-choices");
   await page.click('#tabs [data-tab="contents-tab"]'); await sleep(500);
   check(await page.$eval("#editor .tb-look-note", (e) => getComputedStyle(e).borderTopStyle) === "solid", "and in the editor");
   await shot("8-in-the-editor");

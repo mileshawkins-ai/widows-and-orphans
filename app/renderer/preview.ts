@@ -595,8 +595,7 @@ function drawRuler(total: number, at: (p: number) => number) {
   const first = firstNumbered(total), r = ruler(total, first, w || 300);
   const x = (p: number) => Math.round((at(p) / 100) * w) + 0.5;
   const line = (size: string, y: number) => `<path class="${size}" d="${r.ticks.filter((t) => t.size === size).map((t) => `M${x(t.page)} 0v${y}`).join("")}"/>`;
-  const front = first > 1 ? x(Math.min(first, total)) : 0;
-  el.innerHTML = `<svg width="100%" height="8" aria-hidden="true"><rect class="front" width="${front}" height="3"/>${line("small", 3)}${line("middle", 5)}${line("main", 7)}</svg>`
+  el.innerHTML = `<svg width="100%" height="5" aria-hidden="true">${line("small", 2)}${line("middle", 3)}${line("main", 4)}</svg>`
     + r.numbers.map((n) => `<span class="scrub-page" style="left:${at(n.page)}%">${n.no}</span>`).join("");
   el.dataset.every = String(r.every);
 }

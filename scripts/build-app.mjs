@@ -8,7 +8,12 @@ fs.rmSync(out, { recursive: true, force: true });
 const common = { bundle: true, platform: "node", target: "node20", sourcemap: true, packages: "external", logLevel: "warning" };
 await build({ ...common, entryPoints: ["app/main.ts"], format: "esm", outfile: `${out}/main.mjs` });
 await build({ ...common, entryPoints: ["app/preload.ts"], format: "cjs", outfile: `${out}/preload.cjs` });
-await build({ entryPoints: ["app/renderer/app.ts"], bundle: true, platform: "browser", format: "iife", target: "chrome120", sourcemap: true, outfile: `${out}/renderer/app.js`, logLevel: "warning" });
+// The window draws samples with the book's own styles; the font files these name are for the main process only.
+const noFiles = { name: "no-files", setup(b) {
+  b.onResolve({ filter: /^node:path$|\/util\/pkg\.js$/ }, (a) => ({ path: a.path.includes("pkg") ? "pkg" : "path", namespace: "no-files" }));
+  b.onLoad({ filter: /.*/, namespace: "no-files" }, (a) => ({ contents: a.path === "pkg" ? `export const packageDir = (n) => n;` : `export default { join: (...x) => x.join("/"), basename: (x) => x.split("/").pop() };` }));
+} };
+await build({ plugins: [noFiles], entryPoints: ["app/renderer/app.ts"], bundle: true, platform: "browser", format: "iife", target: "chrome120", sourcemap: true, outfile: `${out}/renderer/app.js`, logLevel: "warning" });
 // Spelling, and (in a file of its own, so it can be left out) grammar: with their word lists and licences.
 await build({ ...common, packages: undefined, entryPoints: ["app/language.ts"], format: "esm", outfile: `${out}/language.mjs` });
 fs.mkdirSync(`${out}/language`, { recursive: true });

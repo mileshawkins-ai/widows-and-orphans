@@ -120,8 +120,8 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     }
     if (spec.images) {
       const im = spec.images;
-      if (im.border === "hairline") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; }`);
-      if (im.border === "frame") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; padding: 0.35em; background: #fff; }`);
+      if (im.border === "hairline") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; box-sizing: border-box; }`);
+      if (im.border === "frame") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; padding: 0.35em; background: #fff; box-sizing: border-box; }`);
       if (im.caption === "small-caps") parts.push(`figure.lb-figure figcaption { font-style: normal; font-variant: small-caps; letter-spacing: 0.05em; text-align: center; }`);
       if (im.caption === "plain-left") parts.push(`figure.lb-figure figcaption { font-style: normal; text-align: left; }`);
       if (im.width !== 100) parts.push(`figure.lb-figure img { max-width: ${im.width}%; }`);
