@@ -49,7 +49,7 @@ try {
   const track = await page.$eval(".scrub-track", (e) => { const q = e.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width }; });
   const pick = r.labels[Math.floor(r.labels.length * 0.6)];
   await page.mouse.click((pick.l + pick.r) / 2, track.y + 20); await sleep(900);
-  check((await printed()).split("-").includes(String(pick.no)), `clicking ${pick.no} opens the page printed ${pick.no} (${await printed()})`);
+  check((await printed()).split("-")[0] === String(pick.no), `clicking ${pick.no} opens the page printed ${pick.no} (${await printed()})`);
 
   // ---- every page can be stopped at, where a page is wide enough to point at
   const px = track.w / (total - 1), missed = [];

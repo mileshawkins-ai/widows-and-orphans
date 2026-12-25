@@ -114,7 +114,7 @@ details.fs > summary::-webkit-details-marker { display: none; }
 .pf > span:first-child { font-weight: 500; }
 .pf small, .pf-note { color: var(--muted); font-size: 11.5px; line-height: 1.35; display: block; }
 .pf-note { margin: 2px 0 10px; }
-.pf input:not([type=checkbox]):not([type=radio]):not([type=range]), .pf select, .pf textarea, .pop-input {
+.pf input:not([type=checkbox]):not([type=radio]):not([type=range]), .pf select, .se-row select, .pf textarea, .pop-input {
   border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; color: var(--ink); font-size: 13px; width: 100%; min-width: 0;
 }
 .pf textarea { resize: vertical; }
@@ -579,6 +579,26 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .so-item:hover { background: var(--hover); }
 .so-item .so-name { display: block; font-size: 13px; color: #2b2f35; }
 .so-item small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* one element of the Styles tab: its count, the arrows through its instances, and its options */
+.so-over { padding: 9px 10px 2px; font-size: 11px; color: #8a7f6d; }
+.so-top { display: flex; align-items: center; border-radius: 6px; }
+.so-top:hover { background: var(--hover); }
+.so-top .so-item { flex: 1; min-width: 0; padding: 6px 4px 6px 10px; }
+.so-top .so-item:hover { background: none; }
+.so-el.none .so-name { color: #8f897d; }
+.so-own { color: #a8573f; }
+.so-el.open { margin: 2px 0 6px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #e2dccf; }
+.so-el.open .so-name { font-weight: 600; }
+.so-el.open .so-top:hover { background: none; }
+.se-steps { display: flex; align-items: center; flex: none; padding-right: 6px; color: #6b7280; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.se-at:not(:empty) { white-space: nowrap; padding: 0 4px; }
+.se-step { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 5px; background: none; color: #a39b8b; cursor: pointer; }
+.so-top:hover .se-step, .so-el.open .se-step { color: #4c9bff; }
+.se-step:hover { background: #eaf3ff; }
+.se-options { padding: 4px 10px 8px; }
+.se-row { display: grid; grid-template-columns: minmax(0, 104px) minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.se-row select { width: 100%; min-width: 0; padding-block: 4px; }
 
 /* Book tab: labels wrap when the sidebar is narrow; trim picker with book icons; KDP check icon. */
 .radio > span, .pf > span, .file-line, .file-line .path { min-width: 0; overflow-wrap: anywhere; white-space: normal; }

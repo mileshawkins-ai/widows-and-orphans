@@ -150,19 +150,7 @@ function render() {
     ]), { x: r.left, y: r.bottom + 2 });
   });
 
-  const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
-  const fontSlider = markedSlider({
-    min: 8, max: 14, step: 0.25, unit: "pt", value: st.fontSize, styleValue: defaults.fontSize,
-    marks: [9, 10, 10.5, 11, 11.5, 12, 13, 14].map((v) => ({ v, label: Number.isInteger(v) ? String(v) : "" })),
-    limits: [6, 24],
-    onChange: (v) => { st.fontSize = v; changed(900); },
-  });
-  const lhSlider = markedSlider({
-    min: 1.1, max: 1.8, step: 0.01, unit: "\u00D7", value: st.lineHeight, styleValue: defaults.lineHeight, digits: 2,
-    marks: [{ v: 1.2, label: "1.2" }, { v: 1.3, label: "1.3" }, { v: 1.4, label: "1.4" }, { v: 1.5, label: "1.5" }, { v: 1.6, label: "1.6" }],
-    limits: [1, 2.5],
-    onChange: (v) => { st.lineHeight = v; changed(900); },
-  });
+  const [fontSlider, lhSlider] = sizeSliders();
 
   const t = TRIM_SIZES[st.trim];
   const m = st.margins ?? t.margins;
@@ -259,6 +247,29 @@ function markMargin(k: string | null) {
 // ------------------------------------------------------------------ marked slider
 
 /** The style's own size and spacing for this book (shown when nothing is overridden). */
+/** The text's size and line spacing, here and in the Styles tab. */
+function sizeSliders() {
+  const st = settings();
+  const defaults = styleDefaults ?? { fontSize: 11, lineHeight: 1.38 };
+  const fontSlider = markedSlider({
+    min: 8, max: 14, step: 0.25, unit: "pt", value: st.fontSize, styleValue: defaults.fontSize,
+    marks: [9, 10, 10.5, 11, 11.5, 12, 13, 14].map((v) => ({ v, label: Number.isInteger(v) ? String(v) : "" })),
+    limits: [6, 24],
+    onChange: (v) => { st.fontSize = v; changed(900); },
+  });
+  const lhSlider = markedSlider({
+    min: 1.1, max: 1.8, step: 0.01, unit: "\u00D7", value: st.lineHeight, styleValue: defaults.lineHeight, digits: 2,
+    marks: [{ v: 1.2, label: "1.2" }, { v: 1.3, label: "1.3" }, { v: 1.4, label: "1.4" }, { v: 1.5, label: "1.5" }, { v: 1.6, label: "1.6" }],
+    limits: [1, 2.5],
+    onChange: (v) => { st.lineHeight = v; changed(900); },
+  });
+  return [fontSlider, lhSlider];
+}
+export function textSliders(): HTMLElement[] {
+  const [size, line] = sizeSliders();
+  return [h("div", { class: "pf" }, h("span", {}, "Size"), size), h("div", { class: "pf" }, h("span", {}, "Line spacing"), line)];
+}
+
 let styleDefaults: { fontSize: number; lineHeight: number } | null = null;
 
 interface SliderOpts {

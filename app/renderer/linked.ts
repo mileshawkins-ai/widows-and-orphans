@@ -49,6 +49,8 @@ export function changeCallout(c: Callout, key: keyof Callout, v: string): Callou
 }
 const settingsFor = (c: Callout) => CALLOUT_SETTINGS.filter((x) => x.key !== "corners" || c.kind === "box" || c.kind === "title");
 const valuesFor = (c: Callout, s: (typeof CALLOUT_SETTINGS)[number]) => s.values.filter(([v]) => !(s.key === "border" && v === "none" && (c.kind === "bar" || c.kind === "rules")));
+/** What can be set on such a callout, with the values that suit it. */
+export const calloutChoices = (c: Callout) => settingsFor(c).map((s) => ({ ...s, values: valuesFor(c, s) }));
 const calloutSettings = (now: () => BlockStyles, pick: (patch: Partial<BlockStyles>) => void): Item[] => settingsFor(now().callout).map((s) => ({
   label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === now().callout[s.key])?.[1],
   sub: () => valuesFor(now().callout, s).map(([v, label]) => ({ label, checked: now().callout[s.key] === v, keepOpen: true, run: () => pick({ callout: changeCallout(now().callout, s.key, v) }) })),
@@ -104,7 +106,7 @@ export const STAR = asterisk(15);
 const COPY_ICON = ico(`<rect x="2" y="5.5" width="8" height="8.5" rx="0.8"/><path d="M5 5.5V2.8a.8.8 0 0 1 .8-.8h7.4a.8.8 0 0 1 .8.8v7.4a.8.8 0 0 1-.8.8H10" stroke="#4c9bff"/>`);
 const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
 
-interface Setting { key: string; label: string; icon: string; tip?: string; values: readonly Choice[] }
+export interface Setting { key: string; label: string; icon: string; tip?: string; values: readonly Choice[] }
 const TEXT_ICON = ico(`<path d="M3 13 7 3l4 10M4.4 9.6h5.2"/><path d="M13 3.5v9" stroke="#4c9bff"/>`);
 const SIZE_ICON = ico(`<path d="M2 12.5 5 5l3 7.5M3 10h4"/><path d="M9 12.5 11.7 3l2.8 9.5M10 9.5h3.6" stroke="#4c9bff"/>`);
 const SPACE_ICON = ico(`<path d="M3 2.5h10M3 13.5h10" opacity="0.5"/><path d="M8 4.8v6.4M6.2 6.4 8 4.8l1.8 1.6M6.2 9.6 8 11.2l1.8-1.6" stroke="#4c9bff"/>`);
@@ -123,7 +125,7 @@ const SUBHEADING: Setting[] = [
   { key: "size", label: "Size", icon: SIZE_ICON, values: [["book", "The template\u2019s"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"]] },
   { key: "rule", label: "Rule", icon: WEIGHT_ICON, values: [["none", "None"], ["below", "Below"]] },
 ];
-const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Setting[]> = {
+export const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Setting[]> = {
   text: [TYPEFACE, SIZE], inset: [TYPEFACE, SIZE], aligned: [TYPEFACE, SIZE], sub1: SUBHEADING, sub2: SUBHEADING, sub3: SUBHEADING,
   quote: [TYPEFACE, SIZE, { key: "margins", label: "Margins", icon: PLACE_ICON, tip: "How far it stands in from the text on both sides", values: [["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"]] }, { key: "mark", label: "Rule", icon: MARK_ICON, values: [["none", "None"], ["bar", "At the side"], ["rules", "Above and below"]] }],
   verse: [TYPEFACE, SIZE, { key: "place", label: "Position", icon: PLACE_ICON, tip: "Centred, the poem stands in the middle as a whole and its lines still begin together", values: [["left", "Indented"], ["deep", "Deeply indented"], ["center", "Centred"]] }],
@@ -134,7 +136,7 @@ const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Setting[]>
   table: [{ key: "look", label: "Lines", icon: ICONS.table ?? LOOK_ICON, values: [["lines", "Line under every row"], ["rules", "Rules above and below"], ["grid", "Grid"], ["stripes", "Shaded rows"]] }, { key: "width", label: "Width", icon: PLACE_ICON, values: [["auto", "As wide as its text"], ["full", "Full width"]] }],
   note: [{ key: "look", label: "Shape", icon: LOOK_ICON, values: NOTE_LOOKS }, { key: "font", label: "Lettering", icon: TEXT_ICON, values: NOTE_LETTERING }],
 };
-const listSettings = (ordered: boolean): Setting[] => [
+export const listSettings = (ordered: boolean): Setting[] => [
   ordered ? { key: "number", label: "Numbers", icon: COUNT_ICON, values: [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]] } : { key: "bullet", label: "Bullets", icon: LOOK_ICON, values: [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]] },
   { key: "spacing", label: "Space between items", icon: SPACE_ICON, values: [["tight", "None"], ["open", "Half a line"]] },
 ];
@@ -169,7 +171,7 @@ export function objectAround(editor: Editor): number | null {
 }
 
 /** The book's looks. A picture's border and caption are among the template's picture settings. */
-function bookStyles(own?: Partial<BlockStyles> | null): BlockStyles {
+export function bookStyles(own?: Partial<BlockStyles> | null): BlockStyles {
   const t = currentTemplate(), s = blockStyles(t?.blocks);
   return blockStyles({ ...t?.blocks, picture: { ...s.picture, border: t?.images?.border ?? "none", caption: t?.images?.caption ?? "italic" }, ...own });
 }

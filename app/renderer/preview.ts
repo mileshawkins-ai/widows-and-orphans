@@ -7,6 +7,7 @@ import { showImagePages } from "./figure.js";
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { roman } from "../../src/themes/templates.js";
 import type { Block, Inline } from "../../src/model/types.js";
+import type { Instance } from "../../src/model/instances.js";
 import { isNumbered, isTwoPage, renumber } from "../../src/model/outline.js";
 import { ruler } from "./ruler.js";
 import { closeMenu, popupMenu } from "./style-menu.js";
@@ -28,10 +29,13 @@ let stripOpen = localStorage.getItem("strip-open") !== "false";
 let stripH = Number(localStorage.getItem("strip-h")) || 130;
 const stripHeight = () => (stripOpen && mode() === "print" ? stripH : 0);
 /** Where the caret is (section and block): kept in view, also after each new layout. */
+/** Pages were turned by hand since an element was marked, so a new layout stays where it is. */
+let turned = false;
 let target: { id: string; block: number } | null = null;
 /** Turn to a page. It stays on show, and is not left for the caret's page at the next layout. */
 function turnTo(to: { page: number } | { delta: number }) {
   target = null;
+  turned = true;
   post({ type: "wao-go", ...to });
 }
 
@@ -400,6 +404,7 @@ function onMessage(e: MessageEvent) {
     if (mode() === "ebook") { post({ type: "wao-zoom", zoom }); showZoom(Math.round(zoom * 100)); }
     else { S.pages = d.pages; post({ type: "wao-view", view: S.view }); } // reports the page shown
     if (target) post({ type: "wao-reveal", ...target });
+    if (instance) post({ type: "wao-instance", ...instance, turn: !target && !turned });
     // Measured once the page is on screen, so it doesn't hold it up.
     setTimeout(askHyphens, 60);
     stats();
@@ -468,6 +473,16 @@ on("show-flag", (f) => {
   if (mode() === "ebook") return;
   post({ type: "wao-show-flag", id: f.id, block: f.block, kind: f.kind, page: f.page, text: f.text, at: f.at });
 });
+
+/** One element, marked in the preview until another one is or `null`; `turn` also brings its page up. */
+let instance: Instance | null = null;
+export function markInstance(it: Instance | null, turn = false) {
+  if (!it && !instance) return;
+  instance = it;
+  // Its page is the one to keep in view, whatever the caret is in.
+  if (turn && it) { target = null; turned = false; }
+  post({ type: "wao-instance", ...it, turn });
+}
 
 export function reveal(id: string, block: number, force = false, flash = false) {
   target = { id, block };

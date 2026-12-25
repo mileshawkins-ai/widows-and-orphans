@@ -127,7 +127,7 @@ try {
   await page.evaluate(() => document.getElementById("tb-bullets")?.click()); await sleep(200);
   await page.keyboard.type("A lantern"); await key("Enter"); await page.keyboard.type("Two days' bread"); await settle();
   await page.click('#tabs [data-tab="styles-tab"]'); await sleep(500);
-  await page.evaluate(() => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith("Lists")).click()); await sleep(900);
+  await page.evaluate(() => [...document.querySelectorAll(".so-item")].find((e) => e.textContent.startsWith("Bulleted lists")).click()); await sleep(900);
   await shot("6-style-choices");
   const heads = await page.$$eval("#sd-blocks h3", (l) => l.map((e) => e.textContent));
   check(heads.length === 9, `the Styles tab has a part for them (${heads.join(", ")})`);

@@ -855,6 +855,23 @@ const previewScript = (pageW: number, pageH: number) => `<script>
       setTimeout(() => ring.remove(), 2400);
     }
   }
+  /** Mark one element, found inside its block or section, until the next message; turn to it if asked. */
+  function markInstance(d) {
+    document.querySelectorAll(".wao-inst").forEach((x) => x.classList.remove("wao-inst"));
+    if (!d.id) return;
+    const id = CSS.escape(d.id), found = [], main = (x) => !x.closest("#wao-strip");
+    for (const root of [...document.querySelectorAll(d.block >= 0 ? '[data-wb="' + id + ":" + d.block + '"]' : '[id="' + d.id + '"], [data-id="' + d.id + '"]')].filter(main)) {
+      if (root.matches(d.sel)) found.push(root);
+      found.push(...root.querySelectorAll(d.sel));
+    }
+    // What runs over a page has a second half there: marked with it, not counted.
+    const whole = found.filter((x, i) => !x.hasAttribute("data-split-from") && found.indexOf(x) === i), el = whole[d.nth] || whole[0];
+    if (!el) return;
+    const ref = el.getAttribute("data-ref");
+    for (const x of found) if (x === el || (ref && x.getAttribute("data-ref") === ref)) x.classList.add("wao-inst");
+    const i = pageOf(el);
+    if (d.turn && i >= 0 && !visible().includes(i)) { st.index = i; show(); }
+  }
   function pageOf(el) { const p = el && el.closest(".pagedjs_page"); return p ? st.pages.indexOf(p) : -1; }
   window.addEventListener("message", (e) => {
     const d = e.data || {};
@@ -865,6 +882,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
     else if (d.type === "wao-hyphens-of") { if (st.ready) reportHyphens(d.id); }
     else if (d.type === "wao-show-flag") showFlag(d);
+    else if (d.type === "wao-instance") markInstance(d);
     else if (d.type === "wao-reveal" || d.type === "wao-scroll") {
       let el = d.block >= 0 ? document.querySelector('[data-wb="' + d.id + ':' + d.block + '"]') : null;
       if (!el) el = document.getElementById(d.id) || document.querySelector('[data-id="' + d.id + '"]');
@@ -908,6 +926,8 @@ const PREVIEW_CSS = `
   .wao-fol button svg { display: block; }
   .wao-fol button:hover { background: #4c9bff; color: #fff; }
   .wao-fol button:focus-visible { outline: 1px solid #4c9bff; outline-offset: 0; }
+  .wao-inst { outline: 2px solid #4c9bff !important; outline-offset: 5px; border-radius: 1px; }
+  #wao-strip .wao-inst { outline: none !important; }
   .wao-ring { position: absolute; z-index: 6; pointer-events: none; border-radius: 4px; border: 2px solid rgba(217, 130, 43, 0.9); background: rgba(240, 170, 80, 0.18); animation: wao-ring 2.4s ease-out forwards; }
   .wao-ring-short { border-color: rgba(61, 104, 184, 0.85); background: rgba(61, 104, 184, 0.12); }
   @keyframes wao-ring { 0% { opacity: 0; transform: scale(1.6); } 18% { opacity: 1; transform: scale(1); } 30% { transform: scale(1.06); } 42% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }

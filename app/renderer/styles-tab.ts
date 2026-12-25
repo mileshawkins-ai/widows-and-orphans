@@ -20,6 +20,7 @@ import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js
 import { TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
 import { PART_DEFAULT, sectionStyleCss, type PartStyle, type SectionStyles } from "../../src/themes/section-styles.js";
+import { elementList, leaveElements, type Designer } from "./style-elements.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { CALLOUT_LOOKS, CALLOUT_SETTINGS, changeCallout, NOTE_LETTERING, NOTE_LOOKS } from "./linked.js";
 import { blockStyleCss, blockStyles, CALLOUT_KINDS, calloutKind, type BlockStyles } from "../../src/themes/block-styles.js";
@@ -42,7 +43,8 @@ function setDesigning(on: boolean) {
   $("style-designer").hidden = !on;
   $("toolbar").hidden = on;
   $("editor-scroll").hidden = on;
-  if (on) renderDesigner();
+  if (on) render();
+  else leaveElements();
 }
 
 function allTemplates(): TemplateSpec[] {
@@ -146,31 +148,18 @@ const GROUPS: { id: string; name: string; note: string }[] = [
 ];
 const folded = (id: string) => localStorage.getItem(`style-group-${id}`) === "closed";
 
-const SECTIONS: { id: string; group: string; name: string; summary: (t: TemplateSpec) => string }[] = [
-  { id: "template", group: "template", name: "Template", summary: (t) => t.name },
-  { id: "text", group: "book", name: "Text", summary: (t) => `${fontFamily(t.bodyFont)}, ${t.paragraphs === "spaced" ? "spaced paragraphs" : "indented paragraphs"}` },
-  { id: "headings", group: "sections", name: "Chapter headings", summary: (t) => `${heading(t.heading).name}, ${fontFamily(t.headingFont)}` },
-  { id: "opening", group: "sections", name: "First paragraphs", summary: (t) => [t.dropCap ? `${t.dropCap}-line drop cap` : "No drop cap", t.leadIn ? "small-caps opening" : ""].filter(Boolean).join(", ") },
-  { id: "parts", group: "sections", name: "Parts and volumes", summary: (t) => { const p = t.sections?.parts; return p ? PART_LOOKS.find(([v]) => v === p.look)![1] : "As the template"; } },
-  { id: "matter", group: "sections", name: "Front and back matter", summary: (t) => MATTER_LOOKS.find(([v]) => v === (t.sections?.matter ?? "style"))![1] },
-  { id: "breaks", group: "blocks", name: "Scene breaks", summary: (t) => allComponents().find((c) => c.id === t.sceneBreak)?.name ?? "" },
-  { id: "images", group: "blocks", name: "Pictures", summary: (t) => { const im = t.images; return im ? `${im.border === "none" ? "No border" : im.border === "frame" ? "Framed" : "Hairline border"}, ${im.width}% wide` : "Style default"; } },
-  { id: "blocks", group: "blocks", name: "Lists, tables and blocks", summary: (t) => { const b = blockStyles(t.blocks); return `${calloutKind(b.callout) === "shade" ? "Solid" : calloutKind(b.callout) === "box" ? "Hollow" : b.callout.kind === "bar" ? "Side-ruled" : "Ruled"} callouts, ${b.note.look === "card" ? "boxed" : b.note.look === "letter" ? "letter-style" : b.note.font === "italic" ? "italic" : "handwritten"} notes`; } },
-  { id: "pages", group: "book", name: "Page headers and numbers", summary: (t) => `${t.runningHeads.folio === "top-outside" ? "Numbers top outside" : "Numbers bottom centre"}` },
-  { id: "components", group: "blocks", name: "My components", summary: () => { const n = S.library.components.length; return n ? `${n} of your own` : "None yet"; } },
-];
-
 function renderOutline() {
   const root = $("styles-tab");
+  const keep = root.scrollTop;
   root.innerHTML = "";
   if (!S.book) return;
-  const t = currentSpec();
+  const d: Designer = { spec: currentSpec(), templates: allTemplates(), components: allComponents(), edit, jump, apply: (t) => { apply(t); render(); } };
   root.append(
     h("div", { class: "so-head" }, h("strong", {}, "Book design"),
-      info("Your choices are made in the middle panel and shown in the preview on the right. Changing a built-in template makes your own copy, so the library stays as it is.")),
-    ...GROUPS.map((g) => group(g, "so-group", h("ol", { class: "so-list" }, ...SECTIONS.filter((s) => s.group === g.id).map((s) =>
-      h("li", {}, h("button", { class: "so-item", onclick: () => jump(s.id) }, h("span", { class: "so-name" }, s.name), h("small", {}, s.summary(t)))))))),
+      info("Each element has its options here, for the whole book, and larger pictures of the main ones in the middle panel. The arrows step through the places where it is used, in the preview on the right. Changing a built-in template makes your own copy, so the library stays as it is.")),
+    ...GROUPS.map((g) => group(g, "so-group", elementList(d, g.id, renderOutline))),
   );
+  root.scrollTop = keep;
 }
 
 /** A group that folds; the sidebar and the designer fold together. */
@@ -183,12 +172,13 @@ function group(g: (typeof GROUPS)[number], cls: string, ...kids: Node[]) {
   return det;
 }
 
-function jump(id: string) {
+function jump(id: string, heading?: string) {
   if (!designing) document.querySelector<HTMLButtonElement>('#tabs [data-tab="styles-tab"]')?.click();
   const el = document.getElementById(`sd-${id}`);
   const fold = el?.closest("details");
   if (fold && !fold.open) fold.open = true;
-  el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const h3 = heading && [...(el?.querySelectorAll("h3") ?? [])].find((x) => x.textContent === heading);
+  (h3 || el)?.scrollIntoView({ behavior: "smooth", block: "start" });
   el?.classList.add("flash");
   setTimeout(() => el?.classList.remove("flash"), 900);
 }
