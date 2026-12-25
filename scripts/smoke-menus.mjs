@@ -49,7 +49,7 @@ try {
   await page.click("#editor .manuscript > :nth-child(2)", { button: "right" }); await sleep(300); await standard("Right-click in the text"); await esc();
   await page.click("#editor .manuscript > :nth-child(2)"); await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(300);
   await page.click("#editor .manuscript .tblock p", { button: "right" }); await sleep(300); await standard("Right-click in a text block");
-  check(await page.evaluate(() => { const r = document.querySelector(".smenu-item"); return r.querySelector(".smenu-label").textContent === "Set as a block" && r.classList.contains("checked"); }), "the text block's row has a tick while it is on");
+  check(await page.evaluate(() => { const r = document.querySelector(".smenu-item"); return r.querySelector(".smenu-label").textContent === "Set as block" && r.classList.contains("checked"); }), "the text block's row has a tick while it is on");
   await shot("2-text-block-menu"); await hover("Block type", 0); await standard("Block type"); await esc();
   await page.click("#nav .row.active", { button: "right" }).catch(() => page.evaluate(() => 0)); await sleep(300);
   if (!(await page.$(".smenu"))) { await (await page.evaluateHandle(() => [...document.querySelectorAll("#nav .row[data-id]")].find((e) => /Aldwick/.test(e.textContent)))).click({ button: "right" }); await sleep(300); }

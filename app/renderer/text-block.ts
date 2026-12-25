@@ -827,7 +827,7 @@ function blockItems(editor: Editor, pos: number): Item[] {
   const g = groups(editor, refAt(pos));
   const a = g.attrs();
   return [
-    { label: "Set as a block", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", checked: true, tip: "Take the tick away to turn it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
+    { label: "Set as block", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", checked: true, tip: "Take the tick away to turn it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
     { label: "Hide block", lead: LEAD.hide, checked: !!a.hidden, run: () => g.set({ hidden: !a.hidden }) },
     { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name, sub: () => typeItems(editor, refAt(pos)) },
     SEP,
@@ -1063,8 +1063,8 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
     items.push(...messageItems(editor), ...own.slice(0, 3), ...customEntry(editor).filter((x) => !x.sep), ...own.slice(3));
   } else {
     items.push(...customEntry(editor));
-    items.push({ label: "Set as a block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
-    if ($from.index(0) !== $to.index(0)) items.push({ label: "Set each paragraph as a block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
+    items.push({ label: "Set as block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
+    if ($from.index(0) !== $to.index(0)) items.push({ label: "Set each paragraph as block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
     if ($from.depth >= 1) {
       const top = $from.before(1);
       const g = groups(editor, () => top);
