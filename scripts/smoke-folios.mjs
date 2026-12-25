@@ -44,7 +44,7 @@ try {
 
   await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
   await settle();
-  const first = Number(await page.$eval("#scrub-nums .scrub-num", (e) => e.title.match(/page (\d+)/)[1]));
+  const first = Number(await page.$eval("#scrub .scrub-tick.chapter", (e) => e.title.match(/page (\d+)/)[1]));
   await go(first); await page.mouse.move(5, 5); await sleep(200);
   let t = await tool();
   check(t && t.no.startsWith("3") && !t.hidden && t.brackets === "0", `a page number shows no controls until pointed at (${JSON.stringify(t)})`);

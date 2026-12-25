@@ -34,14 +34,14 @@ try {
 
   const read = () => page.evaluate(() => {
     const labels = [...document.querySelectorAll(".scrub-page")].map((e) => { const r = e.getBoundingClientRect(); return { no: Number(e.textContent), l: r.left, r: r.right }; });
-    const above = [...document.querySelectorAll("#scrub-nums .scrub-num, #scrub-parts .scrub-num")].map((e) => e.getBoundingClientRect().bottom);
+    const above = [...document.querySelectorAll("#scrub-ticks .scrub-tick")];
     const track = document.querySelector(".scrub-track").getBoundingClientRect();
-    return { labels, every: Number(document.getElementById("scrub-ruler").dataset.every), gap: Math.min(...labels.slice(1).map((x, i) => x.l - labels[i].r)), clear: above.every((y) => y <= track.top + 1), w: track.width };
+    return { labels, every: Number(document.getElementById("scrub-ruler").dataset.every), gap: Math.min(...labels.slice(1).map((x, i) => x.l - labels[i].r)), clear: above.length > 3 && document.getElementById("scrub").innerText.split(/\s+/).filter(Boolean).every((t) => labels.some((x) => String(x.no) === t)), w: track.width };
   });
   let r = await read();
   check(r.labels[0].no === 1 && r.labels.slice(1).every((x) => x.no % r.every === 0), `a ${total}-page book is numbered every ${r.every} (${r.labels.map((x) => x.no).join(" ")})`);
   check(total > 220 || r.every <= 10, "at least every tenth page has its number");
-  check(r.gap >= 4 && r.clear, `the numbers have room (${r.gap.toFixed(1)} px between), and the chapters are over the line`);
+  check(r.gap >= 4 && r.clear, `the numbers have room (${r.gap.toFixed(1)} px between), chapters are marked, and the only numbers are page numbers`);
   await shot("1-ruler");
 
   // ---- the numbers are the ones printed: point at one, press, and read the page's own

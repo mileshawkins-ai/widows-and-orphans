@@ -1031,7 +1031,7 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 #view .view-seg .ebook-ico { margin-right: 0; }
 #view .view-seg .seg-ico svg .pg { fill: var(--paper, #fff); }
 
-/* The book scrubber: a ruler across the preview, page numbers under the line, chapters over it */
+/* The book scrubber: a ruler across the preview, page numbers under the line, a mark over it where each chapter begins */
 .scrub { position: relative; padding: 4px 14px 3px; border-bottom: 1px solid var(--line); background: var(--panel, #faf8f3); }
 .scrub[hidden] { display: none; }
 .scrub-track { position: relative; height: 30px; cursor: pointer; touch-action: none; user-select: none; }
@@ -1065,12 +1065,6 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .nav-add:hover { background: var(--hover); border-style: solid; color: #222; }
 .nav-add-ico { display: inline-flex; color: #3b82f6; }
 .nav-add-ico svg { width: 14px; height: 14px; }
-.scrub-nums { position: relative; height: 14px; }
-.scrub-nums[hidden] { display: none; }
-.scrub-parts { margin: 0 0 1px; }
-.scrub-num { position: absolute; top: 0; transform: translateX(-50%); min-width: 14px; height: 15px; padding: 0 3px; border: none; border-radius: 4px; background: transparent; color: #8a6a5e; font: 600 10px/15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
-.scrub-num.roman { color: #6f5a4e; font: 600 12px/15px "EB Garamond", Georgia, serif; letter-spacing: 0.04em; }
-.scrub-num:hover, .scrub-num.roman:hover { background: #a8573f; color: #fff; }
 
 /* Floating toolbar: options that open on hover */
 .bubble .bb-group { position: relative; display: inline-flex; }

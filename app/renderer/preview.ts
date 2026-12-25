@@ -5,10 +5,9 @@
  */
 import { showImagePages } from "./figure.js";
 import { kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
-import { roman } from "../../src/themes/templates.js";
 import type { Block, Inline } from "../../src/model/types.js";
 import type { Instance } from "../../src/model/instances.js";
-import { isNumbered, isTwoPage, renumber } from "../../src/model/outline.js";
+import { isTwoPage } from "../../src/model/outline.js";
 import { ruler } from "./ruler.js";
 import { closeMenu, popupMenu } from "./style-menu.js";
 import { folioOf } from "./toc-editor.js";
@@ -574,21 +573,13 @@ function flashEditorBlock(block: number) {
 
 /**
  * A ruler the width of the preview standing for the whole book. Under its line are the printed page
- * numbers, as many as fit; over it a mark where each chapter or section begins, with its number. The
+ * numbers, as many as fit; over it a mark where each chapter or section begins. The
  * thumb is at the page shown: drag it to move through the book. Near a mark it snaps to that
  * section's first page, though never over a page there is room to stop at.
  */
 function scrubMarks() {
   const secs = S.book?.sections ?? [];
-  const nums = S.book?.settings?.autoNumber !== false ? renumber(secs) : secs;
-  let parts = 0;
-  return secs.map((x, i) => {
-    const label = isNumbered(nums[i]) ? nums[i].label ?? "" : "";
-    const part = x.kind === "part";
-    // Parts read I, II, III, whatever way the book itself writes them.
-    if (part && label) parts = Number(label) || parts + 1;
-    return { id: x.id, page: S.sectionPages[x.id]?.page, kind: x.kind, name: sectionName(x), num: !label ? "" : part ? roman(parts) : x.kind === "chapter" ? label : "" };
-  }).filter((m): m is typeof m & { page: number } => !!m.page);
+  return secs.map((x) => ({ id: x.id, page: S.sectionPages[x.id]?.page, kind: x.kind, name: sectionName(x) })).filter((m): m is typeof m & { page: number } => !!m.page);
 }
 
 /** The position of the page printed as 1. */
@@ -624,25 +615,6 @@ function drawScrub() {
     return t;
   }));
   drawRuler(total, at);
-  // Part numbers and under them chapter numbers, over the line, each a quick jump (crowded ones are left out).
-  const row = (id: string, kind: string) => {
-    const el = $(id);
-    const w = $("scrub-ticks").getBoundingClientRect().width || 300;
-    let lastX = -Infinity;
-    const out: HTMLElement[] = [];
-    for (const m of scrubMarks()) {
-      if (m.kind !== kind || !m.num) continue;
-      const x = (at(m.page) / 100) * w;
-      if (x - lastX < Math.max(16, m.num.length * 7)) continue;
-      lastX = x;
-      out.push(h("button", { type: "button", class: "scrub-num" + (kind === "part" ? " roman" : ""), style: `left:${at(m.page)}%`, title: `${m.name} \u2014 page ${m.page}`,
-        onclick: () => turnTo({ page: m.page }) }, m.num));
-    }
-    el.replaceChildren(...out);
-    el.hidden = !out.length;
-  };
-  row("scrub-parts", "part");
-  row("scrub-nums", "chapter");
   const shown = shownPages.length ? shownPages : [page];
   const th = $("scrub-thumb");
   th.style.left = `${at(shown[0])}%`;
