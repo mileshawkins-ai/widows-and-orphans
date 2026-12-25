@@ -4,33 +4,34 @@
  * and the style designer's samples all take it from here, each with its own class names.
  */
 import type { Block, TextBlock, TextBlockLook } from "../model/types.js";
-import { isObjectKind, OBJECT_DEFAULTS, OBJECT_KINDS, objectCss, type ObjectStyles } from "./object-styles.js";
+import { isObjectKind, OBJECT_DEFAULTS, OBJECT_KINDS, objectCss, objectEl, type ObjectStyles, type Typed } from "./object-styles.js";
+import { typeCss, typeKey, type TypePart, type TypeSpecs } from "./type-spec.js";
 
 export interface BlockStyles extends ObjectStyles {
-  list: { bullet: "disc" | "circle" | "square" | "dash"; number: "decimal" | "alpha" | "roman"; spacing: "tight" | "open" };
-  table: { look: "lines" | "rules" | "grid" | "stripes"; width: "auto" | "full" };
+  list: Typed & { bullet: "disc" | "circle" | "square" | "dash"; number: "decimal" | "alpha" | "roman"; spacing: "tight" | "open" };
+  table: Typed & { look: "lines" | "rules" | "grid" | "stripes"; width: "auto" | "full" };
   /**
    * "title" has a row of its own for a title (its first paragraph, with the role "callout-title"),
    * which its background then colours; only for single blocks. "bar" has a rule at the side,
    * "rules" one above and one below.
    */
-  callout: { kind: "box" | "title" | "bar" | "rules"; corners: "square" | "round"; border: "none" | "thin" | "medium" | "thick"; pad: "small" | "medium" | "large"; fill: "none" | "pale" | "light" | "medium" };
-  note: { look: "note" | "letter" | "card"; font: "hand" | "flowing" | "neat" | "type" | "italic" | "book" };
-  chat: "bubbles" | "outline" | "plain";
+  callout: Typed & { kind: "box" | "title" | "bar" | "rules"; corners: "square" | "round"; border: "none" | "thin" | "medium" | "thick"; pad: "small" | "medium" | "large"; fill: "none" | "pale" | "light" | "medium" };
+  note: Typed & { look: "note" | "letter" | "card"; font: "hand" | "flowing" | "neat" | "type" | "italic" | "book" };
+  chat: Typed & { look: "bubbles" | "outline" | "plain" };
 }
 
 export const BLOCK_STYLE_DEFAULTS: BlockStyles = {
   ...OBJECT_DEFAULTS,
   list: { bullet: "disc", number: "decimal", spacing: "tight" },
   table: { look: "lines", width: "auto" },
-  callout: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" }, note: { look: "note", font: "hand" }, chat: "bubbles",
+  callout: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" }, note: { look: "note", font: "hand" }, chat: { look: "bubbles" },
 };
 
 /** A template's choices, with the defaults where it has none. */
 export function blockStyles(b: Partial<BlockStyles> | undefined): BlockStyles {
   const d = BLOCK_STYLE_DEFAULTS;
   const objects = Object.fromEntries(OBJECT_KINDS.map((k) => [k, { ...d[k], ...b?.[k] }])) as unknown as ObjectStyles;
-  return { ...d, ...b, ...objects, list: { ...d.list, ...b?.list }, table: { ...d.table, ...b?.table }, note: { ...d.note, ...noteStyle(b?.note) }, callout: { ...d.callout, ...calloutStyle(b?.callout) } };
+  return { ...d, ...b, ...objects, list: { ...d.list, ...b?.list }, table: { ...d.table, ...b?.table }, note: { ...d.note, ...noteStyle(b?.note) }, callout: { ...d.callout, ...calloutStyle(b?.callout) }, chat: { ...d.chat, ...chatStyle(b?.chat) } };
 }
 
 /** The kinds of callout to start from; each can then be changed. */
@@ -43,8 +44,9 @@ export const CALLOUT_KINDS = {
 } as const satisfies Record<string, BlockStyles["callout"]>;
 /** Which of them a callout is now: a box with a background is a solid one. */
 export const calloutKind = (c: BlockStyles["callout"]): keyof typeof CALLOUT_KINDS => (c.kind === "box" ? (c.fill === "none" ? "box" : "shade") : c.kind);
-// In older books a callout's look was one word, and so was a note's.
+// In older books a callout's look was one word, and so were a note's and a conversation's.
 const calloutStyle = (c: unknown): BlockStyles["callout"] | undefined => (typeof c === "string" ? CALLOUT_KINDS[c as keyof typeof CALLOUT_KINDS] : c as BlockStyles["callout"] | undefined);
+const chatStyle = (c: unknown): BlockStyles["chat"] | undefined => (typeof c === "string" ? { look: c } : c) as BlockStyles["chat"] | undefined;
 const noteStyle = (n: unknown): Partial<BlockStyles["note"]> | undefined => typeof n === "string"
   ? (n === "card" ? { look: "card", font: "book" } : { look: "note", font: n === "italic" ? "italic" : "hand" })
   : n as BlockStyles["note"] | undefined;
@@ -103,8 +105,8 @@ export function ownFor(kind: OwnKind, own: Partial<BlockStyles> | null | undefin
 }
 /** A short name for a look, used as a class in the book and an attribute in the editor: "callout-box", "list-dash-roman-open". */
 export function ownKey(kind: OwnKind, own: Partial<BlockStyles>): string {
-  const v = blockStyles(own)[kind];
-  return [kind, ...(typeof v === "string" ? [v] : Object.values(v))].join("-");
+  const { type, ...v } = blockStyles(own)[kind] as Typed;
+  return [kind, ...Object.values(v), ...(type ? [typeKey(type)] : [])].join("-");
 }
 /** The name of a block's own look, when it is unlinked from the book's style. */
 export function ownLook(b: Block): { kind: OwnKind; key: string; own: Partial<BlockStyles> } | null {
@@ -138,6 +140,31 @@ function ownNames(base: Names, kind: OwnKind, key: string): Names {
   const book = base === BOOK, sel = book ? `.lb-own-${key}` : `[data-own="${key}"]`, pre = book ? "" : ".manuscript ";
   return { ...base, ul: `${pre}ul${sel}`, ol: `${pre}ol${sel}`, table: `${pre}table${sel}`, callout: `${pre}${book ? "" : ".tb-callout"}${sel}`, look: () => `${pre}${book ? "" : `.tb-look-${kind}`}${sel}` };
 }
+
+/** The parts of a kind whose type can be designed. */
+function typeParts(kind: OwnKind, n: Names, editor: boolean, key?: string): Record<string, TypePart> {
+  const text = editor ? "p:not([data-role])" : "p:not(.lb-signature):not(.lb-attribution):not(.lb-callout-title)";
+  const sign = editor ? `p[data-role="signature"]` : "p.lb-signature", by = editor ? `p[data-role="attribution"]` : "p.lb-attribution";
+  const block = (sel: string, more = {}) => ({ sel, para: `${sel}${n.body}${text}`, ...more });
+  const el = isObjectKind(kind) ? objectEl(kind, editor, key) : "";
+  const inner = editor ? `${el} > .tb-body > ${text}` : `${el} > ${text}`;
+  switch (kind) {
+    case "list": return { bullets: { sel: n.ul, para: `${n.ul} > li, ${n.ul} > li > p` }, numbers: { sel: n.ol, para: `${n.ol} > li, ${n.ol} > li > p` } };
+    case "table": return { head: { sel: `${n.table} th`, para: `${n.table} th, ${n.table} th > p` }, main: { sel: `${n.table} td`, para: `${n.table} td, ${n.table} td > p` } };
+    case "callout": return { main: block(n.callout), title: { sel: `${n.callout}${n.body}${n.title}` } };
+    case "note": return { main: block(n.look("note")), signature: { sel: `${n.look("note")}${n.body}${sign}` } };
+    case "chat": return { main: { sel: `${n.look("chat")}${n.body}p:not(${editor ? `[data-role="attribution"]` : ".lb-msg-name"})` }, name: { sel: `${n.look("chat")}${n.body}${n.name}` } };
+    case "text": case "aligned": return { main: { sel: el, para: inner } };
+    case "inset": return { main: { sel: el, para: inner, sure: true } };
+    case "quote": return { main: { sel: el, para: `${el} > ${text}` }, by: { sel: `${el} > ${by}` } };
+    case "verse": return { main: { sel: el, para: editor ? `${el} .verse-line` : `${el} > p.lb-line` } };
+    case "picture": return { caption: { sel: `${el} ${editor ? ".fig-caption" : "figcaption"}` } };
+    case "sub1": case "sub2": case "sub3": case "number": return { main: { sel: el } };
+    default: return {};
+  }
+}
+/** The book's selectors of a kind's parts, to find them in a sample. */
+export const bookParts = (kind: OwnKind): Record<string, TypePart> => typeParts(kind, BOOK, false);
 
 /** `where`: the book itself (print or ebook), a sample in the designer, or the editor's page. */
 export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: { target: "print" | "epub"; scope?: string } | "editor", only?: { kind: OwnKind; key: string }): string {
@@ -217,8 +244,8 @@ export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: {
   // ---- conversations
   part = "chat";
   const both = (what: string) => inside("chat", what);
-  rule(both("p"), `text-indent: 0; text-align: left; hyphens: none; margin: 0 ${epub ? "25%" : "auto"} 0.35em 0; ${epub ? "" : "width: fit-content; max-width: 75%;"} ${s.chat === "plain" ? "padding: 0;" : "padding: 0.3em 0.75em; border-radius: 0.9em;"} ${{ bubbles: "background: #e6e6e6; -webkit-print-color-adjust: exact; print-color-adjust: exact;", outline: "border: 0.6pt solid #777;", plain: "" }[s.chat]} ${print ? "break-inside: avoid;" : ""}`);
-  rule(both(n.out), `margin-left: ${epub ? "25%" : "auto"}; margin-right: 0; ${{ bubbles: "background: #4a4a4a; color: #fff;", outline: "background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact;", plain: "text-align: right; font-style: italic;" }[s.chat]}`);
+  rule(both("p"), `text-indent: 0; text-align: left; hyphens: none; margin: 0 ${epub ? "25%" : "auto"} 0.35em 0; ${epub ? "" : "width: fit-content; max-width: 75%;"} ${s.chat.look === "plain" ? "padding: 0;" : "padding: 0.3em 0.75em; border-radius: 0.9em;"} ${{ bubbles: "background: #e6e6e6; -webkit-print-color-adjust: exact; print-color-adjust: exact;", outline: "border: 0.6pt solid #777;", plain: "" }[s.chat.look]} ${print ? "break-inside: avoid;" : ""}`);
+  rule(both(n.out), `margin-left: ${epub ? "25%" : "auto"}; margin-right: 0; ${{ bubbles: "background: #4a4a4a; color: #fff;", outline: "background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact;", plain: "text-align: right; font-style: italic;" }[s.chat.look]}`);
   rule(both(n.name), "background: none; color: inherit; border: 0; font-style: normal; font-size: 0.78em; letter-spacing: 0.02em; padding: 0 0.6em; margin-top: 0.7em; margin-bottom: 0.15em; opacity: 0.75;");
   for (const [k, sel] of [["callout", n.callout], ["note", n.look("note")], ["chat", n.look("chat")]] as const) {
     part = k;
@@ -229,6 +256,11 @@ export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: {
     if (only && k !== only.kind) continue;
     const css = objectCss(k, s, where === "editor" ? "editor" : where.target, scope, only?.key);
     if (css) out.push(css);
+  }
+  // The type details last, over whatever the looks say.
+  for (const k of Object.keys(s) as OwnKind[]) {
+    const type = (s[k] as { type?: TypeSpecs }).type;
+    if (type && (!only || k === only.kind)) out.push(typeCss(type, typeParts(k, n, where === "editor", only?.key), scope));
   }
   return out.join("\n");
 }

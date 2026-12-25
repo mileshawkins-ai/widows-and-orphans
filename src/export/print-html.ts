@@ -1020,7 +1020,8 @@ function pageCss(book: Book, theme: Theme, trim: TrimSize): string {
 @page edge:left { margin: 0; }
 @page edge:right { margin: 0; }
 
-.pagedjs_margin-top-center .pagedjs_margin-content { ${runheadCss(theme)} }
+.pagedjs_margin-top-center .pagedjs_margin-content { ${runheadCss(theme)} ${theme.margins?.head ?? ""} }
+${theme.margins?.folio ? `.pagedjs_margin-bottom-center .pagedjs_margin-content, .pagedjs_margin-top-left .pagedjs_margin-content, .pagedjs_margin-top-right .pagedjs_margin-content { ${theme.margins.folio} }` : ""}
 
 html { font-size: ${book.settings?.fontSize ?? theme.bodySize(trim.widthIn)}pt; }
 body { font-size: 1rem; }

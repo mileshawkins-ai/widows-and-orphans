@@ -5,7 +5,7 @@
  */
 import { baseCss } from "../../src/themes/base.js";
 import { themeFromTemplate } from "../../src/themes/template-theme.js";
-import type { TemplateSpec } from "../../src/themes/templates.js";
+import type { Component, TemplateSpec } from "../../src/themes/templates.js";
 import type { Theme } from "../../src/themes/theme.js";
 import type { Book } from "../../src/model/types.js";
 import { renderBlocks, type RenderContext } from "../../src/render/html.js";
@@ -27,23 +27,24 @@ body.page.near .lb-chapter-head { padding-top: 4%; }
 .spread { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; background: #ddd6c8; height: 100%; }
 .leaf { position: relative; background: #fff; padding: 0.62in 0.3in 0; }
 .leaf p { font-size: 0.94em; }
-.leaf .lb-runhead, .leaf .no { position: absolute; top: 0.24in; left: 0.3in; right: 0.3in; text-align: center; font-size: 0.86em; }
+/* As in the book: 8.5 pt, before what the style says of it. */
+.leaf .head, .leaf .no { position: absolute; top: 0.24in; left: 0.3in; right: 0.3in; text-align: center; font-size: 8.5pt; }
 .leaf .no { font-variant-numeric: lining-nums; }
-.leaf .no.below { top: auto; bottom: 0.16in; font-size: 1em; }
+.leaf .no.below { top: auto; bottom: 0.16in; }
 .leaf:first-child .no:not(.below) { text-align: left; } .leaf:last-child .no:not(.below) { text-align: right; }
 .leaf .text { height: calc(100% - 0.5in); overflow: hidden; }`;
 
 function spread(theme: Theme): string {
   const words = { author: S.book?.meta.author || "The Author", title: S.book?.meta.title || "The Book", chapter: "Low Water", none: "" }, r = theme.runningHeads;
   const text = "The road ran out of the town and down to the flats, where the tide came in faster than a man could walk. Nobody walked it after dark, and nobody said why. ".repeat(5);
-  const leaf = (what: keyof typeof words, no: number) => `<div class="leaf"><div class="lb-runhead">${esc(words[what])}</div><div class="no${r.folio === "bottom-center" ? " below" : ""}">${no}</div><div class="text"><p class="lb-first">${text}</p></div></div>`;
+  const leaf = (what: keyof typeof words, no: number) => `<div class="leaf"><div class="head"><div class="lb-runhead">${esc(words[what])}</div></div><div class="no${r.folio === "bottom-center" ? " below" : ""}"><div class="lb-folio">${no}</div></div><div class="text"><p class="lb-first">${text}</p></div></div>`;
   return `<div class="spread">${leaf(r.verso, 26)}${leaf(r.recto, 27)}</div>`;
 }
 
 /** The sample's class says how much is seen of it: "page", "near" (no space above an opening) or "piece". */
-export function sampleView(spec: TemplateSpec, what: Sample, zoom: number, near = false, text: { size?: number; line?: number } = {}): HTMLElement {
+export function sampleView(spec: TemplateSpec, what: Sample, zoom: number, near = false, text: { size?: number; line?: number } = {}, components: Component[] = S.library.components): HTMLElement {
   if (!ready) { base.replaceSync(`${baseCss("print")}`); ready = true; }
-  const theme = themeFromTemplate(spec, S.library.components);
+  const theme = themeFromTemplate(spec, components);
   const host = h("div", { class: "sd-sample", "aria-hidden": "true" });
   const root = host.attachShadow({ mode: "open" });
   const sheet = new CSSStyleSheet();

@@ -43,6 +43,8 @@ export interface Theme {
   sceneBreak(target: Target): string;
   /** How lists, tables and set-apart blocks look; missing = the defaults. */
   blocks?: Partial<BlockStyles>;
+  /** Type details of the running heads and the page numbers. */
+  margins?: { head: string; folio: string };
   /** The CSS of one chapter's own heading, when it is unlinked from the style. */
   headingCss?(heading: HeadingComponent, target: Target, scope: string): string;
   /** Theme CSS, layered over the shared base CSS. */

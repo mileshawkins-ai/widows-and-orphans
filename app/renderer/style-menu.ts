@@ -205,7 +205,8 @@ const shownOwn = new Set<string>();
 /** Most kinds have too many possible looks to write them all out: each is added when a block first has it. */
 export function showOwnCss(kind: OwnKind, own: Partial<BlockStyles>) {
   const key = ownKey(kind, own);
-  if (["list", "table", "note", "chat"].includes(kind) || shownOwn.has(key)) return;
+  // A look with type details is never among those written out beforehand.
+  if ((["list", "table", "note", "chat"].includes(kind) && !(own[kind] as { type?: unknown }).type) || shownOwn.has(key)) return;
   shownOwn.add(key);
   let el = document.getElementById("own-editor-css");
   if (!el) document.head.append((el = Object.assign(document.createElement("style"), { id: "own-editor-css" })));
@@ -217,7 +218,7 @@ let OWN_CSS: string | undefined;
 function allOwnCss(): string {
   const all: [OwnKind, Partial<BlockStyles>][] = [
     ...(["note", "letter", "card"] as const).flatMap((look) => (["hand", "flowing", "neat", "type", "italic", "book"] as const).map((font): [OwnKind, Partial<BlockStyles>] => ["note", { note: { look, font } }])),
-    ...(["bubbles", "outline", "plain"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["chat", { chat: v }]),
+    ...(["bubbles", "outline", "plain"] as const).map((v): [OwnKind, Partial<BlockStyles>] => ["chat", { chat: { look: v } }]),
     ...(["lines", "rules", "grid", "stripes"] as const).flatMap((look) => (["auto", "full"] as const).map((width): [OwnKind, Partial<BlockStyles>] => ["table", { table: { look, width } }])),
     ...(["disc", "circle", "square", "dash"] as const).flatMap((bullet) => (["decimal", "alpha", "roman"] as const).flatMap((number) => (["tight", "open"] as const).map((spacing): [OwnKind, Partial<BlockStyles>] => ["list", { list: { bullet, number, spacing } }]))),
   ];

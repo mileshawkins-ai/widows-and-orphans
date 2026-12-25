@@ -13,6 +13,7 @@
 
 import type { BlockStyles } from "./block-styles.js";
 import type { SectionStyles } from "./section-styles.js";
+import type { TypeSpecs } from "./type-spec.js";
 
 export type FontId = "eb-garamond" | "crimson-pro" | "cormorant-garamond" | "lora" | "libre-baskerville" | "source-sans-3";
 
@@ -43,6 +44,8 @@ export interface HeadingComponent {
   rule: "none" | "short" | "long";
   /** Space above the heading on the opening page, as % of the text block width. */
   sink: number;
+  /** Type details of the number ("label") and the title. */
+  type?: TypeSpecs;
 }
 
 export interface SceneBreakComponent {
@@ -55,6 +58,8 @@ export interface SceneBreakComponent {
   /** Size relative to the text. */
   size: number;
   svg?: string;
+  /** Type details of a text ornament ("main"). */
+  type?: TypeSpecs;
 }
 
 export type Component = HeadingComponent | SceneBreakComponent;

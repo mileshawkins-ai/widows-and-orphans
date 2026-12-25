@@ -9,6 +9,8 @@ import type { Target } from "../render/html.js";
 import { blockStyleCss, NOTE_FONTS, noteFonts, ownLook } from "./block-styles.js";
 import { usesSans } from "./object-styles.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
+import { missing, typeFontFiles } from "./type-fonts.js";
+import type { TypeSpecs } from "./type-spec.js";
 
 export const SANS_STACK = `"Source Sans 3", "Segoe UI", Arial, sans-serif`;
 export const MONO_STACK = `"IBM Plex Mono", Consolas, "Courier New", monospace`;
@@ -50,8 +52,8 @@ export function withBookFonts(theme: Theme, book: Book): Theme {
     extra.push(fontsource(pkg, family, 400, "normal"));
     if (k !== "neat") extra.push(fontsource(pkg, family, 700, "normal")); // Patrick Hand has one weight
   }
-  const have = (f: FontFile) => theme.fonts.some((x) => x.family === f.family && x.weight === f.weight && x.style === f.style);
-  const add = extra.filter((f) => !have(f));
+  extra.push(...typeFontFiles([...[...owns.values()].map((o) => (o.own[o.kind] as { type?: TypeSpecs } | undefined)?.type), ...book.sections.map((s) => (s.kind === "chapter" ? s.ownHeading?.type : undefined))]));
+  const add = missing(theme.fonts, extra);
   const fonts = [...theme.fonts, ...add];
   // Characters beyond western European text, wherever they stand in the book.
   const chars = specialChars(JSON.stringify([book.meta, book.sections, book.footnotes]) + theme.sceneBreak("print"));

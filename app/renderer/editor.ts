@@ -71,7 +71,11 @@ const FormatAttrs = Extension.create({
     });
     return [
       { types: ["paragraph", "heading"], attributes: { align: str("align", "data-align"), indent: num("indent", "data-indent"), indentRight: num("indentRight", "data-indent-r"), textStyle: str("textStyle", "data-ts") } },
-      ...([["bulletList", "list"], ["orderedList", "list"], ["table", "table"]] as const).map(([type, kind]) => ({ types: [type as string], attributes: { own: { default: null, parseHTML: () => null, renderHTML: (a: Record<string, unknown>) => (a.own ? { "data-own": ownKey(kind, a.own as Partial<BlockStyles>) } : {}) } } })),
+      ...([["bulletList", "list"], ["orderedList", "list"], ["table", "table"]] as const).map(([type, kind]) => ({ types: [type as string], attributes: { own: { default: null, parseHTML: () => null, renderHTML: (a: Record<string, unknown>) => {
+        if (!a.own) return {};
+        showOwnCss(kind, a.own as Partial<BlockStyles>);
+        return { "data-own": ownKey(kind, a.own as Partial<BlockStyles>) };
+      } } } })),
       ...([["blockquote", () => "quote"], ["verse", () => "verse"], ["sceneBreak", () => "ornament"], ["divider", () => "line"], ["internalNumber", () => "number"], ["heading", (a) => `sub${Number(a.level) - 1}`]] as [string, (a: Record<string, unknown>) => string][]).map(([type, kind]) => ({ types: [type], attributes: { own: { default: null, parseHTML: () => null, renderHTML: (a: Record<string, unknown>) => {
         const k = kind(a) as OwnKind, own = ownFor(k, a.own as Partial<BlockStyles> | null);
         if (!own) return {};

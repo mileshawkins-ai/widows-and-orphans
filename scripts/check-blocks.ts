@@ -34,8 +34,8 @@ const blocks: Block[] = [
 const book = (): Book => ({ meta: { title: "Blocks", author: "Check", language: "en-GB", identifier: "urn:uuid:11111111-2222-4333-8444-555555555555" }, footnotes: {}, assets: {}, sections: [{ id: "s1", kind: "chapter", matter: "body", title: "Blocks", label: "1", inToc: true, blocks: structuredClone(blocks) }] });
 const looks: Partial<BlockStyles>[] = [
   {},
-  { list: { bullet: "dash", number: "alpha", spacing: "open" }, table: { look: "rules", width: "full" }, callout: { ...CALLOUT_KINDS.box, corners: "round", border: "medium", pad: "large" }, note: { look: "letter", font: "italic" }, chat: "outline" },
-  { list: { bullet: "circle", number: "roman", spacing: "tight" }, table: { look: "grid", width: "auto" }, callout: CALLOUT_KINDS.bar, note: { look: "card", font: "neat" }, chat: "plain" },
+  { list: { bullet: "dash", number: "alpha", spacing: "open" }, table: { look: "rules", width: "full" }, callout: { ...CALLOUT_KINDS.box, corners: "round", border: "medium", pad: "large" }, note: { look: "letter", font: "italic" }, chat: { look: "outline" } },
+  { list: { bullet: "circle", number: "roman", spacing: "tight" }, table: { look: "grid", width: "auto" }, callout: CALLOUT_KINDS.bar, note: { look: "card", font: "neat" }, chat: { look: "plain" } },
   { list: { bullet: "square", number: "decimal", spacing: "tight" }, table: { look: "stripes", width: "auto" }, callout: { ...CALLOUT_KINDS.rules, fill: "pale" }, note: { look: "letter", font: "flowing" } },
 ];
 for (const [i, b] of looks.entries()) {

@@ -36,6 +36,8 @@ export interface UserLibrary {
   components: Component[];
   /** Custom text styles made in the editor, offered to every book. */
   textStyles?: TextStyle[];
+  /** Styles designed in the Styles tab, each for one type of element (see style-types.ts). */
+  looks?: { id: string; type: string; name: string; value: Record<string, unknown> }[];
   /** The writer's own dictionary: words that are right in every book. */
   words?: string[];
 }

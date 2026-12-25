@@ -4,10 +4,14 @@
  * is the book's own choice, or a single block's once it is unlinked. The defaults add no CSS at
  * all: the block then looks as the template draws it.
  */
+import type { TypeSpecs } from "./type-spec.js";
+
 export type Face = "book" | "italic" | "sans";
 export type Size = "small" | "normal" | "large";
-export interface TextLook { face: Face; size: Size }
-export interface SubLook { look: "book" | "upright" | "italic" | "bold" | "small-caps" | "caps"; size: "book" | "small" | "medium" | "large"; rule: "none" | "below" }
+/** Type details can go with any look (see type-spec.ts). */
+export interface Typed { type?: TypeSpecs }
+export interface TextLook extends Typed { face: Face; size: Size }
+export interface SubLook extends Typed { look: "book" | "upright" | "italic" | "bold" | "small-caps" | "caps"; size: "book" | "small" | "medium" | "large"; rule: "none" | "below" }
 
 export interface ObjectStyles {
   text: TextLook;
@@ -16,12 +20,12 @@ export interface ObjectStyles {
   sub1: SubLook;
   sub2: SubLook;
   sub3: SubLook;
-  quote: { face: Face; size: Size; margins: "narrow" | "medium" | "wide"; mark: "none" | "bar" | "rules" };
-  verse: { face: Face; size: Size; place: "left" | "deep" | "center" };
+  quote: Typed & { face: Face; size: Size; margins: "narrow" | "medium" | "wide"; mark: "none" | "bar" | "rules" };
+  verse: Typed & { face: Face; size: Size; place: "left" | "deep" | "center" };
   ornament: { size: Size; space: Size; shade: "black" | "grey" };
   line: { weight: "fine" | "thin" | "medium" | "thick"; shade: "grey" | "black"; align: "left" | "center" | "right"; space: Size };
-  number: { look: "rules" | "plain" | "dashes" | "box"; figures: "arabic" | "roman" | "words"; size: Size; align: "left" | "center" | "right" };
-  picture: { border: "none" | "hairline" | "frame"; corners: "square" | "round"; caption: "italic" | "small-caps" | "plain-left" };
+  number: Typed & { look: "rules" | "plain" | "dashes" | "box"; figures: "arabic" | "roman" | "words"; size: Size; align: "left" | "center" | "right" };
+  picture: Typed & { border: "none" | "hairline" | "frame"; corners: "square" | "round"; caption: "italic" | "small-caps" | "plain-left" };
 }
 export type ObjectKind = keyof ObjectStyles;
 
@@ -53,11 +57,15 @@ const EDITOR: Record<ObjectKind, string> = {
 const SANS = `"Source Sans 3", "Segoe UI", Arial, sans-serif`;
 const GREY = "#777";
 
+/** The element of a kind: every linked one, or those with the own look `key`. */
+export const objectEl = (kind: ObjectKind, editor: boolean, key?: string): string =>
+  editor ? `.manuscript ${EDITOR[kind]}${key ? `[data-own="${key}"]` : ":not([data-own])"}` : `${BOOK[kind]}${key ? `.lb-own-${key}` : ""}`;
+
 /** The CSS of one kind's look; `key` is an unlinked block's, missing = the linked ones of the whole book. */
 export function objectCss(kind: ObjectKind, all: ObjectStyles, where: "print" | "epub" | "editor", scope = "", key?: string): string {
-  if (!key && JSON.stringify({ ...OBJECT_DEFAULTS[kind], ...all[kind] }) === JSON.stringify(OBJECT_DEFAULTS[kind])) return "";
+  if (!key && JSON.stringify({ ...OBJECT_DEFAULTS[kind], ...all[kind], type: undefined }) === JSON.stringify(OBJECT_DEFAULTS[kind])) return "";
   const editor = where === "editor";
-  const el = editor ? `.manuscript ${EDITOR[kind]}${key ? `[data-own="${key}"]` : ":not([data-own])"}` : `${scope}${BOOK[kind]}${key ? `.lb-own-${key}` : ""}`;
+  const el = `${editor ? "" : scope}${objectEl(kind, editor, key)}`;
   const out: string[] = [];
   const rule = (css: string, inside = "") => { if (css) out.push(`${inside.split(",").map((i) => el + i).join(", ")} { ${css} }`); };
   const size = (s: Size, small: number, normal: number, large: number) => ({ small, normal, large })[s];

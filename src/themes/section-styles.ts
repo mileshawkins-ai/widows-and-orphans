@@ -4,6 +4,7 @@
  * Missing choices leave the base style as it is.
  */
 import type { Target } from "../render/html.js";
+import { typeCss, type TypePart, type TypeSpecs } from "./type-spec.js";
 
 export interface PartStyle {
   look: "style" | "numeral" | "left" | "capitals" | "title-only";
@@ -19,7 +20,23 @@ export interface SectionStyles {
   afterBreak?: "flush" | "indent" | "small-caps" | "drop-cap";
   /** Headings of the pages before and after the story. */
   matter?: "style" | "italic" | "capitals" | "left";
+  /** Type details of these and of the running text, by element (see TYPE_PARTS). */
+  types?: Partial<Record<SectionType, TypeSpecs>>;
 }
+export type SectionType = "body" | "subtitle" | "opening" | "parts" | "matter" | "headers" | "folios";
+const HEADS = ["section.lb-front .lb-chapter-head .lb-title", "section.lb-back .lb-chapter-head .lb-title", "h1.lb-section-title"].join(", ");
+export const SECTION_PARTS: Record<SectionType, Record<string, TypePart>> = {
+  body: { main: { sel: "body", para: "p" } },
+  subtitle: { main: { sel: ".lb-chapter-head .lb-subtitle" } },
+  opening: { cap: { sel: "section.lb-chapter p.lb-opening::first-letter" }, line: { sel: "section.lb-chapter p.lb-opening::first-line" } },
+  parts: { label: { sel: ".lb-part-head .lb-label, .lb-volume .lb-part-head .lb-label" }, title: { sel: ".lb-part-head .lb-title, .lb-volume .lb-part-head .lb-title" } },
+  matter: { main: { sel: HEADS } },
+  // In print these two stand in the page's margin, where print-html.ts puts them.
+  headers: { main: { sel: ".lb-runhead" } },
+  folios: { main: { sel: ".lb-folio" } },
+};
+/** The running text's details: before everything else, so that each element can differ. */
+export const bodyTypeCss = (s: SectionStyles | undefined): string => typeCss(s?.types?.body, SECTION_PARTS.body);
 
 export const PART_DEFAULT: PartStyle = { look: "style", number: "words", place: "upper" };
 
@@ -70,12 +87,12 @@ export function sectionStyleCss(s: SectionStyles | undefined, headingFont: strin
     : "float: left; font-size: 2.4em; line-height: 0.85; margin: 0.04em 0.06em 0 0;");
 
   if (s.matter && s.matter !== "style") {
-    const heads = ["section.lb-front .lb-chapter-head .lb-title", "section.lb-back .lb-chapter-head .lb-title", "h1.lb-section-title"].join(", ");
-    rule(heads, {
+    rule(HEADS, {
       italic: "font-style: italic; font-size: 1.4em; font-weight: 400; text-transform: none; letter-spacing: 0;",
       capitals: "font-style: normal; font-size: 0.95em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.24em; line-height: 1.5;",
       left: "font-style: normal; font-size: 1.4em; font-weight: 600; text-transform: none; letter-spacing: 0; text-align: left;",
     }[s.matter]);
   }
+  for (const [k, specs] of Object.entries(s.types ?? {})) if (k !== "body") out.push(typeCss(specs, SECTION_PARTS[k as SectionType], scope));
   return out.join("\n");
 }

@@ -12,24 +12,25 @@
  */
 import {
   newId,
-  type Component, type HeadingComponent, type SceneBreakComponent, type TemplateSpec,
+  type Component, type HeadingComponent, type TemplateSpec,
 } from "../../src/themes/templates.js";
 import { instances, type Instance } from "../../src/model/instances.js";
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { $, S, changed, emit, esc, h, info, on, settings, wao } from "./state.js";
+import { $, S, changed, emit, esc, h, info, on, settings, toast, wao } from "./state.js";
 import { textSliders } from "./book-tab.js";
 import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
 import { refreshStyleCss } from "./style-menu.js";
+import { designerPage, draftOf, forgetDrafts, inUse, mineOf, ownStyles, plainly } from "./style-design.js";
+import { changeLook, typeKey } from "../../src/themes/type-spec.js";
 import { detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
-let editingComponent: string | null = null;
 let designing = false;
 
 export function initStylesTab() {
-  on("book-opened", render);
+  on("book-opened", () => { forgetDrafts(); render(); });
   on("tab", (id: string) => setDesigning(id === "styles-tab"));
   setDesigning(localStorage.getItem("tab") === "styles-tab");
 }
@@ -56,10 +57,10 @@ function allTemplates(): TemplateSpec[] {
 }
 const allComponents = (): Component[] => [...S.library.components, ...S.options.builtInComponents];
 const heading = (id: string) => (allComponents().find((c) => c.kind === "heading" && c.id === id) ?? S.options.builtInComponents[0]) as HeadingComponent;
-const currentSpec = (): TemplateSpec => allTemplates().find((t) => t.id === settings().style) ?? S.options.library[0];
+export const currentSpec = (): TemplateSpec => allTemplates().find((t) => t.id === settings().style) ?? S.options.library[0];
 
 let saveTimer = 0;
-function saveLibrary() {
+export function saveLibrary() {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => wao.saveLibrary(S.library), 400);
 }
@@ -89,7 +90,7 @@ function apply(spec: TemplateSpec) {
 }
 
 /** After a custom template or component changes: refresh the copy embedded in the book. */
-function touched() {
+export function touched() {
   saveLibrary();
   const st = settings();
   const spec = S.library.templates.find((t) => t.id === st.style);
@@ -104,7 +105,7 @@ export const templateHeading = (): HeadingComponent => heading(currentSpec().hea
 /** Keep a heading among the user's own components; returns its id. */
 export const keepHeading = (c: HeadingComponent, name: string): string => duplicate(c, name).id;
 
-function edit(fn: (t: TemplateSpec) => void) {
+export function edit(fn: (t: TemplateSpec) => void) {
   let t = currentSpec();
   if (t.builtIn) t = makeCopy(t);
   else if (!S.library.templates.includes(t)) { S.library.templates.push(t); } // embedded from elsewhere
@@ -188,7 +189,7 @@ function renderOutline() {
 interface TileOption { label: string; preview: Node; on: boolean; tip?: string; pick: () => void }
 
 /** Visual choices; the chosen one is outlined. */
-const tiles = (options: TileOption[], cls = "") => h("div", { class: `sd-tiles ${cls}`, role: "radiogroup" }, ...options.map((o) =>
+export const tiles = (options: TileOption[], cls = "") => h("div", { class: `sd-tiles ${cls}`, role: "radiogroup" }, ...options.map((o) =>
   h("button", { class: "sd-tile" + (o.on ? " on" : ""), type: "button", role: "radio", "aria-checked": String(o.on), title: o.tip ?? o.label, onclick: o.pick },
     h("div", { class: "sd-tile-pv" }, o.preview), h("div", { class: "sd-tile-label" }, o.label))));
 
@@ -200,21 +201,34 @@ function select<T extends string>(value: T, options: [T, string][], onChange: (v
 const row = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label, hint ? info(hint) : null), el);
 
 /** One setting: a row of buttons, or a list where there are many or long values. */
-function setting(c: Choice, now: unknown, pick: (v: string | number | boolean) => void) {
+export function setting(c: Choice, now: unknown, pick: (v: string | number | boolean) => void) {
+  if (c.range) {
+    const { min, max, step, unit } = c.range, el = h("input", { type: "range", min, max, step, value: Number(now), "aria-label": c.label }) as HTMLInputElement, out = h("span", { class: "range-val" }, `${now}${unit}`);
+    el.oninput = () => { out.textContent = `${el.value}${unit}`; };
+    el.onchange = () => pick(Number(el.value));
+    return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), h("div", { class: "sd-range" }, el, out));
+  }
+  if (c.text) {
+    const el = h("input", { value: String(now ?? ""), placeholder: c.text.placeholder, "aria-label": c.label }) as HTMLInputElement;
+    el.onchange = () => pick(el.value);
+    return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), h("div", { class: "sd-text" }, el, ...(c.text.picks ?? []).map((g) => h("button", { class: "small glyph", type: "button", onclick: () => pick(g) }, g))));
+  }
   const long = c.values.length > 4 || c.values.reduce((n, [, l]) => n + l.length + 4, 0) > 62;
   const control = long
-    ? select(String(now), c.values.map(([v, l]) => [String(v), l]), (v) => pick(c.values.find(([x]) => String(x) === v)![0]))
+    ? select(String(now), [...(now === undefined ? [["undefined", "As designed"] as [string, string]] : []), ...c.values.map(([v, l]): [string, string] => [String(v), l])], (v) => { const to = c.values.find(([x]) => String(x) === v); if (to) pick(to[0]); })
     : h("div", { class: "seg", role: "radiogroup", "aria-label": c.label }, ...c.values.map(([v, l]) => h("button", { type: "button", role: "radio", class: v === now ? "on" : "", "aria-checked": String(v === now), onclick: () => pick(v) }, l)));
   return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), control);
 }
 
-const matches = (now: Value, v: Value) => Object.entries(v).every(([k, x]) => now[k] === x);
+const matches = (now: Value, v: Value) => !now.type && Object.entries(v).every(([k, x]) => now[k] === x);
 /** The template with some values of one type changed: what a tile of its gallery shows. */
 function having(x: StyleType, v: Value): TemplateSpec {
   const t = structuredClone(currentSpec());
-  x.set(t, { ...x.get(t), ...v });
+  x.set(t, plainly(x, x.get(t), v));
   return t;
 }
+/** Whether a type detail stands in for a setting, so that none of its values is the one in use. */
+const overruled = (now: Value, key: string) => typeKey(changeLook(now, key, now[key]).type) !== typeKey(now.type);
 const sizeOf = (x: StyleType) => ("page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
 /** Drawn at the book's size and line spacing, unless the type is about those. */
 function drawn(x: StyleType, t: TemplateSpec, v: Value = {}): HTMLElement {
@@ -250,14 +264,21 @@ function renderDesigner() {
   const x = typeOf(openType), t = currentSpec(), now = x.get(t), list = countOf(x);
   if (list && shownInstance >= list.length) shownInstance = list.length - 1;
   const put = (v: Value) => x.put ? (x.put({ ...now, ...v }), render()) : edit((s) => x.set(s, { ...x.get(s), ...v }));
+  if (draftOf(x)) {
+    root.append(h("section", { class: "sd-sec ds", id: `sd-${x.id}`, "data-type": x.id }, ...designerPage(x)));
+    root.scrollTop = keep;
+    return;
+  }
+  // A list's own details only: those of the other kind of list are not this page's.
+  const mineNow = { ...now, type: (x.parts ?? []).some((p) => now.type?.[p.id]) ? now.type : undefined };
 
   const galleries = x.galleries().map((g, i) => {
-    const on = g.presets.findIndex((p) => matches(now, p.value));
-    const options = g.presets.map((p, n): TileOption => ({ label: p.name, tip: p.tip, on: n === on, preview: drawn(x, having(x, p.value), p.value), pick: () => put(p.value) }));
-    if (on < 0) options.unshift({ label: "As set now", tip: "The settings below, which are none of these styles", on: true, preview: drawn(x, t), pick: () => {} });
+    const on = g.presets.findIndex((p) => matches(mineNow, p.value));
+    const options = g.presets.map((p, n): TileOption => ({ label: p.name, tip: p.tip, on: n === on, preview: drawn(x, having(x, p.value), p.value), pick: () => put(x.put ? p.value : plainly(x, now, p.value)) }));
+    if (on < 0 && !mineOf(x).some((m) => inUse(x, t, m.value))) options.unshift({ label: "As set now", tip: "The settings below, which are none of these styles", on: true, preview: drawn(x, t), pick: () => {} });
     return [i || g.title !== "Styles" ? h("h2", {}, g.title) : null, tiles(options, sizeOf(x))];
   }).flat();
-  const rows = x.settings(now).map((c) => setting(c, now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : { [c.key]: v })));
+  const rows = x.settings(now).map((c) => setting(c, overruled(now, c.key) ? undefined : now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : changeLook(now, c.key, v))));
   if (x.put) {
     const e = textSliders()[x.id === "size" ? 0 : 1];
     e.classList.add("sd-slide");
@@ -272,7 +293,7 @@ function renderDesigner() {
     h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id },
       ...(x.id === "template" ? templatePage(t) : galleries),
       rows.length ? h("h2", {}, "Settings") : null, rows.length ? h("div", { class: "sd-sets" }, ...rows) : null,
-      ...(x.id === "headings" || x.id === "breaks" ? ownDesigns(x.id === "headings" ? "heading" : "scene-break", t) : [])));
+      ...(x.id === "template" ? [] : ownStyles(x))));
   root.scrollTop = keep;
 }
 
@@ -289,35 +310,13 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   }));
   const name = h("input", { value: t.name }) as HTMLInputElement;
   name.onchange = () => edit((s) => { s.name = name.value.trim() || s.name; });
-  return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name))];
+  const keep = h("input", { value: `${t.name.replace(/ \((my version|mine)\)$/, "")} (mine)`, "aria-label": "Name of the new template" }) as HTMLInputElement;
+  return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name)),
+    h("h2", {}, "Your own", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
+    h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved as a template.`); } }, h("span", { "aria-hidden": "true" }, "+"), "Save this design as a template"))];
 }
 
-// ------------------------------------------------------------------ headings and ornaments of the user's own
-
-function ownDesigns(kind: "heading" | "scene-break", t: TemplateSpec): (Node | null)[] {
-  const mine = S.library.components.filter((c) => c.kind === kind), used = kind === "heading" ? t.heading : t.sceneBreak;
-  const make = () => {
-    const c = kind === "heading" ? duplicate(heading(t.heading), `${heading(t.heading).name} (mine)`) : duplicate({ kind: "scene-break", id: "", name: "", glyph: "\u2766", size: 1.2 }, "My ornament");
-    editingComponent = c.id;
-    edit((s) => { if (kind === "heading") s.heading = c.id; else s.sceneBreak = c.id; });
-  };
-  return [
-    h("h2", {}, "Your own"),
-    mine.length ? h("div", { class: "comp-list" }, ...mine.map((c) => {
-      const open = editingComponent === c.id;
-      return h("div", { class: "comp" + (open ? " open" : "") },
-        h("div", { class: "comp-head" },
-          h("span", { class: "kind-ico", html: kind === "heading" ? ICONS.heading : ICONS.scene }),
-          h("span", { class: "name" }, c.name), c.id === used ? h("span", { class: "tag" }, "in use") : null,
-          h("span", { class: "spacer" }),
-          h("button", { class: "small", onclick: () => { duplicate(c); render(); } }, "Duplicate"),
-          h("button", { class: "small", onclick: () => { editingComponent = open ? null : c.id; render(); } }, open ? "Close" : "Edit"),
-          h("button", { class: "small", title: "Delete", onclick: () => removeComponent(c) }, h("span", { html: ICONS.trash }))),
-        open ? (c.kind === "heading" ? headingEditor(c) : breakEditor(c)) : null);
-    })) : null,
-    h("div", { class: "pf-row" }, h("button", { class: "small", onclick: make }, kind === "heading" ? "+ Make my own from the chosen heading" : "+ Make my own ornament")),
-  ];
-}
+// ------------------------------------------------------------------ headings and ornaments in the library
 
 function duplicate(c: Component, name?: string): Component {
   const copy = { ...structuredClone(c), id: newId(c.kind === "heading" ? "hd" : "sb"), name: name ?? `${c.name} (copy)`, builtIn: false } as Component;
@@ -327,7 +326,7 @@ function duplicate(c: Component, name?: string): Component {
   return copy;
 }
 
-function removeComponent(c: Component) {
+export function removeComponent(c: Component) {
   if (S.library.templates.some((t) => t.heading === c.id || t.sceneBreak === c.id)) {
     alertInline(`\u201C${esc(c.name)}\u201D is used by one of your templates. Choose another there first.`);
     return;
@@ -342,46 +341,4 @@ function alertInline(html: string) {
   t.innerHTML = html;
   t.hidden = false;
   setTimeout(() => { t.hidden = true; }, 5000);
-}
-
-function headingEditor(c: HeadingComponent) {
-  const set = <K extends keyof HeadingComponent>(k: K) => (v: HeadingComponent[K]) => { c[k] = v; touched(); render(); };
-  const name = h("input", { value: c.name }) as HTMLInputElement;
-  name.onchange = () => { c.name = name.value || c.name; touched(); render(); };
-  const prefix = h("input", { value: c.labelPrefix, placeholder: "e.g. Chapter" }) as HTMLInputElement;
-  prefix.onchange = () => { c.labelPrefix = prefix.value; touched(); render(); };
-  const sink = h("input", { type: "range", min: 0, max: 40, step: 1, value: c.sink }) as HTMLInputElement;
-  const sinkVal = h("span", { class: "range-val" }, `${c.sink}%`);
-  sink.oninput = () => { c.sink = Number(sink.value); sinkVal.textContent = `${c.sink}%`; touched(); };
-  return h("div", { class: "comp-body" },
-    row("Name", name),
-    h("div", { class: "pf-row two" },
-      row("Number as", select(c.labelFormat, [["words", "Words (One)"], ["numerals", "Numerals (1)"], ["roman", "Roman (I)"], ["none", "No number"]], set("labelFormat"))),
-      row("Word before", prefix)),
-    h("div", { class: "pf-row two" },
-      row("Number style", select(c.labelStyle, [["small-caps", "Small capitals"], ["numeral-large", "Large numeral"], ["caps-tracked", "Spaced capitals"], ["italic", "Italic"]], set("labelStyle"))),
-      row("Title style", select(c.titleStyle, [["italic", "Italic"], ["caps-tracked", "Spaced capitals"], ["regular", "Regular"], ["bold", "Bold"], ["large", "Large, light"]], set("titleStyle")))),
-    h("div", { class: "pf-row two" },
-      row("Alignment", select(c.align, [["center", "Centred"], ["left", "Left"], ["right", "Right"]], set("align"))),
-      row("Rule", select(c.rule, [["none", "None"], ["short", "Short rule"], ["long", "Full-width rule"]], set("rule")))),
-    h("div", { class: "pf" }, h("span", {}, "Space above", info("How far down the page the heading starts, as a share of the page.")), h("div", { class: "pf-row" }, sink, sinkVal)),
-  );
-}
-
-function breakEditor(c: SceneBreakComponent) {
-  const name = h("input", { value: c.name }) as HTMLInputElement;
-  name.onchange = () => { c.name = name.value || c.name; touched(); render(); };
-  const glyph = h("input", { value: c.glyph, placeholder: "e.g. * * * or \u2766 or ~" }) as HTMLInputElement;
-  glyph.oninput = () => { c.glyph = glyph.value; touched(); preview.textContent = c.glyph || "\u00A0"; };
-  const size = h("input", { type: "range", min: 0.6, max: 2.4, step: 0.1, value: c.size }) as HTMLInputElement;
-  const preview = h("div", { class: "sb-preview", style: `font-size: ${c.size * 18}px` }, c.glyph || "\u00A0");
-  size.oninput = () => { c.size = Number(size.value); preview.style.fontSize = `${c.size * 18}px`; touched(); };
-  const pick = (g: string) => h("button", { class: "small glyph", onclick: () => { c.glyph = g; glyph.value = g; preview.textContent = g; touched(); render(); } }, g);
-  return h("div", { class: "comp-body" },
-    row("Name", name),
-    row("Ornament", glyph, "Type any characters, or pick one below."),
-    h("div", { class: "pf-row wrap" }, ...["* * *", "\u2042", "\u2766", "\u2767", "\u2619", "~", "\u00B7 \u00B7 \u00B7", "\u2014 \u25C6 \u2014", "\u2726"].map(pick)),
-    h("div", { class: "pf" }, h("span", {}, "Size"), size),
-    preview,
-  );
 }

@@ -10,6 +10,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Block, Section } from "../../src/model/types.js";
 import { blockStyles, CALLOUT_KINDS, calloutKind, family, kindOf, OWN_NAME, ownFor, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import type { HeadingComponent } from "../../src/themes/templates.js";
+import { changeLook } from "../../src/themes/type-spec.js";
 import { pmToBlock } from "./convert.js";
 import { flushEditor } from "./editor.js";
 import { asterisk } from "../../src/util/asterisk.js";
@@ -87,7 +88,7 @@ export function fitTitle(editor: Editor, pos: number) {
 
 /** The looks one set-apart block can have; choosing one makes it the block's own. */
 export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockStyles, pick: (patch: Partial<BlockStyles>) => void): Item[] {
-  if (kind === "chat") return CHAT_LOOKS.map(([v, label]) => ({ label, checked: now().chat === v, keepOpen: true, run: () => pick({ chat: v as BlockStyles["chat"] }) }));
+  if (kind === "chat") return CHAT_LOOKS.map(([v, label]) => ({ label, checked: now().chat.look === v, keepOpen: true, run: () => pick({ chat: { ...now().chat, look: v as BlockStyles["chat"]["look"] } }) }));
   if (kind === "callout") return [
     ...[...CALLOUT_LOOKS.slice(0, 2), ["title", "Title callout"] as const, null, ...CALLOUT_LOOKS.slice(2)].map((x): Item => {
       if (!x) return SEP;
@@ -96,7 +97,7 @@ export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockS
     }),
     SEP, ...calloutSettings(now, pick),
   ];
-  const row = (key: "look" | "font", list: readonly Choice[]) => list.map(([v, label]): Item => ({ label, css: key === "font" ? NOTE_CSS[v] : undefined, checked: now().note[key] === v, keepOpen: true, run: () => pick({ note: { ...now().note, [key]: v } as BlockStyles["note"] }) }));
+  const row = (key: "look" | "font", list: readonly Choice[]) => list.map(([v, label]): Item => ({ label, css: key === "font" ? NOTE_CSS[v] : undefined, checked: now().note[key] === v, keepOpen: true, run: () => pick({ note: changeLook(now().note, key, v) }) }));
   return [...row("look", NOTE_LOOKS), SEP, ...row("font", NOTE_LETTERING)];
 }
 
@@ -203,7 +204,7 @@ export function customHead(editor: Editor, pos: number): Item[] {
     ...(kind === "chat" ? lookChoices("chat", now, pick) : kind === "callout" ? [
       { label: "Kind", lead: CALLOUT_ICONS[calloutKind(now().callout)], note: [...CALLOUT_LOOKS, ["title", "Title callout"] as Choice].find(([v]) => v === calloutKind(now().callout))?.[1], sub: () => { const all = lookChoices("callout", now, pick); return all.slice(0, all.length - calloutSettings(now, pick).length - 1); } } as Item,
       ...calloutSettings(now, pick),
-    ] : settings.map((s): Item => ({ label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === value(s.key))?.[1], sub: () => s.values.map(([v, label]) => ({ label, css: s.key === "font" ? NOTE_CSS[v] : undefined, checked: value(s.key) === v, keepOpen: true, run: () => pick({ [kind]: { ...(now()[kind] as object), [s.key]: v } } as Partial<BlockStyles>) })) }))),
+    ] : settings.map((s): Item => ({ label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === value(s.key))?.[1], sub: () => s.values.map(([v, label]) => ({ label, css: s.key === "font" ? NOTE_CSS[v] : undefined, checked: value(s.key) === v, keepOpen: true, run: () => pick({ [kind]: changeLook(now()[kind] as object, s.key, v) } as Partial<BlockStyles>) })) }))),
     SEP,
   ];
 }
@@ -328,7 +329,7 @@ function linkedHeadingItems(s: Section): Item[] {
     SEP,
     { label: "Heading style", lead: LOOK_ICON, note: [...S.library.components, ...S.options.builtInComponents].find((c) => c.id === now().id)?.name ?? "", sub: () =>
       [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })) },
-    ...PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => set({ ...now(), id: "own", name, builtIn: false, [p.key]: v } as HeadingComponent) })) })),
+    ...PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => set({ ...changeLook(now(), p.key, v), id: "own", name, builtIn: false }) })) })),
     SEP,
     ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const id = keepHeading(s.ownHeading!, name); set({ ...s.ownHeading!, id }); toast(`Saved under Chapter headings as \u201C${name}\u201D.`); } } as Item] : []),
     { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },

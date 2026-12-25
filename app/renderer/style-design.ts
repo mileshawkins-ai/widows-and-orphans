@@ -1,0 +1,336 @@
+/**
+ * Designing a style of one's own, at the end of each page in the Styles tab: a large sample to work
+ * on, the type settings of the part that was clicked in it, and the settings of the element itself.
+ * Saved, it is one of the user's own styles for that type, offered in every book. The book changes
+ * only when it is saved.
+ *
+ * Chapter headings and ornaments are kept among the library's components, as they always were; all
+ * other styles are in the library's looks. A book holds a copy of the values, so it never needs the
+ * library it was made with.
+ */
+import type { Component, HeadingComponent, SceneBreakComponent, TemplateSpec } from "../../src/themes/templates.js";
+import { newId } from "../../src/themes/templates.js";
+import { HEADING_PARTS } from "../../src/themes/template-theme.js";
+import { changeLook, isPlain, shadeColor, tidySpecs, TYPE_FACES, typeKey, type TypeFont, type TypeSpec, type TypeSpecs } from "../../src/themes/type-spec.js";
+import { S, esc, h, info, settings, toast } from "./state.js";
+import { ICONS } from "./icons.js";
+import { sampleView } from "./sample.js";
+import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
+import { currentSpec, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
+
+export interface Look { id: string; name: string; value: Value }
+
+/** The type that is designed from a page: the running text has one design for four pages. */
+const target = (x: StyleType): StyleType => (x.designs === "body" ? BODY : x.designs ? typeOf(x.designs) : x);
+const componentKind = (x: StyleType): Component["kind"] | null => (x.id === "headings" ? "heading" : x.id === "breaks" ? "scene-break" : null);
+
+/** The user's own styles for a type. */
+export function mineOf(x: StyleType): Look[] {
+  const kind = componentKind(x);
+  if (kind) return S.library.components.filter((c) => c.kind === kind).map((c) => ({ id: c.id, name: c.name, value: c as unknown as Value }));
+  return (S.library.looks ?? []).filter((l) => l.type === x.id) as Look[];
+}
+
+const LISTS: Record<string, string> = { bullets: "number", numbers: "bullet" };
+/** What a style of this type holds: lists share their settings, so each leaves the other's out. */
+function valueOf(x: StyleType, v: Value): Value {
+  const out = { ...v }, ids = (x.parts ?? []).map((p) => p.id);
+  if (LISTS[x.id]) delete out[LISTS[x.id]];
+  out.type = tidySpecs(Object.fromEntries(Object.entries((v.type ?? {}) as TypeSpecs).filter(([k]) => ids.includes(k))));
+  return structuredClone(out);
+}
+/** A type's values with a style's in their place. */
+function withLook(x: StyleType, now: Value, look: Value): Value {
+  const ids = (x.parts ?? []).map((p) => p.id);
+  const others = Object.fromEntries(Object.entries((now.type ?? {}) as TypeSpecs).filter(([k]) => !ids.includes(k)));
+  return { ...now, ...look, type: tidySpecs({ ...others, ...(look.type as TypeSpecs | undefined) }) };
+}
+/** A ready-made style has no type details, so choosing one takes them out. */
+export const plainly = (x: StyleType, now: Value, look: Value): Value => withLook(x, now, { ...look, type: undefined });
+
+export function inUse(x: StyleType, s: TemplateSpec, look: Value): boolean {
+  const kind = componentKind(x);
+  if (kind) return (kind === "heading" ? s.heading : s.sceneBreak) === look.id;
+  const now = valueOf(x, x.get(s));
+  return Object.keys({ ...now, ...look }).every((k) => (k === "type" ? typeKey(now.type) === typeKey(look.type) : now[k] === look[k]));
+}
+
+function use(x: StyleType, look: Look) {
+  const kind = componentKind(x);
+  edit((s) => {
+    if (kind === "heading") s.heading = look.id;
+    else if (kind) s.sceneBreak = look.id;
+    else { const v = withLook(x, x.get(s), structuredClone(look.value)); x.put?.(v); x.set(s, v); }
+  });
+}
+
+// ------------------------------------------------------------------ the gallery of one's own
+
+/** What a template looks like with some values of a type; `value` may be a component of its own. */
+function drawing(x: StyleType, value: Value): { spec: TemplateSpec; components: Component[]; text: { size?: number; line?: number } } {
+  const spec = structuredClone(currentSpec()), kind = componentKind(x);
+  const text = { size: settings().fontSize, line: settings().lineHeight, ...(x.text?.({ ...x.get(spec), ...value }) ?? {}) };
+  if (!kind) { x.set(spec, withLook(x, x.get(spec), value)); return { spec, components: S.library.components, text }; }
+  if (kind === "heading") spec.heading = "draft"; else spec.sceneBreak = "draft";
+  return { spec, components: [{ ...value, kind, id: "draft", name: "", builtIn: false } as unknown as Component, ...S.library.components], text };
+}
+
+export function ownStyles(page: StyleType): (Node | null)[] {
+  const x = target(page), mine = mineOf(x), t = currentSpec();
+  const small = (icon: string, title: string, run: () => void) => h("button", { class: "sd-act", type: "button", title, "aria-label": title, html: icon, onclick: (e: Event) => { e.stopPropagation(); run(); } });
+  const grid = tiles(mine.map((m) => {
+    const d = drawing(x, m.value);
+    return { label: m.name, on: inUse(x, t, m.value), preview: sampleView(d.spec, x.sample, "blocks" in x.sample ? 0.68 : 0.42, x.id === "headings", d.text, d.components), pick: () => use(x, m) };
+  }), "page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
+  grid.id = "sd-own";
+  // Two small buttons beside each name: a button cannot stand inside another, so they lie over the tile.
+  [...grid.children].forEach((tile, i) => {
+    const cell = h("div", { class: "sd-own-cell" });
+    tile.replaceWith(cell);
+    cell.append(tile, h("div", { class: "sd-acts" }, small(PENCIL, `Edit \u201C${mine[i].name}\u201D`, () => begin(page, mine[i])), small(ICONS.trash, `Delete \u201C${mine[i].name}\u201D`, () => drop(x, mine[i]))));
+  });
+  return [
+    h("h2", {}, "Your own", info(page.designs && page.designs !== "headings" ? "Designs of the running text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
+    mine.length ? grid : null,
+    h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { "aria-hidden": "true" }, "+"), "Design your own"),
+  ];
+}
+
+function drop(x: StyleType, look: Look) {
+  if (componentKind(x)) { removeComponent(S.library.components.find((c) => c.id === look.id)!); return; }
+  const before = S.library.looks;
+  S.library.looks = before!.filter((l) => l.id !== look.id);
+  saveLibrary(); render();
+  toast(`\u201C${esc(look.name)}\u201D deleted. <button class="link" id="toast-undo" type="button">Undo</button>`, 9000);
+  document.getElementById("toast-undo")!.onclick = () => { document.getElementById("toast")!.hidden = true; S.library.looks = before; saveLibrary(); render(); };
+}
+
+// ------------------------------------------------------------------ the designer
+
+interface Draft { x: StyleType; value: Value; name: string; id?: string; part: string; past: string[] }
+/** One for each type, so that looking at another page meanwhile loses nothing. */
+const drafts = new Map<string, Draft>();
+export const forgetDrafts = () => drafts.clear();
+export const draftOf = (page: StyleType): Draft | undefined => drafts.get(target(page).id);
+
+const HEADING_DESIGN: Part[] = [{ id: "label", name: "Number", ...HEADING_PARTS.label, without: ["gap", "first"] }, { id: "title", name: "Title", ...HEADING_PARTS.title, without: ["gap", "first"] }];
+const BREAK_DESIGN: Part[] = [{ id: "main", name: "Ornament", sel: ".lb-glyph-break", without: ["size", "align", "first", "left", "right", "before", "after", "gap", "hyphens", "leading", "caps", "tabular", "kerning", "ligatures"] }];
+const partsFor = (x: StyleType): Part[] => (x.id === "headings" ? HEADING_DESIGN : x.id === "breaks" ? BREAK_DESIGN : x.parts ?? []);
+
+const HEADING_SETTINGS: Choice[] = [
+  { key: "labelFormat", label: "Number", values: [["words", "One, two, three"], ["numerals", "1, 2, 3"], ["roman", "I, II, III"], ["none", "No number"]] },
+  { key: "labelPrefix", label: "Word before the number", values: [], text: { placeholder: "Such as Chapter; may be empty" } },
+  { key: "labelStyle", label: "Number style", tip: "A starting point: the type settings above then change it", values: [["small-caps", "Small capitals"], ["numeral-large", "Large"], ["caps-tracked", "Spaced capitals"], ["italic", "Italic"]] },
+  { key: "titleStyle", label: "Title style", tip: "A starting point: the type settings above then change it", values: [["italic", "Italic"], ["regular", "Upright"], ["bold", "Bold"], ["large", "Large"], ["caps-tracked", "Spaced capitals"]] },
+  { key: "align", label: "Alignment", values: [["left", "Left"], ["center", "Centred"], ["right", "Right"]] },
+  { key: "rule", label: "Rule under the number", values: [["none", "None"], ["short", "Short"], ["long", "Full width"]] },
+  { key: "sink", label: "Space above", tip: "How far down the page the heading starts, as a share of the text\u2019s width. In an ebook there is a fixed space above.", values: [], range: { min: 0, max: 60, step: 1, unit: "%" } },
+];
+const BREAK_SETTINGS: Choice[] = [
+  { key: "glyph", label: "Ornament", tip: "Type any characters, or pick some", values: [], text: { placeholder: "Such as * * *", picks: ["* * *", "\u2042", "\u2766", "\u2767", "\u2619", "~", "\u00B7 \u00B7 \u00B7", "\u2014 \u25C6 \u2014", "\u2726"] } },
+  { key: "size", label: "Size", values: [], range: { min: 0.6, max: 3, step: 0.1, unit: "\u00D7" } },
+];
+/** Settings that the type panels say more exactly. */
+const COVERED = ["face", "size", "font", "style", "caption", "margins"];
+function settingsFor(d: Draft): Choice[] {
+  if (d.x.id === "headings") return HEADING_SETTINGS;
+  if (d.x.id === "breaks") return BREAK_SETTINGS;
+  const all = d.x.settings(d.value);
+  if (!d.x.parts?.length) return all;
+  const sub = /^sub\d/.test(d.x.id);
+  return all.filter((c) => !COVERED.includes(c.key) && !(sub && c.key === "look") && !(d.x.id === "number" && c.key === "align"));
+}
+
+function begin(page: StyleType, look?: Look) {
+  const x = target(page), kind = componentKind(x), t = currentSpec();
+  let value: Value;
+  if (look) value = structuredClone(look.value);
+  else if (kind) {
+    const c = [...S.library.components, ...S.options.builtInComponents].find((c) => c.kind === kind && c.id === (kind === "heading" ? t.heading : t.sceneBreak)) as HeadingComponent | SceneBreakComponent;
+    value = structuredClone(c) as unknown as Value;
+    if (c.kind === "scene-break" && !c.glyph.trim()) value = { glyph: "\u2766", size: 1.2 };
+  } else value = valueOf(x, x.get(t));
+  for (const k of ["id", "name", "kind", "builtIn", "svg"]) if (kind) delete value[k];
+  const names = mineOf(x).map((m) => m.name), base = `My ${({ body: "text", headings: "chapter heading", breaks: "ornament", matter: "page heading", folios: "page number", images: "picture", chat: "conversation" } as Record<string, string>)[x.id] ?? x.name.toLowerCase().replace(/s( \d)?$/, "$1")}`;
+  let name = look?.name ?? base;
+  for (let i = 2; !look && names.includes(name); i++) name = `${base} ${i}`;
+  drafts.set(x.id, { x, value, name, id: look?.id, part: partsFor(x)[0]?.id ?? "", past: [] });
+  render();
+  document.getElementById("style-designer")!.scrollTop = 0;
+}
+
+function save(d: Draft) {
+  const x = d.x, kind = componentKind(x), name = d.name.trim() || "My style";
+  const value: Value = { ...d.value, type: tidySpecs(d.value.type) };
+  drafts.delete(x.id);
+  if (kind) {
+    const old = S.library.components.find((c) => c.id === d.id);
+    if (old) { delete old.type; Object.assign(old, value, { name }); touched(); render(); }
+    else {
+      const c = { ...value, kind, id: newId(kind === "heading" ? "hd" : "sb"), name, builtIn: false } as unknown as Component;
+      S.library.components.unshift(c);
+      saveLibrary();
+      use(x, { id: c.id, name, value });
+    }
+  } else {
+    const looks = (S.library.looks ??= []), old = looks.find((l) => l.id === d.id) as Look | undefined;
+    const used = !old || inUse(x, currentSpec(), old.value);
+    const look: Look = { id: old?.id ?? newId("look"), name, value };
+    if (old) Object.assign(old, look); else looks.push({ ...look, type: x.id });
+    saveLibrary();
+    if (used) use(x, look); else render();
+  }
+  toast(d.id ? `\u201C${esc(name)}\u201D saved.` : `\u201C${esc(name)}\u201D saved and used in this book.`);
+}
+
+// ---- measures: what the sample shows now, for whatever is not set
+
+interface Measures { size: number; around: number; font: TypeFont | ""; weight: number; italic: boolean; caps: "none" | "small" | "all"; tracking: number; words: number; leading: number; shade: number; kerning: boolean; ligatures: boolean; tabular: boolean; align: string; first: number; left: number; right: number; before: number; after: number; gap: number; hyphens: boolean }
+/** Sizes in points, spaces too; tracking and words as they are set. */
+function measure(root: ShadowRoot, part: Part): Measures | null {
+  const el = root.querySelector<HTMLElement>(part.sel);
+  if (!el) return null;
+  const c = getComputedStyle(el, part.pseudo), para = (part.para && root.querySelector(part.para)) || el, q = getComputedStyle(para);
+  const px = (v: string) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0), pt = (v: string) => px(v) * 0.75, size = px(c.fontSize);
+  const second = part.para ? [...root.querySelectorAll(part.para)].find((p) => p.previousElementSibling?.matches(part.para!)) : null;
+  const around = part.pseudo ? el : el.parentElement ?? el;
+  const family = c.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+  const ink = c.color.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+  return {
+    size: size * 0.75, around: pt(getComputedStyle(around).fontSize), font: (Object.keys(TYPE_FACES) as TypeFont[]).find((k) => TYPE_FACES[k].family === family) ?? "",
+    weight: Number(c.fontWeight) || 400, italic: c.fontStyle === "italic", caps: c.textTransform === "uppercase" ? "all" : c.fontVariantCaps !== "normal" ? "small" : "none",
+    tracking: (px(c.letterSpacing) / size) * 1000, words: 100 + (px(c.wordSpacing) / size) * 400, leading: c.lineHeight === "normal" ? size * 0.9 : pt(c.lineHeight),
+    shade: Math.round(100 - (ink[0] / 255) * 100) > 85 && ink[0] < 40 ? 100 : Math.round(100 - (ink[0] / 255) * 100),
+    kerning: c.fontKerning !== "none", ligatures: c.fontVariantLigatures !== "none", tabular: c.fontVariantNumeric.includes("tabular"),
+    align: { start: "left", end: "right" }[q.textAlign] ?? q.textAlign, first: pt(q.textIndent), left: pt(c.marginLeft), right: pt(c.marginRight), before: pt(c.marginTop), after: pt(c.marginBottom),
+    gap: second ? pt(getComputedStyle(second).marginTop) : 0, hyphens: q.hyphens !== "none",
+  };
+}
+
+const PENCIL = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l.7-2.8L10.9 3l2.1 2.1-7.2 7.2Z"/><path d="M9.4 4.5l2.1 2.1" stroke="#4c9bff"/></svg>`;
+const lines = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const ALIGNS: [NonNullable<TypeSpec["align"]>, string, string][] = [["left", "Left", lines("M2 3.5h12M2 6.5h7M2 9.5h11M2 12.5h6")], ["center", "Centred", lines("M2 3.5h12M4.5 6.5h7M2.5 9.5h11M5 12.5h6")], ["right", "Right", lines("M2 3.5h12M7 6.5h7M3 9.5h11M8 12.5h6")], ["justify", "Justified", lines("M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h7")]];
+const WEIGHTS: Record<number, string> = { 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold" };
+const CSS = `body { overflow: visible !important; }
+[data-part] { cursor: pointer; }
+[data-part]:hover { outline: 1px solid #b9d6fb; outline-offset: 3px; }
+[data-part].picked { outline: 1.5px solid #4c9bff; outline-offset: 3px; }`;
+
+export function designerPage(page: StyleType): Node[] {
+  const d = draftOf(page)!, x = d.x, parts = partsFor(x);
+  const canvas = h("div", { class: `ds-canvas ${"page" in x.sample ? "page" : "spread" in x.sample ? "spread" : "piece"}` });
+  const panels = h("div", { class: "ds-panels" });
+  let root!: ShadowRoot;
+  const part = () => parts.find((p) => p.id === d.part)!;
+  const spec = (): TypeSpec => ((d.value.type ?? {}) as TypeSpecs)[d.part] ?? {};
+
+  const draw = () => {
+    const a = drawing(x, d.value);
+    const host = sampleView(a.spec, x.sample, "blocks" in x.sample ? 1.35 : "spread" in x.sample ? 1 : 1.05, false, a.text, a.components);
+    root = host.shadowRoot!;
+    const own = new CSSStyleSheet();
+    own.replaceSync(CSS);
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, own];
+    for (const p of [...parts].reverse()) for (const el of root.querySelectorAll<HTMLElement>(p.sel)) { if (parts.length > 1 || !p.pseudo) el.dataset.part = p.id; el.classList.toggle("picked", p.id === d.part && parts.length > 1 && !p.pseudo); }
+    root.addEventListener("click", (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>("[data-part]");
+      if (el && el.dataset.part !== d.part) { d.part = el.dataset.part!; draw(); controls(); }
+    });
+    canvas.replaceChildren(host);
+  };
+
+  /** Change the draft; `done` = a finished step, which can be undone. */
+  let from: string | null = null;
+  const change = (next: Value, done = true) => {
+    from ??= JSON.stringify(d.value);
+    d.value = next;
+    draw();
+    if (!done) return;
+    if (from !== JSON.stringify(d.value)) d.past.push(from);
+    from = null;
+    controls();
+  };
+  const patch = (p: TypeSpec, done = true) => change({ ...d.value, type: tidySpecs({ ...d.value.type, [d.part]: { ...spec(), ...p } }) }, done);
+
+  const controls = () => {
+    const focus = (document.activeElement as HTMLElement | null)?.dataset?.f;
+    const shown = parts.filter((p) => root.querySelector(p.sel));
+    if (shown.length && !shown.some((p) => p.id === d.part)) { d.part = shown[0].id; draw(); }
+    const p = part(), m = p && measure(root, p), now = spec();
+    const has = (k: keyof TypeSpec) => !p.without?.includes(k);
+    const field = (key: string, label: string, control: HTMLElement, set: boolean, tip?: string) => h("div", { class: "ds-f" + (set ? " set" : "") }, h("span", { class: "ds-l" }, label, tip ? info(tip) : null), control);
+    /** A number with its unit; the arrow keys and the little arrows step it. */
+    const num = (key: string, label: string, value: number, unit: string, step: number, min: number, max: number, set: boolean, write: (v: number, done: boolean) => void, tip?: string) => {
+      const places = step < 1 ? 1 : 0, el = h("input", { type: "number", "data-f": key, step, min, max, value: String(+value.toFixed(places)), "aria-label": label }) as HTMLInputElement;
+      const send = (done: boolean) => { const v = Number(el.value); if (el.value !== "" && Number.isFinite(v)) write(Math.min(max, Math.max(min, v)), done); else if (done) controls(); };
+      el.oninput = () => send(false); el.onchange = () => send(true);
+      return field(key, label, h("span", { class: "ds-num" }, el, h("i", {}, unit)), set, tip);
+    };
+    const pick = <T extends string>(key: string, label: string, value: T, options: [T, string][], set: boolean, write: (v: T) => void) => {
+      const el = h("select", { "data-f": key, "aria-label": label }, ...options.map(([v, n]) => h("option", { value: v, selected: v === value }, n))) as HTMLSelectElement;
+      el.onchange = () => write(el.value as T);
+      return field(key, label, el, set);
+    };
+    const buttons = <T,>(key: string, label: string, list: [T, string, string][], value: unknown, set: boolean, write: (v: T) => void, tip?: string) => field(key, label, h("span", { class: "ds-btns", role: "radiogroup", "aria-label": label },
+      ...list.map(([v, name, html]) => h("button", { type: "button", role: "radio", "aria-checked": String(v === value), title: name, "aria-label": name, class: v === value ? "on" : "", html, onclick: () => write(v) }))), set, tip);
+    const check = (key: "kerning" | "ligatures" | "tabular" | "hyphens", label: string, tip: string) => {
+      const el = h("input", { type: "checkbox", "data-f": key, checked: m![key] }) as HTMLInputElement;
+      el.onchange = () => patch({ [key]: el.checked });
+      return h("label", { class: "ds-check" + (now[key] !== undefined ? " set" : "") }, el, label, info(tip));
+    };
+
+    const groups: Node[] = [];
+    if (p && m) {
+      const body = x === BODY, v = d.value;
+      const font = (body ? v.font : now.font ?? m.font) as TypeFont, face = TYPE_FACES[font] ?? TYPE_FACES["eb-garamond"];
+      const near = face.weights.reduce((a, b) => (Math.abs(b - m.weight) < Math.abs(a - m.weight) ? b : a));
+      const setSize = (pts: number, done: boolean) => {
+        if (body) return change({ ...v, size: pts }, done);
+        // The spaces are in ems: kept as they are in points, they don't move when the size does.
+        const k = m.size / pts, moved = Object.fromEntries((["first", "left", "right", "before", "after", "gap"] as const).filter((n) => now[n] !== undefined).map((n) => [n, now[n]! * k]));
+        patch({ size: pts / m.around, ...(done ? moved : {}) }, done);
+      };
+      const space = (key: "first" | "left" | "right" | "before" | "after" | "gap", label: string, tip?: string) => (has(key) ? num(key, label, m[key], "pt", 0.5, key === "first" ? -72 : 0, 144, now[key] !== undefined, (n, done) => patch({ [key]: n / m.size }, done), tip) : null);
+      groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, "Character"),
+        pick("font", "Font", font, [...S.options.fonts.map((f): [TypeFont, string] => [f.id, f.family]), ["mono", "IBM Plex Mono"], ["type", "Courier Prime (typewriter)"], ["hand", "Caveat (handwriting)"], ["flowing", "Dancing Script (flowing hand)"], ["neat", "Patrick Hand (neat hand)"]], body ? false : now.font !== undefined, (f) => (body ? change({ ...v, font: f }) : patch({ font: f }))),
+        h("div", { class: "ds-two" },
+          pick("weight", "Weight", String(near), face.weights.map((w) => [String(w), WEIGHTS[w]]), now.weight !== undefined, (w) => patch({ weight: Number(w) })),
+          has("italic") ? buttons("italic", "Slope", [[false, "Upright", `<span style="font:15px 'WAO Garamond'">A</span>`], [true, "Italic", `<span style="font:italic 15px 'WAO Garamond'">A</span>`]], m.italic, now.italic !== undefined, (i) => patch({ italic: i })) : null,
+          has("size") ? num("size", "Size", m.size, "pt", 0.5, 4, 96, now.size !== undefined, setSize) : null,
+          has("leading") ? num("leading", "Line spacing", m.leading, "pt", 0.5, 4, 144, now.leading !== undefined, (n, done) => (body ? change({ ...v, line: +(n / m.size).toFixed(3) }, done) : patch({ leading: n / m.size }, done)), "From one line to the next (leading)") : null,
+          has("tracking") ? num("tracking", "Character spacing", m.tracking, "", 5, -100, 1000, now.tracking !== undefined, (n, done) => patch({ tracking: n }, done), "Tracking, in thousandths of an em, as in InDesign") : null,
+          has("words") ? num("words", "Word spacing", m.words, "%", 5, 50, 400, now.words !== undefined, (n, done) => patch({ words: n }, done), "100% is the typeface\u2019s own space") : null,
+          has("caps") ? buttons("caps", "Capitals", [["none", "As typed", "Aa"], ["small", "Small capitals", `A<small>A</small>`], ["all", "All capitals", "AA"]] as ["none" | "small" | "all", string, string][], m.caps, now.caps !== undefined, (c) => patch({ caps: c })) : null,
+          has("shade") ? buttons("shade", "Shade", [100, 80, 60, 45].map((n): [number, string, string] => [n, n === 100 ? "Black" : `${n}% black`, `<b style="background:${shadeColor(n)}"></b>`]), m.shade, now.shade !== undefined, (n) => patch({ shade: n })) : null),
+        h("div", { class: "ds-checks" },
+          has("kerning") ? check("kerning", "Kerning", "Pairs such as AV and To move closer together, as the typeface\u2019s designer set them") : null,
+          has("ligatures") ? check("ligatures", "Ligatures", "Joined letters such as fi and fl. Letters that are spaced out are never joined.") : null,
+          has("tabular") ? check("tabular", "Figures of equal width", "For numbers that stand in columns") : null)));
+      const paras = [
+        has("align") ? buttons("align", "Alignment", ALIGNS, m.align, now.align !== undefined, (a) => patch({ align: a })) : null,
+        space("first", "First line indent"), space("left", "Left indent"), space("right", "Right indent"), space("before", "Space before"), space("after", "Space after"),
+        space("gap", "Between paragraphs"), has("hyphens") ? check("hyphens", "Hyphenate", "Words may be divided at the end of a line") : null];
+      if (paras.some(Boolean)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
+    }
+    const rows = settingsFor(d).map((c) => setting(c, d.value[c.key], (to) => change(x.change ? x.change(d.value, c.key, String(to)) : changeLook(d.value, c.key, to))));
+    panels.replaceChildren(
+      h("div", { class: "ds-bar" },
+        shown.length > 1 ? h("div", { class: "seg ds-parts", role: "radiogroup", "aria-label": "Part" }, ...shown.map((q) => h("button", { type: "button", role: "radio", "data-f": `part-${q.id}`, class: q.id === d.part ? "on" : "", "aria-checked": String(q.id === d.part), onclick: () => { d.part = q.id; draw(); controls(); } }, q.name))) : null,
+        h("span", { class: "spacer" }),
+        h("button", { class: "small", type: "button", disabled: isPlain(now), title: "Takes out the type settings of this part", onclick: () => change({ ...d.value, type: tidySpecs({ ...d.value.type, [d.part]: {} }) }) }, "Reset"),
+        h("button", { class: "small", id: "ds-undo", type: "button", disabled: !d.past.length, onclick: () => { d.value = JSON.parse(d.past.pop()!); from = null; draw(); controls(); } }, "Undo")),
+      groups.length ? h("div", { class: "ds-groups" }, ...groups) : "",
+      rows.length ? h("div", { class: "sd-sets" }, ...rows) : "");
+    if (focus) panels.querySelector<HTMLElement>(`[data-f="${focus}"]`)?.focus({ preventScroll: true });
+  };
+
+  const name = h("input", { id: "ds-name", value: d.name, "aria-label": "Name of the style" }) as HTMLInputElement;
+  name.oninput = () => { d.name = name.value; };
+  // The sample has to be on the page before it can be measured.
+  queueMicrotask(() => { draw(); controls(); });
+  return [
+    h("div", { class: "ds-head" }, h("div", { class: "ds-name" }, name, info(`A style for ${x.name.toLowerCase()}. ${parts.length > 1 ? "Click a part of the sample to set its type. " : ""}What you set is in dark type; the rest follows the style. The book changes when you save. Ebook readers can choose a typeface, size and spacing of their own, which then go before the book\u2019s.`)),
+      h("button", { type: "button", id: "ds-cancel", onclick: () => { drafts.delete(x.id); render(); } }, "Cancel"), h("button", { type: "button", class: "primary", id: "ds-save", onclick: () => save(d) }, "Save style")),
+    canvas, panels,
+  ];
+}

@@ -5,7 +5,9 @@
 import type { Section } from "../model/types.js";
 import { labelToNumber, esc, type Target } from "../render/html.js";
 import { blockStyleCss } from "./block-styles.js";
-import { sectionStyleCss } from "./section-styles.js";
+import { bodyTypeCss, sectionStyleCss } from "./section-styles.js";
+import { missing, typeFontFiles } from "./type-fonts.js";
+import { charCss, typeCss, type TypePart, type TypeSpecs } from "./type-spec.js";
 import { fontsource, type FontFile, type Theme } from "./theme.js";
 import { harbour } from "./harbour.js";
 import { meridian } from "./meridian.js";
@@ -47,8 +49,11 @@ function findComponent<T extends Component>(list: Component[], id: string, kind:
 function sceneBreakMarkup(c: SceneBreakComponent): string {
   if (c.svg) return c.svg;
   if (!c.glyph.trim()) return `<span class="lb-blank-break">\u00A0</span>`;
-  return `<span class="lb-glyph-break" style="font-size: ${c.size}em">${esc(c.glyph)}</span>`;
+  return `<span class="lb-glyph-break" style="font-size: ${c.size}em;${c.type?.main ? ` ${charCss({ ...c.type.main, size: undefined }).replaceAll('"', "'")}` : ""}">${esc(c.glyph)}</span>`;
 }
+
+/** A chapter heading's parts; an unlinked heading has its own, under its scope. */
+export const HEADING_PARTS: Record<string, TypePart> = { label: { sel: ".lb-chapter-head .lb-label" }, title: { sel: ".lb-chapter-head .lb-title" } };
 
 function headingCss(h: HeadingComponent, font: string, target: Target, scope = ""): string {
   const print = target === "print";
@@ -76,6 +81,7 @@ ${scope}.lb-chapter-head .lb-label::after { ${rule} }
 ${scope}.lb-chapter-head .lb-title { font-family: ${font}; text-align: ${h.align}; margin-top: 0.6em; ${title[h.titleStyle]} }
 ${scope}.lb-chapter-head .lb-title-empty { display: none; }
 ${scope}.lb-chapter-head .lb-subtitle { text-align: ${h.align}; text-indent: 0; }
+${typeCss(h.type, HEADING_PARTS, scope)}
 `;
 }
 
@@ -94,6 +100,9 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     if (id !== def.bodyFont && id !== def.headingFont) fonts.push(...fontFiles(id));
   }
 
+  const details: (TypeSpecs | undefined)[] = [heading.type, scene.type, ...Object.values(spec.sections?.types ?? {}), ...Object.values(spec.blocks ?? {}).map((b) => (b as { type?: TypeSpecs })?.type)];
+  fonts.push(...missing(fonts, typeFontFiles(details)));
+
   const css = (target: Target) => {
     const print = target === "print";
     const parts = [base.css(target)];
@@ -102,6 +111,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     if (spec.headingFont !== def.headingFont) {
       parts.push(`h1, h2, h3, h4, .lb-book-title, .lb-book-subtitle, .lb-book-author, .lb-part-head .lb-title, .lb-part-head .lb-label, .lb-chapter-head .lb-label, .lb-chapter-head .lb-title, h1.lb-section-title, .lb-runhead { font-family: ${hf}; }`);
     }
+    parts.push(bodyTypeCss(spec.sections));
     if (headingChanged) parts.push(headingCss(heading, hf, target));
     if (spec.dropCap !== def.dropCap) {
       parts.push(spec.dropCap === 0
@@ -164,6 +174,7 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
       return ps.look === "numeral" && s.label ? full.replace(/^(Part|Volume)\s+/, "") : full;
     },
     blocks: spec.blocks,
+    margins: { head: charCss(spec.sections?.types?.headers?.main ?? {}), folio: charCss(spec.sections?.types?.folios?.main ?? {}) },
     headingCss: (h: HeadingComponent, target: Target, scope: string) => headingCss(h, stack(spec.headingFont), target, scope),
     sceneBreak: (t: Target) => (sceneChanged ? sceneBreakMarkup(scene) : base.sceneBreak(t)),
     css,
