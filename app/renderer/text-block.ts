@@ -830,9 +830,9 @@ function blockItems(editor: Editor, pos: number): Item[] {
   const g = groups(editor, refAt(pos));
   const a = g.attrs();
   return [
-    { label: "Set as block", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", checked: true, tip: "Take the tick away to turn it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
-    { label: "Hide block", lead: LEAD.hide, checked: !!a.hidden, run: () => g.set({ hidden: !a.hidden }) },
+    { label: "Unblock", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", tip: "Turns it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
     { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name, sub: () => typeItems(editor, refAt(pos)) },
+    { label: "Hide block", lead: LEAD.hide, checked: !!a.hidden, run: () => g.set({ hidden: !a.hidden }) },
     SEP,
     ...formatItems(g, a),
   ];
@@ -1021,14 +1021,15 @@ export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
 
 /**
  * The asterisk's menu for the block or object at `pos`: its look first, then what else can be set
- * on it, then the style as a whole, to copy or to give to all of its kind.
+ * on it, then the style as a whole, to copy or to give to all of its kind. As a part of the
+ * right-click menu it leaves out what that menu has itself.
  */
-export function customItems(editor: Editor, pos: number): Item[] {
+export function customItems(editor: Editor, pos: number, part = false): Item[] {
   const n = editor.state.doc.nodeAt(pos);
   if (!n) return [];
   const set = (attrs: Record<string, unknown>) => { const now = editor.state.doc.nodeAt(pos); if (now) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...now.attrs, ...attrs })); };
   const a = n.attrs;
-  const more = ((): Item[] => {
+  const more = part && (n.type.name === TB || n.type.name === "figure") ? [] : ((): Item[] => {
     switch (n.type.name) {
       case TB: return blockItems(editor, pos);
       case "figure": return figureStyleItems(editor, pos);
@@ -1049,11 +1050,12 @@ export function customItems(editor: Editor, pos: number): Item[] {
   const head = customHead(editor, pos), rest = [...more, ...(more.length ? [SEP] : [])];
   // What sort of line it is comes before how it is drawn.
   const first = n.type.name === "divider" ? 2 : head.length;
-  return [...head.slice(0, first), ...rest, ...head.slice(first), ...customFoot(editor, pos)];
+  const all = [...head.slice(0, first), ...rest, ...head.slice(first)];
+  return part ? all.slice(0, all.at(-1)?.sep ? -1 : undefined) : [...all, ...customFoot(editor, pos)];
 }
-/** The same menu, as one entry of the right-click menu. */
+/** The same in the right-click menu: the look as one entry, then the style as a whole. */
 function customEntry(editor: Editor, pos = objectAround(editor)): Item[] {
-  return pos === null || !kindAt(editor, pos) ? [] : [{ label: "Customisations", lead: STAR, sub: () => customItems(editor, pos) }, SEP];
+  return pos === null || !kindAt(editor, pos) ? [] : [{ label: "Block style", lead: STAR, sub: () => customItems(editor, pos, true) }, SEP, ...customFoot(editor, pos), SEP];
 }
 
 function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[] {
@@ -1063,15 +1065,16 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
   const hyph = word ? hyphenItem(word) : null;
   if (d) {
     const own = blockItems(editor, $from.before(d));
-    items.push(...messageItems(editor), ...own.slice(0, 3), ...customEntry(editor).filter((x) => !x.sep), ...own.slice(3));
+    const [style, ...whole] = customEntry(editor);
+    items.push(...messageItems(editor), ...own.slice(0, 2), ...(style ? [style, own[2], ...whole] : [own[2], SEP]), ...own.slice(4));
   } else {
-    items.push(...customEntry(editor));
     items.push({ label: "Set as block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Set each paragraph as block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
+    items.push(...customEntry(editor));
     if ($from.depth >= 1) {
       const top = $from.before(1);
       const g = groups(editor, () => top);
-      items.push(SEP, ...formatItems(g, {}, false));
+      items.push(...(items.at(-1)?.sep ? [] : [SEP]), ...formatItems(g, {}, false));
     }
   }
   items.push(
@@ -1147,7 +1150,7 @@ function multiItems(editor: Editor): Item[] {
       const merged = editor.state.schema.nodes[TB].create(first.node.attrs, kids);
       editor.view.dispatch(editor.state.tr.replaceWith(first.pos, last.pos + last.node.nodeSize, merged));
     } });
-    items.push({ label: `Un-Block Text (all ${blocks.length})`, lead: ICON_TEXT_BLOCK, run: () => {
+    items.push({ label: `Unblock all ${blocks.length}`, lead: ICON_TEXT_BLOCK, run: () => {
       const para = editor.state.schema.nodes.paragraph;
       let tr = editor.state.tr;
       for (const t of [...blocks].reverse()) {

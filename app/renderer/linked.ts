@@ -14,7 +14,7 @@ import { pmToBlock } from "./convert.js";
 import { flushEditor } from "./editor.js";
 import { asterisk } from "../../src/util/asterisk.js";
 import { ICONS } from "./icons.js";
-import { S, changed, emit, sectionName, toast } from "./state.js";
+import { S, changed, emit, sectionName, toast, wao } from "./state.js";
 import { currentTemplate, SEP, type Item } from "./style-menu.js";
 import { editTemplate, keepHeading, templateHeading } from "./styles-tab.js";
 
@@ -207,7 +207,11 @@ export function customHead(editor: Editor, pos: number): Item[] {
 }
 
 /** A style that was copied: its look (null = the book's) and the settings that go with it. */
-let clip: { kind: Kind; own: Partial<BlockStyles> | null; look: Partial<BlockStyles> | null; format: Record<string, unknown> } | null = null;
+type Clip = { kind: Kind; own: Partial<BlockStyles> | null; look: Partial<BlockStyles> | null; format: Record<string, unknown> } | { kind: "chapter"; look: HeadingComponent | null };
+let clip: Clip | null = null, clips = 0;
+function copyStyle(c: Clip) { clip = c; wao.styleClip(`${++clips}`); }
+/** The style to paste: only while it is the last thing that was copied, in any program. */
+const copied = () => (clip && wao.styleClip() === `${clips}` ? clip : null);
 const alike = (a: Kind, b: Kind) => a === b || [a, b].every((k) => k === "callout" || k === "title") || (ownable(a) !== null && family(ownable(a)!).includes(ownable(b)!));
 
 /** The last part of every one of these menus: the whole style, copied or given to all of its kind. */
@@ -217,13 +221,13 @@ export function customFoot(editor: Editor, pos: number): Item[] {
   const own = ownable(kind), attrs = attrsAt(editor, pos);
   const format = () => Object.fromEntries(Object.keys(FORMAT[kind] ?? {}).map((k) => [k, attrsAt(editor, pos)[k]]));
   const mine = own && ownFor(own, attrs.own);
+  const c = copied();
   return [
     { label: "Copy style customisation settings", lead: COPY_ICON, tip: "Then choose Paste style customisation settings on another of the same kind", run: () => {
-      clip = { kind, own: mine, look: own && ({ [own]: bookStyles(mine)[own] } as Partial<BlockStyles>), format: format() };
-      toast(`Style copied. The customisations of other ${allOf(kind)} now have \u201CPaste style customisation settings\u201D.`);
+      copyStyle({ kind, own: mine, look: own && ({ [own]: bookStyles(mine)[own] } as Partial<BlockStyles>), format: format() });
+      toast(`Style copied. The menus of other ${allOf(kind)} now have \u201CPaste style customisation settings\u201D, until something else is copied.`);
     } },
-    ...(clip && alike(clip.kind, kind) ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => {
-      const c = clip!;
+    ...(c && c.kind !== "chapter" && alike(c.kind, kind) ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => {
       patch(editor, pos, { ...c.format, ...(own ? { own: c.kind === kind ? c.own : ownFor(own, c.look) } : {}) });
     } } as Item] : []),
     { label: `Apply custom style to all ${allOf(kind)}`, lead: ALL_ICON, tip: own && kind !== "title" ? "Every one in the book gets this look, also those with a look of their own, and it becomes the book\u2019s style. Spacers above and below stay as they are." : "Every one in the book gets this look.", run: () => applyToAll(editor, pos, kind, format()) },
@@ -315,6 +319,7 @@ function linkedHeadingItems(s: Section): Item[] {
   const done = () => { emit("outline"); changed(); };
   const set = (h: HeadingComponent | undefined) => { s.ownHeading = h && structuredClone(h); done(); };
   const own = !!s.ownHeading;
+  const c = copied();
   const name = `Heading of \u201C${sectionName(s)}\u201D`;
   return [
     { label: "Linked to the book's style", lead: LINK_ICON, checked: !own, keepOpen: true, tip: "Linked, this heading changes with the Styles tab. Unlinked, it keeps the look it has.", run: () => set(own ? undefined : now()) },
@@ -326,8 +331,8 @@ function linkedHeadingItems(s: Section): Item[] {
     ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const id = keepHeading(s.ownHeading!, name); set({ ...s.ownHeading!, id }); toast(`Saved under Chapter headings as \u201C${name}\u201D.`); } } as Item] : []),
     { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },
     SEP,
-    { label: "Copy style customisation settings", lead: COPY_ICON, run: () => { headingClip = { look: s.ownHeading ? structuredClone(s.ownHeading) : null }; toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste style customisation settings\u201D."); } },
-    ...(headingClip ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => set(headingClip!.look ?? undefined) } as Item] : []),
+    { label: "Copy style customisation settings", lead: COPY_ICON, run: () => { copyStyle({ kind: "chapter", look: s.ownHeading ? structuredClone(s.ownHeading) : null }); toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste style customisation settings\u201D, until something else is copied."); } },
+    ...(c?.kind === "chapter" ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => set(c.look ?? undefined) } as Item] : []),
     { label: "Apply custom style to all chapter headings", lead: ALL_ICON, tip: "Every chapter heading gets this look, also those with a look of their own, and it becomes the book\u2019s style.", run: () => {
       const before = S.book!.sections.filter((x) => x.ownHeading).map((x) => [x, x.ownHeading!] as const), old = currentTemplate()?.heading;
       if (s.ownHeading) { const id = keepHeading(s.ownHeading, name); editTemplate((t) => { t.heading = id; }); }
@@ -337,7 +342,6 @@ function linkedHeadingItems(s: Section): Item[] {
     } },
   ];
 }
-let headingClip: { look: HeadingComponent | null } | null = null;
 export function openHeadingStyles() {
   document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
   setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);

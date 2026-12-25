@@ -66,6 +66,9 @@ export interface WaoApi {
   openDocx(path?: string): Promise<Result<OpenResult | null>>;
   openProject(path?: string): Promise<Result<OpenResult | null>>;
   saveProject(saveAs: boolean): Promise<Result<ExportResult>>;
+  /** The mark a copied style leaves on the clipboard: `put` leaves one, and the answer is the one there
+      now, empty once anything else was copied, here or in another program. At once, for a menu. */
+  styleClip(put?: string): string;
   setBook(book: BookDoc): Promise<Result<void>>;
   addImage(): Promise<Result<AssetRef | null>>;
   preview(mode: PreviewMode): Promise<Result<string>>;

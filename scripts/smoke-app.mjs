@@ -781,8 +781,8 @@ try {
     await page.mouse.click(tbx.x + 30, tbx.y + 6, { button: "right" }); await sleep(250);
     const ctx = await page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     await shot("10d0-block-right-click");
-    check(ctx[0] === "Set as block" && ctx[1] === "Hide block" && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
-      `the block's menu starts Set as block, Hide block, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
+    check(ctx[0] === "Unblock" && ctx[1] === "Block type" && ctx[2] === "Block style" && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
+      `the block's menu starts Unblock, Block type, Block style, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
     await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Space above").click()); await sleep(300);
     check(await count("#editor .manuscript > .ed-spacer") === sp0 + 1 && await page.$('#editor .manuscript > .ed-spacer[data-size="0.35"] + .tblock'), "clicking Space above adds a slight Spacer above the block");
     // Hovering the block shows the plus in a grey L at its bottom corner; it adds a Spacer below.

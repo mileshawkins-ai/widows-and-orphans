@@ -8,6 +8,7 @@ const api: WaoApi = {
   openDocx: (p) => ipcRenderer.invoke("open-docx", p),
   openProject: (p) => ipcRenderer.invoke("open-project", p),
   saveProject: (saveAs) => ipcRenderer.invoke("save-project", saveAs),
+  styleClip: (put) => ipcRenderer.sendSync("style-clip", put),
   setBook: (b) => ipcRenderer.invoke("set-book", b),
   addImage: () => ipcRenderer.invoke("add-image"),
   preview: (mode) => ipcRenderer.invoke("preview", mode),

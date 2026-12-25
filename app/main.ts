@@ -4,7 +4,7 @@
  * live previews, and exports PDF (with Electron's own Chromium, so users need no
  * separate browser) and EPUB. The window edits the book and sends it back here.
  */
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, shell, Menu, utilityProcess, type UtilityProcess } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -347,6 +347,15 @@ handle("library-save", (lib: UserLibrary) => {
 handle("open-docx", (file?: string) => openDocx(file));
 handle("open-project", (file?: string) => openProject(file));
 handle("save-project", (saveAs: boolean) => saveProject(saveAs));
+const STYLE_FORMAT = 'electron application/osclipboard;format="application/x-widows-orphans-style"';
+ipcMain.on("style-clip", async (e, put?: string) => {
+  let mark = "";
+  try {
+    if (put) await clipboard.write([new ClipboardItem({ [STYLE_FORMAT]: new Blob([put]) })]);
+    if (await clipboard.has(STYLE_FORMAT)) for (const it of await clipboard.read()) if (it.types.includes(STYLE_FORMAT)) mark = await (await it.getType(STYLE_FORMAT) as Blob).text();
+  } catch (err) { console.error("[style-clip]", err); } // e.g. another program is holding the clipboard
+  e.returnValue = mark;
+});
 handle("set-book", (doc: BookDoc) => {
   if (!book) throw new Error("No book open.");
   // Keep the bytes of every image the window still refers to.

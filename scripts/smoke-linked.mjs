@@ -46,7 +46,7 @@ try {
 
   const LK = "Linked to the book's style";
   const rclick = async (sel) => { const b = await page.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + Math.min(30, r.width / 2), y: r.top + Math.min(12, r.height / 2) }; }, sel); await sleep(250); await page.mouse.click(b.x, b.y, { button: "right" }); await sleep(400); };
-  const custom = async () => { await (await item("Customisations", 0)).hover(); await sleep(400); };
+  const custom = async (name = "Block style") => { await (await item(name, 0)).hover(); await sleep(400); };
   const close = async () => { await page.keyboard.press("Escape"); await sleep(150); await page.keyboard.press("Escape"); await sleep(200); };
   const ticked = async (label) => page.evaluate((l) => { const e = [...document.querySelectorAll(".smenu [role^=menuitem], .smenu .sm-item, .smenu button")].find((x) => x.textContent.includes(l)); return e ? e.getAttribute("aria-checked") === "true" || !!e.querySelector(".tick, .sm-tick, .on") || e.classList.contains("checked") : null; }, label);
   const inBook = (sel, prop) => live().then((f) => f.evaluate((s, p) => { const e = document.querySelector(".pagedjs_pages " + s); return e ? getComputedStyle(e)[p] : null; }, sel, prop));
@@ -65,7 +65,7 @@ try {
   check(await inBook("[class*=lb-own-callout-box]", "borderTopStyle") === "solid" && await inBook("[class*=lb-own-callout-box]", "backgroundColor") === "rgba(0, 0, 0, 0)" && await inBook(".lb-callout", "backgroundColor") === "rgb(236, 236, 236)", "and in the book");
 
   // ---- the book's style changes; the unlinked one keeps its look
-  await rclick(".tb-callout p"); await custom(); await (await item("Apply custom style to all callouts", 1)).click(); await sleep(500); await close(); await settle();
+  await rclick(".tb-callout p"); await custom(); await (await item("Apply custom style to all callouts", 0)).click(); await sleep(500); await close(); await settle();
   check(await inBook(".lb-callout", "borderTopStyle") === "solid" && (await live().then((f) => f.evaluate(() => document.querySelectorAll('.pagedjs_pages [class*="lb-own-"]').length))) === 0 && (await page.$$eval(".manuscript .tb-callout", (l) => l.every((e) => !e.dataset.own && getComputedStyle(e).borderTopStyle === "solid"))), "its look can be given to them all, and it is linked again");
 
   // ---- a list and a table
@@ -75,13 +75,13 @@ try {
 
   // ---- a chapter heading
   const base = await inBook(".lb-chapter-head .lb-title", "textAlign");
-  await rclick("#ed-title"); await custom(); check(await ticked(LK) === true, "a chapter heading is linked too");
+  await rclick("#ed-title"); await custom("Customisations"); check(await ticked(LK) === true, "a chapter heading is linked too");
   await (await item("Alignment", 1)).hover(); await sleep(400); await shot("3-customisations-heading"); await (await item("Left", 2)).click(); await sleep(400); await close(); await settle();
   const heads = async () => (await live()).evaluate(() => [...document.querySelectorAll(".pagedjs_pages .lb-chapter-head .lb-title")].map((e) => getComputedStyle(e).textAlign));
   let hs = await heads();
   check(hs.filter((x) => x === "left").length === 1 && hs.filter((x) => x === base).length === hs.length - 1 && await page.$eval("#ed-head", (e) => e.classList.contains("unlinked")), `only this chapter's heading changes (${hs.join(", ")})`);
   await page.click("#pg-prev"); await sleep(700); await shot("4-own-heading");
-  await rclick("#ed-title"); await custom(); await shot("5-heading-menu"); await (await item("Apply custom style to all chapter headings", 1)).click(); await sleep(500); await close(); await settle();
+  await rclick("#ed-title"); await custom("Customisations"); await shot("5-heading-menu"); await (await item("Apply custom style to all chapter headings", 1)).click(); await sleep(500); await close(); await settle();
   hs = await heads(); check(hs.length >= 4 && hs.every((x) => x === "left") && !(await page.$eval("#ed-head", (e) => e.classList.contains("unlinked"))), `and can be given to every chapter (${hs.join(", ")})`);
   await shot("6-all-headings");
 } finally {

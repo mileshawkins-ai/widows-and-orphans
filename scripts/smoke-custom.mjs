@@ -46,7 +46,7 @@ try {
 
   const LK = "Linked to the book's style";
   const rclick = async (sel) => { const b = await page.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + Math.min(30, r.width / 2), y: r.top + Math.min(12, r.height / 2) }; }, sel); await sleep(250); await page.mouse.click(b.x, b.y, { button: "right" }); await sleep(400); };
-  const custom = async () => { await (await item("Customisations", 0)).hover(); await sleep(400); };
+  const custom = async () => { await (await item("Block style", 0)).hover(); await sleep(400); };
   const close = async () => { await page.keyboard.press("Escape"); await sleep(150); await page.keyboard.press("Escape"); await sleep(200); };
   const ticked = async (label) => page.evaluate((l) => { const e = [...document.querySelectorAll(".smenu [role^=menuitem], .smenu .sm-item, .smenu button")].find((x) => x.textContent.includes(l)); return e ? e.getAttribute("aria-checked") === "true" || !!e.querySelector(".tick, .sm-tick, .on") || e.classList.contains("checked") : null; }, label);
   const inBook = (sel, prop) => live().then((f) => f.evaluate((s, p) => { const e = document.querySelector(".pagedjs_pages " + s); return e ? getComputedStyle(e)[p] : null; }, sel, prop));
@@ -97,11 +97,20 @@ try {
   // The second one, clicked into and right-clicked: paste, then back to the book's.
   const own = () => page.$$eval(".tblock", (x) => x.map((e) => [e.dataset.own ?? "", getComputedStyle(e.querySelector("p")).fontFamily.split(",")[0]].join(" ")));
   await page.evaluate(() => getSelection().removeAllRanges()); const p2 = (await page.$$(".tblock p"))[1]; await p2.click(); await p2.click({ button: "right" }); await sleep(400);
-  const cu = await item("Customisations", 0); await cu.hover(); await sleep(400); await shot("6-paste");
-  await (await item("Paste style customisation settings", 1)).click(); await sleep(400); await esc(); await esc(); await settle();
+  const cu = await item("Block style", 0); await cu.hover(); await sleep(400); await shot("6-paste");
+  l = await all(); const inSub = await page.$$eval('.smenu[data-level="1"] .smenu-label', (x) => x.map((e) => e.textContent.trim()));
+  check(l.slice(0, 7).join() === "Unblock,Block type,Block style,Hide block,Copy style customisation settings,Paste style customisation settings,Apply custom style to all text blocks" && !inSub.some((x) => l.includes(x)), `the right-click menu has these once each (${l.join(", ")}; ${inSub.join(", ")})`);
+  await (await item("Paste style customisation settings", 0)).click(); await sleep(400); await esc(); await esc(); await settle();
   let w = await own(); await page.mouse.move(700, 300); await shot("6-margin"); check(/Sans/.test(w[1]) && w[0] === w[1], `a text block's settings can be pasted onto another one, from its right-click menu (${w.join(" | ")})`);
   await page.click("#tb-undo").catch(async () => { await p2.click(); await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); }); await sleep(400); await settle();
   w = await own(); check(!/Sans/.test(w[1]), `and undone (${w.join(" | ")})`);
+  // Anything copied after it, here or in another program, takes the paste away.
+  const offered = async () => { await p2.click({ button: "right" }); await sleep(400); const y = (await all()).includes("Paste style customisation settings"); await esc(); await esc(); return y; };
+  const copy = async () => { await p2.click({ button: "right" }); await sleep(400); await (await item("Copy style customisation settings", 0)).click(); await sleep(300); };
+  const seen = [await offered()]; await p2.click({ count: 3 }); await page.keyboard.down("Control"); await page.keyboard.press("c"); await page.keyboard.up("Control"); await sleep(200); seen.push(await offered());
+  await copy(); seen.push(await offered()); await page.evaluate(() => navigator.clipboard.writeText("elsewhere")); await sleep(200); seen.push(await offered());
+  await star(".ed-divider"); await (await item("Copy style customisation settings")).click(); await sleep(300); await esc(); await p2.evaluate((e) => e.scrollIntoView({ block: "center" })); await sleep(200); seen.push(await offered());
+  check(seen.join() === "true,false,true,false,false", `paste is offered only while this kind of style was the last thing copied (${seen.join(", ")})`);
   const two = await page.$$(".tblock"); await two[1].hover(); await (await two[1].$(".tb-star")).click(); await sleep(350); await (await item("Apply custom style to all text blocks")).click(); await sleep(500); await settle();
   check(await page.$$eval(".tblock", (x) => x.every((e) => !e.dataset.own)), "a block that follows the book gives that to all the others");
 
