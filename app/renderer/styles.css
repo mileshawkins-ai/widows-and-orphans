@@ -1285,8 +1285,11 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .ed-head.unlinked .blk-label { opacity: 1; color: #4c9bff; }
 
 /* Spelling and grammar */
-.sp-bad { text-decoration: underline wavy #d9705a; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
-.gr-hint { text-decoration: underline wavy #4c9bff; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+/* A fine, small wave close under the word, as in Word or a browser: the
+   text-decoration one can't be drawn this small. */
+.sp-bad, .gr-hint { background: 0 100% / 4px 3px repeat-x; }
+.sp-bad { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='3'%3E%3Cpath d='M-1 1.5Q0 .3 1 1.5T3 1.5T5 1.5' fill='none' stroke='%23e08a7d' stroke-width='.7'/%3E%3C/svg%3E"); }
+.gr-hint { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='3'%3E%3Cpath d='M-1 1.5Q0 .3 1 1.5T3 1.5T5 1.5' fill='none' stroke='%237db4fb' stroke-width='.7'/%3E%3C/svg%3E"); }
 .sp-head { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0 6px; font-size: 12px; color: var(--muted); }
 .sp-words { max-height: 216px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; }
 .sp-word { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 0; background: none; padding: 5px 8px 5px 10px; font-size: 13px; text-align: left; }

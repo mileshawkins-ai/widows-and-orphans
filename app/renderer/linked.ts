@@ -217,11 +217,11 @@ export function customFoot(editor: Editor, pos: number): Item[] {
   const format = () => Object.fromEntries(Object.keys(FORMAT[kind] ?? {}).map((k) => [k, attrsAt(editor, pos)[k]]));
   const mine = own && ownFor(own, attrs.own);
   return [
-    { label: "Copy custom style", lead: COPY_ICON, tip: "Then choose Paste custom style on another of the same kind", run: () => {
+    { label: "Copy style customisation settings", lead: COPY_ICON, tip: "Then choose Paste style customisation settings on another of the same kind", run: () => {
       clip = { kind, own: mine, look: own && ({ [own]: bookStyles(mine)[own] } as Partial<BlockStyles>), format: format() };
-      toast(`Style copied. The customisations of other ${allOf(kind)} now have \u201CPaste custom style\u201D.`);
+      toast(`Style copied. The customisations of other ${allOf(kind)} now have \u201CPaste style customisation settings\u201D.`);
     } },
-    ...(clip && alike(clip.kind, kind) ? [{ label: "Paste custom style", lead: PASTE_ICON, run: () => {
+    ...(clip && alike(clip.kind, kind) ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => {
       const c = clip!;
       patch(editor, pos, { ...c.format, ...(own ? { own: c.kind === kind ? c.own : ownFor(own, c.look) } : {}) });
     } } as Item] : []),
@@ -325,8 +325,8 @@ function linkedHeadingItems(s: Section): Item[] {
     ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const id = keepHeading(s.ownHeading!, name); set({ ...s.ownHeading!, id }); toast(`Saved under Chapter headings as \u201C${name}\u201D.`); } } as Item] : []),
     { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },
     SEP,
-    { label: "Copy custom style", lead: COPY_ICON, run: () => { headingClip = { look: s.ownHeading ? structuredClone(s.ownHeading) : null }; toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste custom style\u201D."); } },
-    ...(headingClip ? [{ label: "Paste custom style", lead: PASTE_ICON, run: () => set(headingClip!.look ?? undefined) } as Item] : []),
+    { label: "Copy style customisation settings", lead: COPY_ICON, run: () => { headingClip = { look: s.ownHeading ? structuredClone(s.ownHeading) : null }; toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste style customisation settings\u201D."); } },
+    ...(headingClip ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => set(headingClip!.look ?? undefined) } as Item] : []),
     { label: "Apply custom style to all chapter headings", lead: ALL_ICON, tip: "Every chapter heading gets this look, also those with a look of their own, and it becomes the book\u2019s style.", run: () => {
       const before = S.book!.sections.filter((x) => x.ownHeading).map((x) => [x, x.ownHeading!] as const), old = currentTemplate()?.heading;
       if (s.ownHeading) { const id = keepHeading(s.ownHeading, name); editTemplate((t) => { t.heading = id; }); }

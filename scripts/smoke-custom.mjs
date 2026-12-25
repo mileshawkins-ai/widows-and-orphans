@@ -62,12 +62,12 @@ try {
   await star(".ed-divider");
   check((await all())[0] === "Linked to the book's style" && await page.$eval(".smenu", (e) => !e.textContent.includes("Customisations")), "the asterisk beside a line opens straight onto its options");
   let l = await all(); await shot("1-line");
-  check(await page.$eval(".ed-star", (e) => e.title) === "Block customisations" && l.slice(1, 7).join() === "Line,Width,Thickness,Shade,Alignment,Space above and below" && l.at(-2) === "Copy custom style" && l.at(-1) === "Apply custom style to all horizontal lines", `a line has a style, and ends with copy and apply to all (${l.join(", ")})`);
-  await choose2("Thickness", "Thick"); await choose2("Width", "Half width"); await choose2("Line", "Dotted"); await (await item("Copy custom style")).click(); await sleep(300); await esc(); await settle();
+  check(await page.$eval(".ed-star", (e) => e.title) === "Block customisations" && l.slice(1, 7).join() === "Line,Width,Thickness,Shade,Alignment,Space above and below" && l.at(-2) === "Copy style customisation settings" && l.at(-1) === "Apply custom style to all horizontal lines", `a line has a style, and ends with copy and apply to all (${l.join(", ")})`);
+  await choose2("Thickness", "Thick"); await choose2("Width", "Half width"); await choose2("Line", "Dotted"); await (await item("Copy style customisation settings")).click(); await sleep(300); await esc(); await settle();
   const lines = () => page.$$eval(".ed-divider", (x) => x.map((e) => [e.dataset.look, e.dataset.width, getComputedStyle(e.querySelector("hr")).borderTopWidth].join(" ")));
   let v = await lines(); check(v[0].startsWith("dotted half") && v[1].startsWith("line full"), `only this line changes (${v.join(" | ")})`);
-  await star(".ed-divider:nth-of-type(n+2) ~ .ed-divider, .ed-divider ~ .ed-divider"); l = await all(); await (await item("Paste custom style")).click(); await sleep(400); await esc(); await settle();
-  v = await lines(); check(l.includes("Paste custom style") && v[0] === v[1], `the style can be pasted onto another line (${v.join(" | ")})`);
+  await star(".ed-divider:nth-of-type(n+2) ~ .ed-divider, .ed-divider ~ .ed-divider"); l = await all(); await (await item("Paste style customisation settings")).click(); await sleep(400); await esc(); await settle();
+  v = await lines(); check(l.includes("Paste style customisation settings") && v[0] === v[1], `the style can be pasted onto another line (${v.join(" | ")})`);
   check(await inBook("hr.lb-dotted.lb-w-half", "borderTopWidth") !== null && parseFloat(await inBook("hr.lb-dotted.lb-w-half", "borderTopWidth")) > 3, `and prints (${await inBook("hr.lb-dotted.lb-w-half", "borderTopWidth")})`);
 
   // ---- an ornament, for the whole book
@@ -90,16 +90,27 @@ try {
   // ---- a text block: its look, and its formatting with it
   await setDoc(1, "Text block"); await page.keyboard.type("First block."); await setDoc(3, "Text block"); await page.keyboard.type("Second block."); await sleep(300);
   await page.hover(".tblock"); await page.click(".tblock .tb-star"); await sleep(350); l = await all(); await choose2("Typeface", "Sans serif"); await shot("6-text-block");
-  await (await item("Copy custom style")).click(); await sleep(200); await esc();
+  await (await item("Copy style customisation settings")).click(); await sleep(200); await esc();
   check(l.includes("Typeface") && l.at(-1) === "Apply custom style to all text blocks", `a text block has the same menu (${l.join(", ")})`);
   await settle(); check(/Source Sans/.test(await inBook(".lb-tb-text", "fontFamily") ?? ""), "its typeface prints");
   await page.evaluate(() => document.querySelectorAll(".tblock")[1].scrollIntoView({ block: "center" })); await sleep(300);
+  // The second one, clicked into and right-clicked: paste, then back to the book's.
+  const own = () => page.$$eval(".tblock", (x) => x.map((e) => [e.dataset.own ?? "", getComputedStyle(e.querySelector("p")).fontFamily.split(",")[0]].join(" ")));
+  await page.evaluate(() => getSelection().removeAllRanges()); const p2 = (await page.$$(".tblock p"))[1]; await p2.click(); await p2.click({ button: "right" }); await sleep(400);
+  const cu = await item("Customisations", 0); await cu.hover(); await sleep(400); await shot("6-paste");
+  await (await item("Paste style customisation settings", 1)).click(); await sleep(400); await esc(); await esc(); await settle();
+  let w = await own(); check(/Sans/.test(w[1]) && w[0] === w[1], `a text block's settings can be pasted onto another one, from its right-click menu (${w.join(" | ")})`);
+  await page.click("#tb-undo").catch(async () => { await p2.click(); await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); }); await sleep(400); await settle();
+  w = await own(); check(!/Sans/.test(w[1]), `and undone (${w.join(" | ")})`);
   const two = await page.$$(".tblock"); await two[1].hover(); await (await two[1].$(".tb-star")).click(); await sleep(350); await (await item("Apply custom style to all text blocks")).click(); await sleep(500); await settle();
   check(await page.$$eval(".tblock", (x) => x.every((e) => !e.dataset.own)), "a block that follows the book gives that to all the others");
 
   // ---- the chapter heading
   await page.evaluate(() => { document.getElementById("editor-scroll").scrollTop = 0; }); await page.hover("#ed-head"); await page.click("#ed-head-star"); await sleep(400); l = await all(); await shot("7-heading");
-  check(l.includes("Copy custom style") && l.at(-1) === "Apply custom style to all chapter headings", `so has the chapter heading (${l.join(", ")})`); await esc();
+  check(l.includes("Copy style customisation settings") && l.at(-1) === "Apply custom style to all chapter headings", `so has the chapter heading (${l.join(", ")})`); await esc();
+  const head = async () => { await page.evaluate(() => { document.getElementById("editor-scroll").scrollTop = 0; }); await page.hover("#ed-head"); await page.click("#ed-head-star"); await sleep(400); };
+  await head(); await (await item("Copy style customisation settings")).click(); await sleep(300); await esc(); await setDoc(4); await head(); l = await all();
+  check(l.includes("Paste style customisation settings"), "a chapter heading's settings can be pasted onto another chapter's"); await esc();
 } finally {
   await browser.disconnect();
   proc.kill();
