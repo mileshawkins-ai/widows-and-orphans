@@ -91,9 +91,11 @@
         <button class="icon-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button class="icon-btn fit" id="zoom-fit" title="Fit the page to the panel" aria-label="Fit to panel"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.6" opacity="0.55"/><rect x="5.5" y="4" width="5" height="8" rx="0.6"/><path d="M3.5 8h1.3M11.2 8h1.3M8 2.6v.9M8 12.5v.9" stroke-width="1"/></svg></button>
       </div>
     </div>
-    <div class="scrub" id="scrub" title="Drag to move through the book. Below the line are the page numbers printed in the book; above it, where parts, chapters and sections begin.">
-      <div class="scrub-track"><div class="scrub-ticks" id="scrub-ticks"></div><div class="scrub-ruler" id="scrub-ruler" aria-hidden="true"></div><div class="scrub-thumb" id="scrub-thumb"></div></div>
+    <div class="scrub" id="scrub" title="Drag to move through the book; the marks are where chapters and sections begin">
+      <div class="scrub-nums scrub-parts" id="scrub-parts" hidden></div>
+      <div class="scrub-track"><div class="scrub-ticks" id="scrub-ticks"></div><div class="scrub-thumb" id="scrub-thumb"></div></div>
       <div class="scrub-tip" id="scrub-tip" hidden></div>
+      <div class="scrub-nums" id="scrub-nums"></div>
     </div>
     <div class="stage" id="stage">
       <iframe id="preview-a" title="Book preview"></iframe>

@@ -1087,29 +1087,23 @@ body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 #view .view-seg .ebook-ico { margin-right: 0; }
 #view .view-seg .seg-ico svg .pg { fill: var(--paper, #fff); }
 
-/* The book scrubber: a faint ruler across the preview, page numbers under the line, a mark over it
-   where each chapter begins. It comes forward a little while it is pointed at or dragged. */
-.scrub { position: relative; padding: 1px 14px 0; border-bottom: 1px solid var(--line-soft); background: var(--panel, #faf8f3); }
+/* The book scrubber: one line across the preview with a mark per chapter or section */
+.scrub { position: relative; padding: 5px 12px 7px; border-bottom: 1px solid var(--line); background: var(--panel, #faf8f3); }
 .scrub[hidden] { display: none; }
-.scrub-track { position: relative; height: 23px; cursor: pointer; touch-action: none; user-select: none; }
-.scrub-track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 1px; background: #e9e4d9; }
+.scrub-track { position: relative; height: 14px; cursor: pointer; touch-action: none; }
+.scrub-track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px; background: #ddd6c9; }
 .scrub-ticks { position: absolute; inset: 0; pointer-events: none; }
-.scrub-tick { position: absolute; top: 4px; width: 1px; height: 2px; background: #ddd6c9; transform: translateX(-0.5px); }
-.scrub-tick.chapter { top: 3px; height: 3px; background: #d3c6ba; }
-.scrub-tick.part { top: 1px; height: 5px; background: #c9bbae; }
-.scrub-ruler { position: absolute; left: 0; right: 0; top: 7px; height: 16px; pointer-events: none; }
-.scrub-ruler svg { display: block; overflow: visible; }
-.scrub-ruler path { stroke: #ebe6dc; stroke-width: 1; fill: none; }
-.scrub-ruler path.middle { stroke: #e3ddd1; }
-.scrub-ruler path.main { stroke: #d6cfc2; }
-.scrub-page { position: absolute; top: 5.5px; transform: translateX(-50%); font: 8.5px/9px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #aaa396; }
-.scrub-thumb { position: absolute; top: 2px; height: 9px; min-width: 9px; margin-left: -4.5px; border-radius: 5px; box-sizing: border-box; background: #8fb6ee; box-shadow: 0 0 0 1.5px var(--panel, #faf8f3); pointer-events: none; transition: left 80ms ease-out; }
-.scrub-track * , .scrub-track::before { transition-property: left, background, color, stroke; transition-duration: 80ms, 0.15s, 0.15s, 0.15s; }
-.scrub-track:hover .scrub-page, .scrub-track.dragging .scrub-page { color: #6b6559; }
-.scrub-track:hover .scrub-thumb, .scrub-track.dragging .scrub-thumb { background: #4c9bff; }
-.scrub-track:hover path.main, .scrub-track.dragging path.main { stroke: #b0a898; }
-.scrub-track:hover .scrub-tick.chapter, .scrub-track.dragging .scrub-tick.chapter, .scrub-track:hover .scrub-tick.part, .scrub-track.dragging .scrub-tick.part { background: #a89384; }
-.scrub-track.dragging .scrub-thumb { transition-duration: 0s; }
+.scrub-tick { position: absolute; top: 3px; width: 1px; height: 8px; background: #b9b2a4; transform: translateX(-0.5px); }
+.scrub-tick.part { top: 0; height: 9px; width: 2px; background: #6f5a4e; transform: translateX(-1px); }
+.scrub-tick.chapter { top: 1px; height: 12px; width: 2px; background: #a8573f; opacity: 0.75; transform: translateX(-1px); }
+.scrub-thumb { position: absolute; top: 0; height: 14px; min-width: 14px; margin-left: -7px; border-radius: 7px; box-sizing: border-box; background: #3b82f6; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0,0,0,.25); pointer-events: none; transition: left 80ms ease-out; }
+.scrub-track.dragging .scrub-thumb { transition: none; }
+.scrub-nums { position: relative; height: 15px; margin-top: 1px; }
+.scrub-nums[hidden] { display: none; }
+.scrub-parts { margin: 0 0 1px; }
+.scrub-num { position: absolute; top: 0; transform: translateX(-50%); min-width: 14px; height: 15px; padding: 0 3px; border: none; border-radius: 4px; background: transparent; color: #8a6a5e; font: 600 10px/15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.scrub-num.roman { color: #6f5a4e; font: 600 12px/15px "EB Garamond", Georgia, serif; letter-spacing: 0.04em; }
+.scrub-num:hover, .scrub-num.roman:hover { background: #a8573f; color: #fff; }
 .scrub-tip { position: absolute; top: calc(100% + 4px); transform: translateX(-50%); margin-left: 14px; padding: 4px 9px 5px; border-radius: 6px; background: #1f2430; color: #fff; font: 11px/1.3 "Segoe UI", system-ui, sans-serif; text-align: center; white-space: nowrap; pointer-events: none; z-index: 5; }
 .scrub-tip b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .scrub-tip span { opacity: 0.75; }

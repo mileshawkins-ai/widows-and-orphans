@@ -220,22 +220,24 @@ try {
       await page.click("#nav .row.kind-chapter .name"); await sleep(600);
       check((await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.length)) === rowsBefore.length, `the two test chapters are deleted again (${await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.length)} rows, was ${rowsBefore.length}; left: ${(await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.map((x) => x.dataset.id))).filter((x) => !rowsBefore.includes(x)).join(",")})`);
     }
-    // The marks on the ruler: pressing one turns the preview to that part or chapter.
-    const marks = (k) => page.$$eval(`#scrub .scrub-tick.${k}`, (b) => b.map((x) => ({ p: Number(x.dataset.page), x: x.getBoundingClientRect().x + 1, y: x.getBoundingClientRect().y + 5 })));
-    const nums = await marks("chapter"), parts = await marks("part");
-    check(nums.length >= 3 && parts.length === 2 && !(await page.$("#scrub .scrub-num")), `the ruler marks chapters and parts without numbering them (${nums.length}, ${parts.length})`);
+    // Chapter numbers along the scrubber jump the preview to their chapter.
+    const nums = await page.$$eval("#scrub-nums .scrub-num", (b) => b.map((x) => x.textContent));
+    check(nums.length >= 3 && nums[0] === "1", `the scrubber shows chapter numbers (${nums.join(" ")})`);
+    const parts = await page.$$eval("#scrub-parts .scrub-num", (b) => b.map((x) => ({ t: x.textContent, y: x.getBoundingClientRect().bottom, p: Number(x.title.match(/page (\d+)/)[1]) })));
+    const [trackTop, trackBottom, numTop] = await page.evaluate(() => [document.querySelector(".scrub-track").getBoundingClientRect().top, document.querySelector(".scrub-track").getBoundingClientRect().bottom, document.querySelector("#scrub-nums .scrub-num").getBoundingClientRect().top]);
+    check(parts.map((x) => x.t).join() === "I,II" && parts.every((x) => x.y <= trackTop) && numTop >= trackBottom, `part numbers run above the line as Roman numerals, chapters below (${parts.map((x) => x.t)})`);
     if (nums.length >= 3) {
-      await page.mouse.click(parts[1].x, parts[1].y); await sleep(600);
+      await page.evaluate(() => document.querySelectorAll("#scrub-parts .scrub-num")[1].click()); await sleep(600);
       const at2 = await page.$eval("#pg-input", (e) => e.value);
-      const off = Math.abs(await page.$eval("#scrub-thumb", (e) => { const r = e.getBoundingClientRect(); return r.x + r.width / 2; }) - parts[1].x);
+      const off = await page.evaluate(() => { const c = (e) => { const r = e.getBoundingClientRect(); return r.x + r.width / 2; }; return Math.abs(c(document.querySelector("#scrub-thumb")) - c(document.querySelectorAll("#scrub-parts .scrub-num")[1])); });
       check(off < 2, `the position marker moves to the page shown (${off.toFixed(1)} px off)`);
-      check(at2.split(/[-\u2013 ]/).includes(String(parts[1].p)), `pressing the second part's mark turns the preview to Part 2 (${parts[1].p}, showing ${at2})`);
+      check(at2.split(/[-\u2013 ]/).includes(String(parts[1].p)), `clicking II turns the preview to Part 2 (${parts[1].p}, showing ${at2})`);
       await shot("3c0-scrubber-part-two");
-      await page.mouse.click(nums[2].x, nums[2].y); await sleep(600);
-      const want = String(nums[2].p);
+      await page.evaluate(() => document.querySelectorAll("#scrub-nums .scrub-num")[2].click()); await sleep(600);
+      const want = await page.$$eval("#scrub-nums .scrub-num", (b) => b[2].title.match(/page (\d+)/)[1]);
       await shot("3c-scrubber-chapter-numbers");
       const shownNow = await page.$eval("#pg-input", (e) => e.value);
-      check(shownNow.split(/[-– ]/).includes(want), `pressing chapter 3's mark turns the preview to its first page (${want}, showing ${shownNow})`);
+      check(shownNow.split(/[-– ]/).includes(want), `clicking chapter 3's number turns the preview to its first page (${want}, showing ${shownNow})`);
     }
   }
 
