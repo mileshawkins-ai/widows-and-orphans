@@ -32,7 +32,7 @@ let adding = "";
 
 /** "Chapter 3", "Unnumbered chapter", "Title page": what a section is, as its label says it. */
 export function kindLabel(s: Section): string {
-  const name = KIND_NAMES[s.kind] ?? "Section";
+  const name = (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
   if (s.kind === "chapter" && !isNumbered(s)) return "Unnumbered chapter";
   const n = COUNTED.includes(s.kind) ? numberOf(s) : undefined;
   return n ? `${name} ${n}` : name;
@@ -41,7 +41,7 @@ export function kindLabel(s: Section): string {
 export function kindButton(s: Section): HTMLElement {
   const fixed = isAutomatic(s.kind);
   const b = h("button", { class: "sb-type", type: "button", "aria-haspopup": fixed ? null : "menu", title: fixed ? "Made from the rest of the book, so it can\u2019t become another type" : "Change what this section is", disabled: fixed ? true : null },
-    h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: kindIcon(s.kind) }), h("span", {}, kindLabel(s)), fixed ? null : h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN }));
+    h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: kindIcon(s.kind).replace('fill="#fff"', 'fill="none"') }), h("span", {}, kindLabel(s)), fixed ? null : h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN }));
   b.addEventListener("mousedown", (e) => e.stopPropagation());
   b.addEventListener("click", () => { const r = b.getBoundingClientRect(); popupMenu(() => kindItems(s.id), { x: r.left, y: r.bottom + 4 }); });
   return b;

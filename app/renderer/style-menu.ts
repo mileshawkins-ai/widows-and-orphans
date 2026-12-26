@@ -405,6 +405,9 @@ export function indentIcon(side: "left" | "right" | "none", deep = false, out = 
 /** How each built-in subheading is aligned in print (see base.ts). */
 const BUILT_IN_ALIGN: Record<"h2" | "h3" | "h4", Align> = { h2: "center", h3: "center", h4: "left" };
 
+/** What a choice to make something a draft is called, always in italics. */
+export const DRAFT = "Draft content (hidden)", DRAFT_CSS = "font-style: italic";
+
 export interface Item {
   label: string;
   /** CSS for the label, so the entry previews the style. */
@@ -613,7 +616,7 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
       continue;
     }
     if (it.icons) {
-      const line = h("div", { class: "smenu-icons", role: "radiogroup", "aria-label": it.label }, h("span", { class: "smenu-label" }, it.label));
+      const line = h("div", { class: "smenu-icons", role: "radiogroup", "aria-label": it.label }, h("span", { class: "smenu-label" }, h("span", { style: it.css ?? "" }, it.label)));
       for (const c of it.icons) {
         const b = h("button", { type: "button", class: "smenu-ico" + (c.on ? " on" : ""), role: "radio", "aria-checked": String(c.on), title: c.label, "aria-label": c.label, html: c.icon });
         b.addEventListener("mousedown", (e) => e.preventDefault());

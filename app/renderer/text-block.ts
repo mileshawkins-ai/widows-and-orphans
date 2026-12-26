@@ -22,7 +22,7 @@ import type { BookField } from "../../src/model/types.js";
 import { S, changed, h, toast } from "./state.js";
 import { grammarItems } from "./grammar.js";
 import { spellingItems } from "./spelling.js";
-import { ACTION, alignIcon, bodyStyleItems, currentTemplate, indentIcon, popupMenu, SEP, showOwnCss, type Item } from "./style-menu.js";
+import { ACTION, alignIcon, bodyStyleItems, currentTemplate, DRAFT, DRAFT_CSS, indentIcon, popupMenu, SEP, showOwnCss, type Item } from "./style-menu.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const LEAD = {
@@ -349,7 +349,7 @@ export const TextBlockNode = Node.create({
         type.title = `${now.name}: click to change the type of block`;
         type.setAttribute("aria-label", type.title);
         eye.innerHTML = a.hidden ? EYE_OFF : EYE;
-        eye.title = a.hidden ? "Draft: kept here, but left out of the book. Click to put it back." : "Turn this block into a draft: kept here, but left out of the book";
+        eye.title = a.hidden ? "Draft content (hidden): kept here, but left out of the book. Click to put it back." : "Turn this block into a draft: kept here, but left out of the book";
         eye.setAttribute("aria-label", eye.title);
       };
       apply(node);
@@ -873,7 +873,7 @@ function blockItems(editor: Editor, pos: number): Item[] {
   return [
     ...(a.field ? [] : [{ label: "Unblock", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", tip: "Turns it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
     { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name, sub: () => typeItems(editor, refAt(pos)) }]),
-    { label: "Draft", lead: LEAD.hide, checked: !!a.hidden, tip: "Kept here, but left out of the printed book and the ebook", run: () => g.set({ hidden: !a.hidden }) },
+    { label: DRAFT, css: DRAFT_CSS, lead: LEAD.hide, checked: !!a.hidden, tip: "Kept here, but left out of the printed book and the ebook", run: () => g.set({ hidden: !a.hidden }) },
     SEP,
     ...formatItems(g, a),
   ];
@@ -1114,7 +1114,7 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
   } else {
     items.push({ label: "Set as block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Set each paragraph as block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
-    if ($from.depth === 1 && HOLDS.includes($from.parent.type.name) && $from.parent.content.size) items.push({ label: "Draft", lead: LEAD.hide, checked: false, tip: "Kept here, but left out of the printed book and the ebook", run: () => {
+    if ($from.depth === 1 && HOLDS.includes($from.parent.type.name) && $from.parent.content.size) items.push({ label: DRAFT, css: DRAFT_CSS, lead: LEAD.hide, checked: false, tip: "Kept here, but left out of the printed book and the ebook", run: () => {
       toggleTextBlock(editor);
       const sel = editor.state.selection.$from, at = tbDepth(sel);
       if (at) setBlockAttrs(editor, sel.before(at), { hidden: true });

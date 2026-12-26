@@ -374,7 +374,7 @@ try {
   {
     const pills = () => page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els.map((e) => e.textContent || "-").join(","));
     const before = await pills();
-    check(before === "1,2,3,4" && !(await page.$("#nav .row.kind-chapter .tag")), `chapter numbers sit in pills before the titles (${before})`);
+    check(before === "1,2,3,4" && !(await page.$("#nav .row .tag")), `chapter numbers sit in pills before the titles (${before})`);
     const second = (await page.$$("#nav .row.kind-chapter .num-pill"))[1];
     await second.click(); await sleep(400);
     const after = await pills();

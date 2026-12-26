@@ -11,11 +11,12 @@ import { NOT_IN_TOC } from "../../src/model/change-kind.js";
 import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
 import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, indent, outdent, moveAcross, moveDown, moveUp, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
+import { EYE_OFF } from "../../src/render/eye-icons.js";
 import { ICONS } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
 import { setDetail } from "./details.js";
 import { kindIcon, pageDetail } from "./page-icons.js";
-import { deleteSection, EDITIONS, entryMenu, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
+import { deleteSection, EDITIONS, entryMenu, setEdition, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, h, newSectionId, on, sectionName } from "./state.js";
 
@@ -164,6 +165,7 @@ export function render() {
   if (!book) return;
   const depths = sectionDepths(book.sections);
   numbers = new Map((book.settings?.autoNumber !== false ? renumber(book.sections) : book.sections).filter((x) => isNumbered(x) && x.label).map((x) => [x.id, x.label!]));
+  sizeNumbers(root);
   root.append(coverGroup());
 
   for (const g of GROUPS) {
@@ -191,7 +193,7 @@ export function render() {
         if (open && subs.length) {
           for (const { b, i: bi } of subs) {
             list.append(h("li", { class: `row sub lvl${b.level}`, style: `--d:${d + 1 + (b.level - 2) * 0.6}`, onclick: () => emit("select", s.id, bi) },
-              h("span", { class: "twist" }), h("span", { class: "kind-ico", html: ICONS.heading }), h("span", { class: "name" }, plain(b.content) || "Untitled heading")));
+              h("span", { class: "twist" }), numberSlot(), h("span", { class: "kind-ico", html: ICONS.heading }), h("span", { class: "name" }, plain(b.content) || "Untitled heading")));
           }
         }
       }
@@ -270,15 +272,27 @@ function startAddDrag(e: PointerEvent, btn: HTMLElement) {
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
 }
 
+/** The column of numbers, flush right against the page icons; every row has it, so the icons line up. */
+const numberSlot = (pill: HTMLElement | null = null) => h("span", { class: "num-slot" }, pill);
+/** As wide as the longest number in the book, and gone when nothing has one. */
+function sizeNumbers(root: HTMLElement) {
+  const secs = S.book!.sections, chars = Math.max(0, ...secs.filter((s) => s.kind === "chapter").map((s) => (numbers.get(s.id) ?? "").length));
+  const any = secs.some((s) => s.kind === "chapter" || s.edition === "draft");
+  root.style.setProperty("--num-w", any ? `${Math.max(18, Math.ceil(10 + chars * 6.6))}px` : "-4px");
+}
+
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
   const book = S.book!;
   const kindName = KIND_NAMES[s.kind]?.toLowerCase() ?? "";
   const edition = s.edition && EDITIONS.find((x) => x.edition === s.edition);
-  const tag = s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || sectionName(s).toLowerCase() === kindName ? "" : kindName;
-  // Chapters carry their number in a pill (parts and volumes already show it in their name).
+  const draft = s.edition === "draft";
+  // Chapters carry their number in a pill (parts and volumes already show it in their name), drafts an eye.
   const numberable = s.kind === "chapter";
   const label = numbers.get(s.id);
-  const pill = numberable ? h("button", {
+  const pill = draft ? h("button", {
+    class: "num-pill is-draft", type: "button", title: "Draft content (hidden): kept here, but left out of the book. Click to put it back.", "aria-label": "Draft: click to put it back in the book", html: EYE_OFF,
+    onclick: (e: MouseEvent) => { e.stopPropagation(); setEdition(s.id, undefined); },
+  }) : numberable ? h("button", {
     class: "num-pill" + (label ? "" : " off"), type: "button",
     title: label ? `Numbered ${KIND_NAMES[s.kind]?.toLowerCase() ?? ""} ${label}. Click to make it unnumbered; the ones after it renumber.` : "Unnumbered. Click to number it.",
     "aria-label": label ? `Number ${label}: click to make unnumbered` : "Unnumbered: click to number",
@@ -340,12 +354,11 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
     onpointerdown: (e: PointerEvent) => startDrag(e, s.id),
     onclick: (e: MouseEvent) => e.stopPropagation(),
   }),
+  numberSlot(pill),
   h("span", { class: "start-ico" + (s.start ? " overridden" : "") + (startOf(s).locked ? "" : " swaps"), title: ico.title, html: ico.svg,
     onclick: (e: MouseEvent) => { if (justDragged || startOf(s).locked) return; e.stopPropagation(); switchSide(s); } }),
-  pill,
-  h("span", { class: "name", title: sectionName(s) }, sectionName(s)),
-  tag ? h("span", { class: "tag" }, tag) : null,
-  edition ? h("span", { class: "in-edition", title: `${edition.name}: ${edition.tip.charAt(0).toLowerCase()}${edition.tip.slice(1)}`, html: edition.icon }) : null,
+  h("span", { class: "name", title: sectionName(s).toLowerCase() === kindName ? sectionName(s) : `${sectionName(s)} (${kindName})` }, sectionName(s)),
+  edition && !draft ? h("span", { class: "in-edition", title: `${edition.name}: ${edition.tip.charAt(0).toLowerCase()}${edition.tip.slice(1)}`, html: edition.icon }) : null,
   h("span", { class: "actions" },
     h("button", { class: "icon-btn gear", title: "Section customisations", "aria-label": `Settings for ${sectionName(s)}`, html: ASTERISK, onclick: (e: MouseEvent) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); starMenu(s.id, { x: r.right + 4, y: r.top - 4 }, () => isFolded(s.id)); } }),
   ));
@@ -378,11 +391,11 @@ function coverGroup() {
     onclick: asset?.url ? undefined : (e: MouseEvent) => { e.stopPropagation(); showCover(true); markActive(); void pickCover(); }, html: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${inner}</g></svg>` });
   const list = h("ul", { class: "tree", role: "tree" });
   if (!collapsed) list.append(h("li", { class: "row cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true); markActive(); } },
-    h("span", { class: "twist" }), h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), thumb, h("span", { class: "name" }, "Ebook cover")));
+    h("span", { class: "twist" }), h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), numberSlot(), thumb, h("span", { class: "name" }, "Ebook cover")));
   // The print cover: a wrap (back, spine, front), drawn as both halves of the square.
   const wrap = `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)"><rect x="1.5" y="1.5" width="8.3" height="13" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><rect x="12.2" y="1.5" width="8.3" height="13" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><rect class="spine" x="9.8" y="1.5" width="2.4" height="13" fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="0.6 1" opacity="0.55"/></g></svg>`;
   if (!collapsed) list.append(h("li", { class: "row cover-row print-cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true, "print"); markActive(); } },
-    h("span", { class: "twist" }), h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }),
+    h("span", { class: "twist" }), h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), numberSlot(),
     h("span", { class: "start-ico cover-thumb no-cover", html: wrap }), h("span", { class: "name" }, "Print cover")));
   return h("div", { class: "acc acc-cover" + (collapsed ? " collapsed" : "") }, head, list);
 }

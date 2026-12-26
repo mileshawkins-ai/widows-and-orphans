@@ -234,7 +234,7 @@ async function init() {
   initCover();
   $("zen").onclick = () => toggleZen();
   // Editor view: blocks, slices and lines shown or not; one chapter or the whole book.
-  const marks = (on: boolean) => { document.body.classList.toggle("show-marks", on); $("view-marks").setAttribute("aria-pressed", String(on)); localStorage.setItem("wao-marks", on ? "1" : "0"); };
+  const marks = (on: boolean) => { document.body.classList.toggle("show-marks", on); $("view-marks").setAttribute("aria-pressed", String(on)); $("view-marks").title = on ? "Hide blocks, slices and lines" : "Show blocks, slices and lines"; localStorage.setItem("wao-marks", on ? "1" : "0"); };
   marks(localStorage.getItem("wao-marks") === "1");
   if (localStorage.getItem("wao-chars") === "1") toggleFormatting();
   $("view-marks").onclick = () => marks(!document.body.classList.contains("show-marks"));

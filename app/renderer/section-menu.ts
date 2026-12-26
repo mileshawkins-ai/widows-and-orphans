@@ -10,7 +10,7 @@ import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
 import { STAR } from "./linked.js";
 import { kindIcon, pageDetail } from "./page-icons.js";
-import { popupMenu, SEP, type Item } from "./style-menu.js";
+import { DRAFT, DRAFT_CSS, popupMenu, SEP, type Item } from "./style-menu.js";
 import { KIND_NAMES, S, changed, emit, esc, h, sectionName, toast } from "./state.js";
 
 const byId = (id: string) => S.book?.sections.find((x) => x.id === id);
@@ -31,7 +31,7 @@ export const EDITIONS: { edition: Edition | undefined; name: string; icon: strin
   { edition: undefined, name: "Print & ebook", icon: ico(`<path d="M1.2 3.6c1.5-.8 3-.8 4.3.2 1.3-1 2.8-1 4.3-.2v7.8c-1.5-.8-3-.8-4.3.2-1.3-1-2.8-1-4.3-.2Z"/><path d="M5.5 3.8v7.8"/><rect x="9.6" y="6" width="5" height="8.4" rx="1" fill="#fff" stroke="${BLUE}"/><path d="M11.5 12.8h1.2" stroke="${BLUE}"/>`), tip: "In the print book and the ebook" },
   { edition: "print", name: "Print only", icon: ICONS.book, tip: "In the print book, not in the ebook" },
   { edition: "ebook", name: "Ebook only", icon: ICONS.phone, tip: "In the ebook, not in the print book" },
-  { edition: "draft", name: "Draft", icon: EYE_OFF, tip: "Kept here, but left out of the book" },
+  { edition: "draft", name: DRAFT, icon: EYE_OFF, tip: "Kept here, but left out of the book" },
 ];
 export const editionOfSection = (s: Section) => EDITIONS.find((e) => e.edition === s.edition) ?? EDITIONS[0];
 
@@ -239,7 +239,7 @@ export function entryMenu(id: string, at: { x: number; y: number }, folded: () =
       { label: "Convert to", lead: kindIcon(s.kind), disabled: isAutomatic(s.kind), tip: isAutomatic(s.kind) ? AUTOMATIC : undefined, sub: () => kindItems(id) },
       SEP,
       numberedItem(s), tocItem(s),
-      { label: "Included in", lead: now.icon, note: now.name, sub: () => EDITIONS.map((e) => ({ label: e.name, lead: e.icon, tip: e.tip, checked: byId(id)!.edition === e.edition, keepOpen: true, run: () => setEdition(id, e.edition) })) },
+      { label: "Included in", lead: now.icon, note: s.edition === "draft" ? "Draft" : now.name, sub: () => EDITIONS.map((e) => ({ label: e.name, css: e.edition === "draft" ? DRAFT_CSS : undefined, lead: e.icon, tip: e.tip, checked: byId(id)!.edition === e.edition, keepOpen: true, run: () => setEdition(id, e.edition) })) },
       beginsItem(s), twoPageItem(s),
       SEP, settingsItem(s), deleteItem(s, folded()),
     ]);
@@ -254,7 +254,7 @@ export function starMenu(id: string, at: { x: number; y: number }, folded: () =>
     return only([
       { label: s.kind === "chapter" && !isNumbered(s) ? "Unnumbered chapter" : KIND_NAMES[s.kind], lead: kindIcon(s.kind), disabled: isAutomatic(s.kind), tip: isAutomatic(s.kind) ? AUTOMATIC : "Change what this is", sub: () => kindItems(id) },
       { label: MATTERS.find((m) => m.matter === s.matter)!.name, icons: MATTERS.map((m) => ({ icon: m.icon, label: m.name, on: s.matter === m.matter, run: () => moveToMatter(id, m.matter) })) },
-      { label: editionOfSection(s).name, icons: EDITIONS.map((e) => ({ icon: e.icon, label: `${e.name}: ${e.tip.charAt(0).toLowerCase()}${e.tip.slice(1)}`, on: s.edition === e.edition, run: () => setEdition(id, e.edition) })) },
+      { label: editionOfSection(s).name, css: s.edition === "draft" ? DRAFT_CSS : undefined, icons: EDITIONS.map((e) => ({ icon: e.icon, label: `${e.name}: ${e.tip.charAt(0).toLowerCase()}${e.tip.slice(1)}`, on: s.edition === e.edition, run: () => setEdition(id, e.edition) })) },
       tocItem(s), numberedItem(s), beginsItem(s), twoPageItem(s),
       SEP, settingsItem(s), deleteItem(s, folded()),
     ]);

@@ -83,6 +83,7 @@ try {
   check(await page.$("#editor .tb-hidden") && await printed(draftWords) === false, "a paragraph turned into a draft stays here and leaves the book");
   await ev((x) => { const r = document.querySelector(`#nav .row[data-id="${x}"]`), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.x + 80, clientY: b.y + 8 })); }, ch2); await sleep(400);
   await item("^Included in"); await item("^Draft"); await esc(); await settle();
+  check(await ev(() => { const r = document.querySelector("#nav .row.draft"); return !!r.querySelector(".num-pill.is-draft svg") && !r.querySelector(".in-edition"); }), "a draft shows its eye in the number's circle, and only there");
   check((await rows()).find((r) => r.id === ch2).draft && await page.$eval("#editor-scroll", (e) => e.classList.contains("draft")) && await printed(all.find((r) => r.id === ch2).name + ".*went no further") === false, "so does a whole chapter, greyed in the sidebar and on the page"); await shot("3-draft");
 
   // ---- splitting and breaks
@@ -104,6 +105,10 @@ try {
   const part = id("part"); await page.click(`#nav .row[data-id="${part}"] .twist`); await sleep(300); await page.click(`#nav .row[data-id="${part}"] .name`); await sleep(400); await press("Delete"); await sleep(300);
   check(/\d+ items? with [\d,]+ words/.test(await page.$eval("#confirm-box", (e) => e.innerText)), "a folded part asks first, with the number of items and words"); await shot("4-confirm");
   const n1 = (await rows()).length; await press("Escape"); check((await rows()).length === n1 && !(await page.$("#confirm-box")), "Escape keeps it");
+
+  // ---- numbers stand in a column against the page icons, and the icons line up
+  const cols = await ev(() => { const x = (e, k) => Math.round(e.getBoundingClientRect()[k] * 10) / 10, by = {}; for (const r of document.querySelectorAll("#nav .row[data-id]")) { const p = r.querySelector(".num-pill"), i = r.querySelector(".start-ico"), g = r.querySelector(".grip"); (by[r.dataset.depth] ??= []).push([x(i, "left"), p ? x(i, "left") - x(p, "right") : null, p ? x(p, "left") - x(g, "right") : 9]); } return Object.values(by); });
+  check(cols.every((l) => l.every((v) => v[0] === l[0][0] && (v[1] === null || Math.abs(v[1] - 2) < 0.3) && v[2] >= 0)), `chapter numbers stand flush against the page icons, clear of the handle (${cols.map((l) => l[0][0])})`);
 
   // ---- continuous mode: labels everywhere, settings only on the open one
   await page.click("#view-continuous"); await sleep(700);
