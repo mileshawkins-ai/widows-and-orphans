@@ -545,8 +545,13 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sd-text .glyph { min-width: 30px; font-family: "WAO Garamond", "WAO Symbols", Georgia, serif; font-size: 14px; }
 .sd-keep { display: flex; gap: 10px; align-items: center; } .sd-keep input { width: 260px; }
 .sd-new { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px dashed #b9b19f; border-radius: 8px; background: transparent; color: #3a3f47; font-size: 13px; cursor: pointer; }
-.sd-new span { color: #4c9bff; font-size: 17px; line-height: 1; } .sd-new:hover { background: #fff; border-color: #4c9bff; }
+.sd-new span { display: grid; } .sd-new:hover { background: #fff; border-color: #4c9bff; }
 #sd-own { margin-bottom: 12px; }
+/* Styles of one's own: thin blue brackets around the sample, where a ready-made one has a frame. */
+.sd-own-cell .sd-tile-pv, .sd-tile.own .sd-tile-pv { position: relative; border-color: transparent; }
+:is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::before, :is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::after { content: ""; position: absolute; top: 0; bottom: 0; width: 7px; border: 1px solid #4c9bff; pointer-events: none; }
+:is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::before { left: 0; border-right: 0; }
+:is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::after { right: 0; border-left: 0; }
 .sd-own-cell { position: relative; display: grid; }
 .sd-acts { position: absolute; right: 7px; bottom: 5px; display: flex; gap: 1px; background: #fff; }
 .sd-own-cell .sd-tile-label { padding-right: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

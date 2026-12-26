@@ -299,7 +299,7 @@ function renderDesigner() {
 
 function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
-    const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : ""), role: "button", tabindex: 0, title: x.description },
+    const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
       h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
       h("div", { class: "tpl-meta" }, h("strong", {}, x.name), x.builtIn ? null : h("span", { class: "badge" }, "Mine"), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
@@ -313,7 +313,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   const keep = h("input", { value: `${t.name.replace(/ \((my version|mine)\)$/, "")} (mine)`, "aria-label": "Name of the new template" }) as HTMLInputElement;
   return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name)),
     h("h2", {}, "Your own", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
-    h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved as a template.`); } }, h("span", { "aria-hidden": "true" }, "+"), "Save this design as a template"))];
+    h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved as a template.`); } }, h("span", { html: ICONS.insert }), "Save this design as a template"))];
 }
 
 // ------------------------------------------------------------------ headings and ornaments in the library

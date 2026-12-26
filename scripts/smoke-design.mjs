@@ -109,7 +109,10 @@ try {
   check(near(got.size, 16) && near(got.lead, 24) && near(got.track, 0.64, 0.02) && got.font.startsWith("Lora") && near(got.left, 48) && got.align === "left" && near(got.indent, 13.3) && got.slope === "italic" && got.color === "rgb(102, 102, 102)", `saved, it is in the book (${JSON.stringify(got)})`);
   check(await (await live()).evaluate(() => document.fonts.check('italic 16px "Lora"')), "with its typeface");
   check((await mine()).join() === "Harbour quotation*" && (await detail("quote")) === "Harbour quotation", `and among one's own styles (${await mine()}; ${await detail("quote")})`);
-  await shot("2-saved");
+  const framed = await page.evaluate(() => [...document.querySelectorAll(".sd-tile-pv")].map((e) => (getComputedStyle(e, "::before").borderLeftColor === "rgb(76, 155, 255)" && getComputedStyle(e, "::before").content !== "none" ? "[" : "") + (e.closest("#sd-own") ? "own" : "")));
+  check(framed.filter((t) => t === "[own").length === 1 && framed.every((t) => t === "" || t === "[own"), "only one's own style is in blue brackets");
+  check(await (await live()).evaluate(() => !document.querySelector(".mark, [data-part]")), "and the book has none");
+  await page.$eval("#sd-own", (e) => e.scrollIntoView({ block: "center" })); await shot("2-saved");
   // ---- ready-made and back
   await page.evaluate(() => [...document.querySelectorAll("#sd-quote .sd-tile")].find((e) => e.textContent.trim() === "Rule at the side").click()); await settle();
   check(!near(await css(q, "letterSpacing"), 0.64, 0.1) && (await css(q, "borderLeftStyle")) === "solid" && (await mine()).join() === "Harbour quotation", "a ready-made style takes the details out again");
@@ -129,8 +132,13 @@ try {
   await design("headings");
   check((await page.$$eval(".ds-parts button", (l) => l.map((e) => e.textContent))).join() === "Number,Title", "a heading has two parts");
   const at = await page.evaluate(() => { const r = document.querySelector(".ds-canvas .sd-sample").shadowRoot.querySelector(".lb-title").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.move(at.x - 4, at.y); await page.mouse.move(at.x, at.y); await sleep(150);
+  check((await page.evaluate(() => [...document.querySelector(".ds-canvas .sd-sample").shadowRoot.querySelectorAll(".mark")].map((e) => e.className).join())) === "mark picked,mark over", "pointing at the title shows its brackets");
+  if (process.env.WAO_SHOTS) await shot("3a-hover");
   await page.mouse.click(at.x, at.y); await sleep(250);
   check((await page.$eval(".ds-parts .on", (e) => e.textContent)) === "Title", "clicking the title in the sample picks it");
+  const marks = await page.evaluate(() => { const r = document.querySelector(".ds-canvas .sd-sample").shadowRoot, box = (e) => e.getBoundingClientRect(), m = [...r.querySelectorAll(".mark.picked")], a = m[0] && box(m[0]), b = box(r.querySelector(".lb-title")); return { n: m.length, line: m[0] && getComputedStyle(m[0], "::before").borderLeft, off: a && [b.left - a.left, a.right - b.right, b.top - a.top, a.bottom - b.bottom].map(Math.round) }; });
+  check(marks.n === 1 && marks.line === "1px solid rgb(76, 155, 255)" && marks.off.join() === "7,7,3,3", `thin blue brackets stand around it (${JSON.stringify(marks)})`);
   await put("font", "libre-baskerville"); await put("size", 24); await press("Capitals", "Small capitals"); await put("tracking", 80);
   await part("label"); await put("tracking", 300); await press("Shade", "60% black");
   await page.evaluate(() => { const e = document.querySelector('.sd-set[data-key="labelPrefix"] input'); e.value = "No."; e.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(250);

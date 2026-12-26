@@ -92,7 +92,7 @@ export function ownStyles(page: StyleType): (Node | null)[] {
   return [
     h("h2", {}, "Your own", info(page.designs && page.designs !== "headings" ? "Designs of the running text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
     mine.length ? grid : null,
-    h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { "aria-hidden": "true" }, "+"), "Design your own"),
+    h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { html: ICONS.insert }), "Design your own"),
   ];
 }
 
@@ -213,8 +213,45 @@ const ALIGNS: [NonNullable<TypeSpec["align"]>, string, string][] = [["left", "Le
 const WEIGHTS: Record<number, string> = { 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold" };
 const CSS = `body { overflow: visible !important; }
 [data-part] { cursor: pointer; }
-[data-part]:hover { outline: 1px solid #b9d6fb; outline-offset: 3px; }
-[data-part].picked { outline: 1.5px solid #4c9bff; outline-offset: 3px; }`;
+/* Thin blue brackets around the part that is designed, paler around the one under the pointer. */
+:host { position: relative; }
+.mark { display: none; position: absolute; pointer-events: none; }
+.mark.picked, .mark.over { display: block; }
+.mark::before, .mark::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; border: 1px solid #b9d6fb; }
+.mark.picked::before, .mark.picked::after { border-color: #4c9bff; }
+.mark::before { left: 0; border-right: 0; }
+.mark::after { right: 0; border-left: 0; }`;
+
+/** Two elements of one part that stand together: paragraphs or items in a row, or cells of one table. */
+const together = (a: Element, b: Element) => a.nextElementSibling === b || (!!a.closest("table") && a.closest("table") === b.closest("table"));
+/**
+ * A pair of brackets for each part of the sample; neighbours of one part (the items of a list, the
+ * cells of a row) share a pair. They are anchored to what they mark, so they follow it when a
+ * typeface arrives late. Only the designer has them, never the book.
+ */
+function bracketParts(root: ShadowRoot, picked: string) {
+  const runs: HTMLElement[][] = [];
+  for (const el of root.querySelectorAll<HTMLElement>("[data-part]")) {
+    const run = runs.at(-1), last = run?.at(-1);
+    if (last?.contains(el) && last.dataset.part === el.dataset.part) continue;
+    if (last && last.dataset.part === el.dataset.part && together(last, el)) run!.push(el); else runs.push([el]);
+  }
+  const marks = runs.map((run, i) => {
+    const names = run.map((el, k) => { const name = `--part-${i}-${k}`; el.style.setProperty("anchor-name", name); return name; });
+    const edge = (side: string, room: number) => `${side}: calc(min(${names.map((n) => `anchor(${n} ${side})`).join(", ")}) - ${room}px);`;
+    const mark = h("i", { class: "mark" + (run[0].matches(picked) ? " picked" : "") });
+    // A list's bullets and numbers stand outside it, in the margin.
+    mark.style.cssText = edge("top", 3) + edge("right", 7) + edge("bottom", 3) + edge("left", run[0].matches("ul, ol") ? 27 : 7);
+    return mark;
+  });
+  root.append(...marks);
+  const over = (e: Event | null) => {
+    const el = (e?.target as HTMLElement | undefined)?.closest?.<HTMLElement>("[data-part]");
+    runs.forEach((run, i) => marks[i].classList.toggle("over", !!el && run.includes(el)));
+  };
+  root.addEventListener("pointerover", over);
+  root.host.addEventListener("pointerleave", () => over(null));
+}
 
 export function designerPage(page: StyleType): Node[] {
   const d = draftOf(page)!, x = d.x, parts = partsFor(x);
@@ -231,11 +268,13 @@ export function designerPage(page: StyleType): Node[] {
     const own = new CSSStyleSheet();
     own.replaceSync(CSS);
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, own];
-    for (const p of [...parts].reverse()) for (const el of root.querySelectorAll<HTMLElement>(p.sel)) { if (parts.length > 1 || !p.pseudo) el.dataset.part = p.id; el.classList.toggle("picked", p.id === d.part && parts.length > 1 && !p.pseudo); }
+    for (const p of [...parts].reverse()) for (const el of root.querySelectorAll<HTMLElement>(p.sel)) el.dataset.part = p.id;
+    if (!parts.length) root.querySelector<HTMLElement>("hr")?.setAttribute("data-part", ""); // a line has no type
     root.addEventListener("click", (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-part]");
       if (el && el.dataset.part !== d.part) { d.part = el.dataset.part!; draw(); controls(); }
     });
+    bracketParts(root, part()?.sel ?? "hr");
     canvas.replaceChildren(host);
   };
 
