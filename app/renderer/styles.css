@@ -548,7 +548,7 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sd-new span { display: grid; } .sd-new:hover { background: #fff; border-color: #4c9bff; }
 #sd-own { margin-bottom: 12px; }
 /* Styles of one's own: thin blue brackets around the sample, where a ready-made one has a frame. */
-.sd-own-cell .sd-tile-pv, .sd-tile.own .sd-tile-pv { position: relative; border-color: transparent; }
+.sd-own-cell .sd-tile-pv, .sd-tile.own .sd-tile-pv { position: relative; border-color: transparent; border-radius: 0; }
 :is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::before, :is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::after { content: ""; position: absolute; top: 0; bottom: 0; width: 7px; border: 1px solid #4c9bff; pointer-events: none; }
 :is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::before { left: 0; border-right: 0; }
 :is(.sd-own-cell, .sd-tile.own) .sd-tile-pv::after { right: 0; border-left: 0; }

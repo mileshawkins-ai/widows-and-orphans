@@ -111,6 +111,7 @@ try {
   check((await mine()).join() === "Harbour quotation*" && (await detail("quote")) === "Harbour quotation", `and among one's own styles (${await mine()}; ${await detail("quote")})`);
   const framed = await page.evaluate(() => [...document.querySelectorAll(".sd-tile-pv")].map((e) => (getComputedStyle(e, "::before").borderLeftColor === "rgb(76, 155, 255)" && getComputedStyle(e, "::before").content !== "none" ? "[" : "") + (e.closest("#sd-own") ? "own" : "")));
   check(framed.filter((t) => t === "[own").length === 1 && framed.every((t) => t === "" || t === "[own"), "only one's own style is in blue brackets");
+  check(await page.$eval("#sd-own .sd-tile-pv", (e) => getComputedStyle(e).borderRadius === "0px"), "with square corners: no rounded frame cuts them off");
   check(await (await live()).evaluate(() => !document.querySelector(".mark, [data-part]")), "and the book has none");
   await page.$eval("#sd-own", (e) => e.scrollIntoView({ block: "center" })); await shot("2-saved");
   // ---- ready-made and back
