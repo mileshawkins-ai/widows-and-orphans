@@ -1400,7 +1400,7 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 #view-group .view-seg button[aria-checked="true"] .cut { opacity: 1; stroke-width: 1.7; }
 #view-group .view-seg button[aria-checked="true"] .edge { stroke: #6c6a64; }
 #view-marks[aria-pressed="true"] { background: #e3eefc; border-color: #9cc3f5; }
-#view-marks[aria-pressed="true"] .shut { display: none; } #view-marks[aria-pressed="false"] { color: #8d8677; }
+#view-marks .grid { stroke: #c3bcae; } #view-marks[aria-pressed="true"] .grid { stroke: #4c9bff; } #view-marks[aria-pressed="false"] { color: #8d8677; }
 #save { position: relative; }
 #save.unsaved::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 
