@@ -946,7 +946,7 @@ function wordAt(editor: Editor, pos: number): string {
   return "";
 }
 
-const HYPHEN_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M6 11.5h8" opacity="0.6"/><path d="M11 4.5h3M2 11.5h1.5" stroke="${ACTION}"/></svg>`;
+export const HYPHEN_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M6 11.5h8" opacity="0.6"/><path d="M11 4.5h3M2 11.5h1.5" stroke="${ACTION}"/></svg>`;
 /** Whether a word may break at the end of a line in print, for the whole book. */
 export function hyphenItem(word: string): Item | null {
   const st = S.book?.settings;

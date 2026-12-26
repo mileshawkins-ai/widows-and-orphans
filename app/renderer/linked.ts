@@ -108,14 +108,14 @@ const COPY_ICON = ico(`<rect x="2" y="5.5" width="8" height="8.5" rx="0.8"/><pat
 const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
 
 export interface Setting { key: string; label: string; icon: string; tip?: string; values: readonly Choice[] }
-const TEXT_ICON = ico(`<path d="M3 13 7 3l4 10M4.4 9.6h5.2"/><path d="M13 3.5v9" stroke="#4c9bff"/>`);
-const SIZE_ICON = ico(`<path d="M2 12.5 5 5l3 7.5M3 10h4"/><path d="M9 12.5 11.7 3l2.8 9.5M10 9.5h3.6" stroke="#4c9bff"/>`);
-const SPACE_ICON = ico(`<path d="M3 2.5h10M3 13.5h10" opacity="0.5"/><path d="M8 4.8v6.4M6.2 6.4 8 4.8l1.8 1.6M6.2 9.6 8 11.2l1.8-1.6" stroke="#4c9bff"/>`);
-const SHADE_ICON = ico(`<circle cx="8" cy="8" r="5"/><path d="M8 3a5 5 0 0 1 0 10Z" fill="#4c9bff" stroke="#4c9bff"/>`);
-const PLACE_ICON = ico(`<path d="M2.5 2.5v11" opacity="0.5"/><path d="M6 5h7M6 8h5M6 11h7" stroke="#4c9bff"/>`);
-const MARK_ICON = ico(`<path d="M3 3v10" stroke="#4c9bff" stroke-width="1.8"/><path d="M6 5h7M6 8h7M6 11h4"/>`);
-const WEIGHT_ICON = ico(`<path d="M2 4h12" stroke-width="0.7"/><path d="M2 7.5h12" stroke="#4c9bff" stroke-width="1.5"/><path d="M2 12h12" stroke="#4c9bff" stroke-width="2.6"/>`);
-const COUNT_ICON = ico(`<path d="M4 4.2 5.5 3v6M9 4.3c.6-1.6 3.4-1.4 3.2.5C12 6.5 9 7 9 9h3.4" stroke="#4c9bff"/><path d="M3 12.5h10"/>`);
+export const TEXT_ICON = ico(`<path d="M3 13 7 3l4 10M4.4 9.6h5.2"/><path d="M13 3.5v9" stroke="#4c9bff"/>`);
+export const SIZE_ICON = ico(`<path d="M2 12.5 5 5l3 7.5M3 10h4"/><path d="M9 12.5 11.7 3l2.8 9.5M10 9.5h3.6" stroke="#4c9bff"/>`);
+export const SPACE_ICON = ico(`<path d="M3 2.5h10M3 13.5h10" opacity="0.5"/><path d="M8 4.8v6.4M6.2 6.4 8 4.8l1.8 1.6M6.2 9.6 8 11.2l1.8-1.6" stroke="#4c9bff"/>`);
+export const SHADE_ICON = ico(`<circle cx="8" cy="8" r="5"/><path d="M8 3a5 5 0 0 1 0 10Z" fill="#4c9bff" stroke="#4c9bff"/>`);
+export const PLACE_ICON = ico(`<path d="M2.5 2.5v11" opacity="0.5"/><path d="M6 5h7M6 8h5M6 11h7" stroke="#4c9bff"/>`);
+export const MARK_ICON = ico(`<path d="M3 3v10" stroke="#4c9bff" stroke-width="1.8"/><path d="M6 5h7M6 8h7M6 11h4"/>`);
+export const WEIGHT_ICON = ico(`<path d="M2 4h12" stroke-width="0.7"/><path d="M2 7.5h12" stroke="#4c9bff" stroke-width="1.5"/><path d="M2 12h12" stroke="#4c9bff" stroke-width="2.6"/>`);
+export const COUNT_ICON = ico(`<path d="M4 4.2 5.5 3v6M9 4.3c.6-1.6 3.4-1.4 3.2.5C12 6.5 9 7 9 9h3.4" stroke="#4c9bff"/><path d="M3 12.5h10"/>`);
 const TYPEFACE: Setting = { key: "face", label: "Typeface", icon: TEXT_ICON, values: [["book", "The book\u2019s typeface"], ["italic", "Italic"], ["sans", "Sans serif"]] };
 const SIZES: readonly Choice[] = [["small", "Small"], ["normal", "Normal"], ["large", "Large"]];
 const SIZE: Setting = { key: "size", label: "Size", icon: SIZE_ICON, values: SIZES };
@@ -138,7 +138,7 @@ export const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Set
   note: [{ key: "look", label: "Shape", icon: LOOK_ICON, values: NOTE_LOOKS }, { key: "font", label: "Lettering", icon: TEXT_ICON, values: NOTE_LETTERING }],
 };
 export const listSettings = (ordered: boolean): Setting[] => [
-  ordered ? { key: "number", label: "Numbers", icon: COUNT_ICON, values: [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]] } : { key: "bullet", label: "Bullets", icon: LOOK_ICON, values: [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]] },
+  ordered ? { key: "number", label: "Numbers", icon: COUNT_ICON, values: [["decimal", "1, 2, 3"], ["alpha", "a, b, c"], ["roman", "i, ii, iii"]] } : { key: "bullet", label: "Bullets", icon: ICONS.bullets, values: [["disc", "Dot"], ["circle", "Circle"], ["square", "Square"], ["dash", "Dash"]] },
   { key: "spacing", label: "Space between items", icon: SPACE_ICON, values: [["tight", "None"], ["open", "Half a line"]] },
 ];
 

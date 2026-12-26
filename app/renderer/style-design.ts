@@ -15,6 +15,7 @@ import { changeLook, isPlain, shadeColor, tidySpecs, TYPE_FACES, typeKey, type T
 import { S, esc, h, info, settings, toast } from "./state.js";
 import { ICONS } from "./icons.js";
 import { sampleView } from "./sample.js";
+import { settingIcon } from "./setting-icons.js";
 import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
 import { currentSpec, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
 
@@ -297,7 +298,7 @@ export function designerPage(page: StyleType): Node[] {
     if (shown.length && !shown.some((p) => p.id === d.part)) { d.part = shown[0].id; draw(); }
     const p = part(), m = p && measure(root, p), now = spec();
     const has = (k: keyof TypeSpec) => !p.without?.includes(k);
-    const field = (key: string, label: string, control: HTMLElement, set: boolean, tip?: string) => h("div", { class: "ds-f" + (set ? " set" : "") }, h("span", { class: "ds-l" }, label, tip ? info(tip) : null), control);
+    const field = (key: string, label: string, control: HTMLElement, set: boolean, tip?: string) => h("div", { class: "ds-f" + (set ? " set" : "") }, h("span", { class: "ds-l" }, h("span", { class: "set-ico", html: settingIcon(key) }), label, tip ? info(tip) : null), control);
     /** A number with its unit; the arrow keys and the little arrows step it. */
     const num = (key: string, label: string, value: number, unit: string, step: number, min: number, max: number, set: boolean, write: (v: number, done: boolean) => void, tip?: string) => {
       const places = step < 1 ? 1 : 0, el = h("input", { type: "number", "data-f": key, step, min, max, value: String(+value.toFixed(places)), "aria-label": label }) as HTMLInputElement;
@@ -315,7 +316,7 @@ export function designerPage(page: StyleType): Node[] {
     const check = (key: "kerning" | "ligatures" | "tabular" | "hyphens", label: string, tip: string) => {
       const el = h("input", { type: "checkbox", "data-f": key, checked: m![key] }) as HTMLInputElement;
       el.onchange = () => patch({ [key]: el.checked });
-      return h("label", { class: "ds-check" + (now[key] !== undefined ? " set" : "") }, el, label, info(tip));
+      return h("label", { class: "ds-check" + (now[key] !== undefined ? " set" : "") }, el, h("span", { class: "set-ico", html: settingIcon(key) }), label, info(tip));
     };
 
     const groups: Node[] = [];

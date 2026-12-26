@@ -41,7 +41,7 @@ try {
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
   const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
   /** One setting of the type that is open: a button of its row, or a value of its list. */
-  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.firstElementChild.textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
+  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
   /** The part's title page: the second page of its two-page opening. */
   const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
@@ -62,7 +62,7 @@ try {
   const el = (id) => `.so-el[data-el="${id}"]`;
   const open = async (id) => { if (!(await page.$(`#sd-${id}`))) { await page.click(el(id)); await sleep(350); } };
   /** What the page of a type says of it: how many, which one is on show, its styles and its settings. */
-  const row = async (id) => { await open(id); return page.$eval("#style-designer", (e) => ({ count: (e.querySelector(".se-count")?.textContent ?? "").replace(/^\d+ of /, ""), own: e.querySelector(".se-count")?.title ?? "", at: e.querySelector(".se-count")?.textContent.match(/^\d+ of \d+/)?.[0] ?? "", tiles: [...e.querySelectorAll(".sd-tile-label")].map((x) => x.textContent), chosen: [...e.querySelectorAll(".sd-tile.on .sd-tile-label")].map((x) => x.textContent).join(), opts: [...e.querySelectorAll(".sd-set")].map((x) => x.firstElementChild.textContent) })); };
+  const row = async (id) => { await open(id); return page.$eval("#style-designer", (e) => ({ count: (e.querySelector(".se-count")?.textContent ?? "").replace(/^\d+ of /, ""), own: e.querySelector(".se-count")?.title ?? "", at: e.querySelector(".se-count")?.textContent.match(/^\d+ of \d+/)?.[0] ?? "", tiles: [...e.querySelectorAll(".sd-tile-label")].map((x) => x.textContent), chosen: [...e.querySelectorAll(".sd-tile.on .sd-tile-label")].map((x) => x.textContent).join(), opts: [...e.querySelectorAll(".sd-set")].map((x) => x.querySelector(".set-name").textContent) })); };
   const step = async (id, dir = "next") => { await open(id); await page.click(`#style-designer .se-${dir}`); await sleep(500); };
   const set = async (id, label, value) => { await open(id); await setting(label, value); await settle(); };
   /** The marked element: whether it is on the page shown, and what it is. */
@@ -83,6 +83,8 @@ try {
   const save = async () => { await page.click("#ds-save"); await settle(); };
   const mine = () => page.$$eval("#sd-own .sd-tile", (l) => l.map((e) => e.querySelector(".sd-tile-label").textContent + (e.classList.contains("on") ? "*" : "")));
   const detail = (id) => page.$eval(`${el(id)}`, (e) => e.querySelector(".so-detail")?.textContent ?? "");
+  /** Every setting on show has an icon that draws something. */
+  const bare = () => page.$$eval("#style-designer .ds-l, #style-designer .ds-check, #style-designer .sd-set > span:first-child", (l) => l.filter((e) => !e.querySelector(".set-ico svg")?.childElementCount).map((e) => e.textContent));
   const act = async (what, n) => { await page.evaluate((w, x) => document.querySelector(`.sd-act[title^="${w} \u201C${x}"]`).click(), what, n); await sleep(500); };
   const part = async (n) => { await page.click(`[data-f="part-${n}"]`); await sleep(200); };
   const near = (a, b, by = 0.3) => Math.abs(parseFloat(a) - b) <= by;
@@ -169,14 +171,15 @@ try {
   check(!(await page.$("#ds-save")) && !(await page.$("#sd-own")), "cancel leaves everything as it was");
   await design("callout"); await setting("Corners", "Rounded"); await setting("Border", "Medium"); await put("font", "source-sans-3"); await put("size", 9.5); await shot("7-callout"); await name("Tip"); await save(); check((await mine()).join() === "Tip*", "a callout with its box and its type");
   // ---- every page can start a design
-  const errors = [];
-  for (const id of await page.$$eval(".so-el", (l) => l.map((e) => e.dataset.el))) { if (id === "template") continue; await open(id); if (!(await page.$("#ds-save"))) await design(id); if (!(await page.$(".ds-canvas .sd-sample")) || !(await page.$(".ds-panels fieldset, .ds-panels .sd-set"))) errors.push(id); await page.click("#ds-cancel"); await sleep(120); }
+  const errors = [], noIcon = [];
+  for (const id of await page.$$eval(".so-el", (l) => l.map((e) => e.dataset.el))) { if (id === "template") continue; await open(id); if (!(await page.$("#ds-save"))) await design(id); if (!(await page.$(".ds-canvas .sd-sample")) || !(await page.$(".ds-panels fieldset, .ds-panels .sd-set"))) errors.push(id); noIcon.push(...await bare()); await page.click("#ds-cancel"); await sleep(120); }
   check(!errors.length, `every type can be designed (${errors.join()})`);
+  check(!noIcon.length, `every setting has an icon (${noIcon.join()})`);
   // ---- kept, deleted, brought back
   await sleep(700); const lib = library();
   check(lib.looks?.length === 5 && lib.components.length === 2, `kept in the library (${lib.looks?.map((l) => l.name)}; ${lib.components.map((c) => c.name)})`);
   await open("callout"); await act("Delete", "Tip"); check(!(await page.$("#sd-own")), "deleted"); await page.click("#toast-undo"); await sleep(300); check((await mine()).join() === "Tip*", "and brought back");
-  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/\(mine\)$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
+  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/\(custom\)$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
   await shot("8-template");
 } finally {
   await browser.disconnect();

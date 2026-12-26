@@ -540,6 +540,10 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .seg button:hover { background: #ebe5d8; }
 .seg button.on { background: #fff; border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .sd-name { max-width: 300px; margin-top: 16px; }
+/* The icon beside a setting's name, and the red asterisk of one's own version of a template. */
+.set-ico { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: #4b4f56; } .set-ico svg { display: block; width: 15px; height: 15px; }
+.sd-set > span .set-ico { margin-right: 4px; } .ds-l { white-space: nowrap; gap: 3px; } .ds-l .set-ico { width: 14px; } .ds-l .set-ico svg { width: 14px; height: 14px; }
+.own-mark { display: inline-block; margin-left: 3px; color: var(--accent); vertical-align: 3px; } .own-mark svg { display: block; }
 .sd-set .range-val { min-width: 44px; } .sd-range, .sd-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .sd-range input { width: 240px; accent-color: var(--accent); }
 .sd-text input, .sd-keep input, .ds-name input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; min-width: 190px; }
 .sd-text .glyph { min-width: 30px; font-family: "WAO Garamond", "WAO Symbols", Georgia, serif; font-size: 14px; }
@@ -567,7 +571,7 @@ body:has(.editor-pane.designing) .ed-star { display: none; }
 .ds-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; align-items: start; }
 .ds-group { min-width: 0; margin: 0; padding: 4px 12px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .ds-group legend { padding: 0 5px; font: 600 11px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #6f685c; }
-.ds-two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; margin-top: 9px; }
+.ds-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px 14px; margin-top: 9px; }
 .ds-f { display: grid; gap: 4px; min-width: 0; font-size: 11.5px; color: #6f685c; } .ds-group > .ds-f { margin-top: 9px; } .ds-l { display: flex; align-items: center; gap: 4px; min-height: 16px; }
 .ds-f select, .ds-num { height: 29px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; min-width: 0; font: 13px "Segoe UI", system-ui, sans-serif; color: #8b8477; }
 .ds-f select { padding: 0 6px; } .ds-num { display: flex; align-items: center; padding-right: 8px; } .ds-num input { flex: 1; min-width: 0; height: 100%; padding: 0 2px 0 8px; border: 0; background: none; font: inherit; color: inherit; outline: 0; } .ds-num:focus-within { border-color: #4c9bff; box-shadow: 0 0 0 1px #4c9bff; } .ds-num i { font-style: normal; font-size: 11px; color: #a39c8e; }

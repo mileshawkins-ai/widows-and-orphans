@@ -7,7 +7,7 @@
  * settings one by one. The preview on the right shows each choice as it is made.
  *
  * Changing anything on a built-in template first makes the user's own copy
- * ("… (my version)"), so the library templates never change. Custom templates
+ * (the same name, with a red asterisk), so the library templates never change. Custom templates
  * are kept in the user's library and travel inside the book's project file.
  */
 import {
@@ -16,12 +16,14 @@ import {
 } from "../../src/themes/templates.js";
 import { instances, type Instance } from "../../src/model/instances.js";
 import { TRIM_SIZES } from "../../src/export/trims.js";
+import { asterisk } from "../../src/util/asterisk.js";
 import { $, S, changed, emit, esc, h, info, on, settings, toast, wao } from "./state.js";
 import { textSliders } from "./book-tab.js";
 import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
+import { settingIcon } from "./setting-icons.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { designerPage, draftOf, forgetDrafts, inUse, mineOf, ownStyles, plainly } from "./style-design.js";
 import { changeLook, typeKey } from "../../src/themes/type-spec.js";
@@ -30,7 +32,7 @@ import { detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Valu
 let designing = false;
 
 export function initStylesTab() {
-  on("book-opened", () => { forgetDrafts(); render(); });
+  on("book-opened", () => { forgetDrafts(); renameOld(); render(); });
   on("tab", (id: string) => setDesigning(id === "styles-tab"));
   setDesigning(localStorage.getItem("tab") === "styles-tab");
 }
@@ -97,8 +99,7 @@ export function touched() {
   if (spec) apply(spec);
 }
 
-/** Change the book's template; a built-in one is copied to "(my version)" first. */
-/** The same, from a menu outside the Styles tab. */
+/** Change the book's template, from a menu outside the Styles tab; a built-in one is copied first. */
 export const editTemplate = (fn: (t: TemplateSpec) => void) => edit(fn);
 /** The heading the book's style has now. */
 export const templateHeading = (): HeadingComponent => heading(currentSpec().heading);
@@ -114,8 +115,17 @@ export function edit(fn: (t: TemplateSpec) => void) {
   render();
 }
 
+/** The user's own version of a built-in template keeps its name; a red asterisk tells the two apart. */
+const versionMark = (t: TemplateSpec): HTMLElement | null => (!t.builtIn && S.options.library.some((b) => b.name === t.name)
+  ? h("span", { class: "own-mark", title: `Your version of ${t.name}`, role: "img", "aria-label": "your version", html: asterisk(10) }) : null);
+/** Templates saved before v0.5.1 say it in words. */
+function renameOld() {
+  const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec;
+  for (const t of [...S.library.templates, ...(inBook ? [inBook] : [])]) t.name = t.name.replace(/ \(my version\)$/, "").replace(/ \(mine\)$/, " (custom)");
+}
+
 function makeCopy(t: TemplateSpec): TemplateSpec {
-  const copy: TemplateSpec = { ...structuredClone(t), id: newId("tpl"), name: `${t.name} (my version)`, builtIn: false, description: `Based on ${t.name}.` };
+  const copy: TemplateSpec = { ...structuredClone(t), id: newId("tpl"), name: t.name, builtIn: false, description: `Based on ${t.name}.` };
   S.library.templates.push(copy);
   saveLibrary();
   apply(copy);
@@ -169,7 +179,7 @@ function renderOutline() {
     root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
       const on = x.id === openType, detail = detailOf(x, t), list = countOf(x);
       const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
-        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null);
+        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail, x.id === "template" ? versionMark(t) : null) : null);
       li.addEventListener("keydown", (e) => {
         const rows = [...root.querySelectorAll<HTMLElement>(".so-el")], i = rows.indexOf(li);
         const to = e.key === "ArrowDown" ? rows[i + 1] : e.key === "ArrowUp" ? rows[i - 1] : e.key === "Enter" || e.key === " " ? li : null;
@@ -202,22 +212,23 @@ const row = (label: string, el: HTMLElement, hint?: string) => h("label", { clas
 
 /** One setting: a row of buttons, or a list where there are many or long values. */
 export function setting(c: Choice, now: unknown, pick: (v: string | number | boolean) => void) {
+  const name = () => h("span", {}, h("span", { class: "set-ico", html: settingIcon(c.key, c.icon) }), h("span", { class: "set-name" }, c.label), c.tip ? info(c.tip) : null);
   if (c.range) {
     const { min, max, step, unit } = c.range, el = h("input", { type: "range", min, max, step, value: Number(now), "aria-label": c.label }) as HTMLInputElement, out = h("span", { class: "range-val" }, `${now}${unit}`);
     el.oninput = () => { out.textContent = `${el.value}${unit}`; };
     el.onchange = () => pick(Number(el.value));
-    return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), h("div", { class: "sd-range" }, el, out));
+    return h("div", { class: "sd-set", "data-key": c.key }, name(), h("div", { class: "sd-range" }, el, out));
   }
   if (c.text) {
     const el = h("input", { value: String(now ?? ""), placeholder: c.text.placeholder, "aria-label": c.label }) as HTMLInputElement;
     el.onchange = () => pick(el.value);
-    return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), h("div", { class: "sd-text" }, el, ...(c.text.picks ?? []).map((g) => h("button", { class: "small glyph", type: "button", onclick: () => pick(g) }, g))));
+    return h("div", { class: "sd-set", "data-key": c.key }, name(), h("div", { class: "sd-text" }, el, ...(c.text.picks ?? []).map((g) => h("button", { class: "small glyph", type: "button", onclick: () => pick(g) }, g))));
   }
   const long = c.values.length > 4 || c.values.reduce((n, [, l]) => n + l.length + 4, 0) > 62;
   const control = long
     ? select(String(now), [...(now === undefined ? [["undefined", "As designed"] as [string, string]] : []), ...c.values.map(([v, l]): [string, string] => [String(v), l])], (v) => { const to = c.values.find(([x]) => String(x) === v); if (to) pick(to[0]); })
     : h("div", { class: "seg", role: "radiogroup", "aria-label": c.label }, ...c.values.map(([v, l]) => h("button", { type: "button", role: "radio", class: v === now ? "on" : "", "aria-checked": String(v === now), onclick: () => pick(v) }, l)));
-  return h("div", { class: "sd-set", "data-key": c.key }, h("span", {}, c.label, c.tip ? info(c.tip) : null), control);
+  return h("div", { class: "sd-set", "data-key": c.key }, name(), control);
 }
 
 const matches = (now: Value, v: Value) => !now.type && Object.entries(v).every(([k, x]) => now[k] === x);
@@ -301,7 +312,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
       h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
-      h("div", { class: "tpl-meta" }, h("strong", {}, x.name), x.builtIn ? null : h("span", { class: "badge" }, "Mine"), info(x.description)),
+      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, versionMark(x)), x.builtIn ? null : h("span", { class: "badge" }, "Custom"), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
     card.addEventListener("click", () => { apply(x); render(); });
@@ -310,7 +321,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   }));
   const name = h("input", { value: t.name }) as HTMLInputElement;
   name.onchange = () => edit((s) => { s.name = name.value.trim() || s.name; });
-  const keep = h("input", { value: `${t.name.replace(/ \((my version|mine)\)$/, "")} (mine)`, "aria-label": "Name of the new template" }) as HTMLInputElement;
+  const keep = h("input", { value: `${t.name.replace(/ \(custom\)$/, "")} (custom)`, "aria-label": "Name of the new template" }) as HTMLInputElement;
   return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name)),
     h("h2", {}, "Your own", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
     h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved as a template.`); } }, h("span", { html: ICONS.insert }), "Save this design as a template"))];

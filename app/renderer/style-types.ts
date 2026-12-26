@@ -19,7 +19,7 @@ import { textDefaults } from "./book-tab.js";
 export interface Value { type?: TypeSpecs; [key: string]: any }
 export interface Preset { name: string; value: Value; tip?: string }
 export interface Choice {
-  key: string; label: string; tip?: string; values: readonly (readonly [string | number | boolean, string])[];
+  key: string; label: string; tip?: string; icon?: string; values: readonly (readonly [string | number | boolean, string])[];
   /** Instead of values: a number on a slider, or words to type. */
   range?: { min: number; max: number; step: number; unit: string };
   text?: { placeholder: string; picks?: string[] };

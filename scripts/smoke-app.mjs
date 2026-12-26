@@ -597,7 +597,7 @@ try {
   await setTo("dropCap", "3 lines");
   await done; await idle();
   await typeOf("template");
-  check(/my version/.test(await page.$eval("#style-designer .tpl-card.selected", (c) => c.textContent)), "changing a built-in template makes the user's own copy");
+  check(await page.$eval("#style-designer .tpl-card.selected", (c) => !!c.querySelector(".own-mark svg") && c.querySelector(".badge").textContent === "Custom" && !/my version|mine/i.test(c.textContent)), "changing a built-in template makes the user's own copy");
   await typeOf("headings");
   done = nextLayout();
   await tile("headings", "Flush left, modern");
