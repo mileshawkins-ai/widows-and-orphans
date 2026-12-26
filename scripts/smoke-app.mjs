@@ -214,12 +214,10 @@ try {
       // Remove the two test chapters.
       for (const id of fresh) {
         if (!(await page.$(`#nav .row[data-id="${id}"]`))) continue;
-        await page.hover(`#nav .row[data-id="${id}"]`); await sleep(100);
-        await page.click(`#nav .row[data-id="${id}"] .gear`); await sleep(300);
-        await page.evaluate(() => [...document.querySelectorAll("button.danger")].find((b) => /Delete/.test(b.textContent))?.click()); await sleep(300);
-        await page.evaluate(() => [...document.querySelectorAll("button.danger")].find((b) => /Delete/.test(b.textContent))?.click()); await sleep(300);
-        await page.keyboard.press("Escape"); await sleep(150);
+        await page.click(`#nav .row[data-id="${id}"] .name`); await sleep(300);
+        await page.keyboard.press("Delete"); await sleep(400);
       }
+      await page.click("#nav .row.kind-chapter .name"); await sleep(600);
       check((await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.length)) === rowsBefore.length, `the two test chapters are deleted again (${await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.length)} rows, was ${rowsBefore.length}; left: ${(await page.$$eval("#nav .tree .row:not(.sub)", (r) => r.map((x) => x.dataset.id))).filter((x) => !rowsBefore.includes(x)).join(",")})`);
     }
     // The marks on the ruler: pressing one turns the preview to that part or chapter.
@@ -391,19 +389,13 @@ try {
   const depthOf = (i) => page.evaluate((i) => getComputedStyle(document.querySelectorAll("#nav .row.kind-chapter")[i]).getPropertyValue("--d").trim(), i);
   const before = await depthOf(1);
   done = nextLayout();
-  const navMenu = async (label) => {
-    await idle(); await sleep(300);
-    const r = await (await page.$$("#nav .row.kind-chapter"))[1].boundingBox();
-    await page.mouse.click(r.x + 60, r.y + r.height / 2, { button: "right" }); await sleep(250);
-    await page.evaluate((label) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes(label)).click(), label);
-    await sleep(100); await page.keyboard.press("Escape");
-  };
+  const alt = async (key) => { await idle(); await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].focus()); await page.keyboard.down("Alt"); await page.keyboard.press(key); await page.keyboard.up("Alt"); };
   check(!(await page.$('#nav .row [aria-label^="Nest inside"]')), "the contents rows have no nest/unnest arrows (drag to nest)");
-  await navMenu("Nest inside the entry above");
+  await alt("ArrowRight");
   await sleep(300);
   const after = await depthOf(1);
   check(Number(after) === Number(before) + 1, `indent nests the chapter (depth ${before} -> ${after})`);
-  await navMenu("Move out a level");
+  await alt("ArrowLeft");
   await sleep(300);
   check(Number(await depthOf(1)) === Number(before), "outdent takes it out again");
   const names = () => page.$$eval("#nav .row.kind-chapter .name", (els) => els.map((e) => e.textContent));
@@ -461,38 +453,28 @@ try {
   const rb = await r3.boundingBox();
   await page.mouse.click(rb.x + 60, rb.y + rb.height / 2, { button: "right" }); await sleep(300);
   check(await page.$(".smenu .smenu-item"), "right-clicking an entry opens its menu");
-  await (await item(0, "Put inside")).hover(); await sleep(400);
   await shot("2c-entry-right-click-menu");
-  const other = await page.evaluateHandle(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((r) => !r.classList.contains("checked") && !/Not inside/.test(r.textContent)));
-  const otherName = await other.evaluate((r) => r.querySelector(".smenu-label").textContent.trim());
-  await other.asElement().click(); await sleep(300);
-  const parentName = await page.evaluate((n) => { const rows = [...document.querySelectorAll("#nav .row[data-id]")]; const i = rows.findIndex((r) => r.querySelector(".name").textContent === n); const d = Number(rows[i].dataset.depth); for (let k = i - 1; k >= 0; k--) if (Number(rows[k].dataset.depth) < d) return rows[k].querySelector(".name").textContent; return null; }, target);
-  check(parentName === otherName, `"${target}" moved inside "${otherName}"`);
-  await (await item(0, "Starts on")).hover(); await sleep(400);
-  await (await item(1, "Left-hand page")).click(); await sleep(300);
-  check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), "the menu sets the start page");
-  await (await item(0, "Type")).hover(); await sleep(400);
+  check(!(await page.$$eval(".smenu-label", (l) => l.map((x) => x.textContent.trim()))).some((x) => /Move up|Move down|nside|out a level/.test(x)), "the menu has no moving or nesting: that is done by dragging");
+  const side0 = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()).find((x) => /^Begins on/.test(x)));
+  await (await item(0, "Begins on")).click(); await sleep(300);
+  const side1 = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()).find((x) => /^Begins on/.test(x)));
+  check(side0 !== side1 && await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), `the menu switches the start page (${side0} to ${side1})`);
+  await (await item(0, "Convert to")).hover(); await sleep(400);
   const typeTop = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
-  check(["Chapter", "Front matter", "Back matter"].every((x) => typeTop.includes(x)) && (await page.$$('.smenu[data-level="1"] .smenu-sep')).length >= 2, `the type menu is grouped (${typeTop.join(", ")})`);
-  await (await item(1, "Chapter")).hover(); await sleep(400);
-  check((await page.$$('.smenu[data-level="2"] .smenu-lead svg')).length >= 3, "Chapter opens numbered / unnumbered / uncategorised, each with a page icon");
+  check(["Chapter", "Unnumbered chapter", "Dedication", "Acknowledgements"].every((x) => typeTop.includes(x)) && !["Contents", "Notes", "Full-page image"].some((x) => typeTop.includes(x)) && (await page.$$('.smenu[data-level="1"] .smenu-sep')).length >= 2 && !(await page.$('.smenu[data-level="1"] [aria-haspopup="menu"]')), `Convert to lists every type in one menu (${typeTop.join(", ")})`);
   await shot("2d-type-menu");
-  await (await item(0, "Include in contents")).hover(); await sleep(300);
-  await (await item(0, "Include in contents")).click(); await sleep(200);
+  await (await item(0, "Include in Table of Contents")).hover(); await sleep(300);
+  await (await item(0, "Include in Table of Contents")).click(); await sleep(200);
   check(await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).classList.contains("not-in-toc"), target), "the menu takes it out of the contents");
   await page.keyboard.press("Escape");
   await idle();
   await done; await idle();
 
-  // Entry settings: start the second chapter on a left-hand page.
-  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector(".gear").click());
-  await page.waitForSelector("#popover:not([hidden])");
-  check(await page.$("#popover .type-pick .tp-ico svg"), "entry settings show the type as a button with its page icon");
-  await shot("3-entry-settings");
+  // The page icon beside an entry: a click starts the second chapter on the other side.
   done = nextLayout();
-  await page.evaluate(() => { const sel = [...document.querySelectorAll("#popover select")].find((s) => [...s.options].some((o) => o.value === "left")); sel.value = "left"; sel.dispatchEvent(new Event("change")); });
+  check(/^Switch to start on a left-hand page/.test(await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector(".start-ico").title)), "the page icon offers to switch left and right");
+  await page.evaluate(() => document.querySelectorAll("#nav .row.kind-chapter")[1].querySelector(".start-ico").click());
   console.log("pages after left start:", await done);
-  await page.keyboard.press("Escape");
   await idle();
 
   // Preview: spread, then ebook.
@@ -627,20 +609,21 @@ try {
     await page.click('#tabs [data-tab="contents-tab"]'); await sleep(200);
     const row = await page.evaluateHandle(() => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent.trim() === "Copyright"));
     await row.asElement().click(); await sleep(500);
-    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#ed-below .cr-bar"), "the copyright page opens as editable text with ready-made texts below it");
+    check(await page.$eval("#editor", (e) => !e.hidden) && await page.$("#sb-custom"), "the copyright page opens as editable text")
+    await page.click("#sb-custom"); await sleep(400);
     check(await page.$eval('#editor .ed-field[data-field="isbn"]', (e) => e.textContent.includes("978-1-23456-789-7")), "the ISBN on the copyright page comes from the Book tab");
     await d.catch(() => {}); await idle(); await sleep(400);
     d = nextLayout();
-    await page.click('#ed-below .chip[data-preset="memoir"]'); await sleep(300);
-    check(await page.$eval("#editor", (e) => /recollections/.test(e.textContent)) && (await page.$$("#ed-below .chip[data-preset]")).length === 3, "the copyright texts are Fiction (the default), Nonfiction and Memoir");
-    await page.click('#ed-below .chip[data-preset="fiction"]'); await sleep(300);
+    await page.click('#ed-above .chip[data-preset="memoir"]'); await sleep(300);
+    check(await page.$eval("#editor", (e) => /recollections/.test(e.textContent)) && (await page.$$("#ed-above .chip[data-preset]")).length === 3, "the copyright texts are Fiction (the default), Nonfiction and Memoir");
+    await page.click('#ed-above .chip[data-preset="fiction"]'); await sleep(300);
     check(await page.$eval("#editor", (e) => /work of fiction/.test(e.textContent)), "choosing the Fiction text replaces the copyright page");
     await d; await idle(); await sleep(400);
     const text = (await (await pf()).evaluate(() => document.querySelector(".lb-copyright-text")?.textContent ?? "")).replace(/\u00AD/g, "");
     check(/ISBN 978-1-23456-789-7/.test(text) && /Also available as an ebook\./.test(text) && !/ebook: ISBN/.test(text), `the preview shows the print ISBN and the plain ebook line (${text.slice(-160)})`);
     await shot("12-copyright-page");
     d = nextLayout();
-    await page.click('#ed-below [data-field="place"] [data-value="middle"]');
+    await page.click('#ed-above [data-field="place"] [data-value="middle"]');
     await d; await idle(); await sleep(300);
     check(await (await pf()).evaluate(() => !!document.querySelector(".lk-place-middle .lb-copyright-text")), "the copyright text can sit at the top, centre or bottom of its page");
     await shot("12b-copyright-centred");
@@ -784,7 +767,7 @@ try {
     await page.mouse.click(tbx.x + 30, tbx.y + 6, { button: "right" }); await sleep(250);
     const ctx = await page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     await shot("10d0-block-right-click");
-    check(ctx[0] === "Unblock" && ctx[1] === "Block type" && ctx[2] === "Block style" && ctx.includes("Slice above") && ctx.includes("Slice below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
+    check(ctx[0] === "Unblock" && ctx[1] === "Block type" && ctx[2] === "Block style" && ctx.includes("Slice above") && ctx.includes("Slice below") && ctx.includes("Insert break") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
       `the block's menu starts Unblock, Block type, Block style, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
     await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Space above").click()); await sleep(300);
     check(await count("#editor .manuscript > .ed-spacer") === sp0 + 1 && await page.$('#editor .manuscript > .ed-spacer[data-size="0.35"] + .tblock'), "clicking Space above adds a slight Spacer above the block");
@@ -1102,8 +1085,8 @@ try {
     const pb = await p2.boundingBox();
     await page.mouse.click(pb.x + 2, pb.y + 6, { button: "right" }); await sleep(250);
     await shot("10d-editor-right-click");
-    await item("Split the chapter here"); await sleep(800);
-    check((await page.$$("#nav .row")).length === rows + 1, "Split the chapter here makes a new chapter from the caret on");
+    await item("Split chapter here"); await sleep(800);
+    check((await page.$$("#nav .row")).length === rows + 1, "Split chapter here makes a new chapter from the caret on");
   }
 } finally {
   await browser.disconnect();

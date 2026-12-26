@@ -67,11 +67,9 @@ try {
   const after = await page.evaluate(() => [...document.querySelectorAll("select")].find((s) => s.offsetParent && s.options.length > 3).value);
   check(after !== before && !(await page.$(".smenu")), `the arrow keys and Enter choose from it (${before} to ${after})`);
   await page.evaluate(() => [...document.querySelectorAll('[data-tab="contents"], #tab-contents, .tabs button')].find((b) => /Contents/.test(b.textContent)).click()); await sleep(400);
-  await page.evaluate(() => [...document.querySelectorAll("#nav .row[data-id]")].find((e) => /Aldwick/.test(e.textContent)).querySelector(".gear").click()); await page.waitForSelector("#popover:not([hidden])"); await sleep(200);
-  const start = await page.evaluateHandle(() => [...document.querySelectorAll("#popover select")].find((s) => [...s.options].some((o) => o.value === "left")));
-  await start.click(); await sleep(250); await standard("Entry settings, start page"); await shot("7-entry-settings-list");
-  await (await page.evaluateHandle(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => /left/i.test(e.textContent)))).click(); await sleep(400);
-  check(await page.evaluate(() => { const p = document.querySelector("#popover"); return !p.hidden && [...p.querySelectorAll("select")].some((s) => s.value === "left"); }), "choosing there keeps the settings open and sets the value");
+  await page.evaluate(() => { const r = [...document.querySelectorAll("#nav .row[data-id]")].find((e) => /Aldwick/.test(e.textContent)); r.querySelector(".gear").click(); }); await sleep(300); await standard("An entry's asterisk"); await shot("7-entry-asterisk");
+  await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-ico")].find((e) => /^Print only/.test(e.title)).click()); await sleep(400);
+  check(await page.$('.smenu .smenu-ico.on[title^="Print only"]') && await page.$("#nav .row .in-edition"), "choosing an icon there keeps the menu open, and the entry shows it");
 } finally {
   await browser.disconnect();
   proc.kill();

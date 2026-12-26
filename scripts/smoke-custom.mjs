@@ -101,7 +101,7 @@ try {
   await page.evaluate(() => getSelection().removeAllRanges()); const p2 = (await page.$$(".tblock p"))[1]; await p2.click(); await p2.click({ button: "right" }); await sleep(400);
   const cu = await item("Block style", 0); await cu.hover(); await sleep(400); await shot("6-paste");
   l = await all(); const inSub = await page.$$eval('.smenu[data-level="1"] .smenu-label', (x) => x.map((e) => e.textContent.trim()));
-  check(l.slice(0, 7).join() === "Unblock,Block type,Block style,Hide block,Copy style customisation settings,Paste style customisation settings,Apply custom style to all text blocks" && !inSub.some((x) => l.includes(x)), `the right-click menu has these once each (${l.join(", ")}; ${inSub.join(", ")})`);
+  check(l.slice(0, 7).join() === "Unblock,Block type,Block style,Draft,Copy style customisation settings,Paste style customisation settings,Apply custom style to all text blocks" && !inSub.some((x) => l.includes(x)), `the right-click menu has these once each (${l.join(", ")}; ${inSub.join(", ")})`);
   await (await item("Paste style customisation settings", 0)).click(); await sleep(400); await esc(); await esc(); await settle();
   let w = await own(); await page.mouse.move(700, 300); await shot("6-margin"); check(/Sans/.test(w[1]) && w[0] === w[1], `a text block's settings can be pasted onto another one, from its right-click menu (${w.join(" | ")})`);
   await page.click("#tb-undo").catch(async () => { await p2.click(); await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); }); await sleep(400); await settle();

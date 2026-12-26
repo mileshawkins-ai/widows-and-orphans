@@ -1,0 +1,117 @@
+// Smoke test for the sidebar's menus, the bar above the page, title pages, drafts and splitting. Runs on its own port, so it can run at
+// the same time as the other smoke tests.
+// Usage: xvfb-run -a node scripts/smoke-refine.mjs <docx> <outDir>
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import puppeteer from "puppeteer-core";
+
+const [docx, outDir] = process.argv.slice(2).map((p) => path.resolve(p));
+fs.rmSync(path.join(outDir, "profile"), { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
+const proc = spawn(path.resolve("node_modules/electron/dist/electron"), [".", "--no-sandbox", "--remote-debugging-port=9351", `--user-data-dir=${path.join(outDir, "profile")}`, docx], {
+  env: { ...process.env, WAO_TEST_SAVE_DIR: outDir }, stdio: "ignore",
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+const check = (cond, msg) => { console.log(`${cond ? "ok" : "FAILED"} - ${msg}`); if (!cond) failed++; };
+let browser;
+for (let i = 0; i < 40 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9351", defaultViewport: null }).catch(() => undefined); }
+if (!browser) throw new Error("could not connect to Electron");
+
+try {
+  let page;
+  for (let i = 0; i < 20 && !page; i++) { page = (await browser.pages()).find((p) => p.url().endsWith("renderer/index.html")); if (!page) await sleep(300); }
+  page.on("pageerror", (e) => check(false, `no script errors (${e.message})`));
+  await page.setViewport({ width: 1600, height: 960, deviceScaleFactor: Number(process.env.WAO_SHOT_SCALE ?? 1) });
+  const shot = async (name) => { await sleep(400); await page.screenshot({ path: `${outDir}/${name}.png` }); };
+  const settle = async () => { await sleep(900); await page.waitForFunction(() => document.getElementById("preview-busy").hidden, { timeout: 90000 }); await sleep(400); };
+  const ev = (fn, ...a) => page.evaluate(fn, ...a);
+  const open = async (id) => { await ev((x) => document.querySelector(`#nav .row[data-id="${x}"]`).click(), id); await sleep(500); };
+  const item = async (re) => { await ev((r) => [...document.querySelectorAll(".smenu-item")].filter((x) => new RegExp(r).test(x.querySelector(".smenu-label").textContent.trim())).pop().click(), re); await sleep(500); };
+  const esc = async () => { for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await sleep(60); } };
+  const press = async (...keys) => { for (const k of keys) { await page.keyboard.press(k); await sleep(200); } };
+  const ctrl = async (k) => { await page.keyboard.down("Control"); await page.keyboard.press(k); await page.keyboard.up("Control"); await sleep(500); };
+  const rows = () => page.$$eval("#nav .row[data-id]", (l) => l.map((r) => ({ id: r.dataset.id, kind: r.className.match(/kind-(\S+)/)?.[1], name: r.querySelector(".name").textContent.trim(), draft: r.classList.contains("draft") })));
+  const val = (q) => page.$eval(q, (e) => e.value);
+  const toast = () => page.$eval("#toast", (e) => e.innerText);
+  const printed = async (re) => { for (const f of page.frames()) { const r = await f.evaluate((x) => (innerWidth > 100 && document.querySelector(".pagedjs_pages") && getComputedStyle(frameElement).visibility !== "hidden" ? new RegExp(x, "i").test(document.querySelector(".pagedjs_pages").textContent.replace(/\u00AD/g, "").replace(/\s+/g, " ")) : null), re).catch(() => null); if (r !== null) return r; } return null; };
+
+  await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
+  await settle();
+  const all = await rows(), id = (kind, n = 0) => all.filter((r) => r.kind === kind)[n].id;
+
+  // ---- the title page is written on the page itself, and the book's details follow
+  await open(id("title-page"));
+  check((await page.$$eval("#editor .tblock[data-field]", (l) => l.map((b) => b.dataset.field))).join() === "title,subtitle,author", "the title page has a block for each of the book's details");
+  await page.click('#editor [data-field="title"] p'); await sleep(200); await press("End"); await page.keyboard.type(" North"); await sleep(700);
+  check(await val("#sb-name") === "The Salt Road North" && await val('#book-tab [data-key="title"]') === "The Salt Road North" && (await rows()).find((r) => r.kind === "title-page").name === "The Salt Road North", "a title typed there is the book's title everywhere");
+  await press("Home", "ArrowRight", "ArrowRight", "ArrowRight", "Enter"); await sleep(400);
+  check(await page.$eval('#editor [data-field="title"] .tb-body', (e) => e.querySelectorAll("p").length === 1 && !!e.querySelector("p br")) && await val("#sb-name") === "The Salt Road North", "Enter breaks the title's line and leaves its words alone");
+  await page.click("#sb-name", { count: 3 }); await page.keyboard.type("Salt Roads"); await press("Enter"); await sleep(400);
+  check(await page.$eval('#editor [data-field="title"] .tb-body', (e) => e.innerText.trim()) === "Salt Roads", "a title changed in the bar shows on the page");
+  await page.click("#sb-add"); await sleep(300); await item("^Publisher"); await page.keyboard.type("Gull Press"); await sleep(700);
+  check(await val('#book-tab [data-key="publisher"]') === "Gull Press", "the plus adds the publisher, ready to type in");
+  await ctrl("Enter"); check(/can.t be divided/.test(await toast()), "a title page can't be split");
+  await settle(); check(await printed("Salt Roads.*Gull Press"), "the printed title page has the new words"); await shot("1-title-page");
+
+  // ---- number and name
+  const ch = id("chapter"), ch2 = id("chapter", 1);
+  await open(ch); await page.click("#sb-number"); await page.keyboard.type("7"); await press("Enter"); await sleep(300);
+  await open(ch2); check(await val("#sb-number") === "8", "a number typed for a chapter carries on in the ones after it");
+  await open(ch); await page.click("#sb-numbered"); await sleep(300);
+  check(!(await page.$("#sb-number")) && /unnumbered/i.test(await page.$eval(".sb-type", (e) => e.textContent)), "the number can be switched off");
+  await page.click("#sb-numbered"); await sleep(300);
+  await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => e.classList.contains("off")), "the eye leaves the name off the page"); await page.click("#sb-shown"); await sleep(300);
+  await page.click("#sb-add"); await sleep(300); await item("^Subtitle"); await page.keyboard.type("A beginning"); await sleep(400);
+  check(await page.$eval("#ed-subtitle", (e) => !e.hidden && e.value) === "A beginning", "the plus adds a subtitle, on the page too");
+  await open(id("copyright")); check(await page.$eval("#ed-head", (e) => e.hidden), "a copyright page shows no name"); await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => !e.hidden), "until its eye is opened");
+
+  // ---- another type: moves to its place, keeps the words, and can be undone
+  await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();
+  await page.click(".sb-type"); await sleep(300); await shot("2-types"); await item("^Dedication$");
+  let now = await rows(); const at = now.findIndex((r) => r.id === ch);
+  check(now[at].kind === "dedication" && at > now.findIndex((r) => r.kind === "copyright") && at < now.findIndex((r) => r.kind === "toc"), "a chapter made a dedication moves to the front, before the contents");
+  check(await ev((w) => document.querySelector("#editor").textContent.includes(w) && document.querySelector("#editor").textContent.includes("A beginning"), words), "with all its words, title and subtitle");
+  await page.click("#toast-undo"); await sleep(600); now = await rows();
+  check(now.map((r) => r.id).join() === before && now.find((r) => r.id === ch).kind === "chapter", "Undo puts it back as it was");
+
+  // ---- drafts
+  await open(ch2); const p = await ev(() => { const r = document.querySelector("#editor .manuscript > p:nth-of-type(2)").getBoundingClientRect(); return [r.x + 40, r.y + 10]; });
+  const draftWords = await page.$eval("#editor .manuscript > p:nth-of-type(2)", (e) => e.textContent.trim().slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "."));
+  await page.mouse.click(...p, { button: "right" }); await sleep(600); await item("^Draft"); await settle();
+  check(await page.$("#editor .tb-hidden") && await printed(draftWords) === false, "a paragraph turned into a draft stays here and leaves the book");
+  await ev((x) => { const r = document.querySelector(`#nav .row[data-id="${x}"]`), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.x + 80, clientY: b.y + 8 })); }, ch2); await sleep(400);
+  await item("^Included in"); await item("^Draft"); await esc(); await settle();
+  check((await rows()).find((r) => r.id === ch2).draft && await page.$eval("#editor-scroll", (e) => e.classList.contains("draft")) && await printed(all.find((r) => r.id === ch2).name + ".*went no further") === false, "so does a whole chapter, greyed in the sidebar and on the page"); await shot("3-draft");
+
+  // ---- splitting and breaks
+  const ch3 = id("chapter", 2); await open(ch3); const n0 = (await rows()).length;
+  await page.click("#editor .manuscript > p:nth-of-type(3)"); await sleep(200); const text0 = await page.$$eval("#editor .manuscript", (l) => l[0].textContent.replace(/\s+/g, ""));
+  await ctrl("Enter"); await sleep(400); now = await rows(); const half2 = await page.$eval("#editor .manuscript", (e) => e.textContent.replace(/\s+/g, "")), next = now[now.findIndex((r) => r.id === ch3) + 1].id;
+  await open(ch3); const half1 = await page.$eval("#editor .manuscript", (e) => e.textContent.replace(/\s+/g, ""));
+  check(now.length === n0 + 1 && half1 && half2 && half1 + half2 === text0, "Ctrl+Enter starts a new chapter at the caret and loses nothing");
+  await ev(() => { const l = document.querySelector("#editor .manuscript").lastElementChild; const g = document.createRange(); g.selectNodeContents(l); g.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(g); }); await page.focus("#editor .manuscript"); await sleep(200);
+  await ctrl("Enter"); check((await rows()).length === n0 + 2 && await page.$eval("#editor .manuscript", (e) => e.textContent.trim()) === "", "at the end of the text it starts an empty one");
+
+  // ---- the sidebar: rename, Delete, and asking first for a folded part
+  await ev((x) => document.querySelector(`#nav .row[data-id="${x}"] .name`).dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), next); await sleep(300);
+  await ctrl("a"); await page.keyboard.type("Second half"); await press("Delete", "Enter"); await sleep(300);
+  check((await rows()).find((r) => r.id === next)?.name === "Second half", "a name can be typed over in the sidebar; Delete there only deletes letters");
+  await open(next); await ev((x) => document.querySelector(`#nav .row[data-id="${x}"]`).focus(), next); await press("Delete"); await sleep(300);
+  check(!(await rows()).some((r) => r.id === next) && /Deleted/.test(await toast()), "the Delete key deletes the entry"); await page.click("#toast-undo"); await sleep(500);
+  check((await rows()).some((r) => r.id === next), "and Undo brings it back");
+  const part = id("part"); await page.click(`#nav .row[data-id="${part}"] .twist`); await sleep(300); await page.click(`#nav .row[data-id="${part}"] .name`); await sleep(400); await press("Delete"); await sleep(300);
+  check(/\d+ items? with [\d,]+ words/.test(await page.$eval("#confirm-box", (e) => e.innerText)), "a folded part asks first, with the number of items and words"); await shot("4-confirm");
+  const n1 = (await rows()).length; await press("Escape"); check((await rows()).length === n1 && !(await page.$("#confirm-box")), "Escape keeps it");
+
+  // ---- continuous mode: labels everywhere, settings only on the open one
+  await page.click("#view-continuous"); await sleep(700);
+  const c = await ev(() => [document.querySelectorAll(".cont-item").length, document.querySelectorAll(".cont-item .sb-type").length, document.querySelectorAll(".sb-rows").length, document.querySelectorAll(".cont-item :is(.sb-templates, .sb-name)").length]);
+  check(c[0] > 5 && c[0] === c[1] && c[2] === 1 && c[3] === 0, `every page has its label, only the open one its settings (${c})`); await shot("5-continuous");
+} finally {
+  await browser.disconnect();
+  proc.kill();
+}
+console.log(failed ? `${failed} checks FAILED` : "all checks passed");
+process.exit(failed ? 1 : 0);

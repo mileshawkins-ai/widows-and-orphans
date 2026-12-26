@@ -72,7 +72,7 @@ try {
   await chord(["Control", "Shift"], "Minus"); check((await text())[at + 1] === "\u2011", "Ctrl+Shift+- a non-breaking hyphen");
   await page.click("#tb-insert"); await sleep(350); await (await item("Space or hyphen", 0)).hover(); await sleep(400); await shot("4-spaces-menu"); await (await item("Soft hyphen", 1)).click(); await sleep(300);
   check((await text())[at + 2] === "\u00AD", "the menu has the rest");
-  await page.click("#view-chars"); await sleep(500);
+  await chord(["Control", "Shift"], "Digit8"); await sleep(500);
   const seen = await page.evaluate(() => ["fm-sp", "fm-nbsp", "fm-nbh", "fm-shy"].map((c) => document.querySelectorAll(`.manuscript .${c}`).length));
   check(seen.every((n) => n > 0) && await page.evaluate(() => getComputedStyle(document.querySelector(".manuscript p"), "::after").content.includes("¶")), `formatting marks show them all (${seen.join(", ")})`);
 
@@ -85,7 +85,7 @@ try {
   const pg = await (await live()).evaluate((sel) => { const p = document.querySelector(sel + '.lb-body [data-wb$=":0"]'), r = document.querySelector(sel + ".lb-redact"); return { first: p.textContent.replace(/\u00AD/g, ""), redacted: [...document.querySelectorAll(sel + ".lb-redact")].map((e) => e.textContent).join(""), all: document.querySelector(".pagedjs_pages").textContent, bg: r && getComputedStyle(r).backgroundColor, fam: getComputedStyle(p).fontFamily }; }, ON);
   check(/❦ΩЯ🔥/.test(pg.first) && /EB Garamond ext/.test(pg.fam) && /Book Emoji/.test(pg.fam), `the page has them, with their typefaces (${pg.first.slice(0, 20)}, ${pg.fam.slice(0, 60)})`);
   check(/^[x ]+$/.test(pg.redacted.replace(/\s/g, " ")) && !pg.all.includes(secret.trim()), "the page has a black bar, not the words");
-  await page.click("#view-chars"); await sleep(300);
+  await chord(["Control", "Shift"], "Digit8"); await sleep(300);
   check(await page.evaluate(() => document.querySelectorAll(".manuscript .fm").length) === 0, "and the marks can be put away");
   await shot("6-page");
 } finally {

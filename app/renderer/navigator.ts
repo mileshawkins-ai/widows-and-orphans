@@ -9,7 +9,7 @@ import { asterisk } from "../../src/util/asterisk.js";
 import type { Matter, Section, SectionKind } from "../../src/model/types.js";
 import { NOT_IN_TOC } from "../../src/model/change-kind.js";
 import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
-import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, moveAcross, moveDown, moveUp, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
+import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, indent, outdent, moveAcross, moveDown, moveUp, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
@@ -312,10 +312,11 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
         openMenu({ x: r.left + 40, y: r.bottom });
         return;
       }
-      // Keyboard alternative to dragging: Alt+Up / Alt+Down.
-      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      // Keyboard alternative to dragging: Alt+Up / Alt+Down, and Alt+Right / Alt+Left to go into the entry above or out of it.
+      const move = { ArrowUp: moveUp, ArrowDown: moveDown, ArrowRight: indent, ArrowLeft: outdent }[e.key];
+      if (!e.altKey || !move) return;
       e.preventDefault();
-      const next = (e.key === "ArrowUp" ? moveUp : moveDown)(book.sections, index);
+      const next = move(book.sections, index);
       if (!next) return;
       book.sections = next;
       emit("outline");
