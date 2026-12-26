@@ -372,7 +372,7 @@ try {
   const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelector(".start-ico").getAttribute("title")));
   check(icons.length > 5 && icons.some((t) => /no page before/.test(t)) && icons.some((t) => /blank page faces|previous text ends/.test(t)), "navigator page icons show what faces each opening page");
   {
-    const pills = () => page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els.map((e) => (e.querySelector("svg") ? "eye" : e.textContent.replace("\u2013", "-"))).join(","));
+    const pills = () => page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els.map((e) => (e.querySelector(".no-number") ? "-" : e.querySelector("svg") ? "eye" : e.textContent)).join(","));
     const before = await pills();
     check(before === "1,2,3,4" && !(await page.$("#nav .row .tag")), `chapter numbers sit in pills before the titles (${before})`);
     const second = (await page.$$("#nav .row.kind-chapter .num-pill"))[1];

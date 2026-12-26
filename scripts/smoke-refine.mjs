@@ -112,13 +112,13 @@ try {
   check(cols.every((l) => l.every((v) => v[0] === l[0][0] && (v[1] === null || Math.abs(v[1] - 2) < 0.3) && v[2] >= 0)), `chapter numbers stand flush against the page icons, clear of the handle (${cols.map((l) => l[0][0])})`);
 
   // ---- clicking a number: numbered, unnumbered, hidden, and round again
-  const mark = (x) => ev((x) => { const r = document.querySelector(`#nav .row[data-id="${x}"]`), p = r.querySelector(".num-pill"); return `${p.querySelector("svg") ? (r.classList.contains("draft") ? "hidden" : "shown") : p.textContent}${r.querySelector(".in-edition") ? " one edition" : ""}`; }, x);
+  const mark = (x) => ev((x) => { const r = document.querySelector(`#nav .row[data-id="${x}"]`), p = r.querySelector(".num-pill"); return `${p.matches(".off") ? (p.querySelector(".no-number") ? "circle" : "nothing") : p.querySelector("svg") ? (r.classList.contains("draft") ? "hidden" : "shown") : p.textContent}${r.querySelector(".in-edition") ? " one edition" : ""}`; }, x);
   const hit = async (x) => { await ev((x) => document.querySelector(`#nav .row[data-id="${x}"] .num-pill`).click(), x); await sleep(400); };
   const undo = async () => { await page.click("#toast-undo"); await sleep(400); };
   await ev((x) => { const r = document.querySelector(`#nav .row[data-id="${x}"]`), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.x + 80, clientY: b.y + 8 })); }, ch3); await sleep(400);
   await item("^Included in"); await item("^Print only"); await esc();
   const turn = [await mark(ch3)]; for (let i = 0; i < 3; i++) { await hit(ch3); turn.push(await mark(ch3)); }
-  check(/^\d+ one edition$/.test(turn[0]) && turn[1] === "\u2013 one edition" && turn[2] === "hidden" && turn[3] === turn[0], `clicking a number goes round, and Print only comes back (${turn.join(", ")})`);
+  check(/^\d+ one edition$/.test(turn[0]) && turn[1] === "circle one edition" && turn[2] === "hidden" && turn[3] === turn[0], `clicking a number goes round, and Print only comes back (${turn.join(", ")})`);
   await hit(ch3); await undo(); const u1 = await mark(ch3); await hit(ch3); await hit(ch3); await undo(); const u2 = await mark(ch3); await hit(ch3); await hit(ch3); await undo(); const u3 = await mark(ch3); await hit(ch3);
   check(u1 === turn[0] && u2 === turn[1] && u3 === turn[2] && await mark(ch3) === turn[0], `each of the three clicks can be undone (${[u1, u2, u3].join(", ")})`);
   const ack = id("acknowledgements"), e0 = await mark(ack); await hit(ack); const e1 = await mark(ack); await hit(ack);
