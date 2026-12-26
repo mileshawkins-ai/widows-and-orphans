@@ -9,7 +9,7 @@ import { plainText } from "../../src/model/types.js";
 import { fixDepths, indent, isNumbered, isTwoPage, moveDown, moveUp, outdent, parentOf, renumber, subtreeRange } from "../../src/model/outline.js";
 import { tocColumns, tocEntries, tocSettings, type TocEntry } from "../../src/model/toc.js";
 import { ICONS } from "./icons.js";
-import { kindIcon } from "./navigator.js";
+import { kindIcon } from "./page-icons.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, h, info, newSectionId, on, settings } from "./state.js";
 
@@ -248,7 +248,7 @@ function rowMenu(e: TocEntry, at: { x: number; y: number }) {
   if (e.heading) {
     const hd = e.heading;
     popupMenu(() => [
-      { label: "Include in contents", lead: ICONS.list, checked: !hd.noToc, run: () => { hd.noToc = hd.noToc ? undefined : true; done(); }, keepOpen: true },
+      { label: "Include in Table of Contents", lead: ICONS.list, checked: !hd.noToc, run: () => { hd.noToc = hd.noToc ? undefined : true; done(); }, keepOpen: true },
       SEP,
       { label: "Go to this subheading", lead: ICONS.heading, run: () => emit("select", id, e.block) },
     ], at);
@@ -257,7 +257,7 @@ function rowMenu(e: TocEntry, at: { x: number; y: number }) {
   const numberable = ["chapter", "part", "volume"].includes(e.section.kind);
   const move = (fn: typeof moveUp) => () => { const n = fn(book.sections, book.sections.findIndex((x) => x.id === id)); if (n) { book.sections = n; done(); } };
   popupMenu((): Item[] => [
-    { label: "Include in contents", lead: ICONS.list, checked: sec().inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
+    { label: "Include in Table of Contents", lead: ICONS.list, checked: sec().inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
     ...(numberable ? [{ label: "Numbered", lead: ICONS.numbers, checked: isNumbered(sec()), run: () => { const x = sec(); x.numbered = !isNumbered(x); if (!x.numbered) x.label = undefined; done(); }, keepOpen: true }] : []),
     SEP,
     { label: "Move up", lead: ICONS.up, run: move(moveUp), keepOpen: true },

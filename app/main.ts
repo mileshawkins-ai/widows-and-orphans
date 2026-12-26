@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Asset, Book } from "../src/model/types.js";
 import { fixDepths } from "../src/model/outline.js";
+import { fieldsFor, titleBlocks } from "../src/model/title-blocks.js";
 import { importDocx } from "../src/import/docx.js";
 import { buildPreviewParts, buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
 import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
@@ -68,7 +69,9 @@ function adopt(b: Book): Book {
     autoNumber: true,
   };
   if (!TRIM_SIZES[settings.trim]) settings.trim = "5.5x8.5";
-  return { ...prepared, sections: fixDepths(prepared.sections), settings };
+  // Title pages are edited as blocks, one for each of the book's details.
+  const sections = fixDepths(prepared.sections).map((s) => (fieldsFor(s.kind).length && !s.blocks.length ? { ...s, blocks: titleBlocks(s.kind, prepared.meta) } : s));
+  return { ...prepared, sections, settings };
 }
 
 async function openDocx(file?: string): Promise<OpenResult | null> {

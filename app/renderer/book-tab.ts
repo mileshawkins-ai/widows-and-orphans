@@ -3,6 +3,7 @@
  * file, print settings (KDP trim sizes, type size, line spacing, margins) and
  * book-wide preferences such as which page chapters open on.
  */
+import { detailsChanged } from "./details.js";
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
@@ -60,10 +61,10 @@ function text(label: string, key: keyof BookMeta, opts: { placeholder?: string; 
   el.value = meta[key] ?? "";
   el.dataset.key = key;
   el.addEventListener("input", () => {
-    const v = el.value;
+    const v = el.value, was = { ...S.book!.meta };
     if (key === "title" || key === "author") meta[key] = v || meta[key];
     else meta[key] = v.trim() ? v : undefined;
-    if (key === "title") emit("outline");
+    if (key === "title" || key === "subtitle" || key === "author" || key === "publisher") { detailsChanged(was); return; }
     changed();
     document.dispatchEvent(new Event("wao-meta")); // fields in the editor show the new value
   });

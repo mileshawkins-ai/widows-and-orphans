@@ -169,7 +169,7 @@ input.narrow { width: 72px !important; flex: none; }
 .row .kind-ico { color: var(--muted); display: inline-grid; flex: none; }
 .row .start-ico { color: #8a8273; display: inline-grid; flex: none; }
 .row .start-ico.overridden, .row.active .start-ico { color: var(--accent); }
-.row .grip { width: 6px; margin-left: -5px; margin-right: -2px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; visibility: hidden; flex: none; touch-action: none; }
+.row .grip { width: 8px; margin: 0 -2px 0 -3px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; visibility: hidden; flex: none; touch-action: none; }
 .row:hover .grip, .row:focus-within .grip { visibility: visible; }
 .row .grip:active { cursor: grabbing; }
 .row.dragging { opacity: 0.45; }
@@ -1370,3 +1370,33 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 #view-marks[aria-pressed="true"] { background: #e3eefc; border-color: #9cc3f5; }
 #save { position: relative; }
 #save.unsaved::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
+/* Sidebar entries: rename in place, page icons that switch sides, sections left out of an edition */
+.name-edit { flex: 1; min-width: 0; height: 20px; padding: 0 4px; margin-left: -5px; border: 1px solid #4c9bff; border-radius: 4px; background: #fff; font: inherit; color: var(--ink); }
+.name-edit:focus { outline: none; }
+.swap { opacity: 0; }
+.row .start-ico.swaps { cursor: pointer; border-radius: 3px; }
+.row .start-ico.swaps:hover .swap, .smenu-item.swaps:hover .swap, .smenu-item.swaps.at .swap { opacity: 1; }
+.row .start-ico.swaps:hover .facing { fill: #fff; }
+.row .in-edition { display: inline-grid; flex: none; color: #9a9384; }
+.row .in-edition svg { width: 14px; height: 14px; }
+.row.draft .name, .row.draft .tag { color: #aaa498; font-style: italic; }
+.row.draft .start-ico, .row.draft .num-pill { opacity: 0.45; }
+
+/* Menu rows with a choice of icons, and the closer asterisk menu */
+.smenu-icons { display: flex; align-items: center; gap: 2px; min-height: 28px; padding: 1px 6px 1px 8px; }
+.smenu-icons .smenu-label { font: 13px "Segoe UI", system-ui, sans-serif; }
+.smenu-ico { display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #a39a88; }
+.smenu-ico:hover { background: var(--hover); color: #6f6758; }
+.smenu-ico.on { background: #eef5ff; border-color: #9cc3f5; color: #4a4f57; }
+.smenu.compact { min-width: 236px; padding: 4px; }
+.smenu.compact .smenu-item { min-height: 25px; padding: 1px 7px; }
+.smenu.compact .smenu-icons { min-height: 27px; padding: 0 4px 0 33px; }
+.smenu.compact .smenu-sep { margin: 3px 6px; }
+.smenu-lead:has(.side-switch) { width: 22px; margin-right: -4px; }
+.smenu-lead .side-switch { max-width: 22px !important; }
+
+dialog.confirm { width: 360px; padding: 18px 20px 14px; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 50px rgba(0,0,0,0.25); color: var(--ink); }
+dialog.confirm::backdrop { background: rgba(40, 34, 26, 0.25); }
+dialog.confirm h2 { margin: 0 0 8px; font: 600 15px/1.35 "Segoe UI", system-ui, sans-serif; }
+dialog.confirm p { margin: 0 0 14px; color: var(--muted); }

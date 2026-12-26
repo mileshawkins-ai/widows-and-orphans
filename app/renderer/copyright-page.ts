@@ -5,6 +5,8 @@
  * The page is ordinary text. A part counts as ticked when a paragraph with its wording is on
  * the page, so typing, undo and the tick boxes never disagree.
  */
+import { BOOK_FIELDS } from "../../src/model/title-blocks.js";
+import { detailsChanged } from "./details.js";
 import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PmNode } from "@tiptap/pm/model";
@@ -125,10 +127,11 @@ function metaValue(key: NonNullable<CopyrightPart["meta"]>["key"]): string {
 
 /** A detail such as the ISBN: kept with the book, so the Book tab, cover and ebook use it too. */
 function setMeta(key: NonNullable<CopyrightPart["meta"]>["key"], value: string) {
-  const m = S.book!.meta as unknown as Record<string, string | undefined>;
+  const m = S.book!.meta as unknown as Record<string, string | undefined>, was = { ...S.book!.meta };
   m[key] = value.trim() ? value : undefined;
   const box = document.querySelector<HTMLInputElement>(`#book-tab [data-key="${key}"]`);
   if (box) box.value = value;
+  if ((BOOK_FIELDS as string[]).includes(key)) { detailsChanged(was); return; }
   changed();
   document.dispatchEvent(new Event("wao-meta"));
 }

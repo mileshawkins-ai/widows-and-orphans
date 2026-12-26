@@ -7,7 +7,9 @@ import type { Section } from "../../src/model/types.js";
 import { isTwoPage } from "../../src/model/outline.js";
 import { ICONS } from "./icons.js";
 import { headingCustomItems, STAR } from "./linked.js";
-import { addBlankBeside, sideIcon, START_NAMES } from "./navigator.js";
+import { addBlankBeside } from "./navigator.js";
+import { sideIcon, START_NAMES } from "./page-icons.js";
+import { numberedItem, tocItem } from "./section-menu.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, S, changed, emit, KIND_NAMES, sectionName, toast } from "./state.js";
 
@@ -98,7 +100,7 @@ export function headingItems(id: string): Item[] {
   if (NUMBERED.includes(s.kind)) {
     const numbered = s.numbered ?? !!s.label;
     items.push({ label: `Show ${kind} number`, lead: ICON.number, checked: numbered && !s.hideLabel && !s.hideHeading, disabled: !numbered || s.hideHeading, keepOpen: true, tip: `Off: the number is left out of the heading, but the ${kind} is still counted`, run: () => { s.hideLabel = !s.hideLabel || undefined; done(); } },
-      { label: "Numbered", lead: ICONS.numbers, checked: numbered, keepOpen: true, tip: `Off: the ${kind} is not counted, and the ones after it renumber`, run: () => { s.numbered = !numbered; if (!s.numbered) s.label = undefined; done(); } });
+      numberedItem(s)!);
   }
   return items;
 }
@@ -112,10 +114,7 @@ function startsItem(s: Section): Item {
 }
 
 function sectionSettings(s: Section): Item {
-  return { label: "All settings\u2026", lead: STAR, run: () => {
-    document.querySelector<HTMLElement>('#tabs [data-tab="contents-tab"]')?.click();
-    setTimeout(() => document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"] .gear`)?.click(), 60);
-  } };
+  return { label: "Settings", lead: STAR, run: () => { emit("select", s.id); emit("section-settings", s.id); } };
 }
 
 /** Open the Styles tab at one of its parts. */
@@ -139,12 +138,12 @@ export function openPreviewMenu(t: PreviewTarget) {
   const build = (): Item[] => {
     const s = byId(t.section);
     if (!s) return [];
-    const toc: Item = { label: "Include in contents", lead: ICONS.list, checked: s.inToc, keepOpen: true, run: () => { s.inToc = !s.inToc; done(); } };
+    const listed = tocItem(s), toc = listed ? [listed] : [];
     if (t.el === "folio" || t.el === "head") return [...markItems(s, t, t.el), SEP, { label: "Header and number style\u2026", lead: ICONS.page, run: () => goToStyle("pages") }];
-    if (t.el === "heading") return [...headingItems(s.id), toc, SEP, { label: "Heading style\u2026", lead: ICONS.heading, run: () => goToStyle("headings") }];
+    if (t.el === "heading") return [...headingItems(s.id), ...toc, SEP, { label: "Heading style\u2026", lead: ICONS.heading, run: () => goToStyle("headings") }];
     const marks = [...markItems(s, t, "folio"), ...markItems(s, t, "head")];
     if (t.el === "thumb") return [startsItem(s), SEP, ...blankItems(s), SEP, ...marks];
-    return [...marks, SEP, ...headingItems(s.id), toc, SEP, startsItem(s), ...blankItems(s), SEP, sectionSettings(s)];
+    return [...marks, SEP, ...headingItems(s.id), ...toc, SEP, startsItem(s), ...blankItems(s), SEP, sectionSettings(s)];
   };
   window.focus(); // keys go to the menu, not to the preview
   popupMenu(build, { x: t.x, y: t.y });

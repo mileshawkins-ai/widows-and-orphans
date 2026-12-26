@@ -49,6 +49,10 @@ type Events = {
   cover: [];
   /** The editor switched to another section. */
   select: [id: string, block?: number];
+  /** The open section's text was changed from outside the editor: show it again. */
+  "section-text": [];
+  /** Show a section's settings above its page. */
+  "section-settings": [id: string];
   /** Text in the open section changed (after the editor has written it to S.book). */
   content: [];
   /** Show a widow, orphan or short last line in the preview. */
@@ -131,6 +135,8 @@ export const KIND_NAMES: Record<string, string> = {
 
 /** The name a section goes by in the navigator. */
 export function sectionName(s: Section): string {
+  // A title page goes by the book's own title.
+  if (s.kind === "title-page" || s.kind === "half-title") return S.book?.meta.title || KIND_NAMES[s.kind];
   if (s.kind === "chapter") return s.title || (s.label ? `Chapter ${s.label}` : "Untitled chapter");
   if (s.kind === "part" || s.kind === "volume") {
     const base = `${KIND_NAMES[s.kind]}${s.label ? " " + s.label : ""}`;

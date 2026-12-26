@@ -1,20 +1,23 @@
 /**
  * Contents tab: the book's navigator. Front matter, body and back matter as
  * collapsible groups; volumes, parts and chapters nested by depth; subheadings
- * under chapters. Hovering an entry shows arrows to move it up or down and to
- * nest it inside the entry above (right) or take it out again (left), and a
- * settings button for the entry's type, title, numbering, start page and so on.
+ * under chapters. Entries are dragged by their handle, renamed with a double click, deleted
+ * with the Delete key, and moved to a left or right-hand page by a click on their page icon;
+ * their menus are in section-menu.ts.
  */
 import { asterisk } from "../../src/util/asterisk.js";
-import { SECTION_KINDS, type Matter, type Section, type SectionKind, type StartPage } from "../../src/model/types.js";
-import { isNumbered, isTwoPage, renumber, openAsBook } from "../../src/model/outline.js";
-import { fixDepths, indent, moveAcross, moveDown, moveInto, moveTo, moveUp, outdent, parentOf, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
+import type { Matter, Section, SectionKind } from "../../src/model/types.js";
+import { NOT_IN_TOC } from "../../src/model/change-kind.js";
+import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
+import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, moveAcross, moveDown, moveUp, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { ICONS } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
-import { showPopover } from "./editor.js";
+import { setDetail } from "./details.js";
+import { kindIcon, pageDetail } from "./page-icons.js";
+import { deleteSection, EDITIONS, entryMenu, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
-import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectionName, settings, toast, unwrap, wao } from "./state.js";
+import { $, KIND_NAMES, S, changed, emit, h, newSectionId, on, sectionName } from "./state.js";
 
 const GROUPS: { matter: Matter; name: string; add: SectionKind[] }[] = [
   { matter: "front", name: "Front matter", add: ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc"] },
@@ -34,10 +37,6 @@ const NAMED: Record<Matter, { label: string; pages: NamedPage[] }> = {
   back: { label: "More pages", pages: [{ title: "Afterword" }, { title: "The Next Book", note: "an advertisement", with: { layout: "centred", inToc: false } }, { title: "Glossary" }, { title: "Bibliography" }, { title: "Further Reading" }] },
 };
 
-const FRONT_ONLY: SectionKind[] = ["half-title", "title-page", "copyright", "testimonials", "toc"];
-const BODY_ONLY: SectionKind[] = ["chapter", "part", "volume"];
-const NOT_IN_TOC: SectionKind[] = ["half-title", "title-page", "copyright", "toc", "full-page-image", "testimonials", "dedication", "epigraph"];
-
 /** Chapter, part and volume numbers as the book will print them, by section id. */
 let numbers = new Map<string, string>();
 const groupCollapsed: Record<string, boolean> = JSON.parse(localStorage.getItem("nav-groups") ?? "{}");
@@ -53,41 +52,59 @@ export function initNavigator() {
   on("select", () => markActive());
   on("content", () => { if (showSubs.has(S.current)) render(); });
   on("layout", render);
+  initKeys();
 }
+
+/** Folded, with other entries inside. */
+const isFolded = (id: string) => {
+  const secs = S.book!.sections, i = secs.findIndex((x) => x.id === id);
+  return i >= 0 && folded.has(id) && subtreeRange(secs, i)[1] > i + 1;
+};
+
+/** Delete removes the chosen entry, F2 renames it: only while the sidebar was the last thing used, never while typing. */
+function initKeys() {
+  let here = false;
+  document.addEventListener("pointerdown", (e) => { here = !!(e.target as HTMLElement).closest("#nav .row[data-id]:not(.sub)"); }, true);
+  window.addEventListener("blur", () => { here = false; }); // e.g. a click in the preview
+  document.addEventListener("keydown", (e) => {
+    const el = document.activeElement as HTMLElement | null;
+    const inRow = !!el?.closest("#nav .row[data-id]");
+    if (!S.book || !(here || inRow) || e.ctrlKey || e.metaKey || e.altKey || (el && el !== document.body && !inRow) || el?.matches("input")) return;
+    if (document.querySelector(".smenu, dialog[open]") || coverOpen()) return;
+    const id = (inRow && el!.closest<HTMLElement>(".row")!.dataset.id) || S.current;
+    if (e.key === "Delete" || (e.key === "Backspace" && /Mac/.test(navigator.platform))) { e.preventDefault(); void deleteSection(id, isFolded(id)); }
+    if (e.key === "F2") { e.preventDefault(); rename(id); }
+  });
+}
+
+/** Type a new name in the entry itself. A title page's name is the book's title, so that changes. */
+function rename(id: string) {
+  const s = S.book!.sections.find((x) => x.id === id);
+  const el = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"] .name`);
+  if (!s || !el) return;
+  const book = !!fieldsFor(s.kind).length;
+  const input = h("input", { class: "name-edit", value: book ? S.book!.meta.title : s.title ?? "", placeholder: s.kind === "chapter" ? "Untitled" : KIND_NAMES[s.kind], "aria-label": "Name" }) as HTMLInputElement;
+  let over = false;
+  const end = (keep: boolean) => {
+    if (over) return;
+    over = true;
+    renaming = false;
+    const v = input.value.trim();
+    if (keep && book) setDetail("title", v);
+    else if (keep && v !== (s.title ?? "")) { const x = S.book!.sections.find((y) => y.id === id); if (x) { x.title = v || undefined; emit("outline"); changed(); } }
+    render();
+  };
+  input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); end(e.key === "Enter"); } });
+  for (const ev of ["click", "dblclick", "pointerdown", "contextmenu"]) input.addEventListener(ev, (e) => e.stopPropagation());
+  input.addEventListener("blur", () => end(true));
+  renaming = true;
+  el.replaceWith(input);
+  input.focus();
+  input.select();
+}
+let renaming = false;
 
 const ONE_PAGE: SectionKind[] = ["half-title", "title-page", "copyright", "dedication", "epigraph", "full-page-image"];
-
-/**
- * Where a section opens, drawn as an open book: a split square for sections that
- * run over several pages (the half it starts on is filled), or a single half for a
- * one-page section (on the left or the right). Uses the last print layout when known.
- */
-const PG = { T: 1.5, H: 13, W: 9.5 };
-const pgLines = (x: number, y0: number, n: number, op = 0.55) => Array.from({ length: n }, (_, i) => `<path d="M${x + 1.8} ${y0 + i * 1.7}h${i === n - 1 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.8" opacity="${op}"/>`).join("");
-
-/** A hint of a page's layout, by kind, drawn in a 9.5 x 13 page at x. */
-function pageDetail(kind: SectionKind, x: number): string {
-  const { T, H, W } = PG;
-  const lines = pgLines;
-  const cx = x + W / 2;
-  switch (kind) {
-    case "title-page": return `<path d="M${cx - 3} 6h6M${cx - 2} 8h4" stroke="currentColor" stroke-width="1"/><path d="M${cx - 1.5} 12h3" stroke="currentColor" stroke-width="0.7" opacity="0.6"/>`;
-    case "half-title": return `<path d="M${cx - 2.8} 6.5h5.6" stroke="currentColor" stroke-width="1"/>`;
-    case "copyright": return [9.5, 11, 12.5].map((y, i) => `<path d="M${cx - (i === 1 ? 3 : 2.5)} ${y}h${i === 1 ? 6 : 5}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
-    case "part": case "volume": return `<path d="M${cx - 1.5} 6.5h3M${cx - 3} 8.5h6" stroke="currentColor" stroke-width="1"/>`;
-    case "epigraph": case "dedication": return `<path d="M${cx - 2.5} 5h5M${cx - 2} 6.6h4" stroke="currentColor" stroke-width="0.7" opacity="0.75"/>`;
-    case "endnotes": return [4.5, 6.5, 8.5, 10.5].map((y) => `<path d="M${x + 1.8} ${y}h.8M${x + 3.6} ${y}h4.2" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
-    case "toc": return [4.5, 6.5, 8.5, 10.5].map((y) => `<path d="M${x + 1.8} ${y}h4M${x + 7} ${y}h.8" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
-    case "full-page-image": return `<rect x="${x + 1.5}" y="${T + 1.5}" width="${W - 3}" height="${H - 3}" fill="currentColor" fill-opacity="0.35"/>`;
-    case "chapter": case "uncategorized": return `<path d="M${cx - 2} 5.5h4" stroke="currentColor" stroke-width="1.1"/>` + lines(x, 8.5, 4);
-    default: return lines(x, 4.5, 6);
-  }
-}
-
-/** A one-page icon for a section type (type menus). */
-export function kindIcon(kind: SectionKind): string {
-  return `<svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true"><rect x="1" y="1.5" width="9.5" height="13" rx="0.8" fill="#fff" stroke="currentColor" stroke-width="1"/>${pageDetail(kind, 1)}</svg>`;
-}
 
 /**
  * The entry's page icon: a small split square (left and right page). The page the entry
@@ -127,10 +144,11 @@ function startIcon(s: Section, index: number): { svg: string; title: string } {
   const where = side === "either" ? "the next page" : `a ${side}-hand page`;
   const page = at ? ` (page ${at.page})` : "";
   const before = realSide === "right" && at ? (at.page === 1 ? "; no page before it" : at.blankBefore ? "; a blank page faces it" : "; the previous text ends opposite") : "";
-  const rulePart = s.start ? " \u2014 set in this entry's settings" : "";
-  const title = spread ? `Double-page spread${page}` : twoPage ? `Two-page opening: a left-hand page facing the title${at ? ` (pages ${at.page}\u2013${at.page + 1})` : ""}. Turn it off in this entry's settings.` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${before}${rulePart}` : `Starts on ${where}${page}${before}${rulePart}`;
+  const rulePart = s.start ? "; chosen for this entry" : "";
+  const title = spread ? `Double-page spread${page}` : twoPage ? `Two-page opening: a left-hand page facing the title${at ? ` (pages ${at.page}\u2013${at.page + 1})` : ""}` : single ? `One ${side === "either" ? "" : side + "-hand "}page${page}${before}${rulePart}` : `Starts on ${where}${page}${before}${rulePart}`;
   // Square: the spread is drawn taller, strokes kept at their width.
-  return { svg: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${body}</g></svg>`, title };
+  const { side: from, locked } = startOf(s);
+  return { svg: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${body}${locked ? "" : swapArrow(from)}</g></svg>`, title: locked ? title : `${switchTip(s)}. ${title}` };
 }
 
 function headingsOf(s: Section) {
@@ -139,6 +157,7 @@ function headingsOf(s: Section) {
 
 export function render() {
   if (dragging) { renderPending = true; return; }
+  if (renaming) return; // it is drawn again when the name is done
   const root = $("nav");
   root.innerHTML = "";
   const book = S.book;
@@ -254,6 +273,7 @@ function startAddDrag(e: PointerEvent, btn: HTMLElement) {
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
   const book = S.book!;
   const kindName = KIND_NAMES[s.kind]?.toLowerCase() ?? "";
+  const edition = s.edition && EDITIONS.find((x) => x.edition === s.edition);
   const tag = s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || sectionName(s).toLowerCase() === kindName ? "" : kindName;
   // Chapters carry their number in a pill (parts and volumes already show it in their name).
   const numberable = s.kind === "chapter";
@@ -265,8 +285,9 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
     onclick: (e: MouseEvent) => { e.stopPropagation(); s.numbered = !isNumbered(s); if (!s.numbered) s.label = undefined; emit("outline"); changed(); },
   }, label ?? "") : null;
   const ico = startIcon(s, index);
+  const openMenu = (at: { x: number; y: number }) => { emit("select", s.id); entryMenu(s.id, at, () => isFolded(s.id)); };
   const li = h("li", {
-    class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc"), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
+    class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc") + (s.edition === "draft" ? " draft" : ""), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
     onclick: () => { if (justDragged) return; emit("select", s.id); },
     // Drag by any part of the entry: a move of a few pixels with the button held starts it.
     onpointerdown: (e: PointerEvent) => {
@@ -281,13 +302,14 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
       window.addEventListener("pointermove", mv);
       window.addEventListener("pointerup", off);
     },
-    oncontextmenu: (e: MouseEvent) => { e.preventDefault(); entryMenu(s.id, { x: e.clientX, y: e.clientY }); },
+    ondblclick: (e: MouseEvent) => { if ((e.target as HTMLElement).closest("button, .grip, .start-ico")) return; rename(s.id); },
+    oncontextmenu: (e: MouseEvent) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }); },
     onkeydown: (e: KeyboardEvent) => {
       // Menu key / Shift+F10: the same menu as a right-click.
       if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        entryMenu(s.id, { x: r.left + 40, y: r.bottom });
+        openMenu({ x: r.left + 40, y: r.bottom });
         return;
       }
       // Keyboard alternative to dragging: Alt+Up / Alt+Down.
@@ -301,12 +323,6 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
       document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"]`)?.focus();
     },
   },
-  h("span", {
-    class: "grip", title: "Drag to move (or Alt+\u2191 / Alt+\u2193)", "aria-hidden": "true",
-    html: `<svg viewBox="0 0 6 16" width="6" height="16" fill="currentColor"><circle cx="1.6" cy="4" r="0.9"/><circle cx="4.4" cy="4" r="0.9"/><circle cx="1.6" cy="8" r="0.9"/><circle cx="4.4" cy="8" r="0.9"/><circle cx="1.6" cy="12" r="0.9"/><circle cx="4.4" cy="12" r="0.9"/></svg>`,
-    onpointerdown: (e: PointerEvent) => startDrag(e, s.id),
-    onclick: (e: MouseEvent) => e.stopPropagation(),
-  }),
   h("button", {
     class: "twist" + (open ? " open" : ""), title: expandable ? (open ? "Collapse" : "Expand") : undefined, disabled: !expandable, html: expandable ? ICONS.chevron : "",
     onclick: (e: MouseEvent) => {
@@ -317,20 +333,22 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
       render();
     },
   }),
-  h("span", { class: "start-ico" + (s.start ? " overridden" : ""), title: ico.title, html: ico.svg }),
+  h("span", {
+    class: "grip", title: "Drag to move (or Alt+\u2191 / Alt+\u2193)", "aria-hidden": "true",
+    html: `<svg viewBox="0 0 6 16" width="6" height="16" fill="currentColor"><circle cx="1.6" cy="4" r="0.9"/><circle cx="4.4" cy="4" r="0.9"/><circle cx="1.6" cy="8" r="0.9"/><circle cx="4.4" cy="8" r="0.9"/><circle cx="1.6" cy="12" r="0.9"/><circle cx="4.4" cy="12" r="0.9"/></svg>`,
+    onpointerdown: (e: PointerEvent) => startDrag(e, s.id),
+    onclick: (e: MouseEvent) => e.stopPropagation(),
+  }),
+  h("span", { class: "start-ico" + (s.start ? " overridden" : "") + (startOf(s).locked ? "" : " swaps"), title: ico.title, html: ico.svg,
+    onclick: (e: MouseEvent) => { if (justDragged || startOf(s).locked) return; e.stopPropagation(); switchSide(s); } }),
   pill,
   h("span", { class: "name", title: sectionName(s) }, sectionName(s)),
   tag ? h("span", { class: "tag" }, tag) : null,
+  edition ? h("span", { class: "in-edition", title: `${edition.name}: ${edition.tip.charAt(0).toLowerCase()}${edition.tip.slice(1)}`, html: edition.icon }) : null,
   h("span", { class: "actions" },
-    h("button", { class: "icon-btn gear", title: "Settings", "aria-label": `Settings for ${sectionName(s)}`, html: ASTERISK, onclick: (e: MouseEvent) => { e.stopPropagation(); entrySettings(s, e.currentTarget as HTMLElement); } }),
+    h("button", { class: "icon-btn gear", title: "Section customisations", "aria-label": `Settings for ${sectionName(s)}`, html: ASTERISK, onclick: (e: MouseEvent) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); starMenu(s.id, { x: r.right + 4, y: r.top - 4 }, () => isFolded(s.id)); } }),
   ));
   return li;
-}
-
-function flash(el: HTMLElement) {
-  el.classList.remove("nope");
-  void el.offsetWidth;
-  el.classList.add("nope");
 }
 
 function markActive() {
@@ -359,11 +377,11 @@ function coverGroup() {
     onclick: asset?.url ? undefined : (e: MouseEvent) => { e.stopPropagation(); showCover(true); markActive(); void pickCover(); }, html: `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)">${inner}</g></svg>` });
   const list = h("ul", { class: "tree", role: "tree" });
   if (!collapsed) list.append(h("li", { class: "row cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true); markActive(); } },
-    h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), h("span", { class: "twist" }), thumb, h("span", { class: "name" }, "Ebook cover")));
+    h("span", { class: "twist" }), h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), thumb, h("span", { class: "name" }, "Ebook cover")));
   // The print cover: a wrap (back, spine, front), drawn as both halves of the square.
   const wrap = `<svg viewBox="0 0 22 22" width="19" height="19" aria-hidden="true" class="start-svg"><g transform="scale(1 1.375)"><rect x="1.5" y="1.5" width="8.3" height="13" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><rect x="12.2" y="1.5" width="8.3" height="13" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.6 1.3"/><rect class="spine" x="9.8" y="1.5" width="2.4" height="13" fill="none" stroke="currentColor" stroke-width="0.7" stroke-dasharray="0.6 1" opacity="0.55"/></g></svg>`;
   if (!collapsed) list.append(h("li", { class: "row cover-row print-cover-row", role: "treeitem", tabindex: "0", onclick: () => { showCover(true, "print"); markActive(); } },
-    h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }), h("span", { class: "twist" }),
+    h("span", { class: "twist" }), h("span", { class: "grip", style: "visibility:hidden", "aria-hidden": "true", html: `<svg width="6" height="16"></svg>` }),
     h("span", { class: "start-ico cover-thumb no-cover", html: wrap }), h("span", { class: "name" }, "Print cover")));
   return h("div", { class: "acc acc-cover" + (collapsed ? " collapsed" : "") }, head, list);
 }
@@ -523,7 +541,7 @@ export function addSection(matter: Matter, kind: SectionKind, blank?: "blank" | 
   const s: Section = {
     id: newSectionId(), kind, matter, depth,
     title: kind === "chapter" ? undefined : kind === "uncategorized" ? "New section" : KIND_NAMES[kind],
-    inToc: !NOT_IN_TOC.includes(kind), blocks: [], ...preset,
+    inToc: !NOT_IN_TOC.includes(kind), blocks: titleBlocks(kind, book.meta), ...preset,
   };
   if (kind === "full-page-image") s.image = { assetId: "", alt: "", bleed: false, spread: false };
   if (blank) { s.title = undefined; s.inToc = false; s.start = blank === "blank2" ? "left" : "either"; s.blocks = blank === "blank2" ? [{ type: "page-break" } as Section["blocks"][number]] : []; }
@@ -534,88 +552,8 @@ export function addSection(matter: Matter, kind: SectionKind, blank?: "blank" | 
   emit("outline");
   emit("select", s.id);
   changed();
-  if (kind === "full-page-image") setTimeout(() => { const g = document.querySelector<HTMLElement>(`#nav .row[data-id="${s.id}"] .gear`); if (g) entrySettings(s, g); }, 50);
+  if (kind === "full-page-image") emit("section-settings", s.id);
 }
-
-// ------------------------------------------------------------------ per-entry settings
-
-/** Move a section (and its children) to another group, next to where the groups meet. */
-function moveToMatter(s: Section, matter: Matter) {
-  const book = S.book!;
-  const secs = fixDepths(book.sections);
-  const i = secs.findIndex((x) => x.id === s.id);
-  const [a, b] = subtreeRange(secs, i);
-  const top = secs[a].depth!;
-  const block = secs.splice(a, b - a).map((x) => ({ ...x, matter, depth: x.depth! - top }));
-  // Insert where the groups meet: going later, at the start of the new group; going earlier, at its end.
-  const order: Matter[] = ["front", "body", "back"];
-  const later = order.indexOf(matter) > order.indexOf(s.matter);
-  let at: number;
-  if (later) { at = secs.findIndex((x) => order.indexOf(x.matter) >= order.indexOf(matter)); if (at < 0) at = secs.length; }
-  else { at = secs.length; for (let k = secs.length - 1; k >= 0; k--) if (order.indexOf(secs[k].matter) <= order.indexOf(matter)) { at = k + 1; break; } if (!secs.some((x) => order.indexOf(x.matter) <= order.indexOf(matter))) at = 0; }
-  secs.splice(at, 0, ...block);
-  book.sections = secs;
-}
-
-/**
- * The type menu: chapters (numbered, unnumbered, or an uncategorised section) and the
- * body's parts and volumes, then front and back matter in their own submenus, each with
- * a small page icon.
- */
-function typeItems(sec: () => Section, done: () => void): Item[] {
-  const name = (k: SectionKind) => SECTION_KINDS.find((x) => x.kind === k)?.name ?? KIND_NAMES[k] ?? k;
-  const kindItem = (k: SectionKind): Item => ({ label: name(k), lead: kindIcon(k), checked: sec().kind === k, run: () => { setKind(sec(), k); done(); } });
-  const isChapter = () => sec().kind === "chapter" || sec().kind === "uncategorized";
-  const numberedNow = () => sec().kind === "chapter" && (sec().numbered ?? !!sec().label);
-  return [
-    {
-      label: "Chapter", lead: kindIcon("chapter"), checked: isChapter(),
-      sub: () => [
-        { label: "Numbered chapter", lead: kindIcon("chapter"), checked: numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = true; done(); } },
-        { label: "Unnumbered chapter", lead: kindIcon("chapter"), checked: sec().kind === "chapter" && !numberedNow(), run: () => { const x = sec(); setKind(x, "chapter"); x.numbered = false; done(); } },
-        { label: "Uncategorised section", note: "No number, not a chapter", lead: kindIcon("uncategorized"), checked: sec().kind === "uncategorized", run: () => { setKind(sec(), "uncategorized"); done(); } },
-      ],
-    },
-    kindItem("part"),
-    kindItem("volume"),
-    SEP,
-    { label: "Front matter", checked: FRONT_KINDS.includes(sec().kind), sub: () => FRONT_KINDS.map(kindItem) },
-    { label: "Back matter", checked: BACK_KINDS.includes(sec().kind), sub: () => BACK_KINDS.map(kindItem) },
-    SEP,
-    kindItem("full-page-image"),
-  ];
-}
-const FRONT_KINDS: SectionKind[] = ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials", "toc"];
-const BACK_KINDS: SectionKind[] = ["endnotes", "acknowledgements", "about-author", "also-by"];
-
-/** Change an entry's type, moving it to the group that type belongs in. */
-function setKind(sec: Section, k: SectionKind) {
-  sec.kind = k;
-  sec.inToc = !NOT_IN_TOC.includes(k);
-  if (k === "full-page-image" && !sec.image) sec.image = { assetId: "", alt: sec.title ?? "", bleed: false, spread: false };
-  if (FRONT_ONLY.includes(k) && sec.matter !== "front") moveToMatter(sec, "front");
-  if (BODY_ONLY.includes(k) && sec.matter !== "body") moveToMatter(sec, "body");
-}
-
-/** Parts and volumes an entry could be put inside (same group, not itself or its own children). */
-function containersFor(sec: Section): Section[] {
-  const book = S.book!;
-  const i = book.sections.findIndex((x) => x.id === sec.id);
-  const [a, b] = subtreeRange(book.sections, i);
-  return book.sections.filter((x, k) => (x.kind === "part" || x.kind === "volume") && x.matter === sec.matter && (k < a || k >= b));
-}
-
-function putInside(sec: Section, parentId: string | null): boolean {
-  const book = S.book!;
-  const next = moveInto(book.sections, book.sections.findIndex((x) => x.id === sec.id), parentId);
-  if (!next) return false;
-  book.sections = next;
-  return true;
-}
-
-export const START_NAMES: Record<StartPage, string> = { right: "Right-hand page", left: "Left-hand page", either: "Next page, left or right" };
-/** A spread with the page shaded that a section starts on. */
-export const sideIcon = (side: StartPage) => `<svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "left" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/><rect x="9.5" y="1" width="7.5" height="12" rx="1" fill="currentColor" fill-opacity="${side === "right" ? 0.35 : 0}" stroke="currentColor" stroke-width="1"/></svg>`;
 
 /** Put a blank page straight before or after a section. */
 export function addBlankBeside(id: string, side: "before" | "after") {
@@ -631,183 +569,3 @@ export function addBlankBeside(id: string, side: "before" | "after") {
   emit("outline");
   changed();
 }
-
-/**
- * Right-click menu for an entry: the everyday settings without opening the
- * settings panel (start page, contents, numbering, which part it sits in, type,
- * moving), plus "Settings…" for everything else.
- */
-function entryMenu(id: string, at: { x: number; y: number }) {
-  const sec = () => S.book!.sections.find((x) => x.id === id)!;
-  const done = () => { emit("outline"); changed(); };
-  const startName = START_NAMES;
-  const build = (): Item[] => {
-    const s = sec();
-    if (!s) return [];
-    const book = S.book!;
-    const idx = book.sections.indexOf(s);
-    const withoutOwn = { ...book, sections: book.sections.map((x) => (x === s ? { ...x, start: undefined } : x)) };
-    const dflt = bookStart(withoutOwn as never, idx);
-    const spreadLocked = (s.kind === "full-page-image" && !!s.image?.spread) || isTwoPage(s);
-    const numberable = s.kind === "chapter" || s.kind === "part" || s.kind === "volume";
-    const parent = parentOf(book.sections, idx);
-    const containers = containersFor(s);
-    const move = (fn: (secs: Section[], i: number) => Section[] | null) => () => { const n = fn(book.sections, book.sections.indexOf(sec())); if (n) { book.sections = n; done(); } };
-    return [
-      { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: ASTERISK, run: () => { const row = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"]`); if (row) entrySettings(sec(), row); } },
-      SEP,
-      {
-        label: "Starts on", lead: sideIcon(s.start ?? dflt), note: s.start ? startName[s.start].split(",")[0].replace("Next page", "Next page") : "Book default", disabled: spreadLocked,
-        sub: () => [
-          { label: `Book default (${startName[dflt].toLowerCase()})`, lead: sideIcon(dflt), checked: !sec().start, run: () => { sec().start = undefined; done(); }, keepOpen: true },
-          ...(["right", "left", "either"] as StartPage[]).map((v) => ({ label: startName[v], lead: sideIcon(v), checked: sec().start === v, run: () => { sec().start = v; done(); }, keepOpen: true })),
-        ],
-      },
-      s.kind === "part" ? { label: "Two-page opening", lead: ICONS.spread, note: "left page faces the title", checked: isTwoPage(s), run: () => { const x = sec(); x.twoPage = !isTwoPage(x); done(); }, keepOpen: true } : null,
-      { label: "Include in contents", lead: ICONS.list, checked: s.inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
-      numberable ? { label: "Numbered", lead: ICONS.numbers, checked: s.numbered ?? !!s.label, run: () => { const x = sec(); x.numbered = !(x.numbered ?? !!x.label); done(); }, keepOpen: true } : null,
-      {
-        label: "Put inside", lead: ICONS.part, note: parent ? sectionName(parent) : "Not inside a part", disabled: !containers.length && !parent,
-        sub: () => [
-          { label: "Not inside a part or volume", lead: ICONS.front, checked: !parentOf(S.book!.sections, S.book!.sections.indexOf(sec())), run: () => { if (putInside(sec(), null)) done(); }, keepOpen: true },
-          ...containersFor(sec()).map((c) => ({
-            label: sectionName(c), lead: kindIcon(c.kind), note: KIND_NAMES[c.kind],
-            checked: parentOf(S.book!.sections, S.book!.sections.indexOf(sec()))?.id === c.id,
-            run: () => { if (putInside(sec(), c.id)) done(); }, keepOpen: true,
-          })),
-        ],
-      },
-      {
-        label: "Type", lead: kindIcon(s.kind), note: KIND_NAMES[s.kind],
-        sub: () => typeItems(sec, done),
-      },
-      SEP,
-      { label: "Move up", lead: ICONS.up, note: "Alt+\u2191", run: move(moveUp), keepOpen: true },
-      { label: "Move down", lead: ICONS.down, note: "Alt+\u2193", run: move(moveDown), keepOpen: true },
-      { label: "Nest inside the entry above", lead: ICONS.right, run: move(indent), keepOpen: true },
-      { label: "Move out a level", lead: ICONS.left, run: move(outdent), keepOpen: true },
-    ].filter(Boolean) as Item[];
-  };
-  emit("select", id);
-  popupMenu(build, at);
-}
-
-function entrySettings(sec: Section, anchor: HTMLElement) {
-  const book = S.book!;
-  const pop = $("popover");
-  pop.innerHTML = "";
-  const done = () => { emit("outline"); changed(); };
-  const field = (label: string, el: HTMLElement, hint?: string) => h("label", { class: "pf" }, h("span", {}, label, hint ? info(hint) : null), el);
-
-  const kindName = SECTION_KINDS.find((k) => k.kind === sec.kind)?.name ?? KIND_NAMES[sec.kind];
-  const kind = h("button", { class: "type-pick", type: "button", "aria-haspopup": "menu" },
-    h("span", { class: "tp-ico", html: kindIcon(sec.kind) }), h("span", { class: "tp-name" }, kindName), h("span", { class: "tp-caret", "aria-hidden": "true" }, "\u25BE"));
-  kind.addEventListener("click", (e) => {
-    e.preventDefault();
-    const r = kind.getBoundingClientRect();
-    const self = () => book.sections.find((x) => x.id === sec.id)!;
-    popupMenu(() => typeItems(self, () => { done(); entrySettings(self(), anchor); }), { x: r.left, y: r.bottom + 2 });
-  });
-
-  const title = h("input", { value: sec.title ?? "", placeholder: sec.kind === "chapter" ? "Untitled (number only)" : "" }) as HTMLInputElement;
-  title.oninput = () => { sec.title = title.value || undefined; done(); };
-  const subtitle = h("input", { value: sec.subtitle ?? "", placeholder: "Optional" }) as HTMLInputElement;
-  subtitle.oninput = () => { sec.subtitle = subtitle.value || undefined; done(); };
-
-  const matter = h("select", {}, ...GROUPS.map((g) => h("option", { value: g.matter, selected: g.matter === sec.matter }, g.name))) as HTMLSelectElement;
-  matter.onchange = () => { moveToMatter(sec, matter.value as Matter); done(); };
-
-  const inToc = h("input", { type: "checkbox", checked: sec.inToc }) as HTMLInputElement;
-  inToc.onchange = () => { sec.inToc = inToc.checked; done(); };
-
-  const numberable = sec.kind === "chapter" || sec.kind === "part" || sec.kind === "volume";
-  const numbered = h("input", { type: "checkbox", checked: sec.numbered ?? !!sec.label }) as HTMLInputElement;
-  numbered.onchange = () => { sec.numbered = numbered.checked; done(); };
-  const label = h("input", { value: sec.label ?? "", class: "narrow", disabled: settings().autoNumber }) as HTMLInputElement;
-  label.oninput = () => { sec.label = label.value || undefined; done(); };
-
-  const idx = book.sections.indexOf(sec);
-  const withoutOwn = { ...book, sections: book.sections.map((x) => (x === sec ? { ...x, start: undefined } : x)) };
-  const dflt = bookStart(withoutOwn as never, idx);
-  const startName: Record<StartPage, string> = { right: "Right-hand page", left: "Left-hand page", either: "Either page (next page)" };
-  const start = h("select", {},
-    h("option", { value: "" }, `Book default (${startName[dflt].toLowerCase()})`),
-    ...(["right", "left", "either"] as StartPage[]).map((v) => h("option", { value: v, selected: sec.start === v }, startName[v]))) as HTMLSelectElement;
-  start.onchange = () => { sec.start = (start.value || undefined) as StartPage | undefined; done(); };
-  if ((sec.kind === "full-page-image" && sec.image?.spread) || isTwoPage(sec)) start.disabled = true;
-  const twoPage = h("input", { type: "checkbox", checked: isTwoPage(sec) }) as HTMLInputElement;
-  twoPage.onchange = () => { sec.twoPage = twoPage.checked; done(); entrySettings(book.sections.find((x) => x.id === sec.id)!, anchor); };
-
-  const curParent = parentOf(book.sections, idx);
-  const containers = containersFor(sec);
-  const inside = h("select", {}, h("option", { value: "" }, "Not inside a part or volume"),
-    ...containers.map((c) => h("option", { value: c.id, selected: curParent?.id === c.id }, `${KIND_NAMES[c.kind]}: ${sectionName(c)}`))) as HTMLSelectElement;
-  inside.onchange = () => {
-    if (putInside(sec, inside.value || null)) { done(); entrySettings(book.sections.find((x) => x.id === sec.id)!, anchor); }
-  };
-  if (!containers.length && !curParent) inside.disabled = true;
-
-  const parts: (HTMLElement | null)[] = [
-    h("div", { class: "pop-title" }, `Settings: ${sectionName(sec)}`),
-    field("Type", kind),
-    sec.kind !== "toc" && sec.kind !== "title-page" && sec.kind !== "half-title" ? field("Title", title) : null,
-    numberable || sec.kind === "uncategorized" ? field("Subtitle", subtitle) : null,
-    field("Placement", matter),
-    field("Inside", inside, "Put this entry inside a part or volume, as its last entry. You can also drag it, or right-click it in the list."),
-    numberable ? h("div", { class: "pf-row" }, h("label", { class: "check" }, numbered, " Numbered"), h("label", { class: "check" }, "Number ", label),
-      settings().autoNumber ? info("Numbers follow the order of the book. Turn off automatic numbering under Book details to type your own.") : null) : null,
-    h("label", { class: "check" }, inToc, " Include in contents"),
-    sec.kind === "part" ? h("label", { class: "check" }, twoPage, " Two-page opening", info("A left-hand page faces the part's title page, which sits on the right. Leave it blank, or use it for an image or a quotation.")) : null,
-    field("Starts on", start, sec.kind === "full-page-image" && sec.image?.spread ? "A double-page spread always starts on a left-hand page." : isTwoPage(sec) ? "A two-page opening always starts on a left-hand page." : undefined),
-  ];
-
-  if (sec.kind === "full-page-image") {
-    const img = sec.image ?? (sec.image = { assetId: "", alt: "", bleed: false, spread: false });
-    const asset = img.assetId ? book.assets[img.assetId] : undefined;
-    const alt = h("input", { value: img.alt, placeholder: "Describe the picture for readers who can't see it" }) as HTMLInputElement;
-    alt.oninput = () => { img.alt = alt.value; changed(); };
-    const bleed = h("input", { type: "checkbox", checked: img.bleed }) as HTMLInputElement;
-    bleed.onchange = () => { img.bleed = bleed.checked; done(); };
-    const spread = h("input", { type: "checkbox", checked: img.spread }) as HTMLInputElement;
-    spread.onchange = () => { img.spread = spread.checked; done(); entrySettings(sec, anchor); };
-    parts.push(
-      h("div", { class: "pf-pic" },
-        asset ? h("img", { src: asset.url, alt: "" }) : h("span", { class: "muted" }, "No picture chosen"),
-        h("button", {
-          class: "small", onclick: async () => {
-            try {
-              const a = unwrap(await wao.addImage());
-              if (!a) return;
-              book.assets[a.id] = a;
-              img.assetId = a.id;
-              if (!img.alt) img.alt = sec.title ?? "";
-              done();
-              entrySettings(sec, anchor);
-            } catch (e) { toast(esc((e as Error).message)); }
-          },
-        }, asset ? "Change picture\u2026" : "Choose picture\u2026")),
-      field("Description (alt text)", alt),
-      h("label", { class: "check" }, bleed, " Full bleed (runs to the page edge)"),
-      h("label", { class: "check" }, spread, " Double-page spread"),
-    );
-  }
-
-  const words = sec.blocks.length;
-  let armed = false;
-  const del = h("button", { class: "small danger" }, h("span", { html: ICONS.trash }), " Delete");
-  del.onclick = () => {
-    if (words && !armed) { armed = true; del.textContent = `Delete with its ${words} paragraph${words === 1 ? "" : "s"}?`; return; }
-    const i = book.sections.indexOf(sec);
-    const [a, b] = subtreeRange(book.sections, i);
-    // Children move up a level rather than disappear.
-    const kids = book.sections.slice(a + 1, b).map((x) => ({ ...x, depth: Math.max(0, (x.depth ?? 1) - 1) }));
-    book.sections.splice(a, b - a, ...kids);
-    pop.hidden = true;
-    if (S.current === sec.id) emit("select", (book.sections[Math.max(0, a - 1)] ?? book.sections[0]).id);
-    done();
-  };
-  parts.push(h("div", { class: "pop-actions" }, del, h("span", { class: "spacer" }), h("button", { class: "small primary", onclick: () => { pop.hidden = true; } }, "Done")));
-  for (const p of parts) if (p) pop.append(p);
-  showPopover(anchor, 300);
-}
-
