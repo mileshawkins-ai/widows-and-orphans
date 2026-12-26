@@ -60,11 +60,13 @@ try {
 
   // ---- number and name
   const ch = id("chapter"), ch2 = id("chapter", 1);
-  await open(ch); await star(); await page.click("#sb-number"); await page.keyboard.type("7"); await press("Enter"); await sleep(300);
-  await open(ch2); await star(); check(await val("#sb-number") === "8", "a number typed for a chapter carries on in the ones after it");
+  const number = () => page.$eval("#sb-number", (e) => e.tagName === "SPAN" && e.textContent).catch(() => "");
+  await open(ch2); await star(); check(await number() === "2", "the number of a chapter is plain text, not a field");
   await open(ch); await star(); await page.click("#sb-numbered"); await sleep(300);
-  check(!(await page.$("#sb-number")) && /unnumbered/i.test(await page.$eval(".sb-type", (e) => e.textContent)), "the number can be switched off");
-  await page.click("#sb-numbered"); await sleep(300);
+  check(await number() === "" && await page.$(`#nav .row[data-id="${ch}"] .no-number`) && (await page.$eval(".sb-type", (e) => e.textContent)) === "Chapter", "the number can be switched off");
+  await page.click("#sb-numbered"); await sleep(300); check(await page.$(`#nav .row[data-id="${ch}"] .num-pill.is-draft`), "a second click hides the chapter");
+  await open(ch2); await star(); check(await number() === "1", "the chapters after it are renumbered"); await open(ch); await star();
+  await page.click("#sb-numbered"); await sleep(300); check(await number() === "1", "a third click puts it back with its number");
   await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => e.classList.contains("off")), "the eye leaves the name off the page"); await page.click("#sb-shown"); await sleep(300);
   await page.click("#sb-add"); await sleep(300); await item("^Subtitle"); await page.keyboard.type("A beginning"); await sleep(400);
   check(await page.$eval("#ed-subtitle", (e) => !e.hidden && e.value) === "A beginning", "the plus adds a subtitle, on the page too");

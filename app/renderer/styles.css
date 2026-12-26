@@ -868,7 +868,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .row .start-svg rect, .row .start-svg path { vector-effect: non-scaling-stroke; }
 
 /* The copyright page's ready-made texts and fields sit above the page. */
-.ed-above { max-width: 680px; margin: 0 auto 10px; color: var(--muted); font-size: 12.5px; }
+.ed-above { max-width: 680px; margin: 0 auto 1px; color: var(--muted); font-size: 12.5px; }
 .ed-above[hidden] { display: none; }
 /* Print cover page. */
 .pcv { display: grid; grid-template-columns: auto auto 1fr; gap: 8px 14px; align-items: center; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; padding: 14px 18px; max-width: 620px; width: 100%; font-size: 13px; }
@@ -1444,11 +1444,12 @@ dialog.confirm h2 { margin: 0 0 8px; font: 600 15px/1.35 "Segoe UI", system-ui, 
 dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 
 /* The bar above the page: what the section is, its templates and settings; then its number and name. */
-.sb-row { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.sb-row { display: flex; align-items: center; gap: 6px; min-height: 28px; } .sb-first { min-height: 24px; } .sb-first .sb-tool { height: 24px; }
+.sb-panel:not([hidden]) { margin-bottom: 10px; }
 .sb-first { display: grid; grid-template-columns: 1fr auto 1fr; }
 .sb-first > :last-child { justify-self: end; }
 .sb-end { display: inline-flex; align-items: center; gap: 2px; }
-.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin-left: -5px; font: 700 11px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #8d8677; white-space: nowrap; }
+.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin-left: -5px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
 button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-visible) { background: #e3eefc; border-color: #9cc3f5; color: #2f6fd6; } button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
 .sb-kind-ico { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none; color: #8d8677; } .sb-down { display: grid; opacity: 0.8; }
 .sb-templates { display: inline-flex; align-items: center; gap: 6px; max-width: 330px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 12px; color: #8d8677; white-space: nowrap; }
@@ -1462,14 +1463,15 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .sb-tool:hover { background: #ece6d9; color: var(--ink); }
 .sb-tool:hover:not(:disabled) { border-color: transparent; }
 .sb-tool.on { color: #2f6fd6; }
-#sb-custom { width: 30px; height: 28px; color: #aaa396; } #sb-custom:hover, #sb-custom.on { background: none; color: #b5332a; } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
-.sb-number, .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
-.sb-number { width: 44px; flex: none; text-align: center; }
+#sb-custom { width: 30px; color: #aaa396; } #sb-custom:hover, #sb-custom.on { background: none; color: #b5332a; } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
+.sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+.sb-number { flex: none; min-width: 14px; padding: 0 2px; font: 13px "Segoe UI", system-ui, sans-serif; text-align: right; color: #6f6758; font-variant-numeric: tabular-nums; cursor: default; }
+#sb-numbered .no-number { width: 15px; height: 15px; }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }
 .sb-name-box { position: relative; display: flex; flex: 2; min-width: 0; } .sb-name-box .sb-name { flex: 1; width: 100%; padding-left: 31px; }
 #sb-shown { position: absolute; left: 3px; top: 1px; height: 24px; color: #c9c2b4; } #sb-shown:hover, #sb-shown:focus-visible { background: none; color: #6f6758; }
 .unprinted #sb-shown { color: #8d8677; } .unprinted .sb-name:not(:focus) { color: #8d8677; }
-.sb-number:focus, .sb-name:focus { outline: none; border-color: #4c9bff; }
+.sb-name:focus { outline: none; border-color: #4c9bff; }
 .sb-link { flex: none; padding: 3px 6px; border: 0; background: none; color: #2f6fd6; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 .sb-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: #f7f3ea; }
 .sb-panel[hidden] { display: none; }
@@ -1482,7 +1484,7 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 
 /* A label above every page in Continuous mode; the bar takes its place on the one being written. */
 .cont-item { margin: 0 0 22px; } #ed-after .cont-item:first-child { margin-top: 22px; }
-.sb-label { display: flex; align-items: center; min-height: 28px; margin-bottom: 4px; }
+.sb-label { display: flex; align-items: center; min-height: 24px; margin-bottom: 1px; }
 .cont-sec .cont-subtitle { margin: -8px 0 12px; text-align: center; font: italic 15px "WAO Garamond", Georgia, serif; color: #555; }
 .cont-pic { display: block; max-width: 60%; margin: 0 auto; }
 
@@ -1515,3 +1517,9 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .cont-sec .manuscript { min-height: 40px; } .cont-sec .cont-toc { text-indent: 0; }
 .cont-item:is([data-kind="dedication"], [data-kind="epigraph"], [data-kind="copyright"]) .manuscript p { text-indent: 0; }
 .ds-does { display: flex; gap: 8px; margin-left: auto; } .ds-does button { white-space: nowrap; } .ds-head .ds-name { flex: 1 1 340px; }
+
+/* Fields and choices around the page belong to the desk: no white of their own, so only the page is white. */
+#ed-above :is(.sb-name, .cb-value, .pop-input, select, input[type="text"], input[type="number"], .chip:not([draggable="true"])), .toolbar .style-picker { background-color: transparent; }
+#ed-above :is(.sb-name, .cb-value) { border-color: #ddd5c5; }
+#ed-above :is(.sb-name, .cb-value):hover:not(:focus) { border-color: #b3ab99; }
+#ed-above :is(.sb-name, .cb-value):focus { background-color: rgba(76, 155, 255, 0.06); border-color: #4c9bff; }

@@ -55,3 +55,6 @@ export const ICONS = {
   heading: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M4.7 4.6h3v.7l-.8.2v2h2.2v-2l-.8-.2v-.7h3v.7l-.8.2v5l.8.2v.7h-3v-.7l.8-.2V8.4H6.9v2.1l.8.2v.7h-3v-.7l.8-.2v-5l-.8-.2z" fill="currentColor" stroke="none"/>`),
   trash: svg(`<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/>`),
 };
+
+/** A dotted circle where a number would be. */
+export const NO_NUMBER = `<svg class="no-number" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="4.6" stroke-dasharray="0 2.408"/></svg>`;

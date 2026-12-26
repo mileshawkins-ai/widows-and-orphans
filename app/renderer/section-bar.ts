@@ -11,11 +11,11 @@ import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { copyrightBar, copyrightBuilder } from "./copyright-page.js";
 import { setDetail } from "./details.js";
 import { flushEditor, goToField } from "./editor.js";
-import { ICONS } from "./icons.js";
+import { ICONS, NO_NUMBER } from "./icons.js";
 import { STAR } from "./linked.js";
 import { kindIcon } from "./page-icons.js";
 import { drawThumbs, hasLooks, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
-import { kindItems, numberOf, setNumbered } from "./section-menu.js";
+import { cycleState, kindItems, numberOf, setNumbered } from "./section-menu.js";
 import { popupMenu, type Item } from "./style-menu.js";
 import { showTocOptions } from "./toc-editor.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, on, sectionName, toast, unwrap, wao } from "./state.js";
@@ -30,13 +30,8 @@ let panel: Panel = "", shown = "";
 /** A subtitle field opened with the plus, still empty. */
 let adding = "";
 
-/** "Chapter 3", "Unnumbered chapter", "Title page": what a section is, as its label says it. */
-export function kindLabel(s: Section): string {
-  const name = (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
-  if (s.kind === "chapter" && !isNumbered(s)) return "Unnumbered chapter";
-  const n = COUNTED.includes(s.kind) ? numberOf(s) : undefined;
-  return n ? `${name} ${n}` : name;
-}
+/** What kind of section follows, and only that: "Chapter", "Title". Its number stands in the sidebar and under the asterisk. */
+export const kindLabel = (s: Section) => (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
 /** The label above a page. Its icon opens the menu that changes what the section is. */
 export function kindButton(s: Section): HTMLElement {
   const icon = kindIcon(s.kind).replace('fill="#fff"', 'fill="none"');
@@ -101,17 +96,14 @@ function drawRows() {
 
 /** The first line of the settings: the number, the name with the eye that prints it or not, the subtitle. */
 function nameRow(s: Section): (HTMLElement | null)[] {
-  const auto = S.book!.settings?.autoNumber !== false, counted = COUNTED.includes(s.kind), numbered = counted && isNumbered(s);
   const name = KIND_NAMES[s.kind], row: (HTMLElement | null)[] = [];
-  if (counted) {
-    if (numbered) {
-      const n = h("input", { class: "sb-number", id: "sb-number", type: "text", spellcheck: "false", autocomplete: "off", value: numberOf(s) ?? "", placeholder: "No.", title: auto ? `${name} number. Type another to count on from there; clear it to number automatically.` : `${name} number`, "aria-label": `${name} number` });
-      n.addEventListener("change", () => { setNumber(s, n.value.trim(), auto); n.value = numberOf(s) ?? ""; });
-      n.addEventListener("keydown", (e) => { if (e.key === "Enter") n.blur(); });
-      n.addEventListener("focus", () => n.select());
-      row.push(n);
-    }
-    row.push(tool("sb-numbered", ICONS.numbers, numbered ? "Numbered. Click to leave it unnumbered." : "Unnumbered. Click to number it.", () => setNumbered(s, !numbered), numbered));
+  if (COUNTED.includes(s.kind)) {
+    // The number follows from the order of the book, so it is plain text; only whether it has one is a choice.
+    const hidden = s.edition === "draft", numbered = !hidden && isNumbered(s), number = numbered && numberOf(s);
+    if (number) row.push(h("span", { class: "sb-number", id: "sb-number", title: `${name} ${number}, counted in the order of the book` }, number));
+    const chapter = s.kind === "chapter";
+    const tip = hidden ? `Hidden: left out of the book and its numbering. Click to put it back${chapter ? ", with a number" : ""}.` : !numbered ? `Unnumbered. Click to ${chapter ? "hide it: left out of the book" : "number it"}.` : "Numbered automatically. Click to leave it unnumbered.";
+    row.push(tool("sb-numbered", hidden ? EYE_OFF : numbered ? ICONS.numbers : NO_NUMBER, tip, () => chapter || hidden ? cycleState(s.id) : setNumbered(s, !numbered), numbered));
   }
   // A title page is named by the book itself.
   const own = fieldsFor(s.kind).length > 0;
@@ -138,19 +130,6 @@ function nameRow(s: Section): (HTMLElement | null)[] {
     row.push(b);
   }
   return row;
-}
-
-/** The number typed for a section: the count goes on from it. */
-function setNumber(s: Section, value: string, auto: boolean) {
-  if (!auto) s.label = value || undefined;
-  else {
-    s.numberFrom = undefined;
-    const n = Number(value);
-    if (value && !(Number.isInteger(n) && n >= 0 && n < 10000)) toast("Type a whole number, such as 7.");
-    else if (value && value !== numberOf(s)) s.numberFrom = n;
-  }
-  emit("outline");
-  changed();
 }
 
 const TITLE = (blue: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">${blue}</svg>`;

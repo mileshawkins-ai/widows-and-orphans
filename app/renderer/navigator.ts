@@ -12,7 +12,7 @@ import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
 import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, indent, outdent, moveAcross, moveDown, moveUp, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
-import { ICONS } from "./icons.js";
+import { ICONS, NO_NUMBER } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
 import { setDetail } from "./details.js";
 import { kindIcon, pageDetail } from "./page-icons.js";
@@ -272,8 +272,6 @@ function startAddDrag(e: PointerEvent, btn: HTMLElement) {
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
 }
 
-/** A dotted circle where a number would be. */
-const NO_NUMBER = `<svg class="no-number" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="4.6" stroke-dasharray="0 2.408"/></svg>`;
 /** The column of numbers, flush right against the page icons; every row has it, so the icons line up. */
 const numberSlot = (pill: HTMLElement | null = null) => h("span", { class: "num-slot" }, pill);
 /** As wide as the longest number in the book. */

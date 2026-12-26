@@ -145,11 +145,11 @@ try {
     check(await page.$eval("#ed-before", (e) => e.hidden) && !(await page.evaluate(() => document.body.classList.contains("show-marks"))), "Chapter mode and brackets off go back to one chapter");
     await page.evaluate((t) => { const r = [...document.querySelectorAll("#nav .row")].find((x) => x.textContent.includes(t)); r?.click(); }, startTitle); await sleep(600);
   }
-  // The editor toolbar starts with the text block toggle, then subheading, then the scalpel; no undo or redo.
+  // The editor toolbar starts with the text block toggle, then the T, then subheading, then the scalpel; no undo or redo.
   {
     const firstIds = await page.$$eval("#toolbar .tb-left > button.tb", (b) => b.map((x) => x.id));
-    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-subheading" && firstIds[2] === "tb-slice" && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
-      `the toolbar starts with the [ ] button, then subheading and scalpel, with no undo/redo (${firstIds.slice(0, 3).join(", ")})`);
+    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-text" && firstIds[2] === "tb-subheading" && firstIds[3] === "tb-slice" && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
+      `the toolbar starts with the [ ] button, then T, subheading and scalpel, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
     {
       const p3 = await page.$("#editor .manuscript > p:nth-of-type(3)");
       const b3 = await p3.boundingBox();
