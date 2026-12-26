@@ -7,7 +7,7 @@
  * settings one by one. The preview on the right shows each choice as it is made.
  *
  * Changing anything on a built-in template first makes the user's own copy
- * ("Harbour 1", with a red asterisk), so the library templates never change. Custom templates
+ * ("Harbour (* Custom)", the asterisk in red), so the library templates never change. Custom templates
  * are kept in the user's library and travel inside the book's project file.
  */
 import {
@@ -24,7 +24,7 @@ import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
 import { settingIcon } from "./setting-icons.js";
-import { nextName } from "./style-names.js";
+import { customMark, customOf, styleName } from "./style-names.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
 import { changeLook, typeKey } from "../../src/themes/type-spec.js";
@@ -116,15 +116,13 @@ export function edit(fn: (t: TemplateSpec) => void) {
   render();
 }
 
-/** The red asterisk after the name of anything of the user's own. */
-export const customMark = (): HTMLElement => h("span", { class: "own-mark", title: "Custom", role: "img", "aria-label": "custom", html: asterisk(10) });
-/** "Harbour 1", "Harbour 2": the template it was made from, and the next free number. */
-const newTemplateName = (t: TemplateSpec): string => nextName(t.builtIn ? t.name : t.name.replace(/ \d+$/, ""), S.library.templates.map((x) => x.name));
+/** "Harbour (* Custom)": the template it was made from. */
+const newTemplateName = (t: TemplateSpec): string => customOf(t.name, S.library.templates.map((x) => x.name));
 /** Up to v0.5.0 templates were named "Harbour (my version)" and "Harbour (mine)". */
 function renameOld() {
   const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec, old = / \((my version|mine)\)$/;
-  for (const t of S.library.templates) if (old.test(t.name)) t.name = nextName(t.name.replace(old, ""), S.library.templates.map((x) => x.name));
-  if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? nextName(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
+  for (const t of S.library.templates) if (old.test(t.name)) t.name = customOf(t.name.replace(old, ""), S.library.templates.map((x) => x.name));
+  if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? customOf(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
 }
 
 function makeCopy(t: TemplateSpec): TemplateSpec {
@@ -182,9 +180,9 @@ function renderOutline() {
       h("button", { class: "acc-toggle", type: "button", "aria-expanded": String(!closed), onclick: toggle }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name))));
     if (closed) continue;
     root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
-      const on = x.id === openType, detail = detailOf(x, t), list = countOf(x);
+      const on = x.id === openType, own = x.id === "template" ? !t.builtIn : usesOwn(x, t), detail = detailOf(x, t), list = countOf(x);
       const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
-        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null, (x.id === "template" ? !t.builtIn : usesOwn(x, t)) ? customMark() : null);
+        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, ...(own && / \(\* Custom/.test(detail) ? styleName(detail, true) : [detail])) : null, own && !/ \(\* Custom/.test(detail) ? customMark() : null);
       li.addEventListener("keydown", (e) => {
         const rows = [...root.querySelectorAll<HTMLElement>(".so-el")], i = rows.indexOf(li);
         const to = e.key === "ArrowDown" ? rows[i + 1] : e.key === "ArrowUp" ? rows[i - 1] : e.key === "Enter" || e.key === " " ? li : null;
@@ -317,7 +315,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
       h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
-      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, x.builtIn ? null : customMark()), x.builtIn ? null : h("span", { class: "badge" }, "Custom"), info(x.description)),
+      h("div", { class: "tpl-meta" }, h("strong", {}, ...styleName(x.name, !x.builtIn)), x.builtIn ? null : h("span", { class: "badge" }, "Custom"), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
     card.addEventListener("click", () => { apply(x); render(); });

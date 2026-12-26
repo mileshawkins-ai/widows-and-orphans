@@ -101,7 +101,7 @@ export function renumber(sections: Section[]): Section[] {
   return sections.map((s) => {
     if (s.edition === "draft") return isNumbered(s) ? { ...s, numbered: true, label: undefined } : s; // not in the book, so not counted
     if (!isNumbered(s)) return s.kind === "chapter" || s.kind === "part" || s.kind === "volume" ? (s.numbered === false ? { ...s, label: undefined } : s) : s;
-    return { ...s, label: String(++n[s.kind]) };
+    return { ...s, label: String((n[s.kind] = s.numberFrom ?? n[s.kind] + 1)) };
   });
 }
 

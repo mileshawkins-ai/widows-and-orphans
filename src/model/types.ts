@@ -162,6 +162,8 @@ export interface Section {
   depth?: number;
   /** Counted in chapter (or part) numbering. Default: true when the section has a label. */
   numbered?: boolean;
+  /** The number typed for this chapter (part, volume); the ones after it count on from there. Missing = the next in order. */
+  numberFrom?: number;
   /** For full-page-image sections. */
   image?: SectionImage;
   /** Which editions the section is in; missing = print and ebook. "draft": kept in the manuscript, in neither. */

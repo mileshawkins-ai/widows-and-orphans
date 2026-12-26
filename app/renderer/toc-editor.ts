@@ -29,9 +29,12 @@ export function showTocEditor() {
   const pane = $("toc-pane");
   pane.hidden = !isOpen();
   if (pane.hidden) { pane.replaceChildren(); return; }
-  document.getElementById("toc-options")?.replaceChildren(optionsBar());
+  showTocOptions();
   drawTable();
 }
+
+/** What the contents list, in the bar above the page while its settings are open. */
+export const showTocOptions = () => document.getElementById("toc-options")?.replaceChildren(optionsBar());
 
 /** Redraw, keeping the caret where it is. */
 function redraw() {
@@ -64,11 +67,11 @@ function optionsBar(): HTMLElement {
     h("button", { class: "chip v-chip" + (t[key] ? " on" : ""), type: "button", "data-toc": key, "aria-pressed": String(t[key]), title, onclick: () => setToc({ [key]: !t[key] }) },
       label, h("span", { class: "toc-tick", "aria-hidden": "true" }, t[key] ? "\u2713" : ""));
   return h("div", { class: "cr-bar" },
-    h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Include"),
+    h("div", { class: "cr-row" }, h("span", { class: "lk-ico", html: ICONS.list }), h("span", { class: "cr-label" }, "Include"),
       chip("volumes", "Volumes", "List volumes"), chip("parts", "Parts", "List parts"), chip("chapters", "Chapters", "List chapters"),
       chip("subheadings", "Subheadings", "List subheadings under their chapter"), chip("subsubheadings", "Sub-subheadings", "List the second level of subheadings"),
       info("Type in the table to rename an entry everywhere in the book. Enter adds a chapter below. Tab puts an entry inside the part above, Shift+Tab takes it out. Up and Down move between titles. Right-click an entry to leave it out or change its numbering. Drag a column heading to move the column, or its edge to resize it.")),
-    h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Columns"),
+    h("div", { class: "cr-row" }, h("span", { class: "lk-ico", html: ICONS.table }), h("span", { class: "cr-label" }, "Columns"),
       chip("numbers", "Chapter numbers", "Show the chapter-number column"), chip("pages", "Page numbers", "Show the page-number column in print (ebooks have no pages)")));
 }
 

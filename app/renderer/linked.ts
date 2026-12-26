@@ -13,6 +13,7 @@ import type { HeadingComponent } from "../../src/themes/templates.js";
 import { changeLook } from "../../src/themes/type-spec.js";
 import { pmToBlock } from "./convert.js";
 import { flushEditor } from "./editor.js";
+import { setHeading } from "./section-look.js";
 import { asterisk } from "../../src/util/asterisk.js";
 import { ICONS } from "./icons.js";
 import { S, changed, emit, sectionName, toast, wao } from "./state.js";
@@ -307,7 +308,7 @@ function toastUndo(text: string, undo: () => void) {
 
 // ------------------------------------------------------------------ chapter headings
 
-const PARTS: { key: keyof HeadingComponent; name: string; values: readonly (readonly [string | number, string])[] }[] = [
+export const HEADING_PARTS: { key: keyof HeadingComponent; name: string; values: readonly (readonly [string | number, string])[] }[] = [
   { key: "labelFormat", name: "Number", values: [["words", "One, two, three"], ["numerals", "1, 2, 3"], ["roman", "I, II, III"], ["none", "No number"]] },
   { key: "labelStyle", name: "Number style", values: [["small-caps", "Small capitals"], ["numeral-large", "Large"], ["caps-tracked", "Spaced capitals"], ["italic", "Italic"]] },
   { key: "titleStyle", name: "Title style", values: [["italic", "Italic"], ["regular", "Upright"], ["bold", "Bold"], ["large", "Large"], ["caps-tracked", "Spaced capitals"]] },
@@ -323,15 +324,14 @@ function linkedHeadingItems(s: Section): Item[] {
   const set = (h: HeadingComponent | undefined) => { s.ownHeading = h && structuredClone(h); done(); };
   const own = !!s.ownHeading;
   const c = copied();
-  const name = `Heading of \u201C${sectionName(s)}\u201D`;
   return [
     { label: "Linked to the book's style", lead: LINK_ICON, checked: !own, keepOpen: true, tip: "Linked, this heading changes with the Styles tab. Unlinked, it keeps the look it has.", run: () => set(own ? undefined : now()) },
     SEP,
-    { label: "Heading style", lead: LOOK_ICON, note: [...S.library.components, ...S.options.builtInComponents].find((c) => c.id === now().id)?.name ?? "", sub: () =>
+    { label: "Heading style", lead: LOOK_ICON, note: ([...S.library.components, ...S.options.builtInComponents].find((c) => c.id === now().id)?.name ?? "").replace("(* ", "(\u2217 "), sub: () =>
       [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })) },
-    ...PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => set({ ...changeLook(now(), p.key, v), id: "own", name, builtIn: false }) })) })),
+    ...HEADING_PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => setHeading(s, p.key, v) })) })),
     SEP,
-    ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const kept = keepHeading(s.ownHeading!); set({ ...s.ownHeading!, id: kept.id }); toast(`Saved under Chapter headings as \u201C${kept.name}\u201D.`); } } as Item] : []),
+    ...(s.ownHeading?.id === "own" ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const kept = keepHeading(s.ownHeading!); set({ ...s.ownHeading!, id: kept.id }); toast(`Saved under Chapter headings as \u201C${kept.name}\u201D.`); } } as Item] : []),
     { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },
     SEP,
     { label: "Copy style customisation settings", lead: COPY_ICON, run: () => { copyStyle({ kind: "chapter", look: s.ownHeading ? structuredClone(s.ownHeading) : null }); toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste style customisation settings\u201D, until something else is copied."); } },

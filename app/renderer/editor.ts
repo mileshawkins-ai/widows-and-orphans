@@ -17,10 +17,16 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import Typography from "@tiptap/extension-typography";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
-import type { Block, FieldName, Section } from "../../src/model/types.js";
+import { plainText, type Block, type FieldName, type Section } from "../../src/model/types.js";
+import { tocEntries } from "../../src/model/toc.js";
 import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
-import { drawThumbs, hasLooks, initSectionLook, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
-import { copyrightBar, copyrightBuilder, initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
+import { initSectionLook, syncLook } from "./section-look.js";
+import { initSectionBar, kindButton, openPanel, pictureView, showSectionBar, subtitleShown } from "./section-bar.js";
+import { initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
+import { readTitlePage } from "./details.js";
+import { headingShown, NAMELESS } from "../../src/model/change-kind.js";
+import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
+import { canSplit } from "@tiptap/pm/transform";
 import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { Grammar, initGrammar } from "./grammar.js";
@@ -35,7 +41,7 @@ import { Figure, patchFigure } from "./figure.js";
 import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -442,7 +448,6 @@ export function drawPageMarkers() {
     decos.push(Decoration.widget(at, () => markerDom(b.page, b.side, true), { side: -1, key: `pt${b.page}` }));
   }
   const first = S.sectionPages[S.current];
-  $("ed-kind").dataset.page = first ? `${first.side === "right" ? "Right" : "Left"} page ${first.page}` : "";
   drawPageTag(first);
   editor.view.dispatch(editor.state.tr.setMeta(pageKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
   requestAnimationFrame(placeTicks);
@@ -684,6 +689,7 @@ function writeBack() {
   const s = section();
   if (!s || loading) return;
   s.blocks = docToBlocks(editor.getJSON());
+  readTitlePage(s);
   numberFootnotes();
   emit("content");
   changed();
@@ -703,23 +709,43 @@ function numberFootnotes() {
   });
 }
 
+/** Text that can be divided into two sections: not the book's details on a title page, nor a page the app makes. */
+const splittable = () => { const s = section(); return !!s && !$("editor").hidden && editor.isEditable && !fieldsFor(s.kind).length; };
+
+/** Ctrl+Enter: a new chapter (or section) starts at the caret. Before the line break that Ctrl+Enter would otherwise make. */
+const SplitKeys = Extension.create({
+  name: "splitKeys",
+  priority: 1100,
+  addKeyboardShortcuts() {
+    return { "Mod-Enter": () => { if (splittable()) splitSectionAtCaret(); else toast("This page can\u2019t be divided into two."); return true; } };
+  },
+});
+
 /**
  * Split the open section at the caret: everything from the caret on moves into a new
- * section of the same kind straight after it, which then opens.
+ * section of the same kind straight after it, which then opens. At the end of the text the
+ * new section starts empty.
  */
 function splitSectionAtCaret(atBlock?: number) {
   const s = section();
   const book = S.book;
   if (!s || !book) return;
-  const { $from } = editor.state.selection;
-  // Split the paragraph at the caret unless the caret is at its start (or a block was named).
-  if (atBlock === undefined && $from.depth >= 1 && $from.parentOffset > 0 && $from.parent.isTextblock) editor.chain().focus().splitBlock({ keepMarks: false }).run();
-  const at = atBlock ?? editor.state.selection.$from.index(0);
+  let at = atBlock ?? 0;
+  if (atBlock === undefined) {
+    // Divide the paragraph at the caret, with any block or quotation around it; what can't be divided stays whole.
+    const { state } = editor, sel = state.selection, $p = sel.$from;
+    at = $p.index(0);
+    if (sel instanceof NodeSelection && $p.depth === 0) at++;
+    else if ($p.depth >= 1 && $p.pos > $p.start(1) + $p.depth - 1) {
+      if ($p.pos < $p.end(1) - $p.depth + 1 && canSplit(state.doc, $p.pos, $p.depth)) editor.view.dispatch(state.tr.split($p.pos, $p.depth));
+      at++;
+    }
+  }
   writeBack();
-  if (at <= 0 || at >= s.blocks.length) { toast("Put the caret inside the text, after the first paragraph, to split the chapter there."); return; }
+  if (at <= 0) { toast("Put the caret after the first words: a new chapter starts from there."); return; }
   const tail = s.blocks.splice(at);
   const kind = s.kind === "chapter" || s.kind === "uncategorized" ? s.kind : "uncategorized";
-  const next = { id: newSectionId(), kind, matter: s.matter, depth: s.depth, title: kind === "chapter" ? undefined : "New section", inToc: s.inToc, blocks: tail } as typeof s;
+  const next = { id: newSectionId(), kind, matter: s.matter, depth: s.depth, title: kind === "chapter" ? undefined : "New section", inToc: kind === s.kind ? s.inToc : true, numbered: kind === s.kind ? s.numbered : undefined, edition: s.edition, blocks: tail } as typeof s;
   book.sections.splice(book.sections.indexOf(s) + 1, 0, next);
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks));
@@ -727,7 +753,8 @@ function splitSectionAtCaret(atBlock?: number) {
   emit("outline");
   emit("select", next.id);
   changed();
-  toast(atBlock === undefined ? "Split: the text after the caret is now a new chapter." : "Split: the text from there on is now a new chapter.");
+  const name = kind === "chapter" ? "chapter" : "section";
+  toast(!tail.length ? `New ${name}.` : `Split: the text ${atBlock === undefined ? "after the caret" : "from there on"} is now a new ${name}.`);
 }
 
 /** Top-level block index of the caret, used by the preview to follow along. */
@@ -750,7 +777,7 @@ export function initEditor() {
       }),
       BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, Spelling, Grammar, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
-      ChatKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+      FieldKeys, SplitKeys, ChatKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "false" } },
     onUpdate: () => {
@@ -777,7 +804,7 @@ export function initEditor() {
     // About 0.6 in a column at the least; rows up to about a page of short rows.
     return { cols: Math.max(2, Math.min(10, Math.floor(text / 0.6))), rows: Math.max(4, Math.min(30, Math.floor((t.heightIn - m.top - m.bottom) / 0.3))) };
   });
-  initEditorMenus(editor, { splitSection: splitSectionAtCaret, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
+  initEditorMenus(editor, { splitSection: splitSectionAtCaret, canSplit: splittable, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle"]) {
@@ -792,6 +819,8 @@ export function initEditor() {
     });
   }
   on("select", (id, block) => openSection(id, block));
+  on("section-text", reloadText);
+  initSectionBar();
   // The chapter heading block: its asterisk opens the heading styles.
   $("ed-head-star").innerHTML = STAR;
   $("ed-head-star").addEventListener("click", () => {
@@ -846,28 +875,55 @@ export function flushEditor() {
   if (writeTimer) { clearTimeout(writeTimer); writeTimer = 0; writeBack(); }
 }
 
+/** The open section's words were changed elsewhere (under Book details, say): show them here. */
+function reloadText() {
+  const s = section();
+  if (!s) return;
+  clearTimeout(writeTimer); writeTimer = 0;
+  loading = true;
+  editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
+  loading = false;
+  numberFootnotes();
+  showPicture(s);
+}
+
+/** A full-page image's page shows its picture. */
+function showPicture(s: Section) {
+  const pane = $("pic-pane");
+  pane.hidden = s.kind !== "full-page-image";
+  pane.replaceChildren(...(pane.hidden ? [] : [pictureView(s)]));
+}
+
 const GENERATED_NOTE: Record<string, string> = {
-  "title-page": "The title page is made from the book's title, subtitle, author and publisher. Change them under Book details.",
-  "half-title": "The half title page shows the book's title on its own. Change the title under Book details.",
   endnotes: "The book's endnotes are gathered here, chapter by chapter. Edit a note by clicking its number in the text. Delete this page to print each chapter's notes after the chapter instead.",
-  "full-page-image": "This page shows a single picture. Choose it, and whether it bleeds or spans two pages, in the entry's settings in the navigator.",
 };
 
 function renderHead() {
   const s = section();
   if (!s) return;
   const kindName = KIND_NAMES[s.kind] ?? s.kind;
-  $("ed-kind").textContent = s.kind === "chapter" && s.label ? `${kindName} ${s.label}` : (s.kind === "part" || s.kind === "volume") && s.label ? `${kindName} ${s.label}` : kindName;
   const t = $("ed-title") as HTMLInputElement;
   if (document.activeElement !== t) t.value = s.title ?? "";
+  t.placeholder = s.kind === "chapter" ? "Chapter name" : "Title";
   const st = $("ed-subtitle") as HTMLInputElement;
   if (document.activeElement !== st) st.value = s.subtitle ?? "";
-  $("ed-head").classList.toggle("off", !!s.hideHeading);
+  // The page shows the heading as the book prints it: a dedication or a copyright page has none.
+  const shown = headingShown(s);
+  $("ed-head").hidden = NAMELESS.includes(s.kind) || (!shown && s.hideHeading === undefined);
+  $("ed-head").classList.toggle("off", !shown);
   const unlinked = !!s.ownHeading && s.kind === "chapter";
   $("ed-head").classList.toggle("unlinked", unlinked);
   $("ed-head").querySelector(".blk-label")!.textContent = `${kindName} heading${unlinked ? " \u00B7 own look" : ""}`;
-  $("ed-title").title = s.hideHeading ? "Left out of the book's pages, but kept in the contents. Right-click to show it." : "";
-  $("ed-subtitle").hidden = !(s.kind === "chapter" || s.kind === "part" || s.kind === "volume" || s.kind === "uncategorized");
+  $("ed-title").title = shown ? "" : "Left out of the book's pages, but kept in the contents. The eye above the page shows it.";
+  $("ed-subtitle").hidden = !subtitleShown(s) && document.activeElement !== st;
+  $("editor-scroll").classList.toggle("draft", s.edition === "draft");
+}
+
+/** Pages that start from a ready-made text: the copyright page, and the book's details on a title page. */
+function startText(s: Section) {
+  if (s.blocks.length || !(s.kind === "copyright" || fieldsFor(s.kind).length)) return;
+  s.blocks = s.kind === "copyright" ? COPYRIGHT_PRESETS[0].blocks() : titleBlocks(s.kind, S.book!.meta);
+  changed();
 }
 
 /** Load a section into the editor, optionally putting the caret in one of its blocks. */
@@ -880,22 +936,10 @@ export function openSection(id: string, block?: number) {
   $("editor-scroll").dataset.kind = s.kind;
   renderHead();
   const generated = GENERATED_NOTE[s.kind];
-  const hidden = (!!generated || s.kind === "copyright" || s.kind === "toc") && s.blocks.length === 0;
   $("ed-note").hidden = !generated;
   $("ed-note").innerHTML = generated ? esc(generated) : "";
-  // The template library above the page, and what goes with it below.
-  $("ed-above").hidden = $("ed-below").hidden = !hasLooks(s);
-  $("ed-above").replaceChildren(...(hasLooks(s) ? [lookGallery(s)] : []));
-  $("ed-below").replaceChildren(...(hasLooks(s) ? [lookOptions(s)] : []));
-  if (s.kind === "toc") $("ed-below").append(h("div", { id: "toc-options" }));
-  if (s.kind === "copyright") {
-    // The copyright page is ordinary, editable text: start it from the default text.
-    if (s.blocks.length === 0) { s.blocks = COPYRIGHT_PRESETS[0].blocks(); changed(); }
-    $("ed-note").hidden = true;
-    $("ed-below").append(copyrightBar());
-  }
-  const editable = !(hidden && s.kind !== "copyright");
-  showTocEditor(); // the contents page is a table, not text
+  startText(s);
+  const editable = !(["toc", "endnotes", "full-page-image"].includes(s.kind) && !s.blocks.length);
   $("editor").hidden = !editable;
   lastBlock = -1;
   $("toolbar").classList.toggle("disabled", !editable);
@@ -904,9 +948,10 @@ export function openSection(id: string, block?: number) {
   loading = false;
   numberFootnotes();
   editor.setEditable(editable);
-  if (s.kind === "copyright") $("ed-below").append(copyrightBuilder());
+  showPicture(s);
+  showSectionBar(s);
+  showTocEditor(); // the contents page is a table, not text
   syncLook();
-  if (hasLooks(s)) { revealChosen(); void drawThumbs(); }
   if (block !== undefined && block >= 0) placeCaret(block);
   else { editor.commands.setTextSelection(1); $("editor-scroll").scrollTop = 0; }
   lastBlock = caretBlock(); // the preview has already been sent to this spot
@@ -959,14 +1004,19 @@ function renderContinuous() {
   let past = false;
   for (const sec of S.book.sections) {
     if (sec.id === S.current) { past = true; continue; }
+    // Only its label above the page: templates and settings show once it is selected.
     const body = h("div", { class: "manuscript" });
+    startText(sec);
     try {
       const doc = PmNode.fromJSON(editor.schema, blocksToDoc(sec.blocks));
       body.append(ser.serializeFragment(doc.content));
     } catch { /* a section the editor cannot draw stays as its title only */ }
-    const part = h("div", { class: "cont-sec", "data-id": sec.id, title: "Click to edit this part" },
-      h("span", { class: "cont-kind" }, KIND_NAMES[sec.kind] ?? "Section"),
-      sec.title ? h("h2", { class: "cont-title" }, sec.title) : "", body);
+    if (sec.kind === "full-page-image") { const a = S.book.assets[sec.image?.assetId ?? ""]; body.replaceChildren(a ? h("img", { class: "cont-pic", src: a.url, alt: "" }) : ""); }
+    if (sec.kind === "toc") body.replaceChildren(...tocEntries(S.book).map((e) => h("p", { class: "cont-toc", style: `padding-left:${e.depth * 1.4}em` }, e.heading ? plainText(e.heading.content) : sectionName(e.section))));
+    if (GENERATED_NOTE[sec.kind]) body.replaceChildren(h("p", { class: "ed-note" }, GENERATED_NOTE[sec.kind]));
+    const part = h("div", { class: "cont-sec", title: "Click to edit this part" },
+      sec.title && headingShown(sec) ? h("h2", { class: "cont-title" }, sec.title) : "", sec.subtitle && headingShown(sec) ? h("p", { class: "cont-subtitle" }, sec.subtitle) : "", body);
+    const whole = h("div", { class: `cont-item${sec.edition === "draft" ? " draft" : ""}`, "data-id": sec.id, "data-kind": sec.kind }, h("div", { class: "sb-label" }, kindButton(sec)), part);
     part.addEventListener("mousedown", (e) => {
       e.preventDefault();
       let el = e.target as HTMLElement | null;
@@ -977,9 +1027,9 @@ function renderContinuous() {
       emit("select", sec.id, Math.max(0, idx));
       quietCaret = false;
       const sc = $("editor-scroll");
-      sc.scrollTop += $("ed-head").getBoundingClientRect().top - y;
+      sc.scrollTop += document.querySelector("#editor-scroll > .sheet:not(.ed-peek)")!.getBoundingClientRect().top - y;
     });
-    (past ? after : before).append(part);
+    (past ? after : before).append(whole);
   }
 }
 
@@ -995,9 +1045,9 @@ function placeCaret(block: number) {
 }
 
 /** Open the Book tab at the detail a field shows. */
-function goToField(name: FieldName) {
+export function goToField(name: FieldName) {
   document.querySelector<HTMLElement>('#tabs [data-tab="book-tab"]')?.click();
-  const key = { isbn: "identifier", "ebook-isbn": "ebookIsbn", year: "date", author: "author", title: "title", publisher: "publisher" }[name];
+  const key = { isbn: "identifier", "ebook-isbn": "ebookIsbn", year: "date", author: "author", title: "title", publisher: "publisher" }[name] ?? name;
   setTimeout(() => {
     const el = document.querySelector<HTMLInputElement>(`#book-tab [data-key="${key}"]`);
     el?.focus(); el?.scrollIntoView({ block: "center" });
@@ -1088,7 +1138,7 @@ function pageMenu(e: MouseEvent) {
       { label: "Insert at the end", lead: ICONS.plus, sub: () => insertItems().map((it) => atTheEnd(it, atEnd)) },
       { label: "", sep: true },
     ] : []),
-    { label: `Settings for \u201C${sectionName(s)}\u201D\u2026`, lead: STAR, run: () => { document.querySelector<HTMLElement>('#tabs [data-tab="contents-tab"]')?.click(); setTimeout(() => document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(s.id)}"] .gear`)?.click(), 60); } },
+    { label: `Settings for \u201C${sectionName(s)}\u201D`, lead: STAR, run: () => openPanel("custom") },
     { label: "", sep: true },
     { label: "Continuous mode", lead: ICONS.list, checked: continuous, tip: "The whole book in one scroll", run: click(continuous ? "view-chapter" : "view-continuous") },
     { label: "Show all brackets", lead: ICON_TEXT_BLOCK, checked: document.body.classList.contains("show-marks"), run: click("view-marks") },

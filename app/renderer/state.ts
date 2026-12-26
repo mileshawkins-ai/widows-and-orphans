@@ -51,6 +51,8 @@ type Events = {
   select: [id: string, block?: number];
   /** The open section's text was changed from outside the editor: show it again. */
   "section-text": [];
+  /** A saved section style was added, renamed or deleted. */
+  look: [];
   /** Show a section's settings above its page. */
   "section-settings": [id: string];
   /** Text in the open section changed (after the editor has written it to S.book). */

@@ -16,9 +16,9 @@ import { S, esc, h, info, settings, toast } from "./state.js";
 import { ICONS } from "./icons.js";
 import { sampleView } from "./sample.js";
 import { settingIcon } from "./setting-icons.js";
-import { nextName, oneOf } from "./style-names.js";
+import { nextName, oneOf, styleName } from "./style-names.js";
 import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
-import { currentSpec, customMark, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
+import { currentSpec, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
 
 export interface Look { id: string; name: string; value: Value }
 
@@ -89,7 +89,7 @@ export function ownStyles(page: StyleType): (Node | null)[] {
   [...grid.children].forEach((tile, i) => {
     const cell = h("div", { class: "sd-own-cell" });
     tile.replaceWith(cell);
-    tile.querySelector(".sd-tile-label")!.append(customMark());
+    tile.querySelector(".sd-tile-label")!.replaceChildren(...styleName(mine[i].name, true));
     tile.append(h("div", { class: "sd-tile-type" }, x.name));
     cell.append(tile, h("div", { class: "sd-acts" }, small(PENCIL, `Edit \u201C${mine[i].name}\u201D`, () => begin(page, mine[i])), small(ICONS.trash, `Delete \u201C${mine[i].name}\u201D`, () => drop(x, mine[i]))));
   });
