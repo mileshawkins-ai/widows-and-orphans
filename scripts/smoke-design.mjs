@@ -105,7 +105,9 @@ try {
   await shot("1-quotation");
   check((await css(ON + "blockquote.lb-quote", "letterSpacing")) === before, "the book has not changed yet");
   await open("callout"); await open("quote"); check((await read("size")) === 12, "the draft is still there after a look at another page");
+  check((await page.$eval("#ds-name", (e) => e.value)) === "Block quotation 1" && (await page.$eval(".ds-type", (e) => e.textContent)) === "Block quotations", "a new style is named after its type, with a number");
   await name("Harbour quotation"); await save();
+  check((await page.$eval("#sd-own .sd-tile-type", (e) => e.textContent)) === "Block quotations" && !!(await page.$("#sd-own .own-mark svg")), "renamed, it still says what it is for, with the red asterisk");
   const q = ON + "blockquote.lb-quote";
   const got = { size: await css(q, "fontSize"), lead: await css(q, "lineHeight"), track: await css(q, "letterSpacing"), font: await css(q, "fontFamily"), left: await css(q, "marginLeft"), align: await css(q + " p", "textAlign"), indent: await css(q + " p", "textIndent"), slope: await css(q, "fontStyle"), color: await css(q, "color") };
   check(near(got.size, 16) && near(got.lead, 24) && near(got.track, 0.64, 0.02) && got.font.startsWith("Lora") && near(got.left, 48) && got.align === "left" && near(got.indent, 13.3) && got.slope === "italic" && got.color === "rgb(102, 102, 102)", `saved, it is in the book (${JSON.stringify(got)})`);
@@ -162,7 +164,7 @@ try {
 
   // ---- an ornament, page headers, first letters, tables
   await design("breaks"); await page.evaluate(() => [...document.querySelectorAll('.sd-set[data-key="glyph"] button')].find((e) => e.textContent === "* * *").click()); await sleep(250); await put("tracking", 500); await shot("5-ornament"); await save();
-  check(/^my ornament/i.test(await detail("breaks")), `an ornament of one's own (${await detail("breaks")})`);
+  check(/^ornamental break 1$/i.test(await detail("breaks")), `an ornament of one's own (${await detail("breaks")})`);
   await design("headers"); await put("size", 7); await put("tracking", 200); await save();
   const hd = await (await live()).evaluate(() => { const e = [...document.querySelectorAll(".pagedjs_margin-top-center .pagedjs_margin-content")].find((x) => getComputedStyle(x, "::after").content.length > 6) ?? document.querySelector(".pagedjs_margin-top-center .pagedjs_margin-content"); const c = getComputedStyle(e); return [parseFloat(c.fontSize), parseFloat(c.letterSpacing)]; });
   check(near(hd[0], 9.33, 0.2) && near(hd[1], 1.87, 0.1), `page headers in the margin (${hd})`);
@@ -179,8 +181,12 @@ try {
   await sleep(700); const lib = library();
   check(lib.looks?.length === 5 && lib.components.length === 2, `kept in the library (${lib.looks?.map((l) => l.name)}; ${lib.components.map((c) => c.name)})`);
   await open("callout"); await act("Delete", "Tip"); check(!(await page.$("#sd-own")), "deleted"); await page.click("#toast-undo"); await sleep(300); check((await mine()).join() === "Tip*", "and brought back");
-  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/\(custom\)$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
-  await shot("8-template");
+  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/^Harbour 2$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
+  await page.$eval(".sd-name input", (e) => { e.value = "The lighthouse keeper\u2019s collected letters, large print edition"; e.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+  const thumbs = await page.$$eval(".tpl-card .sd-tile-pv", (l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }));
+  const [w, tall] = thumbs[0];
+  check(thumbs.every((t) => near(t[0], w, 0.1) && near(t[1], tall, 0.1)) && near(tall / w, 1.5, 0.02), `every template\u2019s picture is the same 6 by 9 page, whatever its name (${thumbs.length} of ${w} by ${tall})`);
+  await page.evaluate(() => { document.getElementById("toast").hidden = true; }); await shot("8-template");
 } finally {
   await browser.disconnect();
   proc.kill();

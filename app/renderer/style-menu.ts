@@ -19,6 +19,7 @@ import { TEXT_STYLE_BASES, textStyleDeclarations } from "../../src/themes/text-s
 import { newId, type TemplateSpec } from "../../src/themes/templates.js";
 import { blockStyleCss, ownKey, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import { $, S, changed, h, info, wao } from "./state.js";
+import { BASE_TYPE, nextName, oneOf } from "./style-names.js";
 import { showPopover } from "./editor.js";
 
 let editor: Editor;
@@ -262,9 +263,12 @@ const BUILT_IN_PREVIEW: Record<Kind, string> = {
 /** Make (or edit) a custom text style, then apply it to the selection. */
 export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: Partial<TextStyle> = {}) {
   const editing = !!existing;
+  /** The kind of text it is for, and the next free number; follows the kind until a name is typed. */
+  const usual = () => nextName(oneOf(BASE_TYPE[t.base] ?? t.base, TEXT_STYLE_BASES[t.base].name), [...(S.book?.settings?.textStyles ?? []), ...(S.library.textStyles ?? [])].filter((x) => x.id !== t.id).map((x) => x.name));
   const t: TextStyle = existing
     ? structuredClone(existing)
     : { id: newId("ts"), name: "", base, ...TEXT_STYLE_BASES[base].defaults, ...preset };
+  if (!editing) t.name = usual();
   const pop = $("popover");
   pop.innerHTML = "";
   pop.removeAttribute("role");
@@ -278,7 +282,9 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
   const name = h("input", { class: "pop-input", placeholder: `e.g. ${base === "body" ? "Letter" : base === "quote" ? "Inscription" : base === "verse" ? "Song" : "Section break title"}`, value: t.name }) as HTMLInputElement;
   name.addEventListener("input", () => { t.name = name.value; });
   const baseSel = h("select", {}, ...(Object.keys(TEXT_STYLE_BASES) as TextStyleBase[]).map((b) => h("option", { value: b, selected: b === t.base }, TEXT_STYLE_BASES[b].name))) as HTMLSelectElement;
-  baseSel.addEventListener("change", () => { t.base = baseSel.value as TextStyleBase; });
+  // A style always stays what it was made for.
+  baseSel.disabled = editing;
+  baseSel.addEventListener("change", () => { const own = t.name.trim() && t.name !== usual(); t.base = baseSel.value as TextStyleBase; if (!own) t.name = name.value = usual(); });
   const fontSel = h("select", {}, h("option", { value: "body", selected: t.font === "body" }, "Body font"), h("option", { value: "heading", selected: t.font === "heading" }, "Heading font")) as HTMLSelectElement;
   fontSel.addEventListener("change", () => { t.font = fontSel.value as TextStyle["font"]; draw(); });
   const size = h("input", { type: "range", min: "0.7", max: "2.4", step: "0.05", value: String(t.size) }) as HTMLInputElement;
@@ -318,7 +324,7 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
   firstNum.addEventListener("input", setFirst);
   const close = () => { pop.hidden = true; };
   const save = () => {
-    t.name = t.name.trim() || `${TEXT_STYLE_BASES[t.base].name} (custom)`;
+    t.name = t.name.trim() || usual();
     const settings = S.book!.settings!;
     settings.textStyles = [...(settings.textStyles ?? []).filter((x) => x.id !== t.id), t];
     S.library.textStyles = [...(S.library.textStyles ?? []).filter((x) => x.id !== t.id), structuredClone(t)];
@@ -366,6 +372,7 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
   draw();
   showPopover($("tb-style"), 360);
   name.focus();
+  if (!editing) name.select();
 }
 
 // ------------------------------------------------------------------ the menu

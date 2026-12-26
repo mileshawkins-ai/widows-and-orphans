@@ -529,7 +529,10 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sd-tile { display: flex; flex-direction: column; gap: 7px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
 .sd-tile-pv { flex: 1; border: 1px solid var(--line-soft); border-radius: 4px; overflow: hidden; background: #fff; display: grid; align-items: center; }
 .sd-sample { display: block; pointer-events: none; }
-.pages .sd-sample { height: 208px; } .pieces .sd-sample { min-height: 60px; } .spreads .sd-sample { height: 158px; }
+/* A whole page is always a 6 by 9 page of the same size, however long the name under it. */
+.pages .sd-tile-pv { flex: none; box-sizing: border-box; width: 100%; aspect-ratio: 2 / 3; align-items: stretch; } .pages .sd-sample { height: 100%; min-height: 0; }
+.tpl-meta strong { min-width: 0; overflow-wrap: anywhere; } .tpl-meta .badge { flex: none; }
+ .pieces .sd-sample { min-height: 60px; } .spreads .sd-sample { height: 158px; }
 /* settings: name on the left, its values as a row of buttons */
 .sd-sets { display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 8px; background: var(--line-soft); overflow: hidden; }
 .sd-set, .sd-slide.pf { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 12px; margin: 0; padding: 8px 12px; background: #fff; font-size: 12.5px; color: #3a3f47; }
@@ -543,7 +546,9 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 /* The icon beside a setting's name, and the red asterisk of one's own version of a template. */
 .set-ico { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: #4b4f56; } .set-ico svg { display: block; width: 15px; height: 15px; }
 .sd-set > span .set-ico { margin-right: 4px; } .ds-l { white-space: nowrap; gap: 3px; } .ds-l .set-ico { width: 14px; } .ds-l .set-ico svg { width: 14px; height: 14px; }
-.own-mark { display: inline-block; margin-left: 3px; color: var(--accent); vertical-align: 3px; } .own-mark svg { display: block; }
+.own-mark { display: inline-block; margin-left: 3px; color: var(--accent); vertical-align: 3px; } .own-mark svg { display: block; } .so-el .own-mark { flex: none; margin-left: -3px; align-self: flex-start; margin-top: 3px; } .tpl-meta { align-items: flex-start; }
+.sd-tile-type { margin-top: -4px; font: 11px "Segoe UI", system-ui, sans-serif; color: #8b8477; } .ds-type { font-size: 12.5px; color: #6f685c; }
+.sd-own-cell .sd-acts { bottom: 11px; }
 .sd-set .range-val { min-width: 44px; } .sd-range, .sd-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .sd-range input { width: 240px; accent-color: var(--accent); }
 .sd-text input, .sd-keep input, .ds-name input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; min-width: 190px; }
 .sd-text .glyph { min-width: 30px; font-family: "WAO Garamond", "WAO Symbols", Georgia, serif; font-size: 14px; }
@@ -563,7 +568,7 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 /* The asterisk belongs to the manuscript, which is out of sight here. */
 body:has(.editor-pane.designing) .ed-star { display: none; }
 /* The designer: a sample to work on, and the panels under it. */
-.ds-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; } .ds-name { flex: 1; display: flex; align-items: center; gap: 8px; } .ds-name input { width: 280px; font-size: 14px; }
+.ds-head { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 12px; } .ds-head > button { white-space: nowrap; } .ds-type { white-space: nowrap; } .ds-name { flex: 1 1 300px; min-width: 0; display: flex; align-items: center; gap: 8px; } .ds-name input { flex: 0 1 240px; min-width: 110px; font-size: 14px; }
 .ds-canvas { position: sticky; top: -20px; z-index: 5; display: grid; justify-content: center; max-height: 410px; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: #e4dfd3; box-shadow: 0 6px 10px -8px rgb(60 50 30 / 35%); }
 .ds-canvas .sd-sample { pointer-events: auto; background: #fff; box-shadow: 0 1px 4px rgb(60 50 30 / 25%); }
 .ds-canvas.piece .sd-sample { width: 590px; padding: 10px 14px; box-sizing: border-box; } .ds-canvas.page .sd-sample { width: 555px; height: 372px; overflow: hidden; } .ds-canvas.spread .sd-sample { width: 660px; height: 360px; }

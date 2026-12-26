@@ -16,8 +16,9 @@ import { S, esc, h, info, settings, toast } from "./state.js";
 import { ICONS } from "./icons.js";
 import { sampleView } from "./sample.js";
 import { settingIcon } from "./setting-icons.js";
+import { nextName, oneOf } from "./style-names.js";
 import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
-import { currentSpec, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
+import { currentSpec, customMark, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
 
 export interface Look { id: string; name: string; value: Value }
 
@@ -88,10 +89,12 @@ export function ownStyles(page: StyleType): (Node | null)[] {
   [...grid.children].forEach((tile, i) => {
     const cell = h("div", { class: "sd-own-cell" });
     tile.replaceWith(cell);
+    tile.querySelector(".sd-tile-label")!.append(customMark());
+    tile.append(h("div", { class: "sd-tile-type" }, x.name));
     cell.append(tile, h("div", { class: "sd-acts" }, small(PENCIL, `Edit \u201C${mine[i].name}\u201D`, () => begin(page, mine[i])), small(ICONS.trash, `Delete \u201C${mine[i].name}\u201D`, () => drop(x, mine[i]))));
   });
   return [
-    h("h2", {}, "Your own", info(page.designs && page.designs !== "headings" ? "Designs of the running text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
+    h("h2", {}, "Custom library", info(page.designs && page.designs !== "headings" ? "Designs of the running text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
     mine.length ? grid : null,
     h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { html: ICONS.insert }), "Design your own"),
   ];
@@ -142,6 +145,9 @@ function settingsFor(d: Draft): Choice[] {
   return all.filter((c) => !COVERED.includes(c.key) && !(sub && c.key === "look") && !(d.x.id === "number" && c.key === "align"));
 }
 
+/** "Callout 1", "Callout 2" and so on; it can be renamed, and stays a style for callouts. */
+export const newStyleName = (x: StyleType): string => nextName(oneOf(x.id, x.name), mineOf(x).map((m) => m.name));
+
 function begin(page: StyleType, look?: Look) {
   const x = target(page), kind = componentKind(x), t = currentSpec();
   let value: Value;
@@ -152,16 +158,14 @@ function begin(page: StyleType, look?: Look) {
     if (c.kind === "scene-break" && !c.glyph.trim()) value = { glyph: "\u2766", size: 1.2 };
   } else value = valueOf(x, x.get(t));
   for (const k of ["id", "name", "kind", "builtIn", "svg"]) if (kind) delete value[k];
-  const names = mineOf(x).map((m) => m.name), base = `My ${({ body: "text", headings: "chapter heading", breaks: "ornament", matter: "page heading", folios: "page number", images: "picture", chat: "conversation" } as Record<string, string>)[x.id] ?? x.name.toLowerCase().replace(/s( \d)?$/, "$1")}`;
-  let name = look?.name ?? base;
-  for (let i = 2; !look && names.includes(name); i++) name = `${base} ${i}`;
+  const name = look?.name ?? newStyleName(x);
   drafts.set(x.id, { x, value, name, id: look?.id, part: partsFor(x)[0]?.id ?? "", past: [] });
   render();
   document.getElementById("style-designer")!.scrollTop = 0;
 }
 
 function save(d: Draft) {
-  const x = d.x, kind = componentKind(x), name = d.name.trim() || "My style";
+  const x = d.x, kind = componentKind(x), name = d.name.trim() || newStyleName(x);
   const value: Value = { ...d.value, type: tidySpecs(d.value.type) };
   drafts.delete(x.id);
   if (kind) {
@@ -181,7 +185,7 @@ function save(d: Draft) {
     saveLibrary();
     if (used) use(x, look); else render();
   }
-  toast(d.id ? `\u201C${esc(name)}\u201D saved.` : `\u201C${esc(name)}\u201D saved and used in this book.`);
+  toast(d.id ? `\u201C${esc(name)}\u201D saved.` : `\u201C${esc(name)}\u201D saved to your custom library and used in this book.`);
 }
 
 // ---- measures: what the sample shows now, for whatever is not set
@@ -369,8 +373,8 @@ export function designerPage(page: StyleType): Node[] {
   // The sample has to be on the page before it can be measured.
   queueMicrotask(() => { draw(); controls(); });
   return [
-    h("div", { class: "ds-head" }, h("div", { class: "ds-name" }, name, info(`A style for ${x.name.toLowerCase()}. ${parts.length > 1 ? "Click a part of the sample to set its type. " : ""}What you set is in dark type; the rest follows the style. The book changes when you save. Ebook readers can choose a typeface, size and spacing of their own, which then go before the book\u2019s.`)),
-      h("button", { type: "button", id: "ds-cancel", onclick: () => { drafts.delete(x.id); render(); } }, "Cancel"), h("button", { type: "button", class: "primary", id: "ds-save", onclick: () => save(d) }, "Save style")),
+    h("div", { class: "ds-head" }, h("div", { class: "ds-name" }, name, h("span", { class: "ds-type", title: "What this style is for. It stays the same when the style is renamed." }, x.name), info(`A style for ${x.name.toLowerCase()}. ${parts.length > 1 ? "Click a part of the sample to set its type. " : ""}What you set is in dark type; the rest follows the style. The book changes when you save. Ebook readers can choose a typeface, size and spacing of their own, which then go before the book\u2019s.`)),
+      h("button", { type: "button", id: "ds-cancel", onclick: () => { drafts.delete(x.id); render(); } }, "Cancel"), h("button", { type: "button", class: "primary", id: "ds-save", onclick: () => save(d) }, "Save style to custom library")),
     canvas, panels,
   ];
 }

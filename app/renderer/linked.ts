@@ -331,14 +331,14 @@ function linkedHeadingItems(s: Section): Item[] {
       [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })) },
     ...PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => set({ ...changeLook(now(), p.key, v), id: "own", name, builtIn: false }) })) })),
     SEP,
-    ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const id = keepHeading(s.ownHeading!, name); set({ ...s.ownHeading!, id }); toast(`Saved under Chapter headings as \u201C${name}\u201D.`); } } as Item] : []),
+    ...(own ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const kept = keepHeading(s.ownHeading!); set({ ...s.ownHeading!, id: kept.id }); toast(`Saved under Chapter headings as \u201C${kept.name}\u201D.`); } } as Item] : []),
     { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },
     SEP,
     { label: "Copy style customisation settings", lead: COPY_ICON, run: () => { copyStyle({ kind: "chapter", look: s.ownHeading ? structuredClone(s.ownHeading) : null }); toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste style customisation settings\u201D, until something else is copied."); } },
     ...(c?.kind === "chapter" ? [{ label: "Paste style customisation settings", lead: PASTE_ICON, run: () => set(c.look ?? undefined) } as Item] : []),
     { label: "Apply custom style to all chapter headings", lead: ALL_ICON, tip: "Every chapter heading gets this look, also those with a look of their own, and it becomes the book\u2019s style.", run: () => {
       const before = S.book!.sections.filter((x) => x.ownHeading).map((x) => [x, x.ownHeading!] as const), old = currentTemplate()?.heading;
-      if (s.ownHeading) { const id = keepHeading(s.ownHeading, name); editTemplate((t) => { t.heading = id; }); }
+      if (s.ownHeading) { const { id } = keepHeading(s.ownHeading); editTemplate((t) => { t.heading = id; }); }
       for (const [x] of before) x.ownHeading = undefined;
       done();
       toastUndo("All chapter headings now have this look.", () => { if (old) editTemplate((t) => { t.heading = old; }); for (const [x, h] of before) x.ownHeading = h; done(); });

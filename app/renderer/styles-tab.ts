@@ -7,7 +7,7 @@
  * settings one by one. The preview on the right shows each choice as it is made.
  *
  * Changing anything on a built-in template first makes the user's own copy
- * (the same name, with a red asterisk), so the library templates never change. Custom templates
+ * ("Harbour 1", with a red asterisk), so the library templates never change. Custom templates
  * are kept in the user's library and travel inside the book's project file.
  */
 import {
@@ -24,8 +24,9 @@ import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
 import { settingIcon } from "./setting-icons.js";
+import { nextName } from "./style-names.js";
 import { refreshStyleCss } from "./style-menu.js";
-import { designerPage, draftOf, forgetDrafts, inUse, mineOf, ownStyles, plainly } from "./style-design.js";
+import { designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
 import { changeLook, typeKey } from "../../src/themes/type-spec.js";
 import { detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
@@ -103,8 +104,8 @@ export function touched() {
 export const editTemplate = (fn: (t: TemplateSpec) => void) => edit(fn);
 /** The heading the book's style has now. */
 export const templateHeading = (): HeadingComponent => heading(currentSpec().heading);
-/** Keep a heading among the user's own components; returns its id. */
-export const keepHeading = (c: HeadingComponent, name: string): string => duplicate(c, name).id;
+/** Keep a heading among the user's own components, under the next free name. */
+export const keepHeading = (c: HeadingComponent): { id: string; name: string } => duplicate(c, newStyleName(typeOf("headings")));
 
 export function edit(fn: (t: TemplateSpec) => void) {
   let t = currentSpec();
@@ -115,17 +116,19 @@ export function edit(fn: (t: TemplateSpec) => void) {
   render();
 }
 
-/** The user's own version of a built-in template keeps its name; a red asterisk tells the two apart. */
-const versionMark = (t: TemplateSpec): HTMLElement | null => (!t.builtIn && S.options.library.some((b) => b.name === t.name)
-  ? h("span", { class: "own-mark", title: `Your version of ${t.name}`, role: "img", "aria-label": "your version", html: asterisk(10) }) : null);
-/** Templates saved before v0.5.1 say it in words. */
+/** The red asterisk after the name of anything of the user's own. */
+export const customMark = (): HTMLElement => h("span", { class: "own-mark", title: "Custom", role: "img", "aria-label": "custom", html: asterisk(10) });
+/** "Harbour 1", "Harbour 2": the template it was made from, and the next free number. */
+const newTemplateName = (t: TemplateSpec): string => nextName(t.builtIn ? t.name : t.name.replace(/ \d+$/, ""), S.library.templates.map((x) => x.name));
+/** Up to v0.5.0 templates were named "Harbour (my version)" and "Harbour (mine)". */
 function renameOld() {
-  const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec;
-  for (const t of [...S.library.templates, ...(inBook ? [inBook] : [])]) t.name = t.name.replace(/ \(my version\)$/, "").replace(/ \(mine\)$/, " (custom)");
+  const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec, old = / \((my version|mine)\)$/;
+  for (const t of S.library.templates) if (old.test(t.name)) t.name = nextName(t.name.replace(old, ""), S.library.templates.map((x) => x.name));
+  if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? nextName(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
 }
 
 function makeCopy(t: TemplateSpec): TemplateSpec {
-  const copy: TemplateSpec = { ...structuredClone(t), id: newId("tpl"), name: t.name, builtIn: false, description: `Based on ${t.name}.` };
+  const copy: TemplateSpec = { ...structuredClone(t), id: newId("tpl"), name: newTemplateName(t), builtIn: false, description: `Based on ${t.name}.` };
   S.library.templates.push(copy);
   saveLibrary();
   apply(copy);
@@ -162,6 +165,8 @@ function open(id: string) {
   $("style-designer").scrollTop = 0;
 }
 
+const usesOwn = (x: StyleType, t: TemplateSpec): boolean => mineOf(x).some((m) => inUse(x, t, m.value));
+
 function renderOutline() {
   const root = $("styles-tab");
   const keep = root.scrollTop;
@@ -179,7 +184,7 @@ function renderOutline() {
     root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
       const on = x.id === openType, detail = detailOf(x, t), list = countOf(x);
       const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
-        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail, x.id === "template" ? versionMark(t) : null) : null);
+        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null, (x.id === "template" ? !t.builtIn : usesOwn(x, t)) ? customMark() : null);
       li.addEventListener("keydown", (e) => {
         const rows = [...root.querySelectorAll<HTMLElement>(".so-el")], i = rows.indexOf(li);
         const to = e.key === "ArrowDown" ? rows[i + 1] : e.key === "ArrowUp" ? rows[i - 1] : e.key === "Enter" || e.key === " " ? li : null;
@@ -312,7 +317,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
       h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
-      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, versionMark(x)), x.builtIn ? null : h("span", { class: "badge" }, "Custom"), info(x.description)),
+      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, x.builtIn ? null : customMark()), x.builtIn ? null : h("span", { class: "badge" }, "Custom"), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
     card.addEventListener("click", () => { apply(x); render(); });
@@ -321,10 +326,10 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   }));
   const name = h("input", { value: t.name }) as HTMLInputElement;
   name.onchange = () => edit((s) => { s.name = name.value.trim() || s.name; });
-  const keep = h("input", { value: `${t.name.replace(/ \(custom\)$/, "")} (custom)`, "aria-label": "Name of the new template" }) as HTMLInputElement;
+  const keep = h("input", { value: newTemplateName(t), "aria-label": "Name of the new template" }) as HTMLInputElement;
   return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name)),
-    h("h2", {}, "Your own", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
-    h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved as a template.`); } }, h("span", { html: ICONS.insert }), "Save this design as a template"))];
+    h("h2", {}, "Custom library", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
+    h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved to your custom library.`); } }, h("span", { html: ICONS.insert }), "Save template to custom library"))];
 }
 
 // ------------------------------------------------------------------ headings and ornaments in the library
