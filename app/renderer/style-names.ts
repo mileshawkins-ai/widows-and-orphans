@@ -2,7 +2,7 @@
 
 /** One of a type, by the type's id; other types drop the plural of their name. */
 const ONE: Record<string, string> = {
-  body: "Running text", parts: "Part or volume", matter: "Front or back matter", verse: "Verse",
+  body: "Body text", headers: "Header & footer", parts: "Part or volume", matter: "Front or back matter",
   // Their own numbers would run into the style's.
   sub1: "Level 1 subheading", sub2: "Level 2 subheading", sub3: "Level 3 subheading",
 };

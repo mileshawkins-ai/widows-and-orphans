@@ -26,7 +26,7 @@ import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, sectio
 import { Grammar, initGrammar } from "./grammar.js";
 import { Spelling, initSpelling } from "./spelling.js";
 import { ICONS } from "./icons.js";
-import { headingCustomItems, kindAt, openHeadingStyles, STAR } from "./linked.js";
+import { fitTitles, headingCustomItems, kindAt, openHeadingStyles, STAR } from "./linked.js";
 import { ownFor, ownKey, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
 import { initHeadMenu } from "./page-menu.js";
@@ -800,6 +800,7 @@ export function initEditor() {
     if (items().length) popupMenu(items, { x: r.right + 4, y: r.top });
     else openHeadingStyles();
   });
+  on("style", () => fitTitles(editor));
   on("outline", () => renderHead());
   on("layout", () => { drawPageMarkers(); renderPeeks(); });
   on("flags", () => { drawLayoutFlags(); drawHyphens(); });
@@ -901,6 +902,7 @@ export function openSection(id: string, block?: number) {
   $("toolbar").classList.toggle("disabled", !editable);
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
+  fitTitles(editor);
   loading = false;
   numberFootnotes();
   editor.setEditable(editable);

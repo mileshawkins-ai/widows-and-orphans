@@ -24,18 +24,30 @@ import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
 import { settingIcon } from "./setting-icons.js";
+import { numberField } from "./number-field.js";
 import { nextName } from "./style-names.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
-import { changeLook, typeKey } from "../../src/themes/type-spec.js";
-import { detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
+import { blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
+import { changeLook, tidySpecs, typeKey, type TypeSpecs } from "../../src/themes/type-spec.js";
+import { BODY, detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
 let designing = false;
 
 export function initStylesTab() {
   on("book-opened", () => { forgetDrafts(); renameOld(); render(); });
-  on("tab", (id: string) => setDesigning(id === "styles-tab"));
+  on("tab", (id: string) => {
+    // The templates are the home page; only a design that isn't finished keeps its place.
+    if (id === "styles-tab" && !draftOf(typeOf(openType))) { openType = "template"; $("style-designer").scrollTop = 0; }
+    setDesigning(id === "styles-tab");
+  });
   setDesigning(localStorage.getItem("tab") === "styles-tab");
+}
+
+/** Go to the page of one type, from anywhere. */
+export function openStyles(type: string) {
+  document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
+  open(type);
 }
 
 /** Swap the middle panel between the manuscript editor and the style designer. */
@@ -89,6 +101,7 @@ function apply(spec: TemplateSpec) {
     st.template = { spec, components: used };
   }
   refreshStyleCss();
+  emit("style");
   changed(300);
 }
 
@@ -124,6 +137,14 @@ const newTemplateName = (t: TemplateSpec): string => nextName(t.builtIn ? t.name
 function renameOld() {
   const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec, old = / \((my version|mine)\)$/;
   for (const t of S.library.templates) if (old.test(t.name)) t.name = nextName(t.name.replace(old, ""), S.library.templates.map((x) => x.name));
+  // Up to v0.5.0 page numbers had styles of their own, and callouts neither a shadow nor a title.
+  const t = currentSpec(), usual = typeOf("headers").get(t);
+  for (const l of S.library.looks ?? []) {
+    const type = l.value.type as TypeSpecs | undefined;
+    if (l.type === "callout") l.value = blockStyles({ callout: l.value } as unknown as Partial<BlockStyles>).callout as unknown as Value;
+    else if (l.type === "folios") { l.type = "headers"; l.value = { ...usual, ...l.value, type: tidySpecs({ main: usual.type?.main ?? {}, folio: type?.main ?? {} }) }; }
+    else if (l.type === "headers" && !l.value.folio) l.value = { ...usual, ...l.value, type: tidySpecs({ main: type?.main ?? {}, folio: usual.type?.folio ?? {} }) };
+  }
   if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? nextName(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
 }
 
@@ -165,6 +186,8 @@ function open(id: string) {
   $("style-designer").scrollTop = 0;
 }
 
+/** Two pages of a book, for the templates. */
+const TEMPLATES = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 2.5h13v11h-13ZM8 2.5v11"/><path d="M3.3 5.6h3M3.3 8h3M3.3 10.4h2M10 7h2.6M10 9.3h2.6" stroke="#4c9bff"/></svg>`;
 const usesOwn = (x: StyleType, t: TemplateSpec): boolean => mineOf(x).some((m) => inUse(x, t, m.value));
 
 function renderOutline() {
@@ -175,7 +198,23 @@ function renderOutline() {
   flushEditor();
   counts = instances(S.book.sections);
   const t = currentSpec();
+  const go = (to: HTMLElement) => { open(to.dataset.el!); root.querySelector<HTMLElement>(`.so-el[data-el="${to.dataset.el}"]`)?.focus(); };
+  const keys = (li: HTMLElement) => li.addEventListener("keydown", (e) => {
+    const rows = [...root.querySelectorAll<HTMLElement>(".so-el")], i = rows.indexOf(li);
+    const to = e.key === "ArrowDown" ? rows[i + 1] : e.key === "ArrowUp" ? rows[i - 1] : e.key === "Enter" || e.key === " " ? li : null;
+    if (!to) return;
+    e.preventDefault();
+    go(to);
+  });
   for (const g of GROUPS) {
+    if (g.id === "home") {
+      const on = openType === "template";
+      const li = h("div", { class: "acc-head so-el so-home" + (on ? " active" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": "template", "data-group": g.id, onclick: () => open("template") },
+        h("span", { class: "set-ico", html: TEMPLATES }), h("span", { class: "name acc-name" }, g.name), h("span", { class: "so-detail", title: t.name }, t.name), t.builtIn ? null : customMark());
+      keys(li);
+      root.append(li);
+      continue;
+    }
     const closed = folded(g.id);
     const toggle = () => { localStorage.setItem(`style-group-${g.id}`, closed ? "open" : "closed"); renderOutline(); };
     root.append(h("div", { class: "acc-head" + (closed ? " collapsed" : ""), "data-group": g.id },
@@ -184,15 +223,8 @@ function renderOutline() {
     root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
       const on = x.id === openType, detail = detailOf(x, t), list = countOf(x);
       const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
-        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null, (x.id === "template" ? !t.builtIn : usesOwn(x, t)) ? customMark() : null);
-      li.addEventListener("keydown", (e) => {
-        const rows = [...root.querySelectorAll<HTMLElement>(".so-el")], i = rows.indexOf(li);
-        const to = e.key === "ArrowDown" ? rows[i + 1] : e.key === "ArrowUp" ? rows[i - 1] : e.key === "Enter" || e.key === " " ? li : null;
-        if (!to) return;
-        e.preventDefault();
-        open(to.dataset.el!);
-        root.querySelector<HTMLElement>(`.so-el[data-el="${to.dataset.el}"]`)?.focus();
-      });
+        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null, usesOwn(x, t) ? customMark() : null);
+      keys(li);
       return li;
     })));
   }
@@ -217,10 +249,11 @@ const row = (label: string, el: HTMLElement, hint?: string) => h("label", { clas
 
 /** One setting: a row of buttons, or a list where there are many or long values. */
 export function setting(c: Choice, now: unknown, pick: (v: string | number | boolean) => void) {
-  const name = () => h("span", {}, h("span", { class: "set-ico", html: settingIcon(c.key, c.icon) }), h("span", { class: "set-name" }, c.label), c.tip ? info(c.tip) : null);
+  const name = () => h("span", { title: c.tip }, h("span", { class: "set-ico", html: settingIcon(c.key, c.icon) }), h("span", { class: "set-name" }, c.label), c.tip ? info(c.tip) : null);
   if (c.range) {
-    const { min, max, step, unit } = c.range, el = h("input", { type: "range", min, max, step, value: Number(now), "aria-label": c.label }) as HTMLInputElement, out = h("span", { class: "range-val" }, `${now}${unit}`);
-    el.oninput = () => { out.textContent = `${el.value}${unit}`; };
+    const { min, max, step, unit } = c.range, el = h("input", { type: "range", min, max, step, value: Number(now), "aria-label": c.label }) as HTMLInputElement;
+    const out = numberField({ key: `set-${c.key}`, label: c.label, value: Number(now), unit, step, min, max, write: (v, done) => { el.value = String(v); if (done) pick(v); } });
+    el.oninput = () => { out.querySelector("input")!.value = el.value; };
     el.onchange = () => pick(Number(el.value));
     return h("div", { class: "sd-set", "data-key": c.key }, name(), h("div", { class: "sd-range" }, el, out));
   }
@@ -229,6 +262,8 @@ export function setting(c: Choice, now: unknown, pick: (v: string | number | boo
     el.onchange = () => pick(el.value);
     return h("div", { class: "sd-set", "data-key": c.key }, name(), h("div", { class: "sd-text" }, el, ...(c.text.picks ?? []).map((g) => h("button", { class: "small glyph", type: "button", onclick: () => pick(g) }, g))));
   }
+  if (c.values.length && c.values.every((v) => v[2])) return h("div", { class: "sd-set", "data-key": c.key }, name(), h("div", { class: "seg pics", role: "radiogroup", "aria-label": c.label },
+    ...c.values.map(([v, l, icon]) => h("button", { type: "button", role: "radio", class: v === now ? "on" : "", "aria-checked": String(v === now), title: l, "aria-label": l, html: icon, onclick: () => pick(v) }))));
   const long = c.values.length > 4 || c.values.reduce((n, [, l]) => n + l.length + 4, 0) > 62;
   const control = long
     ? select(String(now), [...(now === undefined ? [["undefined", "As designed"] as [string, string]] : []), ...c.values.map(([v, l]): [string, string] => [String(v), l])], (v) => { const to = c.values.find(([x]) => String(x) === v); if (to) pick(to[0]); })
@@ -249,12 +284,12 @@ const sizeOf = (x: StyleType) => ("page" in x.sample ? "pages" : "spread" in x.s
 /** Drawn at the book's size and line spacing, unless the type is about those. */
 function drawn(x: StyleType, t: TemplateSpec, v: Value = {}): HTMLElement {
   const text = { size: settings().fontSize, line: settings().lineHeight, ...x.text?.({ ...x.get(t), ...v }) };
-  return sampleView(t, x.sample, "blocks" in x.sample ? 0.68 : 0.42, ["headings", "subtitles", "headfont"].includes(x.id), text);
+  return sampleView(t, x.tile ?? x.sample, "blocks" in x.sample ? 0.68 : 0.42, ["headings", "subtitles", "headfont"].includes(x.id), text);
 }
 
 const SEE = `<svg viewBox="0 0 20 16" width="19" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4C8.2 2.6 5.6 2.2 2 2.4v10.2c3.6-.2 6.2.2 8 1.6 1.8-1.4 4.4-1.8 8-1.6V2.4C14.4 2.2 11.8 2.6 10 4Z"/><path d="M5.4 8.2S7 5.7 10 5.7s4.6 2.5 4.6 2.5-1.6 2.5-4.6 2.5-4.6-2.5-4.6-2.5Z" stroke="#4c9bff" fill="var(--sd-bg, #f7f5ef)"/><circle cx="10" cy="8.2" r="1.1" fill="#4c9bff" stroke="none"/></svg>`;
 
-/** How many there are, the arrows through them, and a way to see one in the book. */
+/** How many there are (at least one), the arrows through them, and a way to see one in the book. */
 function instanceBox(x: StyleType, list: Instance[]) {
   const n = list.length, own = list.filter((i) => i.own).length;
   const show = (i: number, focus: string) => {
@@ -267,9 +302,9 @@ function instanceBox(x: StyleType, list: Instance[]) {
   const arrow = (by: number) => h("button", { class: `se-step ${by > 0 ? "se-next" : "se-prev"}`, type: "button", title: by > 0 ? "Next" : "Previous", "aria-label": `${by > 0 ? "Next" : "Previous"} of ${x.name.toLowerCase()}`, onclick: () => step(by),
     html: `<svg viewBox="0 0 12 12" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${by > 0 ? "M4.5 2.5 8 6l-3.5 3.5" : "M7.5 2.5 4 6l3.5 3.5"}"/></svg>` });
   return h("div", { class: "sd-inst" },
-    n ? h("div", { class: "se-steps" }, h("button", { class: "se-see", type: "button", title: "See in book", "aria-label": "See in book", html: SEE, onclick: () => show(Math.max(0, shownInstance), ".se-see") }), arrow(-1), arrow(1)) : null,
+    h("div", { class: "se-steps" }, h("button", { class: "se-see", type: "button", title: "See in book", "aria-label": "See in book", html: SEE, onclick: () => show(Math.max(0, shownInstance), ".se-see") }), arrow(-1), arrow(1)),
     h("div", { class: "se-count", "aria-live": "polite", title: own ? `${own} with ${own === 1 ? "a style of its own" : "styles of their own"}: the settings here leave ${own === 1 ? "it" : "them"} as ${own === 1 ? "it is" : "they are"}` : null },
-      `${shownInstance >= 0 ? `${shownInstance + 1} of ` : ""}${n || "No"} instance${n === 1 ? "" : "s"}`));
+      `${shownInstance >= 0 ? `${shownInstance + 1} of ` : ""}${n} instance${n === 1 ? "" : "s"}`));
 }
 
 function renderDesigner() {
@@ -279,7 +314,10 @@ function renderDesigner() {
   if (!S.book) return;
   const x = typeOf(openType), t = currentSpec(), now = x.get(t), list = countOf(x);
   if (list && shownInstance >= list.length) shownInstance = list.length - 1;
-  const put = (v: Value) => x.put ? (x.put({ ...now, ...v }), render()) : edit((s) => x.set(s, { ...x.get(s), ...v }));
+  const put = (v: Value) => {
+    x.put?.({ ...now, ...v });
+    edit((s) => x.set(s, { ...x.get(s), ...v }));
+  };
   if (draftOf(x)) {
     root.append(h("section", { class: "sd-sec ds", id: `sd-${x.id}`, "data-type": x.id }, ...designerPage(x)));
     root.scrollTop = keep;
@@ -295,9 +333,10 @@ function renderDesigner() {
     return [i || g.title !== "Styles" ? h("h2", {}, g.title) : null, tiles(options, sizeOf(x))];
   }).flat();
   const rows = x.settings(now).map((c) => setting(c, overruled(now, c.key) ? undefined : now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : changeLook(now, c.key, v))));
-  if (x.put) {
-    const e = textSliders()[x.id === "size" ? 0 : 1];
+  if (x === BODY) for (const e of textSliders()) {
     e.classList.add("sd-slide");
+    const label = e.firstElementChild!;
+    label.prepend(h("span", { class: "set-ico", html: settingIcon(label.textContent === "Size" ? "size" : "leading") }));
     e.addEventListener("change", () => setTimeout(render)); // let go of, or typed
     (rows as HTMLElement[]).push(e);
   }
@@ -305,19 +344,33 @@ function renderDesigner() {
   root.append(
     h("div", { class: "sd-top" },
       h("div", { class: "sd-title" }, h("h1", {}, x.name, info(x.note))),
-      list ? instanceBox(x, list) : null),
+      list?.length ? instanceBox(x, list) : null),
     h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id },
       ...(x.id === "template" ? templatePage(t) : galleries),
-      rows.length ? h("h2", {}, "Settings") : null, rows.length ? h("div", { class: "sd-sets" }, ...rows) : null,
+      settingsOf(x, rows, galleries.length > 0),
       ...(x.id === "template" ? [] : ownStyles(x))));
   root.scrollTop = keep;
+}
+
+/** The types whose advanced settings are open. */
+const advanced = new Set<string>();
+
+/** The settings of a type, folded away under its ready-made styles. The body text's few are always in view, and so are those of a page with nothing else. */
+function settingsOf(x: StyleType, rows: Node[], styled: boolean): Node | null {
+  if (!rows.length) return null;
+  const sets = h("div", { class: "sd-sets" }, ...rows);
+  if (x === BODY || !styled) return h("div", {}, h("h2", {}, "Settings"), sets);
+  const fold = h("details", { class: "sd-adv", ...(advanced.has(x.id) ? { open: "" } : {}) },
+    h("summary", {}, h("span", { class: "chev", html: ICONS.chevron }), h("h2", {}, "Advanced settings")), sets) as HTMLDetailsElement;
+  fold.addEventListener("toggle", () => { if (fold.open) advanced.add(x.id); else advanced.delete(x.id); });
+  return fold;
 }
 
 function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
       h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
-      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, x.builtIn ? null : customMark()), x.builtIn ? null : h("span", { class: "badge" }, "Custom"), info(x.description)),
+      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, x.builtIn ? null : customMark()), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
     card.addEventListener("click", () => { apply(x); render(); });

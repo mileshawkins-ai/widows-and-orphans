@@ -3,6 +3,7 @@
  * book. Each stands in a document of its own (a shadow root), so the app's styles and the book's
  * never meet.
  */
+import { blockStyles } from "../../src/themes/block-styles.js";
 import { baseCss } from "../../src/themes/base.js";
 import { themeFromTemplate } from "../../src/themes/template-theme.js";
 import type { Component, TemplateSpec } from "../../src/themes/templates.js";
@@ -60,6 +61,8 @@ export function sampleView(spec: TemplateSpec, what: Sample, zoom: number, near 
   if (text.line) body.style.lineHeight = String(text.line);
   body.style.zoom = String(zoom);
   body.innerHTML = html.replaceAll("images/sample.svg", PICTURE);
+  // The title of a sample callout, only where the style has titles.
+  if (blockStyles(spec.blocks).callout.title === "none") body.querySelectorAll(".lb-callout > .lb-callout-title").forEach((e) => e.remove());
   root.append(body);
   return host;
 }

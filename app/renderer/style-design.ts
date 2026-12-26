@@ -16,6 +16,8 @@ import { S, esc, h, info, settings, toast } from "./state.js";
 import { ICONS } from "./icons.js";
 import { sampleView } from "./sample.js";
 import { settingIcon } from "./setting-icons.js";
+import { numberField } from "./number-field.js";
+import { calloutKindChoice, calloutShape, reshape } from "./linked.js";
 import { nextName, oneOf } from "./style-names.js";
 import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
 import { currentSpec, customMark, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
@@ -23,7 +25,7 @@ import { currentSpec, customMark, edit, removeComponent, render, saveLibrary, se
 export interface Look { id: string; name: string; value: Value }
 
 /** The type that is designed from a page: the running text has one design for four pages. */
-const target = (x: StyleType): StyleType => (x.designs === "body" ? BODY : x.designs ? typeOf(x.designs) : x);
+const target = (x: StyleType): StyleType => (x.designs ? typeOf(x.designs) : x);
 const componentKind = (x: StyleType): Component["kind"] | null => (x.id === "headings" ? "heading" : x.id === "breaks" ? "scene-break" : null);
 
 /** The user's own styles for a type. */
@@ -54,7 +56,7 @@ export function inUse(x: StyleType, s: TemplateSpec, look: Value): boolean {
   const kind = componentKind(x);
   if (kind) return (kind === "heading" ? s.heading : s.sceneBreak) === look.id;
   const now = valueOf(x, x.get(s));
-  return Object.keys({ ...now, ...look }).every((k) => (k === "type" ? typeKey(now.type) === typeKey(look.type) : now[k] === look[k]));
+  return Object.keys({ ...look, type: 0 }).every((k) => (k === "type" ? typeKey(now.type) === typeKey(look.type) : now[k] === look[k]));
 }
 
 function use(x: StyleType, look: Look) {
@@ -82,7 +84,7 @@ export function ownStyles(page: StyleType): (Node | null)[] {
   const small = (icon: string, title: string, run: () => void) => h("button", { class: "sd-act", type: "button", title, "aria-label": title, html: icon, onclick: (e: Event) => { e.stopPropagation(); run(); } });
   const grid = tiles(mine.map((m) => {
     const d = drawing(x, m.value);
-    return { label: m.name, on: inUse(x, t, m.value), preview: sampleView(d.spec, x.sample, "blocks" in x.sample ? 0.68 : 0.42, x.id === "headings", d.text, d.components), pick: () => use(x, m) };
+    return { label: m.name, on: inUse(x, t, m.value), preview: sampleView(d.spec, x.tile ?? x.sample, "blocks" in x.sample ? 0.68 : 0.42, x.id === "headings", d.text, d.components), pick: () => use(x, m) };
   }), "page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
   grid.id = "sd-own";
   // Two small buttons beside each name: a button cannot stand inside another, so they lie over the tile.
@@ -94,7 +96,7 @@ export function ownStyles(page: StyleType): (Node | null)[] {
     cell.append(tile, h("div", { class: "sd-acts" }, small(PENCIL, `Edit \u201C${mine[i].name}\u201D`, () => begin(page, mine[i])), small(ICONS.trash, `Delete \u201C${mine[i].name}\u201D`, () => drop(x, mine[i]))));
   });
   return [
-    h("h2", {}, "Custom library", info(page.designs && page.designs !== "headings" ? "Designs of the running text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
+    h("h2", {}, "Custom library", info(x === BODY ? "Designs of the body text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
     mine.length ? grid : null,
     h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { html: ICONS.insert }), "Design your own"),
   ];
@@ -111,7 +113,11 @@ function drop(x: StyleType, look: Look) {
 
 // ------------------------------------------------------------------ the designer
 
-interface Draft { x: StyleType; value: Value; name: string; id?: string; part: string; past: string[] }
+interface Draft {
+  x: StyleType; value: Value; name: string; id?: string; part: string; past: string[];
+  /** Whose type or alignment is no longer the book's, though nothing in it may be changed yet: "main.char". */
+  open: Set<string>;
+}
 /** One for each type, so that looking at another page meanwhile loses nothing. */
 const drafts = new Map<string, Draft>();
 export const forgetDrafts = () => drafts.clear();
@@ -135,10 +141,13 @@ const BREAK_SETTINGS: Choice[] = [
   { key: "size", label: "Size", values: [], range: { min: 0.6, max: 3, step: 0.1, unit: "\u00D7" } },
 ];
 /** Settings that the type panels say more exactly. */
+const BODY_SETTINGS: Choice[] = [{ key: "paragraphs", label: "Paragraphs", values: [["indented", "Indented"], ["spaced", "Spaced"]] }];
 const COVERED = ["face", "size", "font", "style", "caption", "margins"];
 function settingsFor(d: Draft): Choice[] {
   if (d.x.id === "headings") return HEADING_SETTINGS;
   if (d.x.id === "breaks") return BREAK_SETTINGS;
+  if (d.x === BODY) return BODY_SETTINGS;
+  if (d.x.id === "callout") return [calloutKindChoice(), ...d.x.settings(d.value)];
   const all = d.x.settings(d.value);
   if (!d.x.parts?.length) return all;
   const sub = /^sub\d/.test(d.x.id);
@@ -159,7 +168,7 @@ function begin(page: StyleType, look?: Look) {
   } else value = valueOf(x, x.get(t));
   for (const k of ["id", "name", "kind", "builtIn", "svg"]) if (kind) delete value[k];
   const name = look?.name ?? newStyleName(x);
-  drafts.set(x.id, { x, value, name, id: look?.id, part: partsFor(x)[0]?.id ?? "", past: [] });
+  drafts.set(x.id, { x, value, name, id: look?.id, part: partsFor(x)[0]?.id ?? "", past: [], open: new Set() });
   render();
   document.getElementById("style-designer")!.scrollTop = 0;
 }
@@ -302,25 +311,33 @@ export function designerPage(page: StyleType): Node[] {
     if (shown.length && !shown.some((p) => p.id === d.part)) { d.part = shown[0].id; draw(); }
     const p = part(), m = p && measure(root, p), now = spec();
     const has = (k: keyof TypeSpec) => !p.without?.includes(k);
-    const field = (key: string, label: string, control: HTMLElement, set: boolean, tip?: string) => h("div", { class: "ds-f" + (set ? " set" : "") }, h("span", { class: "ds-l" }, h("span", { class: "set-ico", html: settingIcon(key) }), label, tip ? info(tip) : null), control);
-    /** A number with its unit; the arrow keys and the little arrows step it. */
-    const num = (key: string, label: string, value: number, unit: string, step: number, min: number, max: number, set: boolean, write: (v: number, done: boolean) => void, tip?: string) => {
-      const places = step < 1 ? 1 : 0, el = h("input", { type: "number", "data-f": key, step, min, max, value: String(+value.toFixed(places)), "aria-label": label }) as HTMLInputElement;
-      const send = (done: boolean) => { const v = Number(el.value); if (el.value !== "" && Number.isFinite(v)) write(Math.min(max, Math.max(min, v)), done); else if (done) controls(); };
-      el.oninput = () => send(false); el.onchange = () => send(true);
-      return field(key, label, h("span", { class: "ds-num" }, el, h("i", {}, unit)), set, tip);
-    };
+    /** The icon stands in the field itself; its name and what it does are the tooltip. */
+    const icon = (key: string) => h("span", { class: "set-ico", html: settingIcon(key) });
+    const field = (set: boolean, ...kids: HTMLElement[]) => h("div", { class: "ds-f" + (set ? " set" : "") }, ...kids);
+    const num = (key: string, label: string, value: number, unit: string, step: number, min: number, max: number, set: boolean, write: (v: number, done: boolean) => void, tip?: string) =>
+      field(set, numberField({ key, label, tip, icon: settingIcon(key), value, unit, step, min, max, write }));
     const pick = <T extends string>(key: string, label: string, value: T, options: [T, string][], set: boolean, write: (v: T) => void) => {
       const el = h("select", { "data-f": key, "aria-label": label }, ...options.map(([v, n]) => h("option", { value: v, selected: v === value }, n))) as HTMLSelectElement;
       el.onchange = () => write(el.value as T);
-      return field(key, label, el, set);
+      return field(set, h("span", { class: "ds-num ds-pick", title: label }, icon(key), el));
     };
-    const buttons = <T,>(key: string, label: string, list: [T, string, string][], value: unknown, set: boolean, write: (v: T) => void, tip?: string) => field(key, label, h("span", { class: "ds-btns", role: "radiogroup", "aria-label": label },
-      ...list.map(([v, name, html]) => h("button", { type: "button", role: "radio", "aria-checked": String(v === value), title: name, "aria-label": name, class: v === value ? "on" : "", html, onclick: () => write(v) }))), set, tip);
+    const buttons = <T,>(key: string, label: string, list: [T, string, string][], value: unknown, set: boolean, write: (v: T) => void) => field(set, h("span", { class: "ds-row", title: label }, icon(key), h("span", { class: "ds-btns", role: "radiogroup", "aria-label": label },
+      ...list.map(([v, name, html]) => h("button", { type: "button", role: "radio", "aria-checked": String(v === value), title: name, "aria-label": name, class: v === value ? "on" : "", html, onclick: () => write(v) })))));
     const check = (key: "kerning" | "ligatures" | "tabular" | "hyphens", label: string, tip: string) => {
       const el = h("input", { type: "checkbox", "data-f": key, checked: m![key] }) as HTMLInputElement;
       el.onchange = () => patch({ [key]: el.checked });
-      return h("label", { class: "ds-check" + (now[key] !== undefined ? " set" : "") }, el, h("span", { class: "set-ico", html: settingIcon(key) }), label, info(tip));
+      return h("label", { class: "ds-check" + (now[key] !== undefined ? " set" : ""), title: tip }, el, icon(key), label);
+    };
+    /** A callout's text is the book's until its switch is off; back on, it takes the changes out. */
+    const isCallout = x.id === "callout", CHAR: (keyof TypeSpec)[] = ["font", "size", "weight", "italic", "leading", "tracking", "words", "caps", "shade", "kerning", "ligatures", "tabular"], PARA: (keyof TypeSpec)[] = ["align", "first", "left", "right", "before", "after", "gap", "hyphens"];
+    const usual = (what: string, keys: (keyof TypeSpec)[]) => isCallout && !d.open.has(`${d.part}.${what}`) && keys.every((k) => now[k] === undefined);
+    const toggle = (what: string, keys: (keyof TypeSpec)[], label: string, tip: string) => {
+      const on = usual(what, keys), el = h("input", { type: "checkbox", role: "switch", "data-f": `usual-${what}`, checked: on }) as HTMLInputElement;
+      el.onchange = () => {
+        if (el.checked) { d.open.delete(`${d.part}.${what}`); if (keys.some((k) => now[k] !== undefined)) patch(Object.fromEntries(keys.map((k) => [k, undefined]))); else controls(); }
+        else { d.open.add(`${d.part}.${what}`); controls(); }
+      };
+      return h("label", { class: "ds-switch", title: tip }, el, h("span", { class: "ds-knob" }), label);
     };
 
     const groups: Node[] = [];
@@ -335,7 +352,7 @@ export function designerPage(page: StyleType): Node[] {
         patch({ size: pts / m.around, ...(done ? moved : {}) }, done);
       };
       const space = (key: "first" | "left" | "right" | "before" | "after" | "gap", label: string, tip?: string) => (has(key) ? num(key, label, m[key], "pt", 0.5, key === "first" ? -72 : 0, 144, now[key] !== undefined, (n, done) => patch({ [key]: n / m.size }, done), tip) : null);
-      groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, "Character"),
+      if (!usual("char", CHAR)) groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, "Character"),
         pick("font", "Font", font, [...S.options.fonts.map((f): [TypeFont, string] => [f.id, f.family]), ["mono", "IBM Plex Mono"], ["type", "Courier Prime (typewriter)"], ["hand", "Caveat (handwriting)"], ["flowing", "Dancing Script (flowing hand)"], ["neat", "Patrick Hand (neat hand)"]], body ? false : now.font !== undefined, (f) => (body ? change({ ...v, font: f }) : patch({ font: f }))),
         h("div", { class: "ds-two" },
           pick("weight", "Weight", String(near), face.weights.map((w) => [String(w), WEIGHTS[w]]), now.weight !== undefined, (w) => patch({ weight: Number(w) })),
@@ -354,17 +371,26 @@ export function designerPage(page: StyleType): Node[] {
         has("align") ? buttons("align", "Alignment", ALIGNS, m.align, now.align !== undefined, (a) => patch({ align: a })) : null,
         space("first", "First line indent"), space("left", "Left indent"), space("right", "Right indent"), space("before", "Space before"), space("after", "Space after"),
         space("gap", "Between paragraphs"), has("hyphens") ? check("hyphens", "Hyphenate", "Words may be divided at the end of a line") : null];
-      if (paras.some(Boolean)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
+      if (paras.some(Boolean) && !usual("para", PARA)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
     }
-    const rows = settingsFor(d).map((c) => setting(c, d.value[c.key], (to) => change(x.change ? x.change(d.value, c.key, String(to)) : changeLook(d.value, c.key, to))));
-    panels.replaceChildren(
-      h("div", { class: "ds-bar" },
-        shown.length > 1 ? h("div", { class: "seg ds-parts", role: "radiogroup", "aria-label": "Part" }, ...shown.map((q) => h("button", { type: "button", role: "radio", "data-f": `part-${q.id}`, class: q.id === d.part ? "on" : "", "aria-checked": String(q.id === d.part), onclick: () => { d.part = q.id; draw(); controls(); } }, q.name))) : null,
-        h("span", { class: "spacer" }),
-        h("button", { class: "small", type: "button", disabled: isPlain(now), title: "Takes out the type settings of this part", onclick: () => change({ ...d.value, type: tidySpecs({ ...d.value.type, [d.part]: {} }) }) }, "Reset"),
-        h("button", { class: "small", id: "ds-undo", type: "button", disabled: !d.past.length, onclick: () => { d.value = JSON.parse(d.past.pop()!); from = null; draw(); controls(); } }, "Undo")),
-      groups.length ? h("div", { class: "ds-groups" }, ...groups) : "",
-      rows.length ? h("div", { class: "sd-sets" }, ...rows) : "");
+    const rows = settingsFor(d).map((c) => (isCallout && c.key === "kind"
+      ? setting(c, calloutShape(d.value as never), (to) => change(reshape(d.value as never, String(to)) as unknown as Value))
+      : setting(c, d.value[c.key], (to) => change(x.change ? x.change(d.value, c.key, String(to)) : changeLook(d.value, c.key, to)))));
+    const choose = shown.length > 1 ? h("div", { class: "seg ds-parts", role: "radiogroup", "aria-label": "Part" }, ...shown.map((q) => h("button", { type: "button", role: "radio", "data-f": `part-${q.id}`, class: q.id === d.part ? "on" : "", "aria-checked": String(q.id === d.part), onclick: () => { d.part = q.id; draw(); controls(); } }, q.name))) : null;
+    const undo = h("button", { class: "small", id: "ds-undo", type: "button", disabled: !d.past.length, onclick: () => { d.value = JSON.parse(d.past.pop()!); from = null; draw(); controls(); } }, "Undo");
+    const text = groups.length ? h("div", { class: "ds-groups" }, ...groups) : null, box = rows.length ? h("div", { class: "sd-sets" + (isCallout ? " ds-box" : "") }, ...rows) : null;
+    const bar = (...kids: (HTMLElement | null)[]) => h("div", { class: "ds-bar" }, ...kids);
+    const all: (HTMLElement | null)[] = isCallout ? [
+      // The box and its style come first; its text follows the book until told otherwise.
+      bar(h("span", { class: "spacer" }), undo), box,
+      h("div", { class: "ds-usual" }, choose,
+        toggle("char", CHAR, d.part === "title" ? "Default title text" : "Default body text", `On, the ${d.part === "title" ? "title is set in the bold of the book\u2019s typeface" : "text is set as the book\u2019s body text is"}. Turn it off to choose a typeface, size and more.`),
+        toggle("para", PARA, "Default alignment", "On, the alignment, indents and spacing are the usual ones. Turn it off to change them.")),
+      text] : [
+      bar(choose, h("span", { class: "spacer" }),
+        h("button", { class: "small", type: "button", disabled: isPlain(now), title: "Takes out the type settings of this part", onclick: () => change({ ...d.value, type: tidySpecs({ ...d.value.type, [d.part]: {} }) }) }, "Reset"), undo),
+      text, box];
+    panels.replaceChildren(...all.filter((n) => n !== null));
     if (focus) panels.querySelector<HTMLElement>(`[data-f="${focus}"]`)?.focus({ preventScroll: true });
   };
 

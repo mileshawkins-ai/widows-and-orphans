@@ -19,7 +19,7 @@ import { textDefaults } from "./book-tab.js";
 export interface Value { type?: TypeSpecs; [key: string]: any }
 export interface Preset { name: string; value: Value; tip?: string }
 export interface Choice {
-  key: string; label: string; tip?: string; icon?: string; values: readonly (readonly [string | number | boolean, string])[];
+  key: string; label: string; tip?: string; icon?: string; values: readonly (readonly [string | number | boolean, string, icon?: string])[];
   /** Instead of values: a number on a slider, or words to type. */
   range?: { min: number; max: number; step: number; unit: string };
   text?: { placeholder: string; picks?: string[] };
@@ -44,6 +44,8 @@ export interface StyleType {
   /** One value changed, where others have to follow. */
   change?(v: Value, key: string, to: string): Value;
   sample: Sample;
+  /** A shorter one for the tiles of its gallery. */
+  tile?: Sample;
   /** Kept in the book's own settings instead of its template. */
   put?(v: Value): void;
   /** How the sample's text is set, for the types that change that. */
@@ -55,10 +57,11 @@ export interface StyleType {
 }
 
 export const GROUPS: { id: string; name: string }[] = [
+  // A line of its own, without a list under it: the page the Styles tab opens with.
+  { id: "home", name: "Templates" },
   { id: "book", name: "Whole book" },
   { id: "sections", name: "Chapters and sections" },
-  { id: "text", name: "Subheadings and quotations" },
-  { id: "lists", name: "Lists and tables" },
+  { id: "text", name: "Subheadings" },
   { id: "tblocks", name: "Text blocks" },
   { id: "breaks", name: "Breaks and pictures" },
 ];
@@ -105,7 +108,7 @@ const WITHOUT: Record<string, (keyof TypeSpec)[]> = {
   "table.main": [...NO_BLOCK, "first"], "table.head": [...NO_BLOCK, "first"], "list.bullets": ["first", "gap"], "list.numbers": ["first", "gap"], "chat.main": ["align", "shade", "first", "left", "right", "gap", "before"], "chat.name": ["align", "first", "gap"], "aligned.main": ["align"],
   "callout.main": ["left", "right"], "callout.title": [...NO_BLOCK, "first"], "note.signature": ["first", "gap"], "quote.by": ["first", "gap"], "verse.main": ["align", "first", "gap", "hyphens"], "picture.caption": ["first", "gap"], "number.main": ["first", "gap", "hyphens", "left", "right"], "sub1.main": ["gap", "first"], "sub2.main": ["gap", "first"], "sub3.main": ["gap", "first"],
 };
-const partsOf = (kind: OwnKind): Part[] => Object.entries(bookParts(kind)).filter(([id]) => !(kind === "callout" && id === "title")).map(([id, p]) => ({ id, name: /^sub|number/.test(kind) ? "Heading" : kind === "chat" && id === "main" ? "Messages" : kind === "table" && id === "main" ? "Cells" : PART_NAMES[id], ...p, without: WITHOUT[`${kind}.${id}`] }));
+const partsOf = (kind: OwnKind): Part[] => Object.entries(bookParts(kind)).map(([id, p]) => ({ id, name: /^sub|number/.test(kind) ? "Heading" : kind === "chat" && id === "main" ? "Messages" : kind === "table" && id === "main" ? "Cells" : PART_NAMES[id], ...p, without: WITHOUT[`${kind}.${id}`] }));
 const sectionPart = (k: SectionType, id: string, name: string, without: (keyof TypeSpec)[] = ["gap", "first"], pseudo?: string): Part => ({ id, name, ...SECTION_PARTS[k][id], without, pseudo, ...(pseudo ? { sel: SECTION_PARTS[k][id].sel.replace(pseudo, "") } : {}) });
 /** The same type with its details, which stand beside the settings of sections. */
 const typed = (k: SectionType, parts: Part[], x: StyleType): StyleType => ({
@@ -118,47 +121,54 @@ const LETTERED: [string, object][] = [["The book\u2019s text", {}], ["Italic", {
 const SUBS: [string, object, string?][] = [["The template\u2019s", {}], ["Upright", { look: "upright" }], ["Italic", { look: "italic" }], ["Bold", { look: "bold" }], ["Small capitals", { look: "small-caps" }], ["Spaced capitals", { look: "caps", size: "small" }], ["Large and bold", { look: "bold", size: "large" }], ["Bold with a rule", { look: "bold", rule: "below" }]];
 const HEADS = [["author", "Author"], ["title", "Book title"], ["chapter", "Chapter title"], ["none", "Nothing"]] as const;
 const fonts = (key: string): Preset[] => S.options.fonts.map((f) => face(f.family, { [key]: f.id }, f.note));
-/** Round values to choose from, and the template's own among them. */
-const steps = (list: number[], usual: number, key: string, unit: string): Preset[] => [...new Set([...list, usual])].sort((a, b) => a - b).map((n) => face(`${n}${unit}`, { [key]: n }, n === usual ? "The template\u2019s" : undefined));
 const own = (kind: string) => [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent | SceneBreakComponent => c.kind === kind);
 const named = (kind: string, key: string): Preset[] => own(kind).filter((c) => c.builtIn).map((c) => face(c.name, { [key]: c.id }));
 const secs = (s: TemplateSpec, part: Partial<SectionStyles>) => { s.sections = { ...s.sections, ...part }; };
 const sub = (s: TemplateSpec) => s.sections?.subtitle ?? { style: "italic", size: "normal" };
 const images = (s: TemplateSpec) => s.images ?? { border: "none", caption: "italic", width: 100 };
 
+/** The running text as a whole. Its paragraphs have a page of their own too, which is designed from here. */
+export const BODY: StyleType = {
+  id: "body", group: "book", name: "Body text", note: "The running text of the book: its typeface, size and line spacing. Everything else is measured by its size, so headings and notes grow with it.",
+  parts: [{ id: "main", name: "Text", sel: ".lb-body > p", para: ".lb-body > p + p", without: ["caps", "shade", "left", "right", "before", "after", "italic"] }],
+  get: (s) => ({ font: s.bodyFont, size: settings().fontSize ?? textDefaults().fontSize, line: settings().lineHeight ?? textDefaults().lineHeight, paragraphs: s.paragraphs, type: s.sections?.types?.body }),
+  set: (s, v) => { s.bodyFont = v.font as FontId; s.paragraphs = v.paragraphs as TemplateSpec["paragraphs"]; secs(s, { types: { ...s.sections?.types, body: tidySpecs(v.type as TypeSpecs) } }); },
+  put: (v) => { settings().fontSize = v.size === textDefaults().fontSize ? undefined : Number(v.size); settings().lineHeight = v.line === textDefaults().lineHeight ? undefined : Number(v.line); },
+  text: (v) => ({ size: Number(v.size), line: Number(v.line) }),
+  galleries: () => [{ title: "Styles", presets: S.options.fonts.map((f) => face(f.family, { font: f.id }, f.note)) }], settings: () => [], tile: TEXT,
+  sample: { blocks: [p("The road ran out of the town and down to the flats, where the tide came in faster than a man could walk. Mara had crossed it twice, both times with her grandfather."), p(MORE), p("She set the lantern on the wall and waited for the bell. It never came."), p("At 05.40 the office lamp went out, and the first of the fishermen came down to the difficult part of the path.")] },
+};
+/** Headers and page numbers: one style, kept as two parts of the template. */
+const RUNNING: (keyof TypeSpec)[] = [...NO_BLOCK, "align", "first", "hyphens", "leading"];
+const HEADERS: StyleType = {
+  id: "headers", group: "book", name: "Headers & footers", note: "What runs along the top of left and right pages, and where the page number goes. The number of a single page can be hidden by right-clicking the page in the preview.",
+  parts: [sectionPart("headers", "main", "Header", RUNNING), { ...sectionPart("folios", "main", "Page number", [...RUNNING, "words"]), id: "folio" }],
+  get: (s) => ({ ...s.runningHeads, type: tidySpecs({ main: s.sections?.types?.headers?.main ?? {}, folio: s.sections?.types?.folios?.main ?? {} }) }),
+  set: (s, { type, ...v }) => {
+    s.runningHeads = { ...s.runningHeads, ...v } as TemplateSpec["runningHeads"];
+    secs(s, { types: { ...s.sections?.types, headers: tidySpecs({ main: type?.main ?? {} }), folios: tidySpecs({ main: type?.folio ?? {} }) } });
+  },
+  galleries: () => [{ title: "Styles", presets: ([["Author, title", "author", "title"], ["Author, chapter", "author", "chapter"], ["Title, chapter", "title", "chapter"], ["Chapter on both", "chapter", "chapter"], ["Chapter on the right", "none", "chapter"], ["None", "none", "none"]] as const).map(([n, verso, recto]) => face(n, { verso, recto })) }],
+  settings: () => [{ key: "verso", label: "Header, left page", values: HEADS }, { key: "recto", label: "Header, right page", values: HEADS }, { key: "folio", label: "Page numbers", values: [["bottom-center", "Bottom centre"], ["top-outside", "Top, outside"]] }],
+  sample: { spread: true },
+};
+
 export const TYPES: StyleType[] = [
   // ---- the whole book
-  { id: "template", group: "book", name: "Template", note: "A starting point for the whole design; every part of it can then be changed in the list on the left. Changing a built-in template makes your own copy, so the library stays as it is.",
+  { id: "template", group: "home", name: "Templates", note: "A starting point for the whole design; every part of it can then be changed in the list on the left. Changing a built-in template makes your own copy, so the library stays as it is.",
     get: () => ({}), set: () => {}, galleries: () => [], settings: () => [], sample: { page: CHAPTER } },
-  { id: "font", group: "book", name: "Font", note: "The typeface of the running text.",
-    get: (s) => ({ bodyFont: s.bodyFont }), set: (s, v) => { s.bodyFont = v.bodyFont as FontId; },
-    galleries: () => [{ title: "Styles", presets: fonts("bodyFont") }], settings: () => [], sample: TEXT, designs: "body" },
-  { id: "headfont", group: "book", name: "Heading font", note: "The typeface of chapter headings, subheadings, parts, and the pages before and after the story.",
-    get: (s) => ({ headingFont: s.headingFont }), set: (s, v) => { s.headingFont = v.headingFont as FontId; },
-    galleries: () => [{ title: "Styles", presets: fonts("headingFont") }], settings: () => [], sample: { page: CHAPTER }, designs: "headings" },
-  { id: "size", group: "book", name: "Text size", note: "The size of the running text. Everything else is measured by it, so headings and notes grow with it.",
-    get: () => ({ size: settings().fontSize ?? textDefaults().fontSize }), set: () => {}, put: (v) => { settings().fontSize = v.size === textDefaults().fontSize ? undefined : Number(v.size); changed(300); }, text: (v) => ({ size: Number(v.size) }),
-    galleries: () => [{ title: "Styles", presets: steps([9.5, 10, 10.5, 11, 11.5, 12, 13], textDefaults().fontSize, "size", " pt") }], settings: () => [], sample: TEXT, designs: "body" },
-  { id: "leading", group: "book", name: "Line spacing", note: "The distance from one line to the next, as a multiple of the text size.",
-    get: () => ({ line: settings().lineHeight ?? textDefaults().lineHeight }), set: () => {}, put: (v) => { settings().lineHeight = v.line === textDefaults().lineHeight ? undefined : Number(v.line); changed(300); }, text: (v) => ({ line: Number(v.line) }),
-    galleries: () => [{ title: "Styles", presets: steps([1.2, 1.3, 1.4, 1.5, 1.6], textDefaults().lineHeight, "line", "") }], settings: () => [], sample: TEXT, designs: "body" },
+  BODY,
   { id: "paragraphs", group: "book", name: "Paragraphs", note: "Indented: the first line steps in, usual in fiction. Spaced: a gap between paragraphs and no indent, usual in non-fiction.",
     get: (s) => ({ paragraphs: s.paragraphs }), set: (s, v) => { s.paragraphs = v.paragraphs as TemplateSpec["paragraphs"]; },
     galleries: () => [{ title: "Styles", presets: [face("Indented", { paragraphs: "indented" }), face("Spaced", { paragraphs: "spaced" })] }], settings: () => [], sample: { blocks: [p(MORE), p("She set the lantern on the wall and waited for the bell."), p("It never came.")] }, designs: "body" },
-  typed("headers", [sectionPart("headers", "main", "Header", [...NO_BLOCK, "align", "first", "hyphens", "leading"])], { id: "headers", group: "book", name: "Page headers", note: "What runs along the top of left and right pages.",
-    get: (s) => ({ verso: s.runningHeads.verso, recto: s.runningHeads.recto }), set: (s, v) => { s.runningHeads = { ...s.runningHeads, ...v } as TemplateSpec["runningHeads"]; },
-    galleries: () => [{ title: "Styles", presets: ([["Author, title", "author", "title"], ["Author, chapter", "author", "chapter"], ["Title, chapter", "title", "chapter"], ["Chapter on both", "chapter", "chapter"], ["Chapter on the right", "none", "chapter"], ["None", "none", "none"]] as const).map(([n, verso, recto]) => face(n, { verso, recto })) }],
-    settings: () => [{ key: "verso", label: "Left page", values: HEADS }, { key: "recto", label: "Right page", values: HEADS }], sample: { spread: true } }),
-  typed("folios", [sectionPart("folios", "main", "Page number", [...NO_BLOCK, "align", "first", "hyphens", "leading", "words"])], { id: "folios", group: "book", name: "Page numbers", note: "Where the page number goes. The number of a single page can be hidden by right-clicking the page in the preview.",
-    get: (s) => ({ folio: s.runningHeads.folio }), set: (s, v) => { s.runningHeads = { ...s.runningHeads, ...v } as TemplateSpec["runningHeads"]; },
-    galleries: () => [{ title: "Styles", presets: [face("Bottom centre", { folio: "bottom-center" }), face("Top, outside", { folio: "top-outside" })] }], settings: () => [], sample: { spread: true } }),
+  HEADERS,
 
   // ---- chapters and sections
   { id: "headings", group: "sections", name: "Chapter headings", kind: "heading", note: "The design of each chapter\u2019s opening.",
     get: (s) => ({ heading: s.heading }), set: (s, v) => { s.heading = String(v.heading); },
     galleries: () => [{ title: "Styles", presets: named("heading", "heading") }],
     settings: () => [], sample: { page: CHAPTER } },
-  typed("subtitle", [sectionPart("subtitle", "main", "Subtitle")], { id: "subtitles", group: "sections", name: "Subtitles", kind: "subtitle", note: "The line under a chapter\u2019s title, where it has one.",
+  typed("subtitle", [sectionPart("subtitle", "main", "Subtitle")], { id: "subtitles", group: "sections", name: "Chapter subtitles", kind: "subtitle", note: "The line under a chapter\u2019s title, where it has one.",
     get: (s) => ({ ...sub(s) }), set: (s, v) => secs(s, { subtitle: v as unknown as SectionStyles["subtitle"] }),
     galleries: () => [{ title: "Styles", presets: [face("Italic", { style: "italic", size: "normal" }), face("Upright", { style: "regular", size: "normal" }), face("Small capitals", { style: "small-caps", size: "normal" }), face("Spaced capitals", { style: "caps", size: "normal" }), face("Large italic", { style: "italic", size: "large" }), face("Small spaced capitals", { style: "caps", size: "small" })] }],
     settings: () => [{ key: "style", label: "Lettering", values: [["italic", "Italic"], ["regular", "Upright"], ["small-caps", "Small capitals"], ["caps", "Spaced capitals"]] }, { key: "size", label: "Size", values: [["small", "Small"], ["normal", "Text size"], ["large", "Large"]] }],
@@ -179,36 +189,40 @@ export const TYPES: StyleType[] = [
     galleries: () => [{ title: "Styles", presets: [face("As the template", { matter: "style" }), face("Italic", { matter: "italic" }), face("Spaced capitals", { matter: "capitals" }), face("Bold, left", { matter: "left" })] }],
     settings: () => [], sample: { page: section("acknowledgements", "back", "Acknowledgements", { blocks: [p("Thanks are due first to the harbour office at Aldwick, whose tide tables were lent without question and returned late."), p(MORE)] }) } }),
 
-  // ---- subheadings and quotations
+  // ---- subheadings
+  { id: "headfont", group: "text", name: "Heading font", note: "The typeface of chapter headings, subheadings, parts, and the pages before and after the story.",
+    get: (s) => ({ headingFont: s.headingFont }), set: (s, v) => { s.headingFont = v.headingFont as FontId; },
+    galleries: () => [{ title: "Styles", presets: fonts("headingFont") }], settings: () => [], sample: { page: CHAPTER }, designs: "headings" },
   ...([1, 2, 3] as const).map((n) => look(`sub${n}`, `sub${n}`, "text", `Subheadings ${n}`, "Headings within a chapter. Their typeface is that of the chapter headings.", [{ type: "heading", level: n + 1, content: [t("Across the flats")] } as Block, p(MORE)], SUBS)),
-  look("quote", "quote", "text", "Block quotations", "Longer passages quoted from elsewhere, set in from the text.", [LEAD, { type: "blockquote", blocks: [p("The sea gives nothing back that it has once been lent, and asks for no receipt.")] } as Block],
-    [["Set in", {}], ["Italic", { face: "italic" }], ["Rule at the side", { mark: "bar" }], ["Between rules", { mark: "rules" }], ["Wide margins, small", { size: "small", margins: "wide" }], ["Italic between rules", { face: "italic", mark: "rules", margins: "wide" }], ["Sans serif, rule at the side", { face: "sans", size: "small", mark: "bar", margins: "narrow" }]]),
-  look("verse", "verse", "text", "Verse", "Poems and songs, line by line.", [LEAD, { type: "verse", lines: [[t("Lend the tide a lantern,")], [t("lend the tide a line,")], [t("all that\u2019s hers is hers alone")], [t("and none of it is mine.")]] } as Block],
-    [["Indented", {}], ["Deeply indented", { place: "deep" }], ["Centred", { place: "center" }], ["Italic", { face: "italic" }], ["Italic, centred", { face: "italic", place: "center" }], ["Small", { size: "small" }]]),
-
-  // ---- lists and tables
-  look("list", "bullets", "lists", "Bulleted lists", "The space between items is shared with numbered lists.", [items(false)], [],
-    { kind: "bullets", parts: partsOf("list").filter((p) => p.id === "bullets"), galleries: () => [{ title: "Styles", presets: [["Dots", "disc", "tight"], ["Circles", "circle", "tight"], ["Squares", "square", "tight"], ["Dashes", "dash", "tight"], ["Dots, spaced", "disc", "open"], ["Dashes, spaced", "dash", "open"]].map(([n, bullet, spacing]) => face(n, { bullet, spacing })) }], settings: () => listSettings(false) as Choice[] }),
-  look("list", "numbers", "lists", "Numbered lists", "The space between items is shared with bulleted lists.", [items(true)], [],
-    { kind: "numbers", parts: partsOf("list").filter((p) => p.id === "numbers"), galleries: () => [{ title: "Styles", presets: [["1, 2, 3", "decimal", "tight"], ["a, b, c", "alpha", "tight"], ["i, ii, iii", "roman", "tight"], ["1, 2, 3, spaced", "decimal", "open"], ["a, b, c, spaced", "alpha", "open"], ["i, ii, iii, spaced", "roman", "open"]].map(([n, number, spacing]) => face(n, { number, spacing })) }], settings: () => listSettings(true) as Choice[] }),
-  look("table", "table", "lists", "Tables", "Lines, shading and width of every table.", [TABLE],
-    [["Line under every row", {}], ["Rules above and below", { look: "rules" }], ["Grid", { look: "grid" }], ["Shaded rows", { look: "stripes" }], ["Rules, full width", { look: "rules", width: "full" }], ["Shaded, full width", { look: "stripes", width: "full" }]]),
 
   // ---- text blocks
-  look("text", "tblock", "tblocks", "Plain blocks", "A passage kept together as a block, with no box or special look.", [LEAD, GAP, tblock({}, p("Bring the lantern. Bring the ledger, too, and tell no one at the harbour."))], LETTERED),
-  look("callout", "callout", "tblocks", "Callouts", "Boxes and rules that set a passage apart: a tip, a warning, a summary. A title callout is chosen for a single block, from its menu.", [LEAD, GAP, tblock({ callout: true }, p("Never cross after the second bell."))], [],
+  look("text", "tblock", "tblocks", "Text block", "A passage kept together as a block, with no box or special look.", [LEAD, GAP, tblock({}, p("Bring the lantern. Bring the ledger, too, and tell no one at the harbour."))], LETTERED),
+  look("aligned", "aligned", "tblocks", "Alignment block", "Text blocks aligned left, right or centred.", [LEAD, GAP, tblock({ align: "center" }, p("Closed until the spring tide. Ask at the harbour office."))], LETTERED),
+  look("inset", "inset", "tblocks", "Inset block", "Text blocks set in from both margins.", [LEAD, GAP, tblock({ indent: 1, indentRight: 1 }, p("Bring the lantern. Bring the ledger, too, and tell no one at the harbour."))], LETTERED),
+  look("quote", "quote", "tblocks", "Quote block", "Longer passages quoted from elsewhere, set in from the text.", [LEAD, { type: "blockquote", blocks: [p("The sea gives nothing back that it has once been lent, and asks for no receipt.")] } as Block],
+    [["Set in", {}], ["Italic", { face: "italic" }], ["Rule at the side", { mark: "bar" }], ["Between rules", { mark: "rules" }], ["Wide margins, small", { size: "small", margins: "wide" }], ["Italic between rules", { face: "italic", mark: "rules", margins: "wide" }], ["Sans serif, rule at the side", { face: "sans", size: "small", mark: "bar", margins: "narrow" }]]),
+  look("verse", "verse", "tblocks", "Verse block", "Poems and songs, line by line.", [LEAD, { type: "verse", lines: [[t("Lend the tide a lantern,")], [t("lend the tide a line,")], [t("all that\u2019s hers is hers alone")], [t("and none of it is mine.")]] } as Block],
+    [["Indented", {}], ["Deeply indented", { place: "deep" }], ["Centred", { place: "center" }], ["Italic", { face: "italic" }], ["Italic, centred", { face: "italic", place: "center" }], ["Small", { size: "small" }]]),
+  look("callout", "callout", "tblocks", "Callouts", "Boxes and rules that set a passage apart: a tip, a warning, a summary. They can have a shadow, and a field for a title.", [LEAD, GAP, tblock({ callout: true }, p("Mind the tide", { role: "callout-title" }), p("Never cross after the second bell."))], [],
     { galleries: () => [{ title: "Styles", presets: [face("Solid box", CALLOUT_KINDS.shade), face("Hollow box", CALLOUT_KINDS.box), face("Rule at the side", CALLOUT_KINDS.bar), face("Rules above and below", CALLOUT_KINDS.rules),
-      face("Rounded, solid", { ...CALLOUT_KINDS.shade, corners: "round" }), face("Rounded, hollow", { ...CALLOUT_KINDS.box, corners: "round" }), face("Shaded, rule at the side", { ...CALLOUT_KINDS.bar, border: "thick", fill: "pale" }), face("Heavy rules, roomy", { ...CALLOUT_KINDS.rules, border: "medium", pad: "large" })] }],
+      face("Rounded, solid", { ...CALLOUT_KINDS.shade, corners: "round" }), face("Rounded, hollow", { ...CALLOUT_KINDS.box, corners: "round" }), face("Shaded, rule at the side", { ...CALLOUT_KINDS.bar, border: "thick", fill: "pale" }), face("Heavy rules, roomy", { ...CALLOUT_KINDS.rules, border: "medium", pad: "large" }),
+      face("Soft shadow", { ...CALLOUT_KINDS.box, corners: "round", shadow: "soft" }), face("Solid shadow", { ...CALLOUT_KINDS.box, shadow: "solid" }), face("Title in a band", CALLOUT_KINDS.title), face("Title above the text", { ...CALLOUT_KINDS.shade, title: "above" })] }],
       settings: (v) => calloutChoices(v as unknown as BlockStyles["callout"]) as unknown as Choice[],
       change: (v, key, to) => changeCallout(v as unknown as BlockStyles["callout"], key as keyof BlockStyles["callout"], to) as unknown as Value }),
-  look("inset", "inset", "tblocks", "Insets", "Text blocks set in from both margins.", [LEAD, GAP, tblock({ indent: 1, indentRight: 1 }, p("Bring the lantern. Bring the ledger, too, and tell no one at the harbour."))], LETTERED),
-  look("aligned", "aligned", "tblocks", "Alignment blocks", "Text blocks aligned left, right or centred.", [LEAD, GAP, tblock({ align: "center" }, p("Closed until the spring tide. Ask at the harbour office."))], LETTERED),
   look("note", "note", "tblocks", "Written notes", "Handwritten notes, letters, emails and cards.", [tblock({ look: "note" }, p("Dear Mara,"), p("Gone to the island. Don\u2019t wait up."), p("T.", { role: "signature" }))],
     [["Handwritten note", {}], ["Flowing hand", { font: "flowing" }], ["Handwritten letter", { look: "letter", font: "neat" }], ["Typed letter", { look: "letter", font: "type" }], ["Letter in italics", { look: "letter", font: "italic" }], ["Letter in the book\u2019s typeface", { look: "letter", font: "book" }], ["Handwritten card", { look: "card", font: "hand" }], ["Typed card", { look: "card", font: "type" }]]),
   { id: "chat", group: "tblocks", name: "Conversations", kind: "chat", note: "Messages between two or more people.",
     parts: partsOf("chat"), get: (s) => ({ ...blockStyles(s.blocks).chat }), set: (s, v) => { s.blocks = { ...s.blocks, chat: v as unknown as BlockStyles["chat"] }; },
     galleries: () => [{ title: "Styles", presets: [face("Bubbles", { look: "bubbles" }), face("Outlined bubbles", { look: "outline" }), face("Plain text", { look: "plain" })] }],
     settings: () => [], sample: { blocks: [tblock({ look: "chat" }, p("Tomas", { role: "attribution" }), p("Where are you?"), p("On the road", { align: "right" }), p("Turn back. The bell has gone."))] } },
+
+  // ---- lists and tables
+  look("list", "bullets", "tblocks", "Bulleted lists", "The space between items is shared with numbered lists.", [items(false)], [],
+    { kind: "bullets", parts: partsOf("list").filter((p) => p.id === "bullets"), galleries: () => [{ title: "Styles", presets: [["Dots", "disc", "tight"], ["Circles", "circle", "tight"], ["Squares", "square", "tight"], ["Dashes", "dash", "tight"], ["Dots, spaced", "disc", "open"], ["Dashes, spaced", "dash", "open"]].map(([n, bullet, spacing]) => face(n, { bullet, spacing })) }], settings: () => listSettings(false) as Choice[] }),
+  look("list", "numbers", "tblocks", "Numbered lists", "The space between items is shared with bulleted lists.", [items(true)], [],
+    { kind: "numbers", parts: partsOf("list").filter((p) => p.id === "numbers"), galleries: () => [{ title: "Styles", presets: [["1, 2, 3", "decimal", "tight"], ["a, b, c", "alpha", "tight"], ["i, ii, iii", "roman", "tight"], ["1, 2, 3, spaced", "decimal", "open"], ["a, b, c, spaced", "alpha", "open"], ["i, ii, iii, spaced", "roman", "open"]].map(([n, number, spacing]) => face(n, { number, spacing })) }], settings: () => listSettings(true) as Choice[] }),
+  look("table", "table", "tblocks", "Tables", "Lines, shading and width of every table.", [TABLE],
+    [["Line under every row", {}], ["Rules above and below", { look: "rules" }], ["Grid", { look: "grid" }], ["Shaded rows", { look: "stripes" }], ["Rules, full width", { look: "rules", width: "full" }], ["Shaded, full width", { look: "stripes", width: "full" }]]),
 
   // ---- breaks and numbers
   look("ornament", "breaks", "breaks", "Ornamental breaks", "The ornament between scenes within a chapter.", [LEAD, { type: "scene-break" } as Block, p("By morning the lantern was gone.")], [],
@@ -226,24 +240,14 @@ export const TYPES: StyleType[] = [
       galleries: () => [{ title: "Styles", presets: [["Plain", "none", "square", "italic"], ["Thin line", "hairline", "square", "italic"], ["Line with a gap", "frame", "square", "italic"], ["Rounded corners", "none", "round", "italic"], ["Thin line, small capitals", "hairline", "square", "small-caps"], ["Line with a gap, caption left", "frame", "square", "plain-left"]].map(([n, border, corners, caption]) => face(n, { border, corners, caption })) }],
       settings: () => [...SETTINGS.picture as Choice[], { key: "width", label: "Largest width", values: [[100, "Full width"], [75, "75%"], [50, "50%"]] }] }),
 ];
-/** The running text as a whole: designed from the pages of its font, size, line spacing and paragraphs. */
-export const BODY: StyleType = {
-  id: "body", group: "book", name: "Running text", note: "The text of the book: its typeface, size, spacing and paragraphs together.",
-  parts: [{ id: "main", name: "Text", sel: ".lb-body > p", para: ".lb-body > p + p", without: ["caps", "shade", "left", "right", "before", "after", "italic"] }],
-  get: (s) => ({ font: s.bodyFont, size: settings().fontSize ?? textDefaults().fontSize, line: settings().lineHeight ?? textDefaults().lineHeight, paragraphs: s.paragraphs, type: s.sections?.types?.body }),
-  set: (s, v) => { s.bodyFont = v.font as FontId; s.paragraphs = v.paragraphs as TemplateSpec["paragraphs"]; secs(s, { types: { ...s.sections?.types, body: tidySpecs(v.type as TypeSpecs) } }); },
-  put: (v) => { settings().fontSize = v.size === textDefaults().fontSize ? undefined : Number(v.size); settings().lineHeight = v.line === textDefaults().lineHeight ? undefined : Number(v.line); },
-  text: (v) => ({ size: Number(v.size), line: Number(v.line) }),
-  galleries: () => [], settings: () => [{ key: "paragraphs", label: "Paragraphs", values: [["indented", "Indented"], ["spaced", "Spaced"]] }],
-  sample: { blocks: [p("The road ran out of the town and down to the flats, where the tide came in faster than a man could walk. Mara had crossed it twice, both times with her grandfather."), p(MORE), p("She set the lantern on the wall and waited for the bell. It never came."), p("At 05.40 the office lamp went out, and the first of the fishermen came down to the difficult part of the path.")] },
-};
 /** What says most about a type as it is now, for its line in the sidebar; nothing where it is as usual. */
 export function detailOf(x: StyleType, s: TemplateSpec): string {
   if (x.id === "template") return s.name;
   const now = x.get(s), g = x.galleries()[0].presets.find((p) => Object.entries(p.value).every(([k, v]) => now[k] === v));
   const mine = mineOf(x).find((m) => inUse(x, s, m.value));
   if (mine) return mine.name;
-  if (!g || now.type) return x.put ? `${+Number(Object.values(now)[0]).toFixed(2)}${x.id === "size" ? " pt" : ""}` : "Custom";
+  if (x === BODY) return `${g?.name.replace(/^EB /, "")}, ${+Number(now.size).toFixed(2)} pt`;
+  if (!g || now.type) return "Custom";
   return /^(The|As) (the )?(template|book)/.test(g.name) ? "" : g.name.replace(/^EB /, "");
 }
 export const typeOf = (id: string): StyleType => TYPES.find((x) => x.id === id) ?? TYPES[0];

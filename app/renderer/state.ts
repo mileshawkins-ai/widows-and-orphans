@@ -45,6 +45,8 @@ type Events = {
   settings: [];
   /** The template library or the book's template changed. */
   styles: [];
+  /** The book's design changed, and the editor shows it already. */
+  style: [];
   /** The cover page was opened or closed. */
   cover: [];
   /** The editor switched to another section. */

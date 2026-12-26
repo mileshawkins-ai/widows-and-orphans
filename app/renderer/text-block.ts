@@ -7,7 +7,7 @@
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
 import { asterisk } from "../../src/util/asterisk.js";
-import { customFoot, customHead, fitTitle, kindAt, lookChoices, objectAround, STAR } from "./linked.js";
+import { customFoot, customHead, fitTitle, fitTitles, kindAt, lookChoices, objectAround, STAR } from "./linked.js";
 import { blockStyles, ownFor, ownKey, ownKind } from "../../src/themes/block-styles.js";
 import { figureMenu, figureStyleItems } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
@@ -565,7 +565,7 @@ function emptyLine(editor: Editor): { parent: PMNode; at: number; before: PMNode
 
 /** A block's settings for what is split off its end: what belongs to a beginning stays with the first part. */
 function restAttrs(a: Record<string, any>): Record<string, unknown> {
-  const own = a.own?.callout?.kind === "title" ? { ...a.own, callout: { ...a.own.callout, kind: "box" } } : a.own;
+  const own = a.own?.callout ? { ...a.own, callout: { ...blockStyles(a.own).callout, title: "none" } } : a.own;
   return { ...a, own, spaceAbove: 0, firstIndent: null, dropCap: a.dropCap === true ? null : a.dropCap, smallCaps: a.smallCaps ? null : a.smallCaps };
 }
 
@@ -1202,6 +1202,7 @@ function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMe
         const attrs = { ...(id === "callout" ? { callout: true } : { look: id }), firstIndent: false };
         editor.chain().focus().insertContentAt({ from: pos, to: pos + size }, [{ type: "spacer", attrs: { size: 1 } }, { type: TB, attrs, content: [para()] }, { type: "spacer", attrs: { size: 1 } }]).run();
         editor.commands.setTextSelection(Math.min(pos + 4, editor.state.doc.content.size));
+        if (id === "callout") fitTitles(editor);
       };
       const looks = typeItems(editor, () => undefined)[i].sub!;
       return { label: type.name, tip: type.tip, lead: type.icon, run: make, sub: () => looks().map((x, j) => (x.sep ? x : { ...x, checked: undefined, keepOpen: false, run: () => { make(); typeItems(editor, refSelection(editor))[i].sub!()[j].run?.(); } })) };
