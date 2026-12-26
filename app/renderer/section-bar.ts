@@ -37,14 +37,15 @@ export function kindLabel(s: Section): string {
   const n = COUNTED.includes(s.kind) ? numberOf(s) : undefined;
   return n ? `${name} ${n}` : name;
 }
-/** The label above a page, with the arrow that changes what the section is. */
+/** The label above a page. Its icon opens the menu that changes what the section is. */
 export function kindButton(s: Section): HTMLElement {
-  const fixed = isAutomatic(s.kind);
-  const b = h("button", { class: "sb-type", type: "button", "aria-haspopup": fixed ? null : "menu", title: fixed ? "Made from the rest of the book, so it can\u2019t become another type" : "Change what this section is", disabled: fixed ? true : null },
-    h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: kindIcon(s.kind).replace('fill="#fff"', 'fill="none"') }), h("span", {}, kindLabel(s)), fixed ? null : h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN }));
+  const icon = kindIcon(s.kind).replace('fill="#fff"', 'fill="none"');
+  const words = h("span", { class: "sb-type-name" }, kindLabel(s));
+  if (isAutomatic(s.kind)) return h("div", { class: "sb-type", title: "Made from the rest of the book, so it can\u2019t become another type" }, h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: icon }), words);
+  const b = h("button", { class: "sb-kind-ico", type: "button", "aria-haspopup": "menu", title: "Convert section to\u2026", "aria-label": `Convert section to\u2026 (now: ${kindLabel(s)})`, html: icon });
   b.addEventListener("mousedown", (e) => e.stopPropagation());
-  b.addEventListener("click", () => { const r = b.getBoundingClientRect(); popupMenu(() => kindItems(s.id), { x: r.left, y: r.bottom + 4 }); });
-  return b;
+  b.addEventListener("click", (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); popupMenu(() => kindItems(s.id), { x: r.left, y: r.bottom + 4 }); });
+  return h("div", { class: "sb-type" }, b, words);
 }
 
 /** Whether the page shows a field for the subtitle. */

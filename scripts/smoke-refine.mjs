@@ -69,7 +69,8 @@ try {
 
   // ---- another type: moves to its place, keeps the words, and can be undone
   await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();
-  await page.click(".sb-type"); await sleep(300); await shot("2-types"); await item("^Dedication$");
+  check(await page.$eval(".sb-type", (e) => !e.querySelector(".sb-down") && e.querySelector("button").title) === "Convert section to\u2026", "the icon of the label is the button that converts the section, without an arrow");
+  await page.click(".sb-type button"); await sleep(300); await shot("2-types"); await item("^Dedication$");
   let now = await rows(); const at = now.findIndex((r) => r.id === ch);
   check(now[at].kind === "dedication" && at > now.findIndex((r) => r.kind === "copyright") && at < now.findIndex((r) => r.kind === "toc"), "a chapter made a dedication moves to the front, before the contents");
   check(await ev((w) => document.querySelector("#editor").textContent.includes(w) && document.querySelector("#editor").textContent.includes("A beginning"), words), "with all its words, title and subtitle");
@@ -129,6 +130,7 @@ try {
   await page.click("#view-continuous"); await sleep(700);
   const c = await ev(() => [document.querySelectorAll(".cont-item").length, document.querySelectorAll(".cont-item .sb-type").length, document.querySelectorAll(".sb-rows").length, document.querySelectorAll(".cont-item :is(.sb-templates, .sb-name)").length]);
   check(c[0] > 5 && c[0] === c[1] && c[2] === 1 && c[3] === 0, `every page has its label, only the open one its settings (${c})`);
+  await ev(() => [...document.querySelectorAll(".cont-item .sb-type button")].find((b) => b.getClientRects().length).click()); await sleep(300); check((await page.$$(".smenu-item")).length > 5, "a label in the continuous book opens the same menu"); await esc();
   await open(id("acknowledgements")); check(await ev(() => { const d = document.querySelector("#ed-above").getBoundingClientRect().top - document.querySelector("#editor-scroll").getBoundingClientRect().top; return d > -5 && d < 80; }), "choosing an entry in the sidebar scrolls to it"); await shot("5-continuous");
 } finally {
   await browser.disconnect();
