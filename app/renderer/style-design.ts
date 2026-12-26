@@ -15,17 +15,15 @@ import { changeLook, isPlain, shadeColor, tidySpecs, TYPE_FACES, typeKey, type T
 import { S, esc, h, info, settings, toast } from "./state.js";
 import { ICONS } from "./icons.js";
 import { sampleView } from "./sample.js";
-import { settingIcon } from "./setting-icons.js";
+import { sectionIcon, settingIcon } from "./setting-icons.js";
 import { numberField } from "./number-field.js";
 import { calloutKindChoice, calloutShape, reshape } from "./linked.js";
 import { nextName, oneOf } from "./style-names.js";
-import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
+import { BODY, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
 import { currentSpec, customMark, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
 
 export interface Look { id: string; name: string; value: Value }
 
-/** The type that is designed from a page: the running text has one design for four pages. */
-const target = (x: StyleType): StyleType => (x.designs ? typeOf(x.designs) : x);
 const componentKind = (x: StyleType): Component["kind"] | null => (x.id === "headings" ? "heading" : x.id === "breaks" ? "scene-break" : null);
 
 /** The user's own styles for a type. */
@@ -80,13 +78,14 @@ function drawing(x: StyleType, value: Value): { spec: TemplateSpec; components: 
 }
 
 export function ownStyles(page: StyleType): (Node | null)[] {
-  const x = target(page), mine = mineOf(x), t = currentSpec();
+  if (page.id === "headfont") return []; // only a typeface; what it sets is designed on the other pages
+  const x = page, mine = mineOf(x), t = currentSpec();
   const small = (icon: string, title: string, run: () => void) => h("button", { class: "sd-act", type: "button", title, "aria-label": title, html: icon, onclick: (e: Event) => { e.stopPropagation(); run(); } });
   const grid = tiles(mine.map((m) => {
     const d = drawing(x, m.value);
     return { label: m.name, on: inUse(x, t, m.value), preview: sampleView(d.spec, x.tile ?? x.sample, "blocks" in x.sample ? 0.68 : 0.42, x.id === "headings", d.text, d.components), pick: () => use(x, m) };
   }), "page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
-  grid.id = "sd-own";
+  grid.id = page.inside ? `sd-own-${x.id}` : "sd-own";
   // Two small buttons beside each name: a button cannot stand inside another, so they lie over the tile.
   [...grid.children].forEach((tile, i) => {
     const cell = h("div", { class: "sd-own-cell" });
@@ -96,7 +95,7 @@ export function ownStyles(page: StyleType): (Node | null)[] {
     cell.append(tile, h("div", { class: "sd-acts" }, small(PENCIL, `Edit \u201C${mine[i].name}\u201D`, () => begin(page, mine[i])), small(ICONS.trash, `Delete \u201C${mine[i].name}\u201D`, () => drop(x, mine[i]))));
   });
   return [
-    h("h2", {}, "Custom library", info(x === BODY ? "Designs of the body text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
+    h("h2", {}, sectionIcon("Custom library"), "Custom library", info(x === BODY ? "Designs of the body text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
     mine.length ? grid : null,
     h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { html: ICONS.insert }), "Design your own"),
   ];
@@ -121,7 +120,7 @@ interface Draft {
 /** One for each type, so that looking at another page meanwhile loses nothing. */
 const drafts = new Map<string, Draft>();
 export const forgetDrafts = () => drafts.clear();
-export const draftOf = (page: StyleType): Draft | undefined => drafts.get(target(page).id);
+export const draftOf = (page: StyleType): Draft | undefined => drafts.get(page.id);
 
 const HEADING_DESIGN: Part[] = [{ id: "label", name: "Number", ...HEADING_PARTS.label, without: ["gap", "first"] }, { id: "title", name: "Title", ...HEADING_PARTS.title, without: ["gap", "first"] }];
 const BREAK_DESIGN: Part[] = [{ id: "main", name: "Ornament", sel: ".lb-glyph-break", without: ["size", "align", "first", "left", "right", "before", "after", "gap", "hyphens", "leading", "caps", "tabular", "kerning", "ligatures"] }];
@@ -158,7 +157,7 @@ function settingsFor(d: Draft): Choice[] {
 export const newStyleName = (x: StyleType): string => nextName(oneOf(x.id, x.name), mineOf(x).map((m) => m.name));
 
 function begin(page: StyleType, look?: Look) {
-  const x = target(page), kind = componentKind(x), t = currentSpec();
+  const x = page, kind = componentKind(x), t = currentSpec();
   let value: Value;
   if (look) value = structuredClone(look.value);
   else if (kind) {
@@ -352,7 +351,7 @@ export function designerPage(page: StyleType): Node[] {
         patch({ size: pts / m.around, ...(done ? moved : {}) }, done);
       };
       const space = (key: "first" | "left" | "right" | "before" | "after" | "gap", label: string, tip?: string) => (has(key) ? num(key, label, m[key], "pt", 0.5, key === "first" ? -72 : 0, 144, now[key] !== undefined, (n, done) => patch({ [key]: n / m.size }, done), tip) : null);
-      if (!usual("char", CHAR)) groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, "Character"),
+      if (!usual("char", CHAR)) groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, sectionIcon("Character"), "Character"),
         pick("font", "Font", font, [...S.options.fonts.map((f): [TypeFont, string] => [f.id, f.family]), ["mono", "IBM Plex Mono"], ["type", "Courier Prime (typewriter)"], ["hand", "Caveat (handwriting)"], ["flowing", "Dancing Script (flowing hand)"], ["neat", "Patrick Hand (neat hand)"]], body ? false : now.font !== undefined, (f) => (body ? change({ ...v, font: f }) : patch({ font: f }))),
         h("div", { class: "ds-two" },
           pick("weight", "Weight", String(near), face.weights.map((w) => [String(w), WEIGHTS[w]]), now.weight !== undefined, (w) => patch({ weight: Number(w) })),
@@ -371,7 +370,7 @@ export function designerPage(page: StyleType): Node[] {
         has("align") ? buttons("align", "Alignment", ALIGNS, m.align, now.align !== undefined, (a) => patch({ align: a })) : null,
         space("first", "First line indent"), space("left", "Left indent"), space("right", "Right indent"), space("before", "Space before"), space("after", "Space after"),
         space("gap", "Between paragraphs"), has("hyphens") ? check("hyphens", "Hyphenate", "Words may be divided at the end of a line") : null];
-      if (paras.some(Boolean) && !usual("para", PARA)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
+      if (paras.some(Boolean) && !usual("para", PARA)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, sectionIcon("Paragraph"), "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
     }
     const rows = settingsFor(d).map((c) => (isCallout && c.key === "kind"
       ? setting(c, calloutShape(d.value as never), (to) => change(reshape(d.value as never, String(to)) as unknown as Value))

@@ -23,14 +23,14 @@ import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
-import { settingIcon } from "./setting-icons.js";
+import { sectionIcon, settingIcon } from "./setting-icons.js";
 import { numberField } from "./number-field.js";
 import { nextName } from "./style-names.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
 import { blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
 import { changeLook, tidySpecs, typeKey, type TypeSpecs } from "../../src/themes/type-spec.js";
-import { BODY, detailOf, GROUPS, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
+import { BODY, detailOf, GROUPS, pageOf, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
 let designing = false;
 
@@ -38,7 +38,7 @@ export function initStylesTab() {
   on("book-opened", () => { forgetDrafts(); renameOld(); render(); });
   on("tab", (id: string) => {
     // The templates are the home page; only a design that isn't finished keeps its place.
-    if (id === "styles-tab" && !draftOf(typeOf(openType))) { openType = "template"; $("style-designer").scrollTop = 0; }
+    if (id === "styles-tab" && !pageOf(openType).some(draftOf)) { openType = "template"; $("style-designer").scrollTop = 0; }
     setDesigning(id === "styles-tab");
   });
   setDesigning(localStorage.getItem("tab") === "styles-tab");
@@ -170,20 +170,23 @@ export function render() {
 
 // ------------------------------------------------------------------ sidebar: the types, in groups
 
-/** The type whose page is open in the middle panel, and which of its instances is on show in the preview. */
+/** The type whose page is open in the middle panel, and which instance of which type there is on show in the preview. */
 let openType = "template";
-let shownInstance = -1;
+let shownInstance = -1, shownType = "";
 
 const folded = (id: string) => localStorage.getItem(`style-group-${id}`) === "closed";
 let counts: ReturnType<typeof instances> = {};
 const countOf = (x: StyleType): Instance[] | null => (x.kind ? counts[x.kind] ?? [] : null);
 
 function open(id: string) {
-  if (id === openType) return;
-  openType = id; shownInstance = -1;
-  markInstance(null);
-  render();
-  $("style-designer").scrollTop = 0;
+  const page = pageOf(id)[0].id;
+  if (page !== openType) {
+    openType = page; shownInstance = -1;
+    markInstance(null);
+    render();
+    $("style-designer").scrollTop = 0;
+  }
+  if (page !== id) document.getElementById(`sd-top-${id}`)?.scrollIntoView({ block: "start" });
 }
 
 /** Two pages of a book, for the templates. */
@@ -209,8 +212,8 @@ function renderOutline() {
   for (const g of GROUPS) {
     if (g.id === "home") {
       const on = openType === "template";
-      const li = h("div", { class: "acc-head so-el so-home" + (on ? " active" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": "template", "data-group": g.id, onclick: () => open("template") },
-        h("span", { class: "set-ico", html: TEMPLATES }), h("span", { class: "name acc-name" }, g.name), h("span", { class: "so-detail", title: t.name }, t.name), t.builtIn ? null : customMark());
+      const li = h("div", { class: "acc-head so-el so-home" + (on ? " active" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": "template", "data-group": g.id, title: t.name, onclick: () => open("template") },
+        h("span", { class: "set-ico", html: TEMPLATES }), h("span", { class: "name acc-name" }, g.name), t.builtIn ? null : customMark());
       keys(li);
       root.append(li);
       continue;
@@ -218,12 +221,12 @@ function renderOutline() {
     const closed = folded(g.id);
     const toggle = () => { localStorage.setItem(`style-group-${g.id}`, closed ? "open" : "closed"); renderOutline(); };
     root.append(h("div", { class: "acc-head" + (closed ? " collapsed" : ""), "data-group": g.id },
-      h("button", { class: "acc-toggle", type: "button", "aria-expanded": String(!closed), onclick: toggle }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name))));
+      h("button", { class: "acc-toggle", type: "button", "aria-expanded": String(!closed), onclick: toggle }, h("span", { class: "chev", html: ICONS.chevron }), sectionIcon(g.name), h("span", { class: "acc-name" }, g.name))));
     if (closed) continue;
-    root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
+    root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id && !x.inside).map((x) => {
       const on = x.id === openType, detail = detailOf(x, t), list = countOf(x);
-      const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
-        h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, detail) : null, usesOwn(x, t) ? customMark() : null);
+      const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, title: detail || null, onclick: () => open(x.id) },
+        h("span", { class: "name" }, x.name), pageOf(x.id).some((o) => usesOwn(o, t)) ? customMark() : null);
       keys(li);
       return li;
     })));
@@ -292,19 +295,20 @@ const SEE = `<svg viewBox="0 0 20 16" width="19" height="15" fill="none" stroke=
 /** How many there are (at least one), the arrows through them, and a way to see one in the book. */
 function instanceBox(x: StyleType, list: Instance[]) {
   const n = list.length, own = list.filter((i) => i.own).length;
+  const at = shownType === x.id ? shownInstance : -1;
   const show = (i: number, focus: string) => {
-    shownInstance = i;
+    shownInstance = i; shownType = x.id;
     markInstance(list[i], true);
     renderDesigner();
-    document.querySelector<HTMLElement>(`#style-designer ${focus}`)?.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>(`#sd-top-${x.id} ${focus}`)?.focus({ preventScroll: true });
   };
-  const step = (by: number) => show(shownInstance < 0 ? (by > 0 ? 0 : n - 1) : (shownInstance + by + n) % n, by > 0 ? ".se-next" : ".se-prev");
+  const step = (by: number) => show(at < 0 ? (by > 0 ? 0 : n - 1) : (at + by + n) % n, by > 0 ? ".se-next" : ".se-prev");
   const arrow = (by: number) => h("button", { class: `se-step ${by > 0 ? "se-next" : "se-prev"}`, type: "button", title: by > 0 ? "Next" : "Previous", "aria-label": `${by > 0 ? "Next" : "Previous"} of ${x.name.toLowerCase()}`, onclick: () => step(by),
     html: `<svg viewBox="0 0 12 12" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${by > 0 ? "M4.5 2.5 8 6l-3.5 3.5" : "M7.5 2.5 4 6l3.5 3.5"}"/></svg>` });
   return h("div", { class: "sd-inst" },
-    h("div", { class: "se-steps" }, h("button", { class: "se-see", type: "button", title: "See in book", "aria-label": "See in book", html: SEE, onclick: () => show(Math.max(0, shownInstance), ".se-see") }), arrow(-1), arrow(1)),
+    h("div", { class: "se-steps" }, h("button", { class: "se-see", type: "button", title: "See in book", "aria-label": "See in book", html: SEE, onclick: () => show(Math.max(0, at), ".se-see") }), arrow(-1), arrow(1)),
     h("div", { class: "se-count", "aria-live": "polite", title: own ? `${own} with ${own === 1 ? "a style of its own" : "styles of their own"}: the settings here leave ${own === 1 ? "it" : "them"} as ${own === 1 ? "it is" : "they are"}` : null },
-      `${shownInstance >= 0 ? `${shownInstance + 1} of ` : ""}${n} instance${n === 1 ? "" : "s"}`));
+      `${at >= 0 ? `${at + 1} of ` : ""}${n} instance${n === 1 ? "" : "s"}`));
 }
 
 function renderDesigner() {
@@ -312,17 +316,26 @@ function renderDesigner() {
   const keep = root.scrollTop;
   root.innerHTML = "";
   if (!S.book) return;
-  const x = typeOf(openType), t = currentSpec(), now = x.get(t), list = countOf(x);
-  if (list && shownInstance >= list.length) shownInstance = list.length - 1;
+  const page = pageOf(openType), draft = page.find(draftOf);
+  if (draft) root.append(h("section", { class: "sd-sec ds", id: `sd-${draft.id}`, "data-type": draft.id }, ...designerPage(draft)));
+  else root.append(...page.flatMap(typeSection));
+  root.scrollTop = keep;
+  // Back from designing something that stands further down its page.
+  if (!draft && designed && designed !== openType) document.getElementById(`sd-top-${designed}`)?.scrollIntoView({ block: "start" });
+  designed = draft?.id ?? "";
+}
+
+/** The type whose design was on show when the page was last drawn. */
+let designed = "";
+
+/** The styles of one type: its name, its gallery, its settings and one's own. */
+function typeSection(x: StyleType): Node[] {
+  const t = currentSpec(), now = x.get(t), list = countOf(x);
+  if (list && shownType === x.id && shownInstance >= list.length) shownInstance = list.length - 1;
   const put = (v: Value) => {
     x.put?.({ ...now, ...v });
     edit((s) => x.set(s, { ...x.get(s), ...v }));
   };
-  if (draftOf(x)) {
-    root.append(h("section", { class: "sd-sec ds", id: `sd-${x.id}`, "data-type": x.id }, ...designerPage(x)));
-    root.scrollTop = keep;
-    return;
-  }
   // A list's own details only: those of the other kind of list are not this page's.
   const mineNow = { ...now, type: (x.parts ?? []).some((p) => now.type?.[p.id]) ? now.type : undefined };
 
@@ -330,7 +343,7 @@ function renderDesigner() {
     const on = g.presets.findIndex((p) => matches(mineNow, p.value));
     const options = g.presets.map((p, n): TileOption => ({ label: p.name, tip: p.tip, on: n === on, preview: drawn(x, having(x, p.value), p.value), pick: () => put(x.put ? p.value : plainly(x, now, p.value)) }));
     if (on < 0 && !mineOf(x).some((m) => inUse(x, t, m.value))) options.unshift({ label: "As set now", tip: "The settings below, which are none of these styles", on: true, preview: drawn(x, t), pick: () => {} });
-    return [i || g.title !== "Styles" ? h("h2", {}, g.title) : null, tiles(options, sizeOf(x))];
+    return [i || g.title !== "Styles" ? h("h2", {}, sectionIcon(g.title), g.title) : null, tiles(options, sizeOf(x))];
   }).flat();
   const rows = x.settings(now).map((c) => setting(c, overruled(now, c.key) ? undefined : now[c.key], (v) => put(x.change ? x.change(now, c.key, String(v)) : changeLook(now, c.key, v))));
   if (x === BODY) for (const e of textSliders()) {
@@ -341,15 +354,15 @@ function renderDesigner() {
     (rows as HTMLElement[]).push(e);
   }
 
-  root.append(
-    h("div", { class: "sd-top" },
-      h("div", { class: "sd-title" }, h("h1", {}, x.name, info(x.note))),
+  return [
+    h("div", { class: "sd-top" + (x.inside ? " sd-inner" : ""), id: `sd-top-${x.id}` },
+      h("div", { class: "sd-title" }, x.inside ? h("h2", {}, sectionIcon(x.name), x.name, info(x.note)) : h("h1", {}, x.name, info(x.note))),
       list?.length ? instanceBox(x, list) : null),
     h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id },
       ...(x.id === "template" ? templatePage(t) : galleries),
       settingsOf(x, rows, galleries.length > 0),
-      ...(x.id === "template" ? [] : ownStyles(x))));
-  root.scrollTop = keep;
+      ...(x.id === "template" ? [] : ownStyles(x))),
+  ];
 }
 
 /** The types whose advanced settings are open. */
@@ -359,9 +372,9 @@ const advanced = new Set<string>();
 function settingsOf(x: StyleType, rows: Node[], styled: boolean): Node | null {
   if (!rows.length) return null;
   const sets = h("div", { class: "sd-sets" }, ...rows);
-  if (x === BODY || !styled) return h("div", {}, h("h2", {}, "Settings"), sets);
+  if (x === BODY || !styled) return h("div", {}, h("h2", {}, sectionIcon("Settings"), "Settings"), sets);
   const fold = h("details", { class: "sd-adv", ...(advanced.has(x.id) ? { open: "" } : {}) },
-    h("summary", {}, h("span", { class: "chev", html: ICONS.chevron }), h("h2", {}, "Advanced settings")), sets) as HTMLDetailsElement;
+    h("summary", {}, h("span", { class: "chev", html: ICONS.chevron }), h("h2", {}, sectionIcon("Advanced settings"), "Advanced settings")), sets) as HTMLDetailsElement;
   fold.addEventListener("toggle", () => { if (fold.open) advanced.add(x.id); else advanced.delete(x.id); });
   return fold;
 }
@@ -381,7 +394,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   name.onchange = () => edit((s) => { s.name = name.value.trim() || s.name; });
   const keep = h("input", { value: newTemplateName(t), "aria-label": "Name of the new template" }) as HTMLInputElement;
   return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name)),
-    h("h2", {}, "Custom library", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
+    h("h2", {}, sectionIcon("Custom library"), "Custom library", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
     h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved to your custom library.`); } }, h("span", { html: ICONS.insert }), "Save template to custom library"))];
 }
 

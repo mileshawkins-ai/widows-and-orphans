@@ -49,7 +49,7 @@ try {
   // ---- the Styles tab in groups
   await tab("styles-tab");
   const groups = await page.$$eval("#styles-tab .acc-toggle", (l) => l.map((e) => e.textContent));
-  check(groups.join() === "Whole book,Chapters and sections,Subheadings,Text blocks,Breaks and pictures" && groups.includes("Text blocks"), `the types are listed in groups (${groups.join(", ")})`);
+  check(groups.join() === "Content,Navigation,Blocks,Breaks and pictures", `the types are listed in groups (${groups.join(", ")})`);
   await page.click('#styles-tab [data-group="book"] .acc-toggle'); await sleep(300);
   check(!(await page.$('#styles-tab [data-el="body"]')), "a group folds");
   await shot("1-groups"); await page.click('#styles-tab [data-group="book"] .acc-toggle'); await sleep(300);
@@ -64,11 +64,11 @@ try {
   // ---- subtitle, after a break, front and back matter
   await openSec("Aldwick"); await page.click("#ed-subtitle"); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
   await tab("styles-tab"); await jump("Chapter headings"); await choose("headings", "Spaced capitals"); await settle();
-  await jump("Chapter subtitles"); await choose("subtitles", "Small capitals"); await settle();
+  await choose("subtitles", "Small capitals"); await settle();
   await tab("contents-tab"); await openSec("Aldwick"); await settle();
   check(/small-caps/.test(await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")), `the subtitle's style applies (${await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")})`);
   await shot("4-subtitle");
-  await tab("styles-tab"); await jump("First paragraphs"); await shot("5-after-a-break");
+  await tab("styles-tab"); await jump("Chapter headings"); await shot("5-after-a-break");
   await setting("After a scene break", "Drop cap"); await settle(); await page.click("#pg-next"); await sleep(700);
   check(/2/.test(await (await live()).evaluate((s) => { const e = document.querySelector(s); return e ? getComputedStyle(e, "::first-letter").initialLetter ?? getComputedStyle(e, "::first-letter").webkitInitialLetter : ""; }, ON + "p.lb-after-break")), "the first paragraph after a scene break can have a drop cap");
   await jump("Front and back matter"); await choose("matter", "Bold, left"); await settle(); await tab("contents-tab"); await openSec("Acknowledgements"); await settle();

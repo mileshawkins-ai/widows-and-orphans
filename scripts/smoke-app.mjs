@@ -592,7 +592,7 @@ try {
   const typeOf = async (id) => { await page.click(`#styles-tab .so-el[data-el="${id}"]`); await sleep(200); };
   const setTo = (key, label) => page.evaluate((k, l) => [...document.querySelectorAll(`#style-designer .sd-set[data-key="${k}"] .seg button`)].find((b) => (b.title || b.textContent) === l).click(), key, label);
   const tile = (secId, label) => page.evaluate((s, l) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((t) => t.querySelector(".sd-tile-label").textContent.trim() === l).click(), secId, label);
-  await typeOf("opening");
+  await typeOf("headings");
   done = nextLayout();
   await setTo("dropCap", "3 lines");
   await done; await idle();

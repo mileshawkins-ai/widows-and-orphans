@@ -60,10 +60,11 @@ try {
   const insert = async (after, ...path) => { await setDoc(after); await page.click("#tb-insert"); await sleep(350); for (const [i, l] of path.entries()) { const e = await item(l, i); if (i < path.length - 1) { await e.hover(); await sleep(350); } else await e.click(); } await sleep(400); };
 
   const el = (id) => `.so-el[data-el="${id}"]`;
-  const open = async (id) => { if (!(await page.$(`#sd-${id}`))) { await page.click(el(id)); await sleep(350); } };
+  const HOST = { headers: "body", subtitles: "headings", opening: "headings", sub1: "headfont", sub2: "headfont", sub3: "headfont" };
+  const open = async (id) => { if (!(await page.$(`#sd-${id}`))) { await page.click(el(HOST[id] ?? id)); await sleep(350); } };
   /** What the page of a type says of it: how many, which one is on show, its styles and its settings. */
   const row = async (id) => { await open(id); return page.$eval("#style-designer", (e) => ({ count: (e.querySelector(".se-count")?.textContent ?? "").replace(/^\d+ of /, ""), own: e.querySelector(".se-count")?.title ?? "", at: e.querySelector(".se-count")?.textContent.match(/^\d+ of \d+/)?.[0] ?? "", tiles: [...e.querySelectorAll(".sd-tile-label")].map((x) => x.textContent), chosen: [...e.querySelectorAll(".sd-tile.on .sd-tile-label")].map((x) => x.textContent).join(), opts: [...e.querySelectorAll(".sd-set")].map((x) => x.querySelector(".set-name").textContent) })); };
-  const step = async (id, dir = "next") => { await open(id); await page.click(`#style-designer .se-${dir}`); await sleep(500); };
+  const step = async (id, dir = "next") => { await open(id); await page.click(`#sd-top-${id} .se-${dir}`); await sleep(500); };
   const set = async (id, label, value) => { await open(id); await setting(label, value); await settle(); };
   /** The marked element: whether it is on the page shown, and what it is. */
   const marked = async () => (await live()).evaluate(() => {
@@ -74,7 +75,7 @@ try {
 
   await insert(9, "Block", "Block quotation"); await page.keyboard.type("The sea gives nothing back."); await settle();
   await tab("styles-tab");
-  const design = async (id) => { await open(id); await page.click("#style-designer section > .sd-new"); await page.waitForSelector("#ds-save"); await sleep(500); };
+  const design = async (id) => { await open(id); await page.click(`#sd-${id} > .sd-new`); await page.waitForSelector("#ds-save"); await sleep(500); };
   const put = async (f, v) => { await page.$eval(`[data-f="${f}"]`, (e, x) => { e.focus(); e.value = x; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, String(v)); await sleep(150); };
   const press = async (group, name) => { await page.evaluate((g, n) => document.querySelector(`.ds-btns[aria-label="${g}"] button[title="${n}"]`).click(), group, name); await sleep(150); };
   const read = (f) => page.$eval(`[data-f="${f}"]`, (e) => (e.type === "checkbox" ? e.checked : e.type === "number" ? Number(e.value) : e.value));
@@ -82,7 +83,7 @@ try {
   const name = async (n) => { await page.$eval("#ds-name", (e, v) => { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); }, n); };
   const save = async () => { await page.click("#ds-save"); await settle(); };
   const mine = () => page.$$eval("#sd-own .sd-tile", (l) => l.map((e) => e.querySelector(".sd-tile-label").textContent + (e.classList.contains("on") ? "*" : "")));
-  const detail = (id) => page.$eval(`${el(id)}`, (e) => e.querySelector(".so-detail")?.textContent ?? "");
+  const detail = (id) => page.$eval(`${el(id)}`, (e) => e.title);
   /** Every setting on show has an icon that draws something. */
   const bare = () => page.$$eval("#style-designer .ds-f, #style-designer .ds-check, #style-designer .sd-set > span:first-child", (l) => l.filter((e) => !e.querySelector(".set-ico svg")?.childElementCount).map((e) => e.textContent));
   const act = async (what, n) => { await page.evaluate((w, x) => document.querySelector(`.sd-act[title^="${w} \u201C${x}"]`).click(), what, n); await sleep(500); };
@@ -160,12 +161,14 @@ try {
   const b = ON + ".lb-body > p:not(.lb-first)";
   check(near(await css(b, "fontSize"), 16) && near(await css(b, "lineHeight"), 22.7, 0.3) && (await css(b, "textAlign")) === "left" && near(await css(b, "textIndent"), 32) && near(await css(b, "letterSpacing"), 0.16, 0.02), "the running text takes size, spacing, indent and alignment together");
   check((await mine()).join() === "Airy text*" && (await detail("body")) === "Airy text", "it is one style, named on the line of the body text");
-  await open("paragraphs"); check((await mine()).join() === "Airy text*", "offered on the paragraphs\u2019 page too");
+  check((await page.$$eval("#sd-body h2", (l) => l.map((e) => e.textContent))).join() === "Paragraphs,Settings,Custom library" && !!(await page.$("#sd-headers .sd-tile")) && !(await page.$(el("headers"))), "paragraphs, and headers and footers, stand on its page");
+  await page.evaluate(() => { document.getElementById("style-designer").scrollTop = 0; });
 
   // ---- an ornament, page headers, first letters, tables
   await design("breaks"); await page.evaluate(() => [...document.querySelectorAll('.sd-set[data-key="glyph"] button')].find((e) => e.textContent === "* * *").click()); await sleep(250); await put("tracking", 500); await shot("5-ornament"); await save();
   check(/^ornamental break 1$/i.test(await detail("breaks")), `an ornament of one's own (${await detail("breaks")})`);
   await design("headers"); check((await page.$$eval(".ds-parts button", (l) => l.map((e) => e.textContent))).join() === "Header,Page number", "headers and page numbers are designed together"); await put("size", 7); await put("tracking", 200); await save();
+  check(await page.$eval("#sd-top-headers", (e) => { const r = e.getBoundingClientRect(), v = document.getElementById("style-designer").getBoundingClientRect(); return r.top >= v.top - 2 && r.top < v.bottom; }) && !!(await page.$("#sd-own-headers .sd-tile.on")), "saved, the page is back at the headers");
   const hd = await (await live()).evaluate(() => { const e = [...document.querySelectorAll(".pagedjs_margin-top-center .pagedjs_margin-content")].find((x) => getComputedStyle(x, "::after").content.length > 6) ?? document.querySelector(".pagedjs_margin-top-center .pagedjs_margin-content"); const c = getComputedStyle(e); return [parseFloat(c.fontSize), parseFloat(c.letterSpacing)]; });
   check(near(hd[0], 9.33, 0.2) && near(hd[1], 1.87, 0.1), `page headers in the margin (${hd})`);
   await design("opening"); await part("cap"); await put("font", "cormorant-garamond"); await save();
@@ -176,12 +179,14 @@ try {
   const groups = () => page.$$eval(".ds-groups fieldset, .ds-groups legend", (l) => l.length), flip = async (n) => { await page.evaluate((i) => document.querySelectorAll(".ds-switch")[i].click(), n); await sleep(300); };
   const rowsAt = () => page.$$eval(".ds-box .set-name", (l) => l.map((e) => e.textContent).join());
   await open("callout"); check(await page.$eval(".sd-adv", (e) => !e.open && !e.querySelector(".sd-sets").checkVisibility()), "a type\u2019s settings are folded away as advanced settings");
+  check((await page.$$eval("#style-designer h2", (l) => l.filter((e) => !e.querySelector(".set-ico svg")).length)) === 0, "with icons on the page\u2019s headings");
   await page.click(".sd-adv > summary"); await sleep(200); await setting("Corners", "Square"); await settle(); check(await page.$eval(".sd-adv", (e) => e.open), "once open they stay open while they are used");
   await choose("callout", "Hollow box"); await settle(); await design("callout");
   check(/Corners.*Drop shadow.*Title field/.test(await rowsAt()) && (await groups()) === 0, `the box comes first and the text is as in the book (${await rowsAt()})`);
   await setting("Border", "Thin"); await setting("Drop shadow", "Solid, to the lower right"); await setting("Title field", "In a band of its own"); await shot("8-callout-box");
   check((await sample(".lb-callout", "boxShadow")) !== "none" && (await page.evaluate(() => !!document.querySelector(".ds-canvas .sd-sample").shadowRoot.querySelector(".lb-callout-title"))), "a drop shadow and a title are drawn in the sample");
-  await flip(0); const textOnly = await groups(); await flip(1); check(textOnly > 0 && (await groups()) > textOnly, "each toggle brings its own settings"); await shot("9-callout-advanced");
+  await flip(0); const textOnly = await groups(); await flip(1); check(textOnly > 0 && (await groups()) > textOnly, "each toggle brings its own settings");
+  const noSec = await page.$$eval("#styles-tab .acc-head, .ds-group legend, #book-tab details.fs > summary", (l) => l.filter((e) => !e.querySelector(".set-ico svg")).map((e) => e.textContent)); check(!noSec.length, `every section of settings has an icon (${noSec.join()})`); await shot("9-callout-advanced");
   const s0 = await read("size"), box = await page.$eval(".ds-num [data-f=size]", (e) => { const d = e.parentElement.querySelector(".nf-drag"); d.scrollIntoView({ block: "center" }); const r = d.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, cursor: getComputedStyle(d).cursor, tip: d.title || d.closest("[title]")?.title }; });
   await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 40, box.y, { steps: 8 }); await page.mouse.up(); await sleep(200); const s1 = await read("size");
   await page.click(".ds-num:has([data-f=size]) .nf-arrows button"); await sleep(200); const s2 = await read("size");
@@ -189,7 +194,7 @@ try {
   await page.click("#ds-cancel"); await sleep(300); await page.click("#sd-own .sd-tile"); await settle();
   // ---- every page can start a design
   const errors = [], noIcon = [];
-  for (const id of await page.$$eval(".so-el", (l) => l.map((e) => e.dataset.el))) { if (id === "template") continue; await open(id); if (!(await page.$("#ds-save"))) await design(id); if (!(await page.$(".ds-canvas .sd-sample")) || !(await page.$(".ds-panels fieldset, .ds-panels .sd-set"))) errors.push(id); noIcon.push(...await bare()); await page.click("#ds-cancel"); await sleep(120); }
+  for (const id of await page.$$eval(".so-el", (l) => l.map((e) => e.dataset.el))) { if (id === "template") continue; await open(id); if (id === "headfont") { await design("sub2"); } if (!(await page.$("#ds-save"))) await design(id); if (!(await page.$(".ds-canvas .sd-sample")) || !(await page.$(".ds-panels fieldset, .ds-panels .sd-set"))) errors.push(id); noIcon.push(...await bare()); await page.click("#ds-cancel"); await sleep(120); }
   check(!errors.length, `every type can be designed (${errors.join()})`);
   check(!noIcon.length, `every setting has an icon (${noIcon.join()})`);
   // ---- kept, deleted, brought back

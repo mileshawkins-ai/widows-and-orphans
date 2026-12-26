@@ -3,6 +3,7 @@
  * tab. A setting that has an icon in the menus keeps that one; blue is what the setting changes.
  */
 import { ICONS } from "./icons.js";
+import { h } from "./state.js";
 import { ACTION, alignIcon, indentIcon } from "./style-menu.js";
 import { HYPHEN_ICON, LEAD } from "./text-block.js";
 import { COUNT_ICON, SHADE_ICON, SIZE_ICON, TEXT_ICON } from "./linked.js";
@@ -48,3 +49,30 @@ const icons = (): Record<string, string> => ({
 });
 let all: Record<string, string> | undefined;
 export const settingIcon = (key: string, own?: string): string => own ?? (all ??= icons())[key] ?? "";
+
+/** By the name of a section of settings: the groups of the Styles list, the headings of its pages and of the designer, and the Book tab. */
+const level = (n: number) => ico(`<path d="M2.5 3.5v9M8 3.5v9M2.5 8H8"/>${type(9.8, 12.8, 8.5, String(n), BLUE)}`);
+const sections = (): Record<string, string> => ({
+  Content: ICONS.book,
+  Navigation: ICONS.list,
+  "Subheadings 1": level(1), "Subheadings 2": level(2), "Subheadings 3": level(3),
+  Blocks: ico(`<path d="M4.6 2.8H2v10.4h2.6M11.4 2.8H14v10.4h-2.6" stroke="${ACTION}"/><path d="M5.4 6h5.2M5.4 8.2h5.2M5.4 10.4h3.2"/>`),
+  "Breaks and pictures": ICONS.scene,
+  Settings: SLIDERS, "Advanced settings": SLIDERS,
+  "Custom library": ico(`<path d="M2.5 2.5h3v11h-3ZM5.5 2.5h3v11h-3Z"/><b d="m9.6 3.4 2.6-.7 2.4 10-2.6.7Z"/>`),
+  Character: TEXT_ICON, Paragraph: ICONS.alignCenter, Paragraphs: LEAD.firstIndent,
+  "Headers & footers": ico(`<path d="M3 2h10v12H3Z"/><b d="M5.5 4.4h5M7 11.8h2"/><path d="M5.5 7h5M5.5 9.2h5" opacity="0.5"/>`),
+  "First paragraphs": LEAD.dropCap,
+  "Chapter subtitles": ico(`<path d="M4 4.5h8" stroke-width="1.8"/><b d="M5 8h6"/><path d="M2.5 11.5h11M2.5 14h8" opacity="0.5"/>`),
+  File: ico(`<path d="M2 4.2c0-.6.4-1 1-1h3l1.4 1.6H13c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1Z"/><b d="M2.2 7.4h11.6"/>`),
+  "Book details": ico(`<path d="M3 2h10v12H3Z"/><b d="M5.5 5h5"/><path d="M5.5 8h5M5.5 10.6h3" opacity="0.6"/>`),
+  "Spelling and grammar": ico(`<path d="M2 3.5h12M2 6.8h8"/><path d="M2 10.4q1-1.2 2 0t2 0" opacity="0.7"/><b d="m8.6 11 2 2.2 3.8-4.8"/>`),
+  "Print settings": ico(`<path d="M4.5 6V2.5h7V6M4.5 11.5H2.5V6h11v5.5h-2"/><b d="M4.5 9.5h7v4h-7Z"/>`),
+  "Chapter openings": ICONS.spread,
+});
+const SLIDERS = ico(`<path d="M2 4.5h12M2 8h12M2 11.5h12" opacity="0.55"/><path d="M10 3.1v2.8M5 6.6v2.8M11.5 10.1v2.8" stroke="${ACTION}" stroke-width="1.8"/>`);
+/** The small icon in front of a section's name; nothing for a name without one. */
+export const sectionIcon = (name: string): HTMLElement | null => {
+  const html = sections()[name];
+  return html ? h("span", { class: "set-ico sec-ico", html }) : null;
+};

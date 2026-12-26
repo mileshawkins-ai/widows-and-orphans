@@ -52,17 +52,16 @@ export interface StyleType {
   text?(v: Value): { size?: number; line?: number };
   /** The parts whose type can be designed; none = only its settings. */
   parts?: Part[];
-  /** The type that is designed from here, where it is another one. */
-  designs?: string;
+  /** The type on whose page it stands, below that one's own styles; it has no line of its own in the list. */
+  inside?: string;
 }
 
 export const GROUPS: { id: string; name: string }[] = [
   // A line of its own, without a list under it: the page the Styles tab opens with.
   { id: "home", name: "Templates" },
-  { id: "book", name: "Whole book" },
-  { id: "sections", name: "Chapters and sections" },
-  { id: "text", name: "Subheadings" },
-  { id: "tblocks", name: "Text blocks" },
+  { id: "book", name: "Content" },
+  { id: "sections", name: "Navigation" },
+  { id: "tblocks", name: "Blocks" },
   { id: "breaks", name: "Breaks and pictures" },
 ];
 
@@ -127,21 +126,22 @@ const secs = (s: TemplateSpec, part: Partial<SectionStyles>) => { s.sections = {
 const sub = (s: TemplateSpec) => s.sections?.subtitle ?? { style: "italic", size: "normal" };
 const images = (s: TemplateSpec) => s.images ?? { border: "none", caption: "italic", width: 100 };
 
-/** The running text as a whole. Its paragraphs have a page of their own too, which is designed from here. */
+/** The running text as a whole, its paragraphs included. */
 export const BODY: StyleType = {
-  id: "body", group: "book", name: "Body text", note: "The running text of the book: its typeface, size and line spacing. Everything else is measured by its size, so headings and notes grow with it.",
+  id: "body", group: "book", name: "Body text", note: "The running text of the book: its typeface, size, line spacing and paragraphs, and what runs along the top and foot of its pages. Everything else is measured by its size, so headings and notes grow with it.",
   parts: [{ id: "main", name: "Text", sel: ".lb-body > p", para: ".lb-body > p + p", without: ["caps", "shade", "left", "right", "before", "after", "italic"] }],
   get: (s) => ({ font: s.bodyFont, size: settings().fontSize ?? textDefaults().fontSize, line: settings().lineHeight ?? textDefaults().lineHeight, paragraphs: s.paragraphs, type: s.sections?.types?.body }),
   set: (s, v) => { s.bodyFont = v.font as FontId; s.paragraphs = v.paragraphs as TemplateSpec["paragraphs"]; secs(s, { types: { ...s.sections?.types, body: tidySpecs(v.type as TypeSpecs) } }); },
   put: (v) => { settings().fontSize = v.size === textDefaults().fontSize ? undefined : Number(v.size); settings().lineHeight = v.line === textDefaults().lineHeight ? undefined : Number(v.line); },
   text: (v) => ({ size: Number(v.size), line: Number(v.line) }),
-  galleries: () => [{ title: "Styles", presets: S.options.fonts.map((f) => face(f.family, { font: f.id }, f.note)) }], settings: () => [], tile: TEXT,
+  galleries: () => [{ title: "Styles", presets: S.options.fonts.map((f) => face(f.family, { font: f.id }, f.note)) },
+    { title: "Paragraphs", presets: [face("Indented", { paragraphs: "indented" }, "The first line steps in, usual in fiction"), face("Spaced", { paragraphs: "spaced" }, "A gap between paragraphs and no indent, usual in non-fiction")] }], settings: () => [], tile: TEXT,
   sample: { blocks: [p("The road ran out of the town and down to the flats, where the tide came in faster than a man could walk. Mara had crossed it twice, both times with her grandfather."), p(MORE), p("She set the lantern on the wall and waited for the bell. It never came."), p("At 05.40 the office lamp went out, and the first of the fishermen came down to the difficult part of the path.")] },
 };
 /** Headers and page numbers: one style, kept as two parts of the template. */
 const RUNNING: (keyof TypeSpec)[] = [...NO_BLOCK, "align", "first", "hyphens", "leading"];
 const HEADERS: StyleType = {
-  id: "headers", group: "book", name: "Headers & footers", note: "What runs along the top of left and right pages, and where the page number goes. The number of a single page can be hidden by right-clicking the page in the preview.",
+  id: "headers", group: "book", inside: "body", name: "Headers & footers", note: "What runs along the top of left and right pages, and where the page number goes. The number of a single page can be hidden by right-clicking the page in the preview.",
   parts: [sectionPart("headers", "main", "Header", RUNNING), { ...sectionPart("folios", "main", "Page number", [...RUNNING, "words"]), id: "folio" }],
   get: (s) => ({ ...s.runningHeads, type: tidySpecs({ main: s.sections?.types?.headers?.main ?? {}, folio: s.sections?.types?.folios?.main ?? {} }) }),
   set: (s, { type, ...v }) => {
@@ -158,9 +158,6 @@ export const TYPES: StyleType[] = [
   { id: "template", group: "home", name: "Templates", note: "A starting point for the whole design; every part of it can then be changed in the list on the left. Changing a built-in template makes your own copy, so the library stays as it is.",
     get: () => ({}), set: () => {}, galleries: () => [], settings: () => [], sample: { page: CHAPTER } },
   BODY,
-  { id: "paragraphs", group: "book", name: "Paragraphs", note: "Indented: the first line steps in, usual in fiction. Spaced: a gap between paragraphs and no indent, usual in non-fiction.",
-    get: (s) => ({ paragraphs: s.paragraphs }), set: (s, v) => { s.paragraphs = v.paragraphs as TemplateSpec["paragraphs"]; },
-    galleries: () => [{ title: "Styles", presets: [face("Indented", { paragraphs: "indented" }), face("Spaced", { paragraphs: "spaced" })] }], settings: () => [], sample: { blocks: [p(MORE), p("She set the lantern on the wall and waited for the bell."), p("It never came.")] }, designs: "body" },
   HEADERS,
 
   // ---- chapters and sections
@@ -168,12 +165,12 @@ export const TYPES: StyleType[] = [
     get: (s) => ({ heading: s.heading }), set: (s, v) => { s.heading = String(v.heading); },
     galleries: () => [{ title: "Styles", presets: named("heading", "heading") }],
     settings: () => [], sample: { page: CHAPTER } },
-  typed("subtitle", [sectionPart("subtitle", "main", "Subtitle")], { id: "subtitles", group: "sections", name: "Chapter subtitles", kind: "subtitle", note: "The line under a chapter\u2019s title, where it has one.",
+  typed("subtitle", [sectionPart("subtitle", "main", "Subtitle")], { id: "subtitles", group: "sections", inside: "headings", name: "Chapter subtitles", kind: "subtitle", note: "The line under a chapter\u2019s title, where it has one.",
     get: (s) => ({ ...sub(s) }), set: (s, v) => secs(s, { subtitle: v as unknown as SectionStyles["subtitle"] }),
     galleries: () => [{ title: "Styles", presets: [face("Italic", { style: "italic", size: "normal" }), face("Upright", { style: "regular", size: "normal" }), face("Small capitals", { style: "small-caps", size: "normal" }), face("Spaced capitals", { style: "caps", size: "normal" }), face("Large italic", { style: "italic", size: "large" }), face("Small spaced capitals", { style: "caps", size: "small" })] }],
     settings: () => [{ key: "style", label: "Lettering", values: [["italic", "Italic"], ["regular", "Upright"], ["small-caps", "Small capitals"], ["caps", "Spaced capitals"]] }, { key: "size", label: "Size", values: [["small", "Small"], ["normal", "Text size"], ["large", "Large"]] }],
     sample: { page: section("chapter", "body", "The Salt Road", { label: "7", subtitle: "In which the tide turns", blocks: OPENING }) } }),
-  typed("opening", [sectionPart("opening", "cap", "First letter", [...CHAR_ONLY, "size", "tracking", "words", "kerning", "ligatures", "caps", "tabular"], "::first-letter"), sectionPart("opening", "line", "First line", [...CHAR_ONLY, "size"], "::first-line")], { id: "opening", group: "sections", name: "First paragraphs", kind: "opening", note: "How each chapter\u2019s first paragraph begins, and the first one after a scene break.",
+  typed("opening", [sectionPart("opening", "cap", "First letter", [...CHAR_ONLY, "size", "tracking", "words", "kerning", "ligatures", "caps", "tabular"], "::first-letter"), sectionPart("opening", "line", "First line", [...CHAR_ONLY, "size"], "::first-line")], { id: "opening", group: "sections", inside: "headings", name: "First paragraphs", kind: "opening", note: "How each chapter\u2019s first paragraph begins, and the first one after a scene break.",
     get: (s) => ({ dropCap: s.dropCap, leadIn: s.leadIn, afterBreak: s.sections?.afterBreak ?? "flush" }),
     set: (s, v) => { s.dropCap = Number(v.dropCap) as TemplateSpec["dropCap"]; s.leadIn = !!v.leadIn; if (s.sections?.afterBreak || v.afterBreak !== "flush") secs(s, { afterBreak: (v.afterBreak === "flush" ? undefined : v.afterBreak) as SectionStyles["afterBreak"] }); },
     galleries: () => [{ title: "Styles", presets: [face("Plain", { dropCap: 0, leadIn: false }), face("Small capitals", { dropCap: 0, leadIn: true }), face("Drop cap, 2 lines", { dropCap: 2, leadIn: false }), face("Drop cap, 3 lines", { dropCap: 3, leadIn: false }), face("2 lines and small capitals", { dropCap: 2, leadIn: true }), face("3 lines and small capitals", { dropCap: 3, leadIn: true })] }],
@@ -190,10 +187,10 @@ export const TYPES: StyleType[] = [
     settings: () => [], sample: { page: section("acknowledgements", "back", "Acknowledgements", { blocks: [p("Thanks are due first to the harbour office at Aldwick, whose tide tables were lent without question and returned late."), p(MORE)] }) } }),
 
   // ---- subheadings
-  { id: "headfont", group: "text", name: "Heading font", note: "The typeface of chapter headings, subheadings, parts, and the pages before and after the story.",
+  { id: "headfont", group: "book", name: "Headings and subheadings", note: "The typeface of chapter headings, subheadings, parts, and the pages before and after the story, then the style of each level of subheading. How a chapter opens is under Chapter headings.",
     get: (s) => ({ headingFont: s.headingFont }), set: (s, v) => { s.headingFont = v.headingFont as FontId; },
-    galleries: () => [{ title: "Styles", presets: fonts("headingFont") }], settings: () => [], sample: { page: CHAPTER }, designs: "headings" },
-  ...([1, 2, 3] as const).map((n) => look(`sub${n}`, `sub${n}`, "text", `Subheadings ${n}`, "Headings within a chapter. Their typeface is that of the chapter headings.", [{ type: "heading", level: n + 1, content: [t("Across the flats")] } as Block, p(MORE)], SUBS)),
+    galleries: () => [{ title: "Styles", presets: fonts("headingFont") }], settings: () => [], sample: { page: CHAPTER } },
+  ...([1, 2, 3] as const).map((n) => ({ ...look(`sub${n}`, `sub${n}`, "book", `Subheadings ${n}`, "Headings within a chapter. Their typeface is the one chosen above, unless a style here has its own.", [{ type: "heading", level: n + 1, content: [t("Across the flats")] } as Block, p(MORE)], SUBS), inside: "headfont" })),
 
   // ---- text blocks
   look("text", "tblock", "tblocks", "Text block", "A passage kept together as a block, with no box or special look.", [LEAD, GAP, tblock({}, p("Bring the lantern. Bring the ledger, too, and tell no one at the harbour."))], LETTERED),
@@ -250,4 +247,6 @@ export function detailOf(x: StyleType, s: TemplateSpec): string {
   if (!g || now.type) return "Custom";
   return /^(The|As) (the )?(template|book)/.test(g.name) ? "" : g.name.replace(/^EB /, "");
 }
+/** What stands on the page of a type: itself, then those kept inside it. */
+export const pageOf = (id: string): StyleType[] => { const x = typeOf(id), top = x.inside ?? x.id; return [typeOf(top), ...TYPES.filter((o) => o.inside === top)]; };
 export const typeOf = (id: string): StyleType => TYPES.find((x) => x.id === id) ?? TYPES[0];
