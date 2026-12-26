@@ -106,7 +106,7 @@ try {
   check(await rows() === "callout-title: | text:Never cross after the second bell.", `a title callout gets a row for its title, and keeps the text (${await rows()})`);
   await page.keyboard.type("Before you set out"); await key("Enter"); await page.keyboard.type("Remember: "); await settle();
   check(await rows() === "callout-title:Before you set out | text:Remember: Never cross after the second bell.", `the caret waits in the title, and Enter goes down to the text (${await rows()})`);
-  const two = await (await live()).evaluate((s) => { const e = document.querySelector(s), [a, b] = e.children, c = getComputedStyle(a); return { title: a.textContent, bg: c.backgroundColor, line: c.borderBottomStyle, below: b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1, wide: a.getBoundingClientRect().width / e.getBoundingClientRect().width > 0.98 }; }, ON + "[class*=lb-own-callout-title-]");
+  const two = await (await live()).evaluate((s) => { const e = document.querySelector(s), [a, b] = e.children, c = getComputedStyle(a); return { title: a.textContent, bg: c.backgroundColor, line: c.borderBottomStyle, below: b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1, wide: a.getBoundingClientRect().width / e.getBoundingClientRect().width > 0.98 }; }, ON + "[class*=lb-own-callout-]");
   check(two.title === "Before you set out" && two.line === "solid" && two.below && two.wide, `the page has two rows, the title above (${JSON.stringify(two)})`);
   // Its own settings, in the [*] beside it.
   await page.click("#editor .tb-callout .tb-star"); await sleep(300);

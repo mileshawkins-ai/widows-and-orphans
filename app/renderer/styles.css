@@ -462,6 +462,7 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .ms-style { position: absolute; top: -1px; width: 0; height: 0; margin-left: 4px; border: 4px solid transparent; border-top-color: var(--accent); transform: translateX(-50%); pointer-events: auto; }
 .mslider .link { justify-self: start; padding: 0; font-size: 11.5px; }
 .ms-row input.narrow { width: 62px !important; }
+.ms-row > .muted { line-height: 28px; }
 
 /* ---------- page-break markers in the editor (from the print layout) ---------- */
 /* Print page breaks: one faint dashed line across the whole editor, with the page above
@@ -553,6 +554,12 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .tpl-meta strong { min-width: 0; overflow-wrap: anywhere; } .tpl-meta .badge { flex: none; }
  .pieces .sd-sample { min-height: 60px; } .spreads .sd-sample { height: 158px; }
 /* settings: name on the left, its values as a row of buttons */
+.sd-adv > summary { display: flex; align-items: center; gap: 8px; width: max-content; margin: 26px 0 10px; cursor: pointer; list-style: none; }
+.sd-adv > summary h2 { margin: 0; }
+.sd-adv > summary:hover h2 { color: var(--accent); }
+.sd-adv > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.sd-adv > summary .chev { display: inline-flex; transform: none; transition: transform 0.12s; }
+.sd-adv[open] > summary .chev { transform: rotate(90deg); }
 .sd-sets { display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 8px; background: var(--line-soft); overflow: hidden; }
 .sd-set, .sd-slide.pf { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 12px; margin: 0; padding: 8px 12px; background: #fff; font-size: 12.5px; color: #3a3f47; }
 .sd-set > span, .sd-slide.pf > span:first-child { font-weight: 400; display: flex; align-items: center; gap: 5px; }
@@ -564,7 +571,7 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sd-name { max-width: 300px; margin-top: 16px; }
 /* The icon beside a setting's name, and the red asterisk of one's own version of a template. */
 .set-ico { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: #4b4f56; } .set-ico svg { display: block; width: 15px; height: 15px; }
-.sd-set > span .set-ico { margin-right: 4px; } .ds-l { white-space: nowrap; gap: 3px; } .ds-l .set-ico { width: 14px; } .ds-l .set-ico svg { width: 14px; height: 14px; }
+.sd-set > span .set-ico { margin-right: 4px; }
 .own-mark { display: inline-block; margin-left: 3px; color: var(--accent); vertical-align: 3px; } .own-mark svg { display: block; } .so-el .own-mark { flex: none; margin-left: -3px; align-self: flex-start; margin-top: 3px; } .tpl-meta { align-items: flex-start; }
 .sd-tile-type { margin-top: -4px; font: 11px "Segoe UI", system-ui, sans-serif; color: #8b8477; } .ds-type { font-size: 12.5px; color: #6f685c; }
 .sd-own-cell .sd-acts { bottom: 11px; }
@@ -595,11 +602,26 @@ body:has(.editor-pane.designing) .ed-star { display: none; }
 .ds-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; align-items: start; }
 .ds-group { min-width: 0; margin: 0; padding: 4px 12px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .ds-group legend { padding: 0 5px; font: 600 11px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #6f685c; }
-.ds-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px 14px; margin-top: 9px; }
-.ds-f { display: grid; gap: 4px; min-width: 0; font-size: 11.5px; color: #6f685c; } .ds-group > .ds-f { margin-top: 9px; } .ds-l { display: flex; align-items: center; gap: 4px; min-height: 16px; }
-.ds-f select, .ds-num { height: 29px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; min-width: 0; font: 13px "Segoe UI", system-ui, sans-serif; color: #8b8477; }
-.ds-f select { padding: 0 6px; } .ds-num { display: flex; align-items: center; padding-right: 8px; } .ds-num input { flex: 1; min-width: 0; height: 100%; padding: 0 2px 0 8px; border: 0; background: none; font: inherit; color: inherit; outline: 0; } .ds-num:focus-within { border-color: #4c9bff; box-shadow: 0 0 0 1px #4c9bff; } .ds-num i { font-style: normal; font-size: 11px; color: #a39c8e; }
-.ds-f.set .ds-l { color: #1f2733; } .ds-f.set select, .ds-f.set .ds-num { color: #1f2733; border-color: #c2b9a6; }
+.ds-two { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px 10px; align-items: center; margin-top: 9px; }
+.ds-f { min-width: 0; } .ds-group > .ds-f { margin-top: 9px; }
+.ds-num { height: 29px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; min-width: 0; font: 13px "Segoe UI", system-ui, sans-serif; color: #8b8477; }
+/* The setting's icon stands in its field; a number's icon is dragged to change it. */
+.ds-num { display: flex; align-items: center; padding-left: 7px; } .ds-num input { flex: 1; width: 100%; min-width: 0; height: 100%; padding: 0 2px 0 6px; border: 0; background: none; font: inherit; color: inherit; outline: 0; appearance: textfield; } .ds-num input::-webkit-inner-spin-button { display: none; }
+.ds-num:focus-within { border-color: #4c9bff; box-shadow: 0 0 0 1px #4c9bff; } .ds-num i { font-style: normal; font-size: 11px; color: #a39c8e; padding-right: 5px; }
+.ds-pick select { flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 2px; border: 0; background: none; font: inherit; color: inherit; outline: 0; }
+.ds-num .nf-drag { box-sizing: content-box; cursor: ew-resize; touch-action: none; height: 100%; margin-left: -7px; padding-left: 7px; } .nf-drag:hover, .nf-drag:active { color: #4c9bff; }
+.nf-arrows { flex: none; align-self: stretch; display: grid; grid-template-rows: 1fr 1fr; width: 17px; border-left: 1px solid var(--line-soft); } .nf-arrows button { display: grid; place-items: center; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: #7b7466; cursor: pointer; } .nf-arrows button:hover { background: #eaf3ff; color: #1f2733; } .nf-arrows button:first-child { border-top-right-radius: 5px; } .nf-arrows button:last-child { border-bottom-right-radius: 5px; }
+input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+.sd-range .ds-num { width: 92px; color: #1f2733; } .sd-range .ds-num input { width: 100%; }
+.ds-row { display: flex; align-items: center; gap: 6px; padding-left: 7px; } .ds-row .ds-btns { flex: 1; min-width: 0; }
+.ds-f.set .ds-num { color: #1f2733; border-color: #c2b9a6; }
+/* Values that are pictures of themselves. */
+.seg.pics button { display: grid; place-items: center; width: 38px; height: 30px; padding: 0; } .seg.pics svg { width: 21px; height: 21px; } .seg.pics button.on { color: #4b4f56; box-shadow: 0 0 0 1px var(--accent); }
+.ds-box { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); background: #fff; gap: 0; padding: 4px 0; } .ds-box .sd-set { grid-template-columns: 104px minmax(0, 1fr); gap: 6px; padding: 5px 0 5px 12px; } .ds-box .sd-set > span { white-space: nowrap; } .ds-box .info { display: none; } .ds-box .seg.pics button { width: 34px; }
+.ds-usual { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 14px 0 10px; } .ds-usual .ds-parts { margin-right: 4px; }
+.ds-switch { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #3a3f47; cursor: pointer; } .ds-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.ds-knob { position: relative; width: 30px; height: 17px; border-radius: 9px; background: #cfc8b9; transition: background 0.12s; } .ds-knob::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left 0.12s; }
+.ds-switch input:checked + .ds-knob { background: #4c9bff; } .ds-switch input:checked + .ds-knob::after { left: 15px; } .ds-switch input:focus-visible + .ds-knob { outline: 2px solid #4c9bff; outline-offset: 2px; }
 .ds-btns { display: flex; gap: 3px; } .ds-btns button { flex: 1; height: 29px; padding: 0 4px; display: grid; place-items: center; grid-auto-flow: column; border: 1px solid transparent; border-radius: 6px; background: #f4f0e7; color: #4b4f56; font: 13px "WAO Garamond", Georgia, serif; cursor: pointer; } .ds-btns small { font-size: 9.5px; } .ds-btns button.on { background: #fff; border-color: var(--accent); color: var(--accent); }
 .ds-btns b { display: block; width: 13px; height: 13px; border-radius: 50%; }
 .ds-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; } .ds-check { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #6f685c; } .ds-check.set { color: #1f2733; }
@@ -615,6 +637,9 @@ body:has(.editor-pane.designing) .ed-star { display: none; }
    its right end what it is set to. */
 #styles-tab { padding: 4px 8px; }
 #styles-tab .tree + .acc-head { margin-top: 2px; }
+/* The templates: a heading that is a page itself, the first one. */
+.so-home { gap: 6px; min-height: 30px; margin-bottom: 6px; padding: 0 8px 0 6px; border-radius: 6px; cursor: pointer; } .so-home:hover { background: var(--hover); } .so-home.active { background: var(--active, #f4e3dd); color: var(--accent); }
+.so-home .name { flex: 1 0 auto; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); } .so-home.active .name, .so-home.active .so-detail { color: var(--accent); }
 #styles-tab .row { gap: 10px; padding-left: 28px; }
 #styles-tab .row.none:not(.active) .name { color: #8f897d; }
 .so-detail { flex: 0 1 auto; min-width: 0; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #a29a8b; }

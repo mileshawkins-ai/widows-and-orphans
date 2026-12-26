@@ -38,6 +38,7 @@ const icons = (): Record<string, string> => ({
   sink: ico(`<path d="M3 14V2h10v12"/><b d="M8 3.8v4.4M6.4 6.8 8 8.4l1.6-1.6"/><path d="M5.5 11h5"/>`),
   glyph: ICONS.scene,
   verso: ico(`<path d="M1.5 2.5H8v11H1.5Z" fill="${ACTION}" fill-opacity="0.35" stroke="none"/>${PAGES}`), recto: ico(`<path d="M8 2.5h6.5v11H8Z" fill="${ACTION}" fill-opacity="0.35" stroke="none"/>${PAGES}`),
+  folio: ico(`<path d="M3 2h10v12H3Z"/><path d="M5.5 4.8h5M5.5 7h5" opacity="0.6"/><b d="M7 11.4h2"/>`),
   dropCap: LEAD.dropCap,
   leadIn: ico(`<b d="M2 3.5h12"/><path d="M2 7h12M2 10.5h12M2 14h7" opacity="0.6"/>`),
   afterBreak: ico(`<path d="M2 3h2.5M11.5 3H14" opacity="0.6"/><path d="M8 1.4 9.6 3 8 4.6 6.4 3Z" fill="currentColor"/><b d="M2 8h12"/><path d="M2 11h12M2 14h7" opacity="0.6"/>`),

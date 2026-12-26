@@ -11,6 +11,7 @@ import { addBlankBeside } from "./navigator.js";
 import { sideIcon, START_NAMES } from "./page-icons.js";
 import { numberedItem, tocItem } from "./section-menu.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
+import { openStyles } from "./styles-tab.js";
 import { $, S, changed, emit, KIND_NAMES, sectionName, toast } from "./state.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -119,8 +120,7 @@ function sectionSettings(s: Section): Item {
 
 /** Open the Styles tab at one of its parts. */
 export function goToStyle(part: string) {
-  document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
-  setTimeout(() => document.getElementById(`sd-${part}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
+  openStyles(part);
 }
 
 function blankItems(s: Section): Item[] {
@@ -139,7 +139,7 @@ export function openPreviewMenu(t: PreviewTarget) {
     const s = byId(t.section);
     if (!s) return [];
     const listed = tocItem(s), toc = listed ? [listed] : [];
-    if (t.el === "folio" || t.el === "head") return [...markItems(s, t, t.el), SEP, { label: "Header and number style\u2026", lead: ICONS.page, run: () => goToStyle("pages") }];
+    if (t.el === "folio" || t.el === "head") return [...markItems(s, t, t.el), SEP, { label: "Header and number style\u2026", lead: ICONS.page, run: () => goToStyle("headers") }];
     if (t.el === "heading") return [...headingItems(s.id), ...toc, SEP, { label: "Heading style\u2026", lead: ICONS.heading, run: () => goToStyle("headings") }];
     const marks = [...markItems(s, t, "folio"), ...markItems(s, t, "head")];
     if (t.el === "thumb") return [startsItem(s), SEP, ...blankItems(s), SEP, ...marks];

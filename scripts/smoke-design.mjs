@@ -41,7 +41,7 @@ try {
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
   const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
   /** One setting of the type that is open: a button of its row, or a value of its list. */
-  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
+  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => (x.title || x.textContent) === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
   /** The part's title page: the second page of its two-page opening. */
   const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
@@ -84,7 +84,7 @@ try {
   const mine = () => page.$$eval("#sd-own .sd-tile", (l) => l.map((e) => e.querySelector(".sd-tile-label").textContent + (e.classList.contains("on") ? "*" : "")));
   const detail = (id) => page.$eval(`${el(id)}`, (e) => e.querySelector(".so-detail")?.textContent ?? "");
   /** Every setting on show has an icon that draws something. */
-  const bare = () => page.$$eval("#style-designer .ds-l, #style-designer .ds-check, #style-designer .sd-set > span:first-child", (l) => l.filter((e) => !e.querySelector(".set-ico svg")?.childElementCount).map((e) => e.textContent));
+  const bare = () => page.$$eval("#style-designer .ds-f, #style-designer .ds-check, #style-designer .sd-set > span:first-child", (l) => l.filter((e) => !e.querySelector(".set-ico svg")?.childElementCount).map((e) => e.textContent));
   const act = async (what, n) => { await page.evaluate((w, x) => document.querySelector(`.sd-act[title^="${w} \u201C${x}"]`).click(), what, n); await sleep(500); };
   const part = async (n) => { await page.click(`[data-f="part-${n}"]`); await sleep(200); };
   const near = (a, b, by = 0.3) => Math.abs(parseFloat(a) - b) <= by;
@@ -105,9 +105,9 @@ try {
   await shot("1-quotation");
   check((await css(ON + "blockquote.lb-quote", "letterSpacing")) === before, "the book has not changed yet");
   await open("callout"); await open("quote"); check((await read("size")) === 12, "the draft is still there after a look at another page");
-  check((await page.$eval("#ds-name", (e) => e.value)) === "Block quotation 1" && (await page.$eval(".ds-type", (e) => e.textContent)) === "Block quotations", "a new style is named after its type, with a number");
+  check((await page.$eval("#ds-name", (e) => e.value)) === "Quote block 1" && (await page.$eval(".ds-type", (e) => e.textContent)) === "Quote block", "a new style is named after its type, with a number");
   await name("Harbour quotation"); await save();
-  check((await page.$eval("#sd-own .sd-tile-type", (e) => e.textContent)) === "Block quotations" && !!(await page.$("#sd-own .own-mark svg")), "renamed, it still says what it is for, with the red asterisk");
+  check((await page.$eval("#sd-own .sd-tile-type", (e) => e.textContent)) === "Quote block" && !!(await page.$("#sd-own .own-mark svg")), "renamed, it still says what it is for, with the red asterisk");
   const q = ON + "blockquote.lb-quote";
   const got = { size: await css(q, "fontSize"), lead: await css(q, "lineHeight"), track: await css(q, "letterSpacing"), font: await css(q, "fontFamily"), left: await css(q, "marginLeft"), align: await css(q + " p", "textAlign"), indent: await css(q + " p", "textIndent"), slope: await css(q, "fontStyle"), color: await css(q, "color") };
   check(near(got.size, 16) && near(got.lead, 24) && near(got.track, 0.64, 0.02) && got.font.startsWith("Lora") && near(got.left, 48) && got.align === "left" && near(got.indent, 13.3) && got.slope === "italic" && got.color === "rgb(102, 102, 102)", `saved, it is in the book (${JSON.stringify(got)})`);
@@ -156,22 +156,37 @@ try {
   check((await detail("headings")) === "Tide heading", "the sidebar names it");
 
   // ---- the running text, from the page of the font
-  await design("font"); await put("size", 12); await put("leading", 17); await put("tracking", 10); await press("Alignment", "Left"); await put("first", 24); await shot("4-text"); await name("Airy text"); await save();
+  await design("body"); await put("size", 12); await put("leading", 17); await put("tracking", 10); await press("Alignment", "Left"); await put("first", 24); await shot("4-text"); await name("Airy text"); await save();
   const b = ON + ".lb-body > p:not(.lb-first)";
   check(near(await css(b, "fontSize"), 16) && near(await css(b, "lineHeight"), 22.7, 0.3) && (await css(b, "textAlign")) === "left" && near(await css(b, "textIndent"), 32) && near(await css(b, "letterSpacing"), 0.16, 0.02), "the running text takes size, spacing, indent and alignment together");
-  check((await mine()).join() === "Airy text*" && (await detail("size")) === "12 pt" && (await detail("font")) === "Garamond", "it is one style, and the lines on the left say its size and font");
+  check((await mine()).join() === "Airy text*" && (await detail("body")) === "Airy text", "it is one style, named on the line of the body text");
   await open("paragraphs"); check((await mine()).join() === "Airy text*", "offered on the paragraphs\u2019 page too");
 
   // ---- an ornament, page headers, first letters, tables
   await design("breaks"); await page.evaluate(() => [...document.querySelectorAll('.sd-set[data-key="glyph"] button')].find((e) => e.textContent === "* * *").click()); await sleep(250); await put("tracking", 500); await shot("5-ornament"); await save();
   check(/^ornamental break 1$/i.test(await detail("breaks")), `an ornament of one's own (${await detail("breaks")})`);
-  await design("headers"); await put("size", 7); await put("tracking", 200); await save();
+  await design("headers"); check((await page.$$eval(".ds-parts button", (l) => l.map((e) => e.textContent))).join() === "Header,Page number", "headers and page numbers are designed together"); await put("size", 7); await put("tracking", 200); await save();
   const hd = await (await live()).evaluate(() => { const e = [...document.querySelectorAll(".pagedjs_margin-top-center .pagedjs_margin-content")].find((x) => getComputedStyle(x, "::after").content.length > 6) ?? document.querySelector(".pagedjs_margin-top-center .pagedjs_margin-content"); const c = getComputedStyle(e); return [parseFloat(c.fontSize), parseFloat(c.letterSpacing)]; });
   check(near(hd[0], 9.33, 0.2) && near(hd[1], 1.87, 0.1), `page headers in the margin (${hd})`);
   await design("opening"); await part("cap"); await put("font", "cormorant-garamond"); await save();
   await design("table"); check((await page.$$eval(".ds-parts button", (l) => l.length)) === 2, "a table\u2019s heading row and cells are apart"); await shot("6-table"); await page.click("#ds-cancel"); await sleep(300);
   check(!(await page.$("#ds-save")) && !(await page.$("#sd-own")), "cancel leaves everything as it was");
-  await design("callout"); await setting("Corners", "Rounded"); await setting("Border", "Medium"); await put("font", "source-sans-3"); await put("size", 9.5); await shot("7-callout"); await name("Tip"); await save(); check((await mine()).join() === "Tip*", "a callout with its box and its type");
+  await design("callout"); await setting("Corners", "Rounded"); await setting("Border", "Medium"); await page.click(".ds-switch"); await sleep(300); await put("font", "source-sans-3"); await put("size", 9.5); await shot("7-callout"); await name("Tip"); await save(); check((await mine()).join() === "Tip*", "a callout with its box and its type");
+  // ---- a callout: the box first, the usual text and alignment until they are switched off
+  const groups = () => page.$$eval(".ds-groups fieldset, .ds-groups legend", (l) => l.length), flip = async (n) => { await page.evaluate((i) => document.querySelectorAll(".ds-switch")[i].click(), n); await sleep(300); };
+  const rowsAt = () => page.$$eval(".ds-box .set-name", (l) => l.map((e) => e.textContent).join());
+  await open("callout"); check(await page.$eval(".sd-adv", (e) => !e.open && !e.querySelector(".sd-sets").checkVisibility()), "a type\u2019s settings are folded away as advanced settings");
+  await page.click(".sd-adv > summary"); await sleep(200); await setting("Corners", "Square"); await settle(); check(await page.$eval(".sd-adv", (e) => e.open), "once open they stay open while they are used");
+  await choose("callout", "Hollow box"); await settle(); await design("callout");
+  check(/Corners.*Drop shadow.*Title field/.test(await rowsAt()) && (await groups()) === 0, `the box comes first and the text is as in the book (${await rowsAt()})`);
+  await setting("Border", "Thin"); await setting("Drop shadow", "Solid, to the lower right"); await setting("Title field", "In a band of its own"); await shot("8-callout-box");
+  check((await sample(".lb-callout", "boxShadow")) !== "none" && (await page.evaluate(() => !!document.querySelector(".ds-canvas .sd-sample").shadowRoot.querySelector(".lb-callout-title"))), "a drop shadow and a title are drawn in the sample");
+  await flip(0); const textOnly = await groups(); await flip(1); check(textOnly > 0 && (await groups()) > textOnly, "each toggle brings its own settings"); await shot("9-callout-advanced");
+  const s0 = await read("size"), box = await page.$eval(".ds-num [data-f=size]", (e) => { const d = e.parentElement.querySelector(".nf-drag"); d.scrollIntoView({ block: "center" }); const r = d.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, cursor: getComputedStyle(d).cursor, tip: d.title || d.closest("[title]")?.title }; });
+  await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 40, box.y, { steps: 8 }); await page.mouse.up(); await sleep(200); const s1 = await read("size");
+  await page.click(".ds-num:has([data-f=size]) .nf-arrows button"); await sleep(200); const s2 = await read("size");
+  check(s1 > s0 && s2 > s1 && box.cursor === "ew-resize" && !!box.tip, `the icon in a field can be dragged, and its arrows step (${s0}, ${s1}, ${s2}; ${box.cursor}; ${box.tip})`);
+  await page.click("#ds-cancel"); await sleep(300); await page.click("#sd-own .sd-tile"); await settle();
   // ---- every page can start a design
   const errors = [], noIcon = [];
   for (const id of await page.$$eval(".so-el", (l) => l.map((e) => e.dataset.el))) { if (id === "template") continue; await open(id); if (!(await page.$("#ds-save"))) await design(id); if (!(await page.$(".ds-canvas .sd-sample")) || !(await page.$(".ds-panels fieldset, .ds-panels .sd-set"))) errors.push(id); noIcon.push(...await bare()); await page.click("#ds-cancel"); await sleep(120); }

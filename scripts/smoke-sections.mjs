@@ -41,7 +41,7 @@ try {
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
   const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
   /** One setting of the type that is open: a button of its row, or a value of its list. */
-  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
+  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => (x.title || x.textContent) === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
   /** The part's title page: the second page of its two-page opening. */
   const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
@@ -49,9 +49,9 @@ try {
   // ---- the Styles tab in groups
   await tab("styles-tab");
   const groups = await page.$$eval("#styles-tab .acc-toggle", (l) => l.map((e) => e.textContent));
-  check(groups.length === 6 && groups[0] === "Whole book" && groups.includes("Text blocks"), `the types are listed in groups (${groups.join(", ")})`);
+  check(groups.join() === "Whole book,Chapters and sections,Subheadings,Text blocks,Breaks and pictures" && groups.includes("Text blocks"), `the types are listed in groups (${groups.join(", ")})`);
   await page.click('#styles-tab [data-group="book"] .acc-toggle'); await sleep(300);
-  check(!(await page.$('#styles-tab [data-el="font"]')), "a group folds");
+  check(!(await page.$('#styles-tab [data-el="body"]')), "a group folds");
   await shot("1-groups"); await page.click('#styles-tab [data-group="book"] .acc-toggle'); await sleep(300);
 
   // ---- parts
@@ -64,7 +64,7 @@ try {
   // ---- subtitle, after a break, front and back matter
   await openSec("Aldwick"); await page.click("#sb-add"); await sleep(300); await (await item("Subtitle")).click(); await sleep(300); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
   await tab("styles-tab"); await jump("Chapter headings"); await choose("headings", "Spaced capitals"); await settle();
-  await jump("Subtitles"); await choose("subtitles", "Small capitals"); await settle();
+  await jump("Chapter subtitles"); await choose("subtitles", "Small capitals"); await settle();
   await tab("contents-tab"); await openSec("Aldwick"); await settle();
   check(/small-caps/.test(await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")), `the subtitle's style applies (${await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")})`);
   await shot("4-subtitle");

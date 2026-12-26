@@ -16,9 +16,10 @@ import { flushEditor } from "./editor.js";
 import { setHeading } from "./section-look.js";
 import { asterisk } from "../../src/util/asterisk.js";
 import { ICONS } from "./icons.js";
+import { valueIcon } from "./value-icons.js";
 import { S, changed, emit, sectionName, toast, wao } from "./state.js";
 import { currentTemplate, SEP, type Item } from "./style-menu.js";
-import { editTemplate, keepHeading, templateHeading } from "./styles-tab.js";
+import { editTemplate, keepHeading, openStyles, templateHeading } from "./styles-tab.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const LINK_ICON = ico(`<path d="M6.8 9.2 9.2 6.8" stroke="#4c9bff"/><path d="M7.4 4.9 9 3.3a2.6 2.6 0 0 1 3.7 3.7l-1.6 1.6M8.6 11.1 7 12.7A2.6 2.6 0 0 1 3.3 9l1.6-1.6"/>`);
@@ -26,22 +27,26 @@ const LOOK_ICON = ico(`<rect x="2.5" y="3" width="11" height="10" rx="1"/><path 
 /** The whole book: open, with the same look on every page. */
 const ALL_ICON = ico(`<path d="M8 4.2C6.4 3 4.2 2.7 1.8 2.9v9.6c2.4-.2 4.6.1 6.2 1.3 1.6-1.2 3.8-1.5 6.2-1.3V2.9C11.8 2.7 9.6 3 8 4.2Zm0 0v9.6"/><path d="M4 6.2l1.9.3M4 9.2l1.9.3M12 6.2l-1.9.3M12 9.2l-1.9.3" stroke="#4c9bff"/>`);
 
-type Choice = readonly [value: string, label: string];
+type Choice = readonly [value: string, label: string, icon?: string | undefined];
+/** The values of a setting with a picture of each. */
+const drawn = (key: string, values: readonly Choice[]): readonly Choice[] => values.map(([v, label]) => [v, label, valueIcon(key, v)] as const);
 /** A written note's shape, and what it is lettered in. */
 export const NOTE_LOOKS: readonly Choice[] = [["note", "Note, centred"], ["letter", "Letter or email"], ["card", "Card with a border"]];
 export const NOTE_LETTERING: readonly Choice[] = [["hand", "Handwriting"], ["flowing", "Flowing handwriting"], ["neat", "Neat handwriting"], ["type", "Typewriter"], ["italic", "Italic"], ["book", "The book\u2019s typeface"]];
 const NOTE_CSS: Record<string, string> = { hand: "font-family: Caveat; font-size: 16px", flowing: "font-family: 'Dancing Script'; font-size: 14.5px", neat: "font-family: 'Patrick Hand'; font-size: 14px", type: "font-family: 'Courier Prime'", italic: "font-family: 'EB Garamond', serif; font-style: italic; font-size: 14px", book: "font-family: 'EB Garamond', serif; font-size: 14px" };
-/** How the book's callouts can look; a title callout is a choice for a single block, since it needs a title. */
+/** What a callout can be to start from, besides a title callout. */
 export const CALLOUT_LOOKS: readonly Choice[] = [["shade", "Solid box"], ["box", "Hollow box"], ["bar", "Rule at the side"], ["rules", "Rules above and below"]];
 const CHAT_LOOKS: readonly Choice[] = [["bubbles", "Bubbles"], ["outline", "Outlined bubbles"], ["plain", "Plain text"]];
 
 type Callout = BlockStyles["callout"];
 /** What can be set on a callout, whichever kind it started as. */
 export const CALLOUT_SETTINGS: { key: keyof Callout; label: string; tip: string; icon: string; values: readonly Choice[] }[] = [
-  { key: "corners", label: "Corners", tip: "The box\u2019s corners", icon: ico(`<path d="M13.5 13.5h-11v-7" opacity="0.5"/><path d="M2.5 6.5a4 4 0 0 1 4-4h7" stroke="#4c9bff"/>`), values: [["square", "Square"], ["round", "Rounded"]] },
-  { key: "border", label: "Border", tip: "The line round the box. Without a border there is always a background, so that the box can be seen.", icon: ico(`<path d="M2 4h12" stroke="#4c9bff" stroke-width="0.8"/><path d="M2 7.5h12" stroke="#4c9bff" stroke-width="1.6"/><path d="M2 12h12" stroke="#4c9bff" stroke-width="2.6"/>`), values: [["none", "None"], ["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"]] },
-  { key: "pad", label: "Padding", tip: "The space between the box and its text", icon: ico(`<rect x="2" y="2" width="12" height="12" rx="0.6"/><path d="M5 5h6v6H5z" stroke="#4c9bff" stroke-dasharray="1.6 1.4"/>`), values: [["small", "Small"], ["medium", "Medium"], ["large", "Large"]] },
-  { key: "fill", label: "Background", tip: "A light grey behind the text, or behind the title of a title callout. Without a background there is always a border.", icon: ico(`<rect x="2" y="3" width="12" height="10" rx="0.6" fill="currentColor" fill-opacity="0.2" stroke="#4c9bff"/>`), values: [["none", "None"], ["pale", "Pale grey"], ["light", "Light grey"], ["medium", "Medium grey"]] },
+  { key: "corners", label: "Corners", tip: "The box\u2019s corners", icon: ico(`<path d="M13.5 13.5h-11v-7" opacity="0.5"/><path d="M2.5 6.5a4 4 0 0 1 4-4h7" stroke="#4c9bff"/>`), values: drawn("corners", [["square", "Square"], ["round", "Rounded"]]) },
+  { key: "border", label: "Border", tip: "The line round the box. Without a border there is always a background, so that the box can be seen.", icon: ico(`<path d="M2 4h12" stroke="#4c9bff" stroke-width="0.8"/><path d="M2 7.5h12" stroke="#4c9bff" stroke-width="1.6"/><path d="M2 12h12" stroke="#4c9bff" stroke-width="2.6"/>`), values: drawn("border", [["none", "None"], ["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"]]) },
+  { key: "pad", label: "Padding", tip: "The space between the box and its text", icon: ico(`<rect x="2" y="2" width="12" height="12" rx="0.6"/><path d="M5 5h6v6H5z" stroke="#4c9bff" stroke-dasharray="1.6 1.4"/>`), values: drawn("pad", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]]) },
+  { key: "fill", label: "Background", tip: "A light grey behind the text, or behind the title where that has a band of its own. Without a background there is always a border.", icon: ico(`<rect x="2" y="3" width="12" height="10" rx="0.6" fill="currentColor" fill-opacity="0.2" stroke="#4c9bff"/>`), values: drawn("fill", [["none", "None"], ["pale", "Pale grey"], ["light", "Light grey"], ["medium", "Medium grey"]]) },
+  { key: "shadow", label: "Drop shadow", tip: "A shadow under the box. Some ebook readers leave it out.", icon: valueIcon("shadow", "solid")!, values: drawn("shadow", [["none", "None"], ["soft", "Soft"], ["strong", "Strong"], ["solid", "Solid, to the lower right"]]) },
+  { key: "title", label: "Title field", tip: "A line of its own for a title. While it is empty, nothing is printed.", icon: valueIcon("title", "above")!, values: drawn("title", [["none", "No title"], ["above", "Above the text"], ["band", "In a band of its own"]]) },
 ];
 /** One setting changed. A box with neither border nor background would vanish, so the other one steps in. */
 export function changeCallout(c: Callout, key: keyof Callout, v: string): Callout {
@@ -49,13 +54,20 @@ export function changeCallout(c: Callout, key: keyof Callout, v: string): Callou
   if (n.border === "none" && (n.fill === "none" || n.kind === "bar" || n.kind === "rules")) { if (key === "border" && n.kind !== "bar" && n.kind !== "rules") n.fill = "light"; else n.border = "thin"; }
   return n;
 }
-const settingsFor = (c: Callout) => CALLOUT_SETTINGS.filter((x) => x.key !== "corners" || c.kind === "box" || c.kind === "title");
+const settingsFor = (c: Callout) => CALLOUT_SETTINGS.filter((x) => (x.key !== "corners" && x.key !== "shadow") || c.kind === "box");
 const valuesFor = (c: Callout, s: (typeof CALLOUT_SETTINGS)[number]) => s.values.filter(([v]) => !(s.key === "border" && v === "none" && (c.kind === "bar" || c.kind === "rules")));
 /** What can be set on such a callout, with the values that suit it. */
 export const calloutChoices = (c: Callout) => settingsFor(c).map((s) => ({ ...s, values: valuesFor(c, s) }));
+/** Its kind as a setting beside the others, which keeps them. */
+export const calloutKindChoice = () => ({ key: "kind", label: "Style", icon: LOOK_ICON, values: CALLOUT_LOOKS.map(([v, label]): Choice => [v, label, CALLOUT_ICONS[v]]) });
+export const calloutShape = (c: Callout): string => calloutKind({ ...c, title: "none" });
+export function reshape(c: Callout, to: string): Callout {
+  const { kind, border, fill } = CALLOUT_KINDS[to as keyof typeof CALLOUT_KINDS];
+  return { ...c, kind, border, fill };
+}
 const calloutSettings = (now: () => BlockStyles, pick: (patch: Partial<BlockStyles>) => void): Item[] => settingsFor(now().callout).map((s) => ({
   label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === now().callout[s.key])?.[1],
-  sub: () => valuesFor(now().callout, s).map(([v, label]) => ({ label, checked: now().callout[s.key] === v, keepOpen: true, run: () => pick({ callout: changeCallout(now().callout, s.key, v) }) })),
+  sub: () => valuesFor(now().callout, s).map(([v, label, icon]) => ({ label, lead: icon, checked: now().callout[s.key] === v, keepOpen: s.key !== "title", run: () => pick({ callout: changeCallout(now().callout, s.key, v) }) })),
 }));
 const CALLOUT_TIPS: Record<string, string> = { shade: "Solid light grey, with no border", box: "A thin border, with no background", title: "A box in two rows: a title above, the text below" };
 const CALLOUT_ICONS: Record<string, string> = {
@@ -66,6 +78,24 @@ const CALLOUT_ICONS: Record<string, string> = {
   rules: ico(`<path d="M2 3.5h12M2 12.5h12"/><path d="M4 6.7h8M4 9.3h5" stroke-width="1" opacity="0.7"/>`),
 };
 
+const titled = (n: PMNode) => !!n.attrs.callout && bookStyles(ownFor("callout", n.attrs.own)).callout.title !== "none";
+/**
+ * Every callout of the open section has a row for its title when its style has titles, and no empty
+ * one when not: called when a section opens and when the book's style changes. A title that was
+ * written stays, and comes back with a style that has titles. Undo passes over it.
+ */
+export function fitTitles(editor: Editor) {
+  const tr = editor.state.tr, P = editor.state.schema.nodes.paragraph;
+  editor.state.doc.descendants((n, pos) => {
+    if (n.type.name !== "textBlock" || !n.attrs.callout) return !n.isTextblock;
+    const first = n.firstChild!, has = first.attrs.role === "callout-title", at = tr.mapping.map(pos) + 1;
+    if (titled(n) && !has) tr.insert(at, P.create({ role: "callout-title" }));
+    else if (!titled(n) && has && !first.content.size && n.childCount > 1) tr.delete(at, at + first.nodeSize);
+    return false;
+  });
+  if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+}
+
 /**
  * A title callout's first paragraph is its title. Give the block at `pos` a row for one when its
  * look asks for it, and turn the title back into plain text (or take it away, if empty) when not.
@@ -73,7 +103,7 @@ const CALLOUT_ICONS: Record<string, string> = {
 export function fitTitle(editor: Editor, pos: number) {
   const n = editor.state.doc.nodeAt(pos);
   if (n?.type.name !== "textBlock") return;
-  const wants = !!n.attrs.callout && blockStyles(n.attrs.own ?? {}).callout.kind === "title";
+  const wants = titled(n);
   const first = n.firstChild!, has = first.attrs.role === "callout-title";
   if (wants === has) return;
   const tr = editor.state.tr, P = editor.state.schema.nodes.paragraph;
@@ -134,7 +164,7 @@ export const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Set
   ornament: [SIZE, SPACE, { key: "shade", label: "Shade", icon: SHADE_ICON, values: [["black", "Black"], ["grey", "Grey"]] }],
   line: [{ key: "weight", label: "Thickness", icon: WEIGHT_ICON, tip: "A fine line can break up in print on demand: thin (0.75 pt) is the least that Amazon KDP advises.", values: [["fine", "Fine"], ["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"]] }, { key: "shade", label: "Shade", icon: SHADE_ICON, values: [["grey", "Grey"], ["black", "Black"]] }, { ...ALIGN, tip: "Where a line stands that is shorter than the text is wide" }, SPACE],
   number: [{ key: "look", label: "Look", icon: MARK_ICON, values: [["rules", "Between two rules"], ["plain", "The number alone"], ["dashes", "Between dashes"], ["box", "In a box"]] }, { key: "figures", label: "Numbers", icon: COUNT_ICON, values: [["arabic", "1, 2, 3"], ["roman", "I, II, III"], ["words", "One, Two, Three"]] }, SIZE, ALIGN],
-  picture: [{ key: "border", label: "Border", icon: CALLOUT_SETTINGS[1].icon, values: [["none", "None"], ["hairline", "Thin line"], ["frame", "Line with a gap"]] }, { key: "corners", label: "Corners", icon: CALLOUT_SETTINGS[0].icon, values: [["square", "Square"], ["round", "Rounded"]] }, { key: "caption", label: "Caption style", icon: TEXT_ICON, values: [["italic", "Italic, centred"], ["small-caps", "Small capitals"], ["plain-left", "Upright, at the left"]] }],
+  picture: [{ key: "border", label: "Border", icon: CALLOUT_SETTINGS[1].icon, values: drawn("border", [["none", "None"], ["hairline", "Thin line"], ["frame", "Line with a gap"]]) }, { key: "corners", label: "Corners", icon: CALLOUT_SETTINGS[0].icon, values: CALLOUT_SETTINGS[0].values }, { key: "caption", label: "Caption style", icon: TEXT_ICON, values: [["italic", "Italic, centred"], ["small-caps", "Small capitals"], ["plain-left", "Upright, at the left"]] }],
   table: [{ key: "look", label: "Lines", icon: ICONS.table ?? LOOK_ICON, values: [["lines", "Line under every row"], ["rules", "Rules above and below"], ["grid", "Grid"], ["stripes", "Shaded rows"]] }, { key: "width", label: "Width", icon: PLACE_ICON, values: [["auto", "As wide as its text"], ["full", "Full width"]] }],
   note: [{ key: "look", label: "Shape", icon: LOOK_ICON, values: NOTE_LOOKS }, { key: "font", label: "Lettering", icon: TEXT_ICON, values: NOTE_LETTERING }],
 };
@@ -159,7 +189,7 @@ function kindOfBlock(b: Block | null): Kind | null {
   if (!b) return null;
   if (b.type === "spacer") return "spacer";
   const kind = kindOf(b);
-  return kind === "callout" && blockStyles((b as { own?: Partial<BlockStyles> }).own).callout.kind === "title" ? "title" : kind;
+  return kind === "callout" && blockStyles((b as { own?: Partial<BlockStyles> }).own).callout.title !== "none" ? "title" : kind;
 }
 const kindOfNode = (n: PMNode | null): Kind | null => (n && n.type.name !== "paragraph" && !n.isText ? kindOfBlock(pmToBlock(n.toJSON())) : null);
 export const kindAt = (editor: Editor, pos: number): Kind | null => kindOfNode(editor.state.doc.nodeAt(pos));
@@ -205,7 +235,7 @@ export function customHead(editor: Editor, pos: number): Item[] {
     ...(kind === "chat" ? lookChoices("chat", now, pick) : kind === "callout" ? [
       { label: "Kind", lead: CALLOUT_ICONS[calloutKind(now().callout)], note: [...CALLOUT_LOOKS, ["title", "Title callout"] as Choice].find(([v]) => v === calloutKind(now().callout))?.[1], sub: () => { const all = lookChoices("callout", now, pick); return all.slice(0, all.length - calloutSettings(now, pick).length - 1); } } as Item,
       ...calloutSettings(now, pick),
-    ] : settings.map((s): Item => ({ label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === value(s.key))?.[1], sub: () => s.values.map(([v, label]) => ({ label, css: s.key === "font" ? NOTE_CSS[v] : undefined, checked: value(s.key) === v, keepOpen: true, run: () => pick({ [kind]: changeLook(now()[kind] as object, s.key, v) } as Partial<BlockStyles>) })) }))),
+    ] : settings.map((s): Item => ({ label: s.label, tip: s.tip, lead: s.icon, note: s.values.find(([v]) => v === value(s.key))?.[1], sub: () => s.values.map(([v, label, icon]) => ({ label, lead: icon, css: s.key === "font" ? NOTE_CSS[v] : undefined, checked: value(s.key) === v, keepOpen: true, run: () => pick({ [kind]: changeLook(now()[kind] as object, s.key, v) } as Partial<BlockStyles>) })) }))),
     SEP,
   ];
 }
@@ -252,7 +282,7 @@ function applyToAll(editor: Editor, pos: number, kind: Kind, format: Record<stri
   flushEditor();
   const book = S.book!, own = ownable(kind), here = S.current;
   const mine = own && ownFor(own, attrsAt(editor, pos).own);
-  // Title callouts keep a look of their own: the book's callouts have no title.
+  // Title callouts keep a look of their own, beside the book's callouts.
   const each = kind === "title" ? mine : null;
   const t0 = structuredClone(currentTemplate());
   const before = new Map(book.sections.map((s) => [s.id, structuredClone(s.blocks)])), notes = structuredClone(book.footnotes);
@@ -346,8 +376,7 @@ function linkedHeadingItems(s: Section): Item[] {
   ];
 }
 export function openHeadingStyles() {
-  document.querySelector<HTMLElement>('#tabs [data-tab="styles-tab"]')?.click();
-  setTimeout(() => document.getElementById("sd-headings")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120);
+  openStyles("headings");
 }
 /** The heading's asterisk. */
 export function headingCustomItems(s: Section): Item[] {

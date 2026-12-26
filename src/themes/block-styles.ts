@@ -11,11 +11,11 @@ export interface BlockStyles extends ObjectStyles {
   list: Typed & { bullet: "disc" | "circle" | "square" | "dash"; number: "decimal" | "alpha" | "roman"; spacing: "tight" | "open" };
   table: Typed & { look: "lines" | "rules" | "grid" | "stripes"; width: "auto" | "full" };
   /**
-   * "title" has a row of its own for a title (its first paragraph, with the role "callout-title"),
-   * which its background then colours; only for single blocks. "bar" has a rule at the side,
-   * "rules" one above and one below.
+   * "bar" has a rule at the side, "rules" one above and one below. A title is the callout's first
+   * paragraph, with the role "callout-title": "above" the text, or in a "band" of its own, which
+   * the background then colours. An empty title is not printed. Only a box can have a shadow.
    */
-  callout: Typed & { kind: "box" | "title" | "bar" | "rules"; corners: "square" | "round"; border: "none" | "thin" | "medium" | "thick"; pad: "small" | "medium" | "large"; fill: "none" | "pale" | "light" | "medium" };
+  callout: Typed & { kind: "box" | "bar" | "rules"; corners: "square" | "round"; border: "none" | "thin" | "medium" | "thick"; pad: "small" | "medium" | "large"; fill: "none" | "pale" | "light" | "medium"; shadow: "none" | "soft" | "strong" | "solid"; title: "none" | "above" | "band" };
   note: Typed & { look: "note" | "letter" | "card"; font: "hand" | "flowing" | "neat" | "type" | "italic" | "book" };
   chat: Typed & { look: "bubbles" | "outline" | "plain" };
 }
@@ -24,7 +24,7 @@ export const BLOCK_STYLE_DEFAULTS: BlockStyles = {
   ...OBJECT_DEFAULTS,
   list: { bullet: "disc", number: "decimal", spacing: "tight" },
   table: { look: "lines", width: "auto" },
-  callout: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" }, note: { look: "note", font: "hand" }, chat: { look: "bubbles" },
+  callout: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light", shadow: "none", title: "none" }, note: { look: "note", font: "hand" }, chat: { look: "bubbles" },
 };
 
 /** A template's choices, with the defaults where it has none. */
@@ -36,16 +36,21 @@ export function blockStyles(b: Partial<BlockStyles> | undefined): BlockStyles {
 
 /** The kinds of callout to start from; each can then be changed. */
 export const CALLOUT_KINDS = {
-  shade: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light" },
-  box: { kind: "box", corners: "square", border: "thin", pad: "medium", fill: "none" },
-  title: { kind: "title", corners: "square", border: "thin", pad: "medium", fill: "light" },
-  bar: { kind: "bar", corners: "square", border: "medium", pad: "medium", fill: "none" },
-  rules: { kind: "rules", corners: "square", border: "thin", pad: "medium", fill: "none" },
+  shade: { kind: "box", corners: "square", border: "none", pad: "medium", fill: "light", shadow: "none", title: "none" },
+  box: { kind: "box", corners: "square", border: "thin", pad: "medium", fill: "none", shadow: "none", title: "none" },
+  title: { kind: "box", corners: "square", border: "thin", pad: "medium", fill: "light", shadow: "none", title: "band" },
+  bar: { kind: "bar", corners: "square", border: "medium", pad: "medium", fill: "none", shadow: "none", title: "none" },
+  rules: { kind: "rules", corners: "square", border: "thin", pad: "medium", fill: "none", shadow: "none", title: "none" },
 } as const satisfies Record<string, BlockStyles["callout"]>;
 /** Which of them a callout is now: a box with a background is a solid one. */
-export const calloutKind = (c: BlockStyles["callout"]): keyof typeof CALLOUT_KINDS => (c.kind === "box" ? (c.fill === "none" ? "box" : "shade") : c.kind);
-// In older books a callout's look was one word, and so were a note's and a conversation's.
-const calloutStyle = (c: unknown): BlockStyles["callout"] | undefined => (typeof c === "string" ? CALLOUT_KINDS[c as keyof typeof CALLOUT_KINDS] : c as BlockStyles["callout"] | undefined);
+export const calloutKind = (c: BlockStyles["callout"]): keyof typeof CALLOUT_KINDS => (c.kind !== "box" ? c.kind : c.title === "band" ? "title" : c.fill === "none" ? "box" : "shade");
+// In older books a callout's look was one word, and so were a note's and a conversation's; later a
+// title made it a kind of its own.
+function calloutStyle(c: unknown): Partial<BlockStyles["callout"]> | undefined {
+  if (typeof c === "string") return CALLOUT_KINDS[c as keyof typeof CALLOUT_KINDS];
+  const v = c as { kind?: string } | undefined;
+  return (v?.kind === "title" ? { ...v, kind: "box", title: "band" } : v) as Partial<BlockStyles["callout"]> | undefined;
+}
 const chatStyle = (c: unknown): BlockStyles["chat"] | undefined => (typeof c === "string" ? { look: c } : c) as BlockStyles["chat"] | undefined;
 const noteStyle = (n: unknown): Partial<BlockStyles["note"]> | undefined => typeof n === "string"
   ? (n === "card" ? { look: "card", font: "book" } : { look: "note", font: n === "italic" ? "italic" : "hand" })
@@ -210,22 +215,31 @@ export function blockStyleCss(styles: Partial<BlockStyles> | undefined, where: {
   part = "callout";
   const clone = "box-decoration-break: clone; -webkit-box-decoration-break: clone;";
   {
-    const c = s.callout, boxed = c.kind === "box" || c.kind === "title";
+    const c = s.callout, boxed = c.kind === "box", band = c.title === "band";
     // KDP asks for lines of at least 0.75 pt. A rule at the side stands alone, so it is heavier.
-    const width = { none: 0, thin: 0.75, medium: 1.5, thick: 3 }[c.border] * (c.kind === "bar" ? 1.7 : 1);
+    const plain = { none: 0, thin: 0.75, medium: 1.5, thick: 3 }[c.border], width = plain * (c.kind === "bar" ? 1.7 : 1);
     const edge = width ? `${width}pt solid currentColor` : "0";
-    const [v, side] = { small: [0.4, 0.55], medium: [0.7, 0.9], large: [1.1, 1.4] }[c.pad];
+    const ink = (grey: string) => (grey ? `background: ${grey}; -webkit-print-color-adjust: exact; print-color-adjust: exact;` : "");
     const grey = { none: "", pale: "#f3f3f3", light: "#ececec", medium: "#dedede" }[c.fill];
-    const fill = grey ? `background: ${grey}; -webkit-print-color-adjust: exact; print-color-adjust: exact;` : "";
     const round = boxed && c.corners === "round" ? 7 : 0;
     const flush = !boxed && !grey; // a rule with no background: the text keeps the page's margin
-    rule(n.callout, `${boxed ? `border: ${edge}; border-radius: ${round}pt;` : c.kind === "bar" ? `border-left: ${edge};` : `border-top: ${edge}; border-bottom: ${edge};`} ${c.kind === "title" ? "padding: 0;" : `${fill} padding: ${c.kind === "bar" && flush ? 0.15 : v}em ${flush ? 0 : side}em ${c.kind === "bar" && flush ? 0.15 : v}em ${flush && c.kind === "rules" ? 0 : side}em;`} ${clone}`);
-    if (c.kind === "title") {
-      const title = `${n.callout}${n.body}${n.title}`, text = `${n.callout}${n.body}p`, inner = Math.max(0, round - width);
-      rule(text, `padding-left: ${side}em; padding-right: ${side}em;`);
+    const [pad, side] = { small: [0.4, 0.55], medium: [0.7, 0.9], large: [1.1, 1.4] }[c.pad];
+    const v = c.kind === "bar" && flush ? 0.15 : pad, left = flush && c.kind === "rules" ? 0 : side, right = flush ? 0 : side;
+    const shadow = boxed ? { none: "", soft: "box-shadow: 0 1.5pt 5pt rgba(0,0,0,0.3);", strong: "box-shadow: 0 3pt 9pt rgba(0,0,0,0.5);", solid: "box-shadow: 3.5pt 3.5pt 0 #a8a8a8;" }[c.shadow] : "";
+    // A band is coloured instead of the box, unless there is no border: then the box keeps its grey and the band is darker.
+    const strip = band && !plain;
+    rule(n.callout, `${boxed ? `border: ${edge}; border-radius: ${round}pt;` : c.kind === "bar" ? `border-left: ${edge};` : `border-top: ${edge}; border-bottom: ${edge};`} ${!band || strip ? ink(grey) : ""} padding: ${band ? "0" : `${v}em ${right}em ${v}em ${left}em`}; ${shadow} ${clone}`);
+    const title = `${n.callout}${n.body}${n.title}`, text = `${n.callout}${n.body}p`;
+    if (c.title === "none") rule(title, "font-weight: inherit; text-align: inherit;"); // a title kept from another style
+    else rule(`${title} + p`, "text-indent: 0;");
+    if (c.title === "above") rule(title, "margin-bottom: 0.25em;");
+    if (band) {
+      const inner = Math.max(0, round - width);
+      rule(text, `padding-left: ${left}em; padding-right: ${right}em;`);
+      rule(`${text}:first-child, ${title} + p`, `padding-top: ${v}em;`);
       rule(`${text}:last-child`, `padding-bottom: ${v}em;`);
-      rule(`${title} + p`, `padding-top: ${v}em; text-indent: 0;`);
-      rule(title, `margin: 0; padding: ${+(v * 0.6).toFixed(2)}em ${side}em; border-bottom: ${edge}; border-radius: ${inner}pt ${inner}pt 0 0; ${fill}`);
+      const row = +Math.max(0.15, v * 0.6).toFixed(2);
+      rule(title, `margin: 0; padding: ${row}em ${right}em ${row}em ${left}em; border-bottom: ${plain ? `${plain}pt solid currentColor` : "0"}; border-radius: ${inner}pt ${inner}pt 0 0; ${ink(strip ? { none: "", pale: "#e0e0e0", light: "#d6d6d6", medium: "#c6c6c6" }[c.fill] : grey)}`);
     }
   }
 
