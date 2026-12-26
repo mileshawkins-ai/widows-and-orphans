@@ -576,7 +576,7 @@ try {
   const typeOf = async (id) => { await page.click(`#styles-tab .so-el[data-el="${id}"]`); await sleep(200); };
   const setTo = (key, label) => page.evaluate((k, l) => [...document.querySelectorAll(`#style-designer .sd-set[data-key="${k}"] .seg button`)].find((b) => (b.title || b.textContent) === l).click(), key, label);
   const tile = (secId, label) => page.evaluate((s, l) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((t) => t.querySelector(".sd-tile-label").textContent.trim() === l).click(), secId, label);
-  await typeOf("opening");
+  await typeOf("headings");
   done = nextLayout();
   await setTo("dropCap", "3 lines");
   await done; await idle();
@@ -584,7 +584,8 @@ try {
   check(await page.$eval("#style-designer .tpl-card.selected", (c) => !!c.querySelector(".own-mark svg") && !c.querySelector(".badge") && !/my version|mine/i.test(c.textContent)), "changing a built-in template makes the user's own copy");
   await typeOf("headings");
   done = nextLayout();
-  await tile("headings", "Flush left, modern");
+  // The headings are seen one at a time: its arrow goes on to the one asked for.
+  for (let i = 0; i < 12 && !(await page.$eval(".hc-name strong", (e) => e.textContent.startsWith("Flush left, modern"))); i++) { await page.click(".hc-next"); await sleep(150); }
   await done; await idle();
   await typeOf("images");
   done = nextLayout();

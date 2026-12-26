@@ -79,7 +79,7 @@ try {
   // ---- empty lines
   await setDoc(1); await page.keyboard.press("Enter"); await sleep(150); await press(); o = await outline();
   check(o[2] === "gap 1" || /^gap 1\b/.test(o[2]), `an empty line becomes a spacer of one line (${o.slice(1, 4).join(" | ")})`);
-  check(await page.$eval(".ed-spacer", (e) => e.classList.contains("ProseMirror-selectednode") && getComputedStyle(e.querySelector(".sp-sizes")).opacity === "1"), "which is selected and shows its sizes"); await settle(); await shot("3-empty-line");
+  check(await page.$eval(".ed-spacer", (e) => e.classList.contains("ProseMirror-selectednode") && getComputedStyle(e.querySelector(".sp-sizes")).opacity === "0"), "which is selected; its sizes wait for the pointer"); await settle(); await shot("3-empty-line");
   await page.keyboard.press("Delete"); await sleep(300); check((await outline()).join() === start.join(), "Delete takes the spacer out again");
 
   // ---- an empty line inside a block

@@ -43,6 +43,10 @@ try {
   const words = async () => (await order()).filter((t) => t[0] !== "[").join("|");
   const text = await words();
   check(await spots() === "[1]2", `a spacer stands above the third paragraph (${await spots()})`);
+  const seen = () => page.$eval(spacer, (e) => [".sp-sizes", ".sp-steps", ".sp-star"].map((s) => getComputedStyle(e.querySelector(s)).opacity).join());
+  const away = async () => { await page.mouse.move(5, 5); await sleep(200); };
+  await away(); const rest = await seen(); await shot("1-gap-at-rest"); const g0 = await box(spacer); await page.mouse.move(g0.x + g0.width / 2, g0.y + g0.height / 2); await sleep(200);
+  check(rest === "0,0,0" && await seen() === "1,1,1", `a gap's options show only while the pointer is over it (${rest}; ${await seen()})`); await shot("2-gap-on-hover");
 
   // By its left bracket, down past two paragraphs.
   let b = await box(`${spacer} .sp-grip.left`), to = await box(nth(5));
@@ -76,6 +80,7 @@ try {
   const mid = await box(spacer);
   await page.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2); await sleep(200);
   check(await page.$eval(spacer, (e) => e.classList.contains("ProseMirror-selectednode")), "a click selects it");
+  await away(); check(await seen() === "0,0,0", "selected, it still hides them once the pointer has left"); await page.mouse.move(mid.x + mid.width / 2, mid.y + mid.height / 2); await sleep(150);
   await page.click(`${spacer} .sp-step.plus`); await sleep(200);
   check((await order())[2] !== "[1]", "its buttons still work");
   // Held at the foot of the panel, the page scrolls.

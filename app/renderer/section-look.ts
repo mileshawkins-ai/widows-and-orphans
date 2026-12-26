@@ -11,6 +11,7 @@ import { ICONS } from "./icons.js";
 import { HEADING_PARTS } from "./linked.js";
 import { settingIcon } from "./setting-icons.js";
 import { customOf, nextName, styleName } from "./style-names.js";
+import { keepInProject } from "./project-styles.js";
 import { currentSpec, saveLibrary, templateHeading } from "./styles-tab.js";
 import type { LookThumbs, SavedLook } from "../../src/render/look-thumbs.js";
 import { alignIcon, popupMenu, type Align } from "./style-menu.js";
@@ -162,6 +163,8 @@ function ownMenu(id: string, at: { x: number; y: number }) {
     { label: "Delete", lead: ICONS.trash, tip: "Sections that have this style keep their look", run: () => {
       if (S.library.templates.some((t) => t.heading === id)) { toast("One of your templates uses this heading. Choose another there first."); return; }
       S.library.looks = S.library.looks?.filter((x) => x.id !== id);
+      const gone = S.library.components.find((x) => x.id === id);
+      if (gone) keepInProject(gone);
       S.library.components = S.library.components.filter((x) => x.id !== id);
       saveLibrary();
       emit("look");

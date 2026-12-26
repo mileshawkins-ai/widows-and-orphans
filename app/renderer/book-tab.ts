@@ -7,6 +7,7 @@ import { detailsChanged } from "./details.js";
 import type { BookMeta, ChapterStartRule } from "../../src/model/types.js";
 import { KDP_MIN_OUTSIDE, kdpMinGutter, TRIM_SIZES } from "../../src/export/trims.js";
 import { ICONS } from "./icons.js";
+import { sectionIcon } from "./setting-icons.js";
 import { respell, spellingSettings } from "./spelling.js";
 import { popupMenu } from "./style-menu.js";
 import { $, S, changed, emit, esc, h, info, on, onSynced, settings, toast, unwrap, wao } from "./state.js";
@@ -50,7 +51,7 @@ async function loadDefaults() {
 function section(heading: string | [string, string], ...kids: (Node | null)[]) {
   const [title, note] = Array.isArray(heading) ? heading : [heading, ""];
   const open = localStorage.getItem(`book-sec-${title}`) !== "closed";
-  const det = h("details", { class: "fs", open }, h("summary", {}, title, note ? info(note) : null), ...kids.filter(Boolean) as Node[]);
+  const det = h("details", { class: "fs", open }, h("summary", {}, sectionIcon(title), title, note ? info(note) : null), ...kids.filter(Boolean) as Node[]);
   det.addEventListener("toggle", () => localStorage.setItem(`book-sec-${title}`, det.open ? "open" : "closed"));
   return det;
 }

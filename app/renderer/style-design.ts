@@ -15,17 +15,17 @@ import { changeLook, isPlain, shadeColor, tidySpecs, TYPE_FACES, typeKey, type T
 import { S, esc, h, info, settings, toast } from "./state.js";
 import { ICONS } from "./icons.js";
 import { sampleView } from "./sample.js";
-import { settingIcon } from "./setting-icons.js";
+import { sectionIcon, settingIcon } from "./setting-icons.js";
 import { numberField } from "./number-field.js";
 import { calloutKindChoice, calloutShape, reshape } from "./linked.js";
 import { nextName, oneOf, styleName } from "./style-names.js";
-import { BODY, typeOf, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
-import { currentSpec, edit, removeComponent, render, saveLibrary, setting, tiles, touched } from "./styles-tab.js";
+import { BODY, type Choice, type Part, type StyleType, type Value } from "./style-types.js";
+import { currentSpec, edit, nameLater, removeComponent, render, saveLibrary, saveRow, setting, tiles, toLibrary, touched } from "./styles-tab.js";
+import { allComponents, keyOf, originOf, ownComponents, ownProject, project } from "./project-styles.js";
+import { textDefaults } from "./book-tab.js";
 
 export interface Look { id: string; name: string; value: Value }
 
-/** The type that is designed from a page: the running text has one design for four pages. */
-const target = (x: StyleType): StyleType => (x.designs ? typeOf(x.designs) : x);
 const componentKind = (x: StyleType): Component["kind"] | null => (x.id === "headings" ? "heading" : x.id === "breaks" ? "scene-break" : null);
 
 /** The user's own styles for a type. */
@@ -74,19 +74,19 @@ function use(x: StyleType, look: Look) {
 function drawing(x: StyleType, value: Value): { spec: TemplateSpec; components: Component[]; text: { size?: number; line?: number } } {
   const spec = structuredClone(currentSpec()), kind = componentKind(x);
   const text = { size: settings().fontSize, line: settings().lineHeight, ...(x.text?.({ ...x.get(spec), ...value }) ?? {}) };
-  if (!kind) { x.set(spec, withLook(x, x.get(spec), value)); return { spec, components: S.library.components, text }; }
+  if (!kind) { x.set(spec, withLook(x, x.get(spec), value)); return { spec, components: ownComponents(), text }; }
   if (kind === "heading") spec.heading = "draft"; else spec.sceneBreak = "draft";
-  return { spec, components: [{ ...value, kind, id: "draft", name: "", builtIn: false } as unknown as Component, ...S.library.components], text };
+  return { spec, components: [{ ...value, kind, id: "draft", name: "", builtIn: false } as unknown as Component, ...ownComponents()], text };
 }
 
 export function ownStyles(page: StyleType): (Node | null)[] {
-  const x = target(page), mine = mineOf(x), t = currentSpec();
+  const x = page, mine = mineOf(x), t = currentSpec();
   const small = (icon: string, title: string, run: () => void) => h("button", { class: "sd-act", type: "button", title, "aria-label": title, html: icon, onclick: (e: Event) => { e.stopPropagation(); run(); } });
   const grid = tiles(mine.map((m) => {
     const d = drawing(x, m.value);
     return { label: m.name, on: inUse(x, t, m.value), preview: sampleView(d.spec, x.tile ?? x.sample, "blocks" in x.sample ? 0.68 : 0.42, x.id === "headings", d.text, d.components), pick: () => use(x, m) };
   }), "page" in x.sample ? "pages" : "spread" in x.sample ? "spreads" : "pieces");
-  grid.id = "sd-own";
+  grid.id = page.inside ? `sd-own-${x.id}` : "sd-own";
   // Two small buttons beside each name: a button cannot stand inside another, so they lie over the tile.
   [...grid.children].forEach((tile, i) => {
     const cell = h("div", { class: "sd-own-cell" });
@@ -95,14 +95,58 @@ export function ownStyles(page: StyleType): (Node | null)[] {
     tile.append(h("div", { class: "sd-tile-type" }, x.name));
     cell.append(tile, h("div", { class: "sd-acts" }, small(PENCIL, `Edit \u201C${mine[i].name}\u201D`, () => begin(page, mine[i])), small(ICONS.trash, `Delete \u201C${mine[i].name}\u201D`, () => drop(x, mine[i]))));
   });
+  const face = x.id === "headfont"; // only a typeface; what it sets is designed on the other pages
   return [
-    h("h2", {}, "Custom library", info(x === BODY ? "Designs of the body text: its typeface, size, spacing and paragraphs together. They are offered in every book." : "They are offered in every book.")),
+    face && !mine.length ? null : h("h2", {}, sectionIcon("Style library"), "Style library", info(x === BODY ? "Designs of the body text: its typeface, size, spacing and paragraphs together. They are offered in all your projects." : "Styles you have saved. They are offered in all your projects.")),
     mine.length ? grid : null,
-    h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { html: ICONS.insert }), "Design your own"),
+    face ? null : h("button", { class: "sd-new", type: "button", onclick: () => begin(page) }, h("span", { html: ICONS.insert }), "Design your own"),
+    saveStyleRow(x),
   ];
 }
 
-function drop(x: StyleType, look: Look) {
+/** The project's own heading or ornament that is in use, if it has one. */
+export function projectsOwn(x: StyleType): Component | undefined {
+  const kind = componentKind(x), t = currentSpec();
+  return kind ? project().components.find((c) => c.kind === kind && c.id === (kind === "heading" ? t.heading : t.sceneBreak)) : undefined;
+}
+
+/** Whether a type is not as in the template the project started from. */
+export function changedHere(x: StyleType): boolean {
+  if (componentKind(x)) return !!projectsOwn(x);
+  const t = currentSpec(), usual = x.get(originOf(t));
+  if (x === BODY) Object.assign(usual, { size: textDefaults().fontSize, line: textDefaults().lineHeight });
+  return keyOf(valueOf(x, x.get(t))) !== keyOf(valueOf(x, usual));
+}
+
+/** "Save to style library", under the settings of a type. */
+export function saveStyleRow(x: StyleType): HTMLElement {
+  const t = currentSpec(), saved = mineOf(x).find((m) => inUse(x, t, m.value)), here = projectsOwn(x);
+  return saveRow(x.id, {
+    name: saved?.name ?? here?.name ?? newStyleName(x), changed: !saved && changedHere(x), renames: !!saved, what: "style",
+    save: (name) => {
+      const other = mineOf(x).find((m) => m.name === name);
+      if (saved) rename(x, saved, name);
+      else if (here) {
+        if (other) { ownProject().components = project().components.filter((c) => c !== here); toLibrary({ ...here, id: other.id, name }); use(x, other); }
+        else { here.name = name; toLibrary(here); touched(); }
+      } else putLook(x, name, valueOf(x, x.get(t)), other?.id);
+      saveLibrary(); render();
+      return !!other;
+    },
+  });
+}
+function rename(x: StyleType, look: Look, name: string) {
+  const c = S.library.components.find((o) => o.id === look.id), l = S.library.looks?.find((o) => o.id === look.id);
+  if (c) c.name = name; else if (l) l.name = name;
+  touched();
+}
+/** A style of the library, new or in the place of another. */
+function putLook(x: StyleType, name: string, value: Value, id?: string) {
+  const looks = (S.library.looks ??= []), old = looks.find((l) => l.id === id);
+  if (old) Object.assign(old, { name, value }); else looks.push({ id: newId("look"), type: x.id, name, value });
+}
+
+export function drop(x: StyleType, look: Look) {
   if (componentKind(x)) { removeComponent(S.library.components.find((c) => c.id === look.id)!); return; }
   const before = S.library.looks;
   S.library.looks = before!.filter((l) => l.id !== look.id);
@@ -114,6 +158,8 @@ function drop(x: StyleType, look: Look) {
 // ------------------------------------------------------------------ the designer
 
 interface Draft {
+  /** One of the project's own headings or ornaments, not in the library. */
+  here?: boolean;
   x: StyleType; value: Value; name: string; id?: string; part: string; past: string[];
   /** Whose type or alignment is no longer the book's, though nothing in it may be changed yet: "main.char". */
   open: Set<string>;
@@ -121,7 +167,7 @@ interface Draft {
 /** One for each type, so that looking at another page meanwhile loses nothing. */
 const drafts = new Map<string, Draft>();
 export const forgetDrafts = () => drafts.clear();
-export const draftOf = (page: StyleType): Draft | undefined => drafts.get(target(page).id);
+export const draftOf = (page: StyleType): Draft | undefined => drafts.get(page.id);
 
 const HEADING_DESIGN: Part[] = [{ id: "label", name: "Number", ...HEADING_PARTS.label, without: ["gap", "first"] }, { id: "title", name: "Title", ...HEADING_PARTS.title, without: ["gap", "first"] }];
 const BREAK_DESIGN: Part[] = [{ id: "main", name: "Ornament", sel: ".lb-glyph-break", without: ["size", "align", "first", "left", "right", "before", "after", "gap", "hyphens", "leading", "caps", "tabular", "kerning", "ligatures"] }];
@@ -157,44 +203,44 @@ function settingsFor(d: Draft): Choice[] {
 /** "Callout 1", "Callout 2" and so on; it can be renamed, and stays a style for callouts. */
 export const newStyleName = (x: StyleType): string => nextName(oneOf(x.id, x.name), mineOf(x).map((m) => m.name));
 
-function begin(page: StyleType, look?: Look) {
-  const x = target(page), kind = componentKind(x), t = currentSpec();
+export function begin(page: StyleType, look?: Look, here = false) {
+  const x = page, kind = componentKind(x), t = currentSpec();
   let value: Value;
   if (look) value = structuredClone(look.value);
   else if (kind) {
-    const c = [...S.library.components, ...S.options.builtInComponents].find((c) => c.kind === kind && c.id === (kind === "heading" ? t.heading : t.sceneBreak)) as HeadingComponent | SceneBreakComponent;
+    const c = allComponents().find((c) => c.kind === kind && c.id === (kind === "heading" ? t.heading : t.sceneBreak)) as HeadingComponent | SceneBreakComponent;
     value = structuredClone(c) as unknown as Value;
     if (c.kind === "scene-break" && !c.glyph.trim()) value = { glyph: "\u2766", size: 1.2 };
   } else value = valueOf(x, x.get(t));
   for (const k of ["id", "name", "kind", "builtIn", "svg"]) if (kind) delete value[k];
   const name = look?.name ?? newStyleName(x);
-  drafts.set(x.id, { x, value, name, id: look?.id, part: partsFor(x)[0]?.id ?? "", past: [], open: new Set() });
+  drafts.set(x.id, { here, x, value, name, id: look?.id, part: partsFor(x)[0]?.id ?? "", past: [], open: new Set() });
   render();
   document.getElementById("style-designer")!.scrollTop = 0;
 }
 
-function save(d: Draft) {
+/** The design is used in this project; only when asked for does it also go into the library. */
+function finish(d: Draft, inLibrary: boolean) {
   const x = d.x, kind = componentKind(x), name = d.name.trim() || newStyleName(x);
   const value: Value = { ...d.value, type: tidySpecs(d.value.type) };
+  const other = inLibrary ? mineOf(x).find((m) => m.name === name) : undefined;
   drafts.delete(x.id);
   if (kind) {
-    const old = S.library.components.find((c) => c.id === d.id);
-    if (old) { delete old.type; Object.assign(old, value, { name }); touched(); render(); }
-    else {
-      const c = { ...value, kind, id: newId(kind === "heading" ? "hd" : "sb"), name, builtIn: false } as unknown as Component;
-      S.library.components.unshift(c);
-      saveLibrary();
-      use(x, { id: c.id, name, value });
-    }
+    const old = d.here ? project().components.find((c) => c.id === d.id) : undefined;
+    const c = { ...value, kind, id: inLibrary ? d.here ? other?.id ?? d.id : d.id ?? other?.id : old?.id, name, builtIn: false } as unknown as Component;
+    c.id ??= newId(kind === "heading" ? "hd" : "sb");
+    if (d.here && inLibrary) ownProject().components = project().components.filter((o) => o.id !== d.id);
+    if (inLibrary) { toLibrary(c); saveLibrary(); }
+    else if (old) { const list = ownProject().components; list[list.indexOf(old)] = c; }
+    else ownProject().components.unshift(c);
+    use(x, { id: c.id, name, value });
   } else {
-    const looks = (S.library.looks ??= []), old = looks.find((l) => l.id === d.id) as Look | undefined;
-    const used = !old || inUse(x, currentSpec(), old.value);
-    const look: Look = { id: old?.id ?? newId("look"), name, value };
-    if (old) Object.assign(old, look); else looks.push({ ...look, type: x.id });
-    saveLibrary();
-    if (used) use(x, look); else render();
+    // A saved style that the book doesn't use can be changed without changing the book.
+    const old = mineOf(x).find((l) => l.id === d.id), used = !inLibrary || !old || inUse(x, currentSpec(), old.value);
+    if (inLibrary) { putLook(x, name, value, d.id ?? other?.id); saveLibrary(); } else nameLater(x.id, name);
+    if (used) use(x, { id: "", name, value }); else render();
   }
-  toast(d.id ? `\u201C${esc(name)}\u201D saved.` : `\u201C${esc(name)}\u201D saved to your custom library and used in this book.`);
+  toast(inLibrary ? `\u201C${esc(name)}\u201D saved to your style library.` : `\u201C${esc(name)}\u201D is used in this project.`);
 }
 
 // ---- measures: what the sample shows now, for whatever is not set
@@ -352,7 +398,7 @@ export function designerPage(page: StyleType): Node[] {
         patch({ size: pts / m.around, ...(done ? moved : {}) }, done);
       };
       const space = (key: "first" | "left" | "right" | "before" | "after" | "gap", label: string, tip?: string) => (has(key) ? num(key, label, m[key], "pt", 0.5, key === "first" ? -72 : 0, 144, now[key] !== undefined, (n, done) => patch({ [key]: n / m.size }, done), tip) : null);
-      if (!usual("char", CHAR)) groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, "Character"),
+      if (!usual("char", CHAR)) groups.push(h("fieldset", { class: "ds-group", id: "ds-char" }, h("legend", {}, sectionIcon("Character"), "Character"),
         pick("font", "Font", font, [...S.options.fonts.map((f): [TypeFont, string] => [f.id, f.family]), ["mono", "IBM Plex Mono"], ["type", "Courier Prime (typewriter)"], ["hand", "Caveat (handwriting)"], ["flowing", "Dancing Script (flowing hand)"], ["neat", "Patrick Hand (neat hand)"]], body ? false : now.font !== undefined, (f) => (body ? change({ ...v, font: f }) : patch({ font: f }))),
         h("div", { class: "ds-two" },
           pick("weight", "Weight", String(near), face.weights.map((w) => [String(w), WEIGHTS[w]]), now.weight !== undefined, (w) => patch({ weight: Number(w) })),
@@ -371,7 +417,7 @@ export function designerPage(page: StyleType): Node[] {
         has("align") ? buttons("align", "Alignment", ALIGNS, m.align, now.align !== undefined, (a) => patch({ align: a })) : null,
         space("first", "First line indent"), space("left", "Left indent"), space("right", "Right indent"), space("before", "Space before"), space("after", "Space after"),
         space("gap", "Between paragraphs"), has("hyphens") ? check("hyphens", "Hyphenate", "Words may be divided at the end of a line") : null];
-      if (paras.some(Boolean) && !usual("para", PARA)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
+      if (paras.some(Boolean) && !usual("para", PARA)) groups.push(h("fieldset", { class: "ds-group", id: "ds-para" }, h("legend", {}, sectionIcon("Paragraph"), "Paragraph"), h("div", { class: "ds-two" }, ...paras)));
     }
     const rows = settingsFor(d).map((c) => (isCallout && c.key === "kind"
       ? setting(c, calloutShape(d.value as never), (to) => change(reshape(d.value as never, String(to)) as unknown as Value))
@@ -399,8 +445,8 @@ export function designerPage(page: StyleType): Node[] {
   // The sample has to be on the page before it can be measured.
   queueMicrotask(() => { draw(); controls(); });
   return [
-    h("div", { class: "ds-head" }, h("div", { class: "ds-name" }, name, h("span", { class: "ds-type", title: "What this style is for. It stays the same when the style is renamed." }, x.name), info(`A style for ${x.name.toLowerCase()}. ${parts.length > 1 ? "Click a part of the sample to set its type. " : ""}What you set is in dark type; the rest follows the style. The book changes when you save. Ebook readers can choose a typeface, size and spacing of their own, which then go before the book\u2019s.`)),
-      h("button", { type: "button", id: "ds-cancel", onclick: () => { drafts.delete(x.id); render(); } }, "Cancel"), h("button", { type: "button", class: "primary", id: "ds-save", onclick: () => save(d) }, "Save style to custom library")),
+    h("div", { class: "ds-head" }, h("div", { class: "ds-name" }, name, h("span", { class: "ds-type", title: "What this style is for. It stays the same when the style is renamed." }, x.name), info(`A style for ${x.name.toLowerCase()}. ${parts.length > 1 ? "Click a part of the sample to set its type. " : ""}What you set is in dark type; the rest follows the style. The book changes when you use or save the style. Ebook readers can choose a typeface, size and spacing of their own, which then go before the book\u2019s.`)),
+      h("div", { class: "ds-does" }, h("button", { type: "button", id: "ds-cancel", onclick: () => { drafts.delete(x.id); render(); } }, "Cancel"), h("button", { type: "button", id: "ds-use", title: "Only this project gets it", onclick: () => finish(d, false) }, "Use in this project"), h("button", { type: "button", class: "primary", id: "ds-save", title: "It is used here, and offered in all your projects", onclick: () => finish(d, true) }, "Save to style library"))),
     canvas, panels,
   ];
 }

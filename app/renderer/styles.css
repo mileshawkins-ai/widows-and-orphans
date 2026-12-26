@@ -154,7 +154,7 @@ input.narrow { width: 72px !important; flex: none; }
 .acc-toggle { flex: 1; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 3px 6px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); border-radius: 6px; }
 .acc-toggle:hover { background: var(--hover); }
 .acc-toggle .chev { display: inline-grid; transition: transform 0.15s; transform: rotate(90deg); }
-.acc.collapsed .acc-toggle .chev { transform: rotate(0deg); }
+.acc.collapsed .acc-toggle .chev, .acc-head.collapsed .acc-toggle .chev { transform: rotate(0deg); }
 .acc-count { margin-left: auto; font-weight: 500; letter-spacing: 0; background: var(--line-soft); border-radius: 999px; padding: 0 7px; font-size: 10.5px; }
 .tree { list-style: none; margin: 0; padding: 0; }
 .tree .empty { color: var(--muted); font-size: 12px; padding: 6px 12px; font-style: italic; }
@@ -539,6 +539,9 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .style-designer[hidden] { display: none; }
 .sd-top, .sd-sec { max-width: 1040px; margin: 0 auto; }
 .sd-top { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding-bottom: 16px; }
+/* A type that stands on the page of another. */
+.sd-inner { margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--line); }
+.sd-inner h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 21px/1.1 "WAO Garamond", Georgia, serif; }
 .sd-title h1 { display: flex; align-items: center; gap: 8px; font: 400 26px/1.1 "WAO Garamond", Georgia, serif; margin: 0; }
 .sd-sec h2 { font: 600 11.5px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #6f685c; margin: 28px 0 12px; }
 .sd-sec > h2:first-child { margin-top: 0; }
@@ -570,13 +573,29 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 /* The icon beside a setting's name, and the red asterisk of one's own version of a template. */
 .set-ico { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: #4b4f56; } .set-ico svg { display: block; width: 15px; height: 15px; }
 .sd-set > span .set-ico { margin-right: 4px; }
-.own-mark { display: inline-block; margin-left: 3px; color: var(--accent); vertical-align: 3px; } .own-mark svg { display: block; } .so-el .own-mark { flex: none; margin-left: -3px; align-self: flex-start; margin-top: 3px; } .tpl-meta { align-items: flex-start; }
+/* In front of the name of a section of settings. */
+.sec-ico { display: inline-grid; vertical-align: -4px; } .sd-sec h2 .sec-ico, .ds-group legend .sec-ico { margin-right: 6px; }
+.own-mark { display: inline-block; margin-left: 3px; color: var(--accent); vertical-align: 3px; } .own-mark svg { display: block; } .so-el .name { flex: 0 1 auto; } .so-el .own-mark { flex: none; margin-left: -3px; align-self: flex-start; margin-top: 3px; } .tpl-meta { align-items: flex-start; }
 .sd-tile-type { margin-top: -4px; font: 11px "Segoe UI", system-ui, sans-serif; color: #8b8477; } .ds-type { font-size: 12.5px; color: #6f685c; }
 .sd-own-cell .sd-acts { bottom: 11px; }
 .sd-set .range-val { min-width: 44px; } .sd-range, .sd-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .sd-range input { width: 240px; accent-color: var(--accent); }
 .sd-text input, .sd-keep input, .ds-name input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; min-width: 190px; }
 .sd-text .glyph { min-width: 30px; font-family: "WAO Garamond", "WAO Symbols", Georgia, serif; font-size: 14px; }
-.sd-keep { display: flex; gap: 10px; align-items: center; } .sd-keep input { width: 260px; }
+.sd-keep { display: flex; gap: 10px; align-items: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); } .sd-keep input { width: 260px; }
+.sd-save { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border: 1px solid #b9b19f; border-radius: 8px; background: #fff; color: #1f2733; font-size: 13px; cursor: pointer; }
+.sd-save span { display: grid; } .sd-save:hover:enabled { border-color: #4c9bff; }
+.sd-keep :disabled { color: #a59d8d; background: transparent; border-color: var(--line); cursor: default; } .sd-save:disabled span { opacity: 0.4; filter: grayscale(1); }
+/* The pages of a template, turned by arrows over its picture. */
+.tpl-card .sd-tile-pv { position: relative; }
+.tour-step { position: absolute; z-index: 1; top: calc(50% - 15px); width: 26px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: rgb(255 255 255 / 92%); color: #1f2733; cursor: pointer; opacity: 0; }
+.tour-prev { left: 5px; } .tour-prev svg { transform: rotate(180deg); } .tour-next { right: 5px; } .tour-step:hover { border-color: #4c9bff; }
+.tour-name { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; padding: 4px 6px; background: rgb(255 255 255 / 92%); border-top: 1px solid var(--line-soft); color: #3a3f47; font-size: 11px; text-align: center; opacity: 0; }
+.tpl-card:hover :is(.tour-step, .tour-name), .tpl-card:has(.tour-step:focus-visible) :is(.tour-step, .tour-name) { opacity: 1; }
+/* Chapter headings, one at a time. */
+.hc-name { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 26px; margin-bottom: 8px; } .hc-name strong { font-size: 15px; } .hc-count { color: #7b7466; font-size: 12px; }
+.hc { display: grid; grid-template-columns: 38px minmax(0, 557px) 38px; justify-content: center; align-items: center; gap: 10px; } .hc .ds-canvas { position: static; padding: 0; overflow: hidden; background: none; } .hc .ds-canvas.page .sd-sample { width: 100%; min-width: 0; aspect-ratio: 555 / 372; height: auto; box-shadow: none; } .hc .ds-canvas.page { grid-template-columns: minmax(0, 555px); }
+.hc-step { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: #3a3f47; cursor: pointer; } .hc-step:hover { border-color: #4c9bff; } .hc-prev svg { transform: rotate(180deg); }
+.hc-more { display: flex; justify-content: center; margin-top: 14px; }
 .sd-new { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px dashed #b9b19f; border-radius: 8px; background: transparent; color: #3a3f47; font-size: 13px; cursor: pointer; }
 .sd-new span { display: grid; } .sd-new:hover { background: #fff; border-color: #4c9bff; }
 #sd-own { margin-bottom: 12px; }
@@ -637,12 +656,10 @@ input[type=number]::-webkit-inner-spin-button { opacity: 1; }
 #styles-tab .tree + .acc-head { margin-top: 2px; }
 /* The templates: a heading that is a page itself, the first one. */
 .so-home { gap: 6px; min-height: 30px; margin-bottom: 6px; padding: 0 8px 0 6px; border-radius: 6px; cursor: pointer; } .so-home:hover { background: var(--hover); } .so-home.active { background: var(--active, #f4e3dd); color: var(--accent); }
-.so-home .name { flex: 1 0 auto; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); } .so-home.active .name, .so-home.active .so-detail { color: var(--accent); }
+.so-home .name { flex: none; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); } .so-home.active .name { color: var(--accent); }
 #styles-tab .row { gap: 10px; padding-left: 28px; }
 #styles-tab .row.none:not(.active) .name { color: #8f897d; }
-.so-detail { flex: 0 1 auto; min-width: 0; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #a29a8b; }
-#styles-tab .row .name { flex: 1 0 auto; max-width: 100%; }
-.row.active .so-detail { color: var(--accent); opacity: 0.75; }
+#styles-tab .row .name { flex: 0 1 auto; max-width: 100%; }
 /* the arrows through its instances */
 .se-steps { display: flex; align-items: center; flex: none; color: #4b5563; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .se-step { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #4c9bff; cursor: pointer; }
@@ -939,12 +956,12 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .ed-divider.ProseMirror-selectednode hr { border-top-color: #4c9bff; }
 .manuscript .scene-break.plain span { font: 10px "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #b0a796; }
 
-/* The active block's spacer gets the blue brackets; + and - step its size. */
+/* The active block's spacer gets the blue brackets; + and - on hover step its size. */
 .manuscript .tblock.tb-active .tb-spacer { --c: #4c9bff; border-left: 1px solid var(--c); border-right: 1px solid var(--c); }
 .manuscript .tblock .tb-step { position: absolute; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #e3efff; color: #4c9bff; opacity: 0; cursor: pointer; }
 .manuscript .tblock .tb-step.minus { left: calc(50% - 32px); }
 .manuscript .tblock .tb-step.plus { left: calc(50% + 16px); }
-.manuscript .tblock .tb-spacer:hover .tb-step, .manuscript .tblock.tb-active .tb-spacer .tb-step { opacity: 1; }
+.manuscript .tblock .tb-spacer:hover .tb-step { opacity: 1; }
 .manuscript .tblock .tb-step:hover { background: #4c9bff; color: #fff; }
 /* Light blue plus at the bracket's top and bottom corners of the selected block. */
 /* Hover a block: a grey L off the bracket's top or bottom corner outlines the gap a click would add, with a plus inside. */
@@ -963,7 +980,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .ed-divider::before { left: -80px; }
 .manuscript .ed-divider::after { right: -80px; }
 .manuscript .ed-divider.ProseMirror-selectednode::before, .manuscript .ed-divider.ProseMirror-selectednode::after { border-top-color: #9cc6ff; }
-/* A spacer block: blue brackets like a text block, size icons inside, an asterisk on hover. */
+/* A spacer block: brackets like a text block; size icons and an asterisk on hover. */
 .manuscript .ed-spacer { position: relative; min-height: 26px; margin: 2px 0; --sp-line: #d9d3c7; }
 .manuscript .ed-spacer::before, .manuscript .ed-spacer::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; border: 1px solid var(--sp-line); pointer-events: none; }
 .manuscript .ed-spacer::before { left: -11px; border-right: 0; }
@@ -976,13 +993,11 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .ed-spacer.moving { opacity: 0.4; }
 body.tool-dragging .manuscript .ed-spacer, body.tool-dragging .manuscript .ed-spacer * { cursor: grabbing; }
 .tool-ghost.copy::after { content: "+"; position: absolute; right: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #4c9bff; color: #fff; font: 600 12px/13px "Segoe UI", system-ui, sans-serif; text-align: center; }
-.manuscript .ed-spacer .sp-sizes { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; opacity: 0.55; }
-.manuscript .ed-spacer:hover .sp-sizes, .manuscript .ed-spacer.ProseMirror-selectednode .sp-sizes { opacity: 1; }
+.manuscript .ed-spacer .sp-sizes { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; }
 .manuscript .ed-spacer .sp-size { width: 22px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: #a39b8b; cursor: pointer; }
 .manuscript .ed-spacer .sp-size:hover { background: #eaf3ff; color: #4c9bff; }
 .manuscript .ed-spacer .sp-size.on { background: #e3efff; color: #4c9bff; }
-.manuscript .ed-spacer .sp-steps { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; opacity: 0.55; }
-.manuscript .ed-spacer:hover .sp-steps, .manuscript .ed-spacer.ProseMirror-selectednode .sp-steps { opacity: 1; }
+.manuscript .ed-spacer .sp-steps { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; }
 .manuscript .ed-spacer .sp-step { width: 18px; height: 18px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #eef4fd; color: #4c9bff; cursor: pointer; }
 .manuscript .ed-spacer .sp-step:hover { background: #4c9bff; color: #fff; }
 .manuscript .ed-spacer .sp-val { min-width: 44px; text-align: center; font: 10.5px "Segoe UI", system-ui, sans-serif; color: #a39b8b; text-indent: 0; border-radius: 4px; padding: 1px 4px; }
@@ -990,8 +1005,11 @@ body.tool-dragging .manuscript .ed-spacer, body.tool-dragging .manuscript .ed-sp
 @keyframes sp-flash { 0%, 35% { color: #fff; background: #4c9bff; } 100% { color: #a39b8b; background: transparent; } }
 .manuscript .ed-spacer .sp-custom { width: 54px; margin-left: 4px; padding: 1px 4px; border: 1px solid #4c9bff; border-radius: 4px; font: 11px "Segoe UI", system-ui, sans-serif; }
 .manuscript .ed-spacer .sp-custom[hidden] { display: none; }
-.manuscript .ed-spacer .sp-star { position: absolute; right: -34px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #4c9bff; font: 13px/18px "Segoe UI", system-ui, sans-serif; opacity: 0; cursor: pointer; }
-.manuscript .ed-spacer:hover .sp-star, .manuscript .ed-spacer.ProseMirror-selectednode .sp-star { opacity: 1; }
+.manuscript .ed-spacer .sp-star { position: absolute; right: -34px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #4c9bff; font: 13px/18px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+/* A gap at rest is only its faint brackets. Its options show while the pointer is over it, while they are used from the keyboard, and on a touch screen while it is selected. */
+.manuscript .ed-spacer :is(.sp-sizes, .sp-steps, .sp-star) { opacity: 0; }
+.manuscript .ed-spacer:is(:hover, :has(.sp-custom:focus, :focus-visible)) :is(.sp-sizes, .sp-steps, .sp-star) { opacity: 1; }
+@media (hover: none) { .manuscript .ed-spacer.ProseMirror-selectednode :is(.sp-sizes, .sp-steps, .sp-star) { opacity: 1; } }
 
 /* Toolbar tools that drag into the document */
 .toolbar .tb { position: relative; }
@@ -1484,3 +1502,4 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 .cr-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .cont-sec .manuscript { min-height: 40px; } .cont-sec .cont-toc { text-indent: 0; }
 .cont-item:is([data-kind="dedication"], [data-kind="epigraph"], [data-kind="copyright"]) .manuscript p { text-indent: 0; }
+.ds-does { display: flex; gap: 8px; margin-left: auto; } .ds-does button { white-space: nowrap; } .ds-head .ds-name { flex: 1 1 340px; }
