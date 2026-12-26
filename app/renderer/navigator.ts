@@ -278,7 +278,7 @@ const numberSlot = (pill: HTMLElement | null = null) => h("span", { class: "num-
 function sizeNumbers(root: HTMLElement) {
   const secs = S.book!.sections, chars = Math.max(0, ...secs.filter((s) => s.kind === "chapter").map((s) => (numbers.get(s.id) ?? "").length));
   const any = secs.some((s) => s.kind === "chapter" || s.edition === "draft");
-  root.style.setProperty("--num-w", any ? `${Math.max(18, Math.ceil(10 + chars * 6.6))}px` : "-4px");
+  root.style.setProperty("--num-w", any ? `${Math.max(16, Math.ceil(3 + chars * 6.8))}px` : "-4px");
 }
 
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
