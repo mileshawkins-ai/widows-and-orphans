@@ -59,7 +59,7 @@ const sections = (): Record<string, string> => ({
   Blocks: ico(`<path d="M4.6 2.8H2v10.4h2.6M11.4 2.8H14v10.4h-2.6" stroke="${ACTION}"/><path d="M5.4 6h5.2M5.4 8.2h5.2M5.4 10.4h3.2"/>`),
   "Breaks and pictures": ICONS.scene,
   Settings: SLIDERS, "Advanced settings": SLIDERS,
-  "Custom library": ico(`<path d="M2.5 2.5h3v11h-3ZM5.5 2.5h3v11h-3Z"/><b d="m9.6 3.4 2.6-.7 2.4 10-2.6.7Z"/>`),
+  "Style library": ico(`<path d="M2.5 2.5h3v11h-3ZM5.5 2.5h3v11h-3Z"/><b d="m9.6 3.4 2.6-.7 2.4 10-2.6.7Z"/>`),
   Character: TEXT_ICON, Paragraph: ICONS.alignCenter, Paragraphs: LEAD.firstIndent,
   "Headers & footers": ico(`<path d="M3 2h10v12H3Z"/><b d="M5.5 4.4h5M7 11.8h2"/><path d="M5.5 7h5M5.5 9.2h5" opacity="0.5"/>`),
   "First paragraphs": LEAD.dropCap,
@@ -70,7 +70,7 @@ const sections = (): Record<string, string> => ({
   "Print settings": ico(`<path d="M4.5 6V2.5h7V6M4.5 11.5H2.5V6h11v5.5h-2"/><b d="M4.5 9.5h7v4h-7Z"/>`),
   "Chapter openings": ICONS.spread,
 });
-const SLIDERS = ico(`<path d="M2 4.5h12M2 8h12M2 11.5h12" opacity="0.55"/><path d="M10 3.1v2.8M5 6.6v2.8M11.5 10.1v2.8" stroke="${ACTION}" stroke-width="1.8"/>`);
+export const SLIDERS = ico(`<path d="M2 4.5h12M2 8h12M2 11.5h12" opacity="0.55"/><path d="M10 3.1v2.8M5 6.6v2.8M11.5 10.1v2.8" stroke="${ACTION}" stroke-width="1.8"/>`);
 /** The small icon in front of a section's name; nothing for a name without one. */
 export const sectionIcon = (name: string): HTMLElement | null => {
   const html = sections()[name];

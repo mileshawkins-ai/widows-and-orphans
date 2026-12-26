@@ -583,7 +583,21 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .sd-set .range-val { min-width: 44px; } .sd-range, .sd-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .sd-range input { width: 240px; accent-color: var(--accent); }
 .sd-text input, .sd-keep input, .ds-name input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; min-width: 190px; }
 .sd-text .glyph { min-width: 30px; font-family: "WAO Garamond", "WAO Symbols", Georgia, serif; font-size: 14px; }
-.sd-keep { display: flex; gap: 10px; align-items: center; } .sd-keep input { width: 260px; }
+.sd-keep { display: flex; gap: 10px; align-items: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); } .sd-keep input { width: 260px; }
+.sd-save { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border: 1px solid #b9b19f; border-radius: 8px; background: #fff; color: #1f2733; font-size: 13px; cursor: pointer; }
+.sd-save span { display: grid; } .sd-save:hover:enabled { border-color: #4c9bff; }
+.sd-keep :disabled { color: #a59d8d; background: transparent; border-color: var(--line); cursor: default; } .sd-save:disabled span { opacity: 0.4; filter: grayscale(1); }
+/* The pages of a template, turned by arrows over its picture. */
+.tpl-card .sd-tile-pv { position: relative; }
+.tour-step { position: absolute; z-index: 1; top: calc(50% - 15px); width: 26px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: rgb(255 255 255 / 92%); color: #1f2733; cursor: pointer; opacity: 0; }
+.tour-prev { left: 5px; } .tour-prev svg { transform: rotate(180deg); } .tour-next { right: 5px; } .tour-step:hover { border-color: #4c9bff; }
+.tour-name { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; padding: 4px 6px; background: rgb(255 255 255 / 92%); border-top: 1px solid var(--line-soft); color: #3a3f47; font-size: 11px; text-align: center; opacity: 0; }
+.tpl-card:hover :is(.tour-step, .tour-name), .tpl-card:has(.tour-step:focus-visible) :is(.tour-step, .tour-name) { opacity: 1; }
+/* Chapter headings, one at a time. */
+.hc-name { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 26px; margin-bottom: 8px; } .hc-name strong { font-size: 15px; } .hc-count { color: #7b7466; font-size: 12px; }
+.hc { display: grid; grid-template-columns: 38px minmax(0, 557px) 38px; justify-content: center; align-items: center; gap: 10px; } .hc .ds-canvas { position: static; padding: 0; overflow: hidden; background: none; } .hc .ds-canvas.page .sd-sample { width: 100%; min-width: 0; aspect-ratio: 555 / 372; height: auto; box-shadow: none; } .hc .ds-canvas.page { grid-template-columns: minmax(0, 555px); }
+.hc-step { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: #3a3f47; cursor: pointer; } .hc-step:hover { border-color: #4c9bff; } .hc-prev svg { transform: rotate(180deg); }
+.hc-more { display: flex; justify-content: center; margin-top: 14px; }
 .sd-new { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px dashed #b9b19f; border-radius: 8px; background: transparent; color: #3a3f47; font-size: 13px; cursor: pointer; }
 .sd-new span { display: grid; } .sd-new:hover { background: #fff; border-color: #4c9bff; }
 #sd-own { margin-bottom: 12px; }
@@ -1489,3 +1503,4 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 .cr-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .cont-sec .manuscript { min-height: 40px; } .cont-sec .cont-toc { text-indent: 0; }
 .cont-item:is([data-kind="dedication"], [data-kind="epigraph"], [data-kind="copyright"]) .manuscript p { text-indent: 0; }
+.ds-does { display: flex; gap: 8px; margin-left: auto; } .ds-does button { white-space: nowrap; } .ds-head .ds-name { flex: 1 1 340px; }

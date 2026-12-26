@@ -215,6 +215,8 @@ export interface BookSettings {
   autoNumber: boolean;
   /** A custom template (and its components) carried with the book, so it opens the same elsewhere. */
   template?: unknown;
+  /** Templates, headings and ornaments made in this project and not saved to the style library. */
+  ownStyles?: unknown;
   /** Custom text styles used in this book (made in the editor's style menu). */
   textStyles?: TextStyle[];
   /** What the contents page lists, and how. */

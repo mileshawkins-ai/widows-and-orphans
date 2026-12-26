@@ -19,6 +19,7 @@ import { ICONS } from "./icons.js";
 import { valueIcon } from "./value-icons.js";
 import { S, changed, emit, sectionName, toast, wao } from "./state.js";
 import { currentTemplate, SEP, type Item } from "./style-menu.js";
+import { allComponents } from "./project-styles.js";
 import { editTemplate, keepHeading, openStyles, templateHeading } from "./styles-tab.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -357,11 +358,11 @@ function linkedHeadingItems(s: Section): Item[] {
   return [
     { label: "Linked to the book's style", lead: LINK_ICON, checked: !own, keepOpen: true, tip: "Linked, this heading changes with the Styles tab. Unlinked, it keeps the look it has.", run: () => set(own ? undefined : now()) },
     SEP,
-    { label: "Heading style", lead: LOOK_ICON, note: ([...S.library.components, ...S.options.builtInComponents].find((c) => c.id === now().id)?.name ?? "").replace("(* ", "(\u2217 "), sub: () =>
-      [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })) },
+    { label: "Heading style", lead: LOOK_ICON, note: (allComponents().find((c) => c.id === now().id)?.name ?? "").replace("(* ", "(\u2217 "), sub: () =>
+      allComponents().filter((c): c is HeadingComponent => c.kind === "heading").map((c) => ({ label: c.name, checked: now().id === c.id, keepOpen: true, run: () => set(c) })) },
     ...HEADING_PARTS.map((p) => ({ label: p.name, lead: "", note: p.values.find(([v]) => v === now()[p.key])?.[1] ?? "", sub: () => p.values.map(([v, label]) => ({ label, checked: now()[p.key] === v, keepOpen: true, run: () => setHeading(s, p.key, v) })) })),
     SEP,
-    ...(s.ownHeading?.id === "own" ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const kept = keepHeading(s.ownHeading!); set({ ...s.ownHeading!, id: kept.id }); toast(`Saved under Chapter headings as \u201C${kept.name}\u201D.`); } } as Item] : []),
+    ...(s.ownHeading?.id === "own" ? [{ label: "Save as a heading style", lead: ICONS.heading, tip: "Adds it to the chapter headings in the Styles tab, where it can be renamed.", run: () => { const kept = keepHeading(s.ownHeading!, true); set({ ...s.ownHeading!, id: kept.id }); toast(`Saved under Chapter headings as \u201C${kept.name}\u201D.`); } } as Item] : []),
     { label: "All heading styles\u2026", lead: ICONS.heading, tip: "Opens the chapter headings in the Styles tab", run: openHeadingStyles },
     SEP,
     { label: "Copy style customisation settings", lead: COPY_ICON, run: () => { copyStyle({ kind: "chapter", look: s.ownHeading ? structuredClone(s.ownHeading) : null }); toast("Style copied. Another chapter heading\u2019s customisations now have \u201CPaste style customisation settings\u201D, until something else is copied."); } },

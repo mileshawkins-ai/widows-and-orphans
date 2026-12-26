@@ -582,7 +582,8 @@ try {
   check(await page.$eval("#style-designer .tpl-card.selected", (c) => !!c.querySelector(".own-mark svg") && !c.querySelector(".badge") && !/my version|mine/i.test(c.textContent)), "changing a built-in template makes the user's own copy");
   await typeOf("headings");
   done = nextLayout();
-  await tile("headings", "Flush left, modern");
+  // The headings are seen one at a time: its arrow goes on to the one asked for.
+  for (let i = 0; i < 12 && !(await page.$eval(".hc-name strong", (e) => e.textContent.startsWith("Flush left, modern"))); i++) { await page.click(".hc-next"); await sleep(150); }
   await done; await idle();
   await typeOf("images");
   done = nextLayout();

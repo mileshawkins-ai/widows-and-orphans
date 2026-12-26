@@ -63,7 +63,7 @@ try {
 
   // ---- subtitle, after a break, front and back matter
   await openSec("Aldwick"); await page.click("#sb-add"); await sleep(300); await (await item("Subtitle")).click(); await sleep(300); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
-  await tab("styles-tab"); await jump("Chapter headings"); await choose("headings", "Spaced capitals"); await settle();
+  await tab("styles-tab"); await jump("Chapter headings"); for (let i = 0; i < 12 && !(await page.$eval(".hc-name strong", (e) => e.textContent.startsWith("Spaced capitals"))); i++) { await page.click(".hc-next"); await sleep(200); } await settle();
   await choose("subtitles", "Small capitals"); await settle();
   await tab("contents-tab"); await openSec("Aldwick"); await settle();
   check(/small-caps/.test(await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")), `the subtitle's style applies (${await css(ON + ".lb-chapter-head .lb-subtitle", "fontVariant")})`);

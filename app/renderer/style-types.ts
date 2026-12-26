@@ -13,6 +13,7 @@ import type { Block, Inline, Section, TextBlock } from "../../src/model/types.js
 import { calloutChoices, changeCallout, listSettings, SETTINGS } from "./linked.js";
 import { S, changed, settings } from "./state.js";
 import { inUse, mineOf } from "./style-design.js";
+import { allComponents, project } from "./project-styles.js";
 import { textDefaults } from "./book-tab.js";
 
 /** The values of a type, by the key of each setting; its type details beside them. */
@@ -27,7 +28,7 @@ export interface Choice {
 /** A part of an element whose type can be designed; `sel` finds it in the sample. */
 export interface Part { id: string; name: string; sel: string; para?: string; pseudo?: string; without?: (keyof TypeSpec)[] }
 /** What a sample shows: blocks set in the text, a whole opening on its page, or a spread with its headers. */
-export type Sample = { blocks: Block[] } | { page: Section } | { spread: true };
+export type Sample = { blocks: Block[] } | { page: Section } | { spread: true; one?: boolean };
 
 export interface StyleType {
   id: string;
@@ -120,7 +121,7 @@ const LETTERED: [string, object][] = [["The book\u2019s text", {}], ["Italic", {
 const SUBS: [string, object, string?][] = [["The template\u2019s", {}], ["Upright", { look: "upright" }], ["Italic", { look: "italic" }], ["Bold", { look: "bold" }], ["Small capitals", { look: "small-caps" }], ["Spaced capitals", { look: "caps", size: "small" }], ["Large and bold", { look: "bold", size: "large" }], ["Bold with a rule", { look: "bold", rule: "below" }]];
 const HEADS = [["author", "Author"], ["title", "Book title"], ["chapter", "Chapter title"], ["none", "Nothing"]] as const;
 const fonts = (key: string): Preset[] => S.options.fonts.map((f) => face(f.family, { [key]: f.id }, f.note));
-const own = (kind: string) => [...S.library.components, ...S.options.builtInComponents].filter((c): c is HeadingComponent | SceneBreakComponent => c.kind === kind);
+const own = (kind: string) => allComponents().filter((c): c is HeadingComponent | SceneBreakComponent => c.kind === kind);
 const named = (kind: string, key: string): Preset[] => own(kind).filter((c) => c.builtIn).map((c) => face(c.name, { [key]: c.id }));
 const secs = (s: TemplateSpec, part: Partial<SectionStyles>) => { s.sections = { ...s.sections, ...part }; };
 const sub = (s: TemplateSpec) => s.sections?.subtitle ?? { style: "italic", size: "normal" };
@@ -155,7 +156,7 @@ const HEADERS: StyleType = {
 
 export const TYPES: StyleType[] = [
   // ---- the whole book
-  { id: "template", group: "home", name: "Templates", note: "A starting point for the whole design; every part of it can then be changed in the list on the left. Changing a built-in template makes your own copy, so the library stays as it is.",
+  { id: "template", group: "home", name: "Templates", note: "A starting point for the whole design; every part of it can then be changed in the list on the left. What you change belongs to this project, until you save it to the style library. Point at a picture and use its arrows to see other parts of a book in that template.",
     get: () => ({}), set: () => {}, galleries: () => [], settings: () => [], sample: { page: CHAPTER } },
   BODY,
   HEADERS,
@@ -243,6 +244,8 @@ export function detailOf(x: StyleType, s: TemplateSpec): string {
   const now = x.get(s), g = x.galleries()[0].presets.find((p) => Object.entries(p.value).every(([k, v]) => now[k] === v));
   const mine = mineOf(x).find((m) => inUse(x, s, m.value));
   if (mine) return mine.name;
+  const here = project().components.find((c) => c.id === now.heading || c.id === now.sceneBreak);
+  if (here) return here.name;
   if (x === BODY) return `${g?.name.replace(/^EB /, "")}, ${+Number(now.size).toFixed(2)} pt`;
   if (!g || now.type) return "Custom";
   return /^(The|As) (the )?(template|book)/.test(g.name) ? "" : g.name.replace(/^EB /, "");
@@ -250,3 +253,19 @@ export function detailOf(x: StyleType, s: TemplateSpec): string {
 /** What stands on the page of a type: itself, then those kept inside it. */
 export const pageOf = (id: string): StyleType[] => { const x = typeOf(id), top = x.inside ?? x.id; return [typeOf(top), ...TYPES.filter((o) => o.inside === top)]; };
 export const typeOf = (id: string): StyleType => TYPES.find((x) => x.id === id) ?? TYPES[0];
+
+const blocksOf = (id: string): Block[] => { const s = typeOf(id).sample; return "blocks" in s ? s.blocks : []; };
+const inText = (...blocks: Block[]): Sample => ({ page: section("chapter", "body", "", { hideHeading: true, blocks }) });
+/** What the arrows on a template's picture go through: pages that show the parts of a book in it. */
+export const TOUR: { name: string; sample: Sample }[] = [
+  { name: "Chapter opening", sample: { page: CHAPTER } },
+  { name: "Text, header and footer", sample: { spread: true, one: true } },
+  { name: "Subheadings", sample: inText(OPENING[1], ...[1, 2, 3].flatMap((n) => blocksOf(`sub${n}`))) },
+  { name: "Quotation and verse", sample: inText(...blocksOf("quote"), p(MORE), ...blocksOf("verse").slice(1), OPENING[2]) },
+  { name: "Callout", sample: inText(p(MORE), ...blocksOf("callout"), GAP, OPENING[0]) },
+  { name: "Lists and table", sample: inText(LEAD, ...blocksOf("bullets"), ...blocksOf("numbers"), ...blocksOf("table")) },
+  { name: "Letter", sample: inText(LEAD, GAP, ...blocksOf("note"), GAP, OPENING[0]) },
+  { name: "Break and picture", sample: inText(OPENING[1], { type: "scene-break" } as Block, ...blocksOf("images"), OPENING[2]) },
+  { name: "Part", sample: typeOf("parts").sample },
+  { name: "Front and back matter", sample: typeOf("matter").sample },
+];

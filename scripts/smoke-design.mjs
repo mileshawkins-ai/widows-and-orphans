@@ -75,7 +75,7 @@ try {
 
   await insert(9, "Block", "Block quotation"); await page.keyboard.type("The sea gives nothing back."); await settle();
   await tab("styles-tab");
-  const design = async (id) => { await open(id); await page.click(`#sd-${id} > .sd-new`); await page.waitForSelector("#ds-save"); await sleep(500); };
+  const design = async (id) => { await open(id); await page.click(id === "headings" ? ".hc-more .sd-new" : `#sd-${id} > .sd-new`); await page.waitForSelector("#ds-save"); await sleep(500); };
   const put = async (f, v) => { await page.$eval(`[data-f="${f}"]`, (e, x) => { e.focus(); e.value = x; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, String(v)); await sleep(150); };
   const press = async (group, name) => { await page.evaluate((g, n) => document.querySelector(`.ds-btns[aria-label="${g}"] button[title="${n}"]`).click(), group, name); await sleep(150); };
   const read = (f) => page.$eval(`[data-f="${f}"]`, (e) => (e.type === "checkbox" ? e.checked : e.type === "number" ? Number(e.value) : e.value));
@@ -161,7 +161,7 @@ try {
   const b = ON + ".lb-body > p:not(.lb-first)";
   check(near(await css(b, "fontSize"), 16) && near(await css(b, "lineHeight"), 22.7, 0.3) && (await css(b, "textAlign")) === "left" && near(await css(b, "textIndent"), 32) && near(await css(b, "letterSpacing"), 0.16, 0.02), "the running text takes size, spacing, indent and alignment together");
   check((await mine()).join() === "Airy text*" && (await detail("body")) === "Airy text", "it is one style, named on the line of the body text");
-  check((await page.$$eval("#sd-body h2", (l) => l.map((e) => e.textContent))).join() === "Paragraphs,Settings,Custom library" && !!(await page.$("#sd-headers .sd-tile")) && !(await page.$(el("headers"))), "paragraphs, and headers and footers, stand on its page");
+  check((await page.$$eval("#sd-body h2", (l) => l.map((e) => e.textContent))).join() === "Paragraphs,Settings,Style library" && !!(await page.$("#sd-headers .sd-tile")) && !(await page.$(el("headers"))), "paragraphs, and headers and footers, stand on its page");
   await page.evaluate(() => { document.getElementById("style-designer").scrollTop = 0; });
 
   // ---- an ornament, page headers, first letters, tables
@@ -201,8 +201,8 @@ try {
   await sleep(700); const lib = library();
   check(lib.looks?.length === 5 && lib.components.length === 2, `kept in the library (${lib.looks?.map((l) => l.name)}; ${lib.components.map((c) => c.name)})`);
   await open("callout"); await act("Delete", "Tip"); check(!(await page.$("#sd-own")), "deleted"); await page.click("#toast-undo"); await sleep(300); check((await mine()).join() === "Tip*", "and brought back");
-  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/^Harbour \( Custom 2\)$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
-  await page.$eval(".sd-name input", (e) => { e.value = "The lighthouse keeper\u2019s collected letters, large print edition"; e.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+  await open("template"); await page.click(".sd-keep .sd-save"); await settle(); check(/^Harbour \(\* Custom\)$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
+  await page.$eval(".sd-keep input", (e) => { e.value = "The lighthouse keeper\u2019s collected letters, large print edition"; e.dispatchEvent(new Event("input", { bubbles: true })); }); await page.click(".sd-keep .sd-save"); await settle();
   const thumbs = await page.$$eval(".tpl-card .sd-tile-pv", (l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }));
   const [w, tall] = thumbs[0];
   check(thumbs.every((t) => near(t[0], w, 0.1) && near(t[1], tall, 0.1)) && near(tall / w, 1.5, 0.02), `every template\u2019s picture is the same 6 by 9 page, whatever its name (${thumbs.length} of ${w} by ${tall})`);

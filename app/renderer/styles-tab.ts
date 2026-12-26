@@ -23,19 +23,20 @@ import { flushEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
 import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
-import { sectionIcon, settingIcon } from "./setting-icons.js";
+import { SLIDERS, sectionIcon, settingIcon } from "./setting-icons.js";
 import { numberField } from "./number-field.js";
 import { customMark, customOf, styleName } from "./style-names.js";
+import { adoptEmbedded, allComponents, allTemplates, isProjects, keepInProject, keyOf, originOf, ownComponents, ownProject, project, type ProjectTemplate } from "./project-styles.js";
 import { refreshStyleCss } from "./style-menu.js";
-import { designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
+import { begin, changedHere, drop as dropStyle, projectsOwn, saveStyleRow, designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
 import { blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
 import { changeLook, tidySpecs, typeKey, type TypeSpecs } from "../../src/themes/type-spec.js";
-import { BODY, detailOf, GROUPS, pageOf, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
+import { BODY, detailOf, GROUPS, pageOf, TOUR, TYPES, typeOf, type Choice, type StyleType, type Value } from "./style-types.js";
 
 let designing = false;
 
 export function initStylesTab() {
-  on("book-opened", () => { forgetDrafts(); renameOld(); render(); });
+  on("book-opened", () => { forgetDrafts(); typedNames.clear(); renameOld(); adoptEmbedded(); render(); });
   on("tab", (id: string) => {
     // The templates are the home page; only a design that isn't finished keeps its place.
     if (id === "styles-tab" && !pageOf(openType).some(draftOf)) { openType = "template"; $("style-designer").scrollTop = 0; }
@@ -63,14 +64,6 @@ function setDesigning(on: boolean) {
   else { shownInstance = -1; markInstance(null); } // out of here, nothing is marked in the preview
 }
 
-function allTemplates(): TemplateSpec[] {
-  const list = [...S.options.library, ...S.library.templates];
-  // A book made elsewhere may carry a template this computer's library doesn't have.
-  const embedded = (settings().template as { spec?: TemplateSpec } | undefined)?.spec;
-  if (embedded && !list.some((t) => t.id === embedded.id)) list.push(embedded);
-  return list;
-}
-const allComponents = (): Component[] => [...S.library.components, ...S.options.builtInComponents];
 const heading = (id: string) => (allComponents().find((c) => c.kind === "heading" && c.id === id) ?? S.options.builtInComponents[0]) as HeadingComponent;
 export const currentSpec = (): TemplateSpec => allTemplates().find((t) => t.id === settings().style) ?? S.options.library[0];
 
@@ -83,9 +76,9 @@ export function saveLibrary() {
 /** Use a template for this book (and carry it in the book when it's a custom one). */
 function apply(spec: TemplateSpec) {
   const st = settings();
-  const before = [...S.options.library, ...S.library.templates].find((t) => t.id === st.style);
+  const before = currentSpec();
   // Leaving a template that set its own page economy: back to the trim's recommended layout.
-  if (before?.layout && !spec.layout) { st.margins = undefined; st.lineHeight = undefined; }
+  if (before.layout && !spec.layout) { st.margins = undefined; st.lineHeight = undefined; }
   if (spec.layout) {
     const m = TRIM_SIZES[st.trim].margins;
     const k = spec.layout.marginScale, r = (v: number) => Math.round(v * k * 40) / 40;
@@ -95,42 +88,43 @@ function apply(spec: TemplateSpec) {
     if (spec.layout.chapterStart) { st.chapterStart = spec.layout.chapterStart; emit("outline"); }
   }
   st.style = spec.id;
-  if (spec.builtIn) st.template = undefined;
-  else {
-    const used = S.library.components.filter((c) => c.id === spec.heading || c.id === spec.sceneBreak);
-    st.template = { spec, components: used };
-  }
-  refreshStyleCss();
-  emit("style");
-  changed(300);
+  touched();
+}
+
+/** The book carries the template it uses, when that isn't a built-in one, with its heading and ornament. */
+function embed(spec: TemplateSpec) {
+  settings().template = spec.builtIn ? undefined : { spec, components: ownComponents().filter((c) => c.id === spec.heading || c.id === spec.sceneBreak) };
 }
 
 /** After a custom template or component changes: refresh the copy embedded in the book. */
 export function touched() {
-  saveLibrary();
-  const st = settings();
-  const spec = S.library.templates.find((t) => t.id === st.style);
-  if (spec) apply(spec);
+  embed(currentSpec());
+  refreshStyleCss();
+  emit("style");
+  changed(300);
 }
 
 /** Change the book's template, from a menu outside the Styles tab; a built-in one is copied first. */
 export const editTemplate = (fn: (t: TemplateSpec) => void) => edit(fn);
 /** The heading the book's style has now. */
 export const templateHeading = (): HeadingComponent => heading(currentSpec().heading);
-/** Keep a heading among the user's own components, under the next free name. */
-export const keepHeading = (c: HeadingComponent): { id: string; name: string } => duplicate(c, newStyleName(typeOf("headings")));
+/** Keep a heading under the next free name, for this project or in the style library. */
+export const keepHeading = (c: HeadingComponent, inLibrary = false): { id: string; name: string } => duplicate(c, newStyleName(typeOf("headings")), inLibrary);
 
+/** Change the design of this book. Its template is copied first, so that no other book changes with it. */
 export function edit(fn: (t: TemplateSpec) => void) {
-  let t = currentSpec();
-  if (t.builtIn) t = makeCopy(t);
-  else if (!S.library.templates.includes(t)) { S.library.templates.push(t); } // embedded from elsewhere
+  let t: ProjectTemplate = currentSpec();
+  if (!isProjects(t)) t = makeCopy(t);
   fn(t);
+  // Changed back to what it was: the copy has served.
+  const from = originOf(t);
+  if (from.id === t.origin && TYPES.every((x) => keyOf(x.get(from)) === keyOf(x.get(t)))) { drop(t); settings().style = from.id; }
   touched();
   render();
 }
 
 /** "Harbour (* Custom)": the template it was made from. */
-const newTemplateName = (t: TemplateSpec): string => customOf(t.name, S.library.templates.map((x) => x.name));
+const newTemplateName = (t: TemplateSpec): string => customOf(t.name, allTemplates().map((x) => x.name));
 /** Up to v0.5.0 templates were named "Harbour (my version)" and "Harbour (mine)". */
 function renameOld() {
   const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec, old = / \((my version|mine)\)$/;
@@ -146,19 +140,39 @@ function renameOld() {
   if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? customOf(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
 }
 
-function makeCopy(t: TemplateSpec): TemplateSpec {
-  const copy: TemplateSpec = { ...structuredClone(t), id: newId("tpl"), name: newTemplateName(t), builtIn: false, description: `Based on ${t.name}.` };
-  S.library.templates.push(copy);
-  saveLibrary();
-  apply(copy);
+function makeCopy(t: TemplateSpec): ProjectTemplate {
+  const copy: ProjectTemplate = { ...structuredClone(t), id: newId("tpl"), name: newTemplateName(t), builtIn: false, description: `Based on ${t.name}.`, origin: t.id };
+  ownProject().templates.push(copy);
+  settings().style = copy.id;
   return copy;
 }
 
+const drop = (t: TemplateSpec) => { const own = ownProject(); own.templates = own.templates.filter((x) => x.id !== t.id); };
 function remove(t: TemplateSpec) {
-  S.library.templates = S.library.templates.filter((x) => x.id !== t.id);
-  saveLibrary();
+  if (isProjects(t)) drop(t);
+  else { S.library.templates = S.library.templates.filter((x) => x.id !== t.id); saveLibrary(); }
   if (settings().style === t.id) apply(S.options.library.find((x) => x.id === t.base)!);
   render();
+}
+
+/** Put the project's template in the style library: over the one of that name, or as a new one. */
+function saveTemplate(name: string) {
+  const t: ProjectTemplate = currentSpec(), old = S.library.templates.find((x) => x.name === name && x.id !== t.id);
+  if (!isProjects(t)) { t.name = name; }
+  else {
+    for (const c of project().components.filter((c) => c.id === t.heading || c.id === t.sceneBreak)) toLibrary(c);
+    drop(t);
+    const { origin: _, ...spec } = t;
+    if (old) { Object.assign(old, spec, { id: old.id, name }); settings().style = old.id; } else S.library.templates.push({ ...spec, name });
+  }
+  saveLibrary(); touched(); render();
+  return !!old;
+}
+/** A heading or ornament of the project goes into the library. */
+export function toLibrary(c: Component) {
+  const own = ownProject(), i = S.library.components.findIndex((x) => x.id === c.id);
+  own.components = own.components.filter((x) => x.id !== c.id);
+  if (i < 0) S.library.components.unshift(c); else S.library.components[i] = c;
 }
 
 export function render() {
@@ -189,7 +203,8 @@ function open(id: string) {
 
 /** Two pages of a book, for the templates. */
 const TEMPLATES = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 2.5h13v11h-13ZM8 2.5v11"/><path d="M3.3 5.6h3M3.3 8h3M3.3 10.4h2M10 7h2.6M10 9.3h2.6" stroke="#4c9bff"/></svg>`;
-const usesOwn = (x: StyleType, t: TemplateSpec): boolean => mineOf(x).some((m) => inUse(x, t, m.value));
+/** A style of the user's own, saved or not: neither the template's nor one of the ready-made. */
+const usesOwn = (x: StyleType, t: TemplateSpec): boolean => mineOf(x).some((m) => inUse(x, t, m.value)) || (x.id !== "template" && changedHere(x) && !x.galleries()[0].presets.some((p) => matches(ownValues(x, t), p.value)));
 
 function renderOutline() {
   const root = $("styles-tab");
@@ -326,6 +341,9 @@ function renderDesigner() {
 /** The type whose design was on show when the page was last drawn. */
 let designed = "";
 
+/** A type's values with its own details only: those of the other kind of list are not this page's. */
+const ownValues = (x: StyleType, t: TemplateSpec): Value => { const now = x.get(t); return { ...now, type: (x.parts ?? []).some((p) => now.type?.[p.id]) ? now.type : undefined }; };
+
 /** The styles of one type: its name, its gallery, its settings and one's own. */
 function typeSection(x: StyleType): Node[] {
   const t = currentSpec(), now = x.get(t), list = countOf(x);
@@ -334,8 +352,7 @@ function typeSection(x: StyleType): Node[] {
     x.put?.({ ...now, ...v });
     edit((s) => x.set(s, { ...x.get(s), ...v }));
   };
-  // A list's own details only: those of the other kind of list are not this page's.
-  const mineNow = { ...now, type: (x.parts ?? []).some((p) => now.type?.[p.id]) ? now.type : undefined };
+  const mineNow = ownValues(x, t);
 
   const galleries = x.galleries().map((g, i) => {
     const on = g.presets.findIndex((p) => matches(mineNow, p.value));
@@ -356,10 +373,28 @@ function typeSection(x: StyleType): Node[] {
     h("div", { class: "sd-top" + (x.inside ? " sd-inner" : ""), id: `sd-top-${x.id}` },
       h("div", { class: "sd-title" }, x.inside ? h("h2", {}, sectionIcon(x.name), x.name, info(x.note)) : h("h1", {}, x.name, info(x.note))),
       list?.length ? instanceBox(x, list) : null),
-    h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id },
+    h("section", { class: "sd-sec", id: `sd-${x.id}`, "data-type": x.id }, ...(x.id === "headings" ? carousel(x, t) : [
       ...(x.id === "template" ? templatePage(t) : galleries),
       settingsOf(x, rows, galleries.length > 0),
-      ...(x.id === "template" ? [] : ownStyles(x))),
+      ...(x.id === "template" ? [] : ownStyles(x))])),
+  ];
+}
+
+/** Chapter headings are seen one at a time, large, with arrows to go through them; their settings open with "Customise". */
+function carousel(x: StyleType, t: TemplateSpec): (Node | null)[] {
+  const all = [...S.options.builtInComponents, ...ownComponents()].filter((c) => c.kind === "heading"), at = Math.max(0, all.findIndex((c) => c.id === t.heading)), c = all[at];
+  const saved = mineOf(x).find((m) => m.id === c.id), here = projectsOwn(x);
+  const arrow = (by: number) => h("button", { class: `hc-step ${by > 0 ? "hc-next" : "hc-prev"}`, type: "button", title: by > 0 ? "Next heading style" : "Previous heading style", "aria-label": by > 0 ? "Next heading style" : "Previous heading style", html: ICONS.chevron, onclick: () => {
+    edit((s) => { s.heading = all[(at + by + all.length) % all.length].id; });
+    document.querySelector<HTMLElement>(by > 0 ? ".hc-next" : ".hc-prev")?.focus({ preventScroll: true });
+  } });
+  const text = { size: settings().fontSize, line: settings().lineHeight };
+  return [
+    h("div", { class: "hc-name", "aria-live": "polite" }, h("strong", {}, ...styleName(c.name, !c.builtIn)), h("span", { class: "hc-count" }, `${at + 1} of ${all.length}`),
+      saved ? h("button", { class: "sd-act", type: "button", title: `Delete \u201C${c.name}\u201D`, "aria-label": `Delete \u201C${c.name}\u201D`, html: ICONS.trash, onclick: () => dropStyle(x, saved) }) : null),
+    h("div", { class: "hc" }, arrow(-1), h("div", { class: "ds-canvas page" }, sampleView(t, x.sample, 1.05, false, text)), arrow(1)),
+    h("div", { class: "hc-more" }, h("button", { class: "sd-new", type: "button", onclick: () => begin(x, saved ?? (here ? { id: here.id, name: here.name, value: here as unknown as Value } : undefined), !!here) }, h("span", { html: SLIDERS }), "Customise")),
+    saveStyleRow(x),
   ];
 }
 
@@ -377,10 +412,23 @@ function settingsOf(x: StyleType, rows: Node[], styled: boolean): Node | null {
   return fold;
 }
 
+/** Which page of the tour each template's picture shows. */
+const toured = new Map<string, number>();
+/** A template's picture: a page of a book in it, with arrows over it that turn to pages with other parts. */
+function tour(x: TemplateSpec): HTMLElement {
+  const pv = h("div", { class: "sd-tile-pv" }), name = h("div", { class: "tour-name", "aria-live": "polite" });
+  const draw = () => { const p = TOUR[toured.get(x.id) ?? 0]; name.textContent = p.name; pv.querySelector(".sd-sample")?.remove(); pv.prepend(sampleView(x, p.sample, 0.42)); };
+  const turn = (by: number) => { toured.set(x.id, ((toured.get(x.id) ?? 0) + by + TOUR.length) % TOUR.length); draw(); };
+  const arrow = (by: number) => h("button", { class: `tour-step ${by > 0 ? "tour-next" : "tour-prev"}`, type: "button", title: by > 0 ? "Next part of the book" : "Previous part of the book", "aria-label": `${by > 0 ? "Next" : "Previous"} part of the book in ${x.name}`, html: ICONS.chevron, onclick: (e: Event) => { e.stopPropagation(); turn(by); } });
+  pv.append(arrow(-1), arrow(1), name);
+  draw();
+  return pv;
+}
+
 function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
-      h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
+      tour(x),
       h("div", { class: "tpl-meta" }, h("strong", {}, ...styleName(x.name, !x.builtIn)), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
@@ -388,21 +436,46 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
     card.addEventListener("keydown", (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); apply(x); render(); } });
     return card;
   }));
-  const name = h("input", { value: t.name }) as HTMLInputElement;
-  name.onchange = () => edit((s) => { s.name = name.value.trim() || s.name; });
-  const keep = h("input", { value: newTemplateName(t), "aria-label": "Name of the new template" }) as HTMLInputElement;
-  return [grid, t.builtIn ? null : h("div", { class: "sd-name" }, row("Name of your template", name)),
-    h("h2", {}, sectionIcon("Custom library"), "Custom library", info("Keeps the design this book has now, with everything you have changed in it, as a template of your own that every book can use.")),
-    h("div", { class: "sd-keep" }, keep, h("button", { class: "sd-new", type: "button", onclick: () => { const c = makeCopy(currentSpec()); c.name = keep.value.trim() || c.name; touched(); render(); toast(`\u201C${esc(c.name)}\u201D saved to your custom library.`); } }, h("span", { html: ICONS.insert }), "Save template to custom library"))];
+  const mine = !t.builtIn;
+  return [grid, saveRow("template", { name: t.name, changed: isProjects(t), renames: mine && !isProjects(t), what: "template", save: saveTemplate })];
+}
+
+// ------------------------------------------------------------------ into the style library
+
+/** Names written beside "Save to style library" and not saved yet, by type. */
+const typedNames = new Map<string, string>();
+export const nameLater = (id: string, name: string) => typedNames.set(id, name);
+
+interface Saving { name: string; /** There is something the library doesn't have. */ changed: boolean; /** What is in use is the library's, and can be called something else. */ renames: boolean; what: string; save: (name: string) => boolean }
+
+const LIBRARY_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h2.6v11H2ZM4.6 2.5h2.6v11H4.6Z"/><path d="M11.5 3v6.2M9 7l2.5 2.5L14 7M8.9 13.5h5.2" stroke="#4c9bff"/></svg>`;
+/** The last line of every section: until it is used, what has been changed belongs to this project only. */
+export function saveRow(id: string, o: Saving): HTMLElement {
+  const name = h("input", { value: typedNames.get(id) ?? o.name, disabled: !o.changed && !o.renames, "aria-label": `Name of the ${o.what}`, title: "Its name in the style library" }) as HTMLInputElement;
+  const button = h("button", { class: "sd-save", type: "button", "aria-label": "Save to style library" }, h("span", { html: LIBRARY_ICON }), "Save to style library") as HTMLButtonElement;
+  const ready = () => {
+    const text = name.value.trim();
+    button.disabled = !text || !(o.changed || (o.renames && text !== o.name));
+    button.title = button.disabled ? "Nothing has been changed yet" : o.changed ? "Offers this in all your projects. Until then it belongs to this project only. The name of a style already in the library replaces that style." : "Gives it this name in the style library";
+  };
+  name.oninput = () => { typedNames.set(id, name.value); ready(); };
+  name.onkeydown = (e) => { if (e.key === "Enter" && !button.disabled) button.click(); };
+  button.onclick = () => {
+    const text = name.value.trim();
+    typedNames.delete(id);
+    const replaced = o.save(text);
+    toast(`\u201C${esc(text)}\u201D ${o.changed ? (replaced ? "replaced in" : "saved to") : "renamed in"} your style library.`);
+  };
+  ready();
+  return h("div", { class: "sd-keep", "data-save": id }, name, button);
 }
 
 // ------------------------------------------------------------------ headings and ornaments in the library
 
-function duplicate(c: Component, name?: string): Component {
-  const copy = { ...structuredClone(c), id: newId(c.kind === "heading" ? "hd" : "sb"), name: name ?? `${c.name} (copy)`, builtIn: false } as Component;
+function duplicate(c: Component, name: string, inLibrary: boolean): Component {
+  const copy = { ...structuredClone(c), id: newId(c.kind === "heading" ? "hd" : "sb"), name, builtIn: false } as Component;
   if (copy.kind === "scene-break" && copy.svg) { copy.svg = undefined; copy.glyph = copy.glyph || "* * *"; }
-  S.library.components.unshift(copy);
-  saveLibrary();
+  if (inLibrary) { S.library.components.unshift(copy); saveLibrary(); } else ownProject().components.unshift(copy);
   return copy;
 }
 
@@ -411,6 +484,7 @@ export function removeComponent(c: Component) {
     alertInline(`\u201C${esc(c.name)}\u201D is used by one of your templates. Choose another there first.`);
     return;
   }
+  keepInProject(c);
   S.library.components = S.library.components.filter((x) => x.id !== c.id);
   saveLibrary();
   render();
