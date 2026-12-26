@@ -8,6 +8,7 @@ const api: WaoApi = {
   openDocx: (p) => ipcRenderer.invoke("open-docx", p),
   openProject: (p) => ipcRenderer.invoke("open-project", p),
   recent: () => ipcRenderer.invoke("recent"),
+  favouriteRecent: (p, on) => ipcRenderer.invoke("recent-favourite", p, on),
   removeRecent: (p) => ipcRenderer.invoke("recent-remove", p),
   saveProject: (saveAs) => ipcRenderer.invoke("save-project", saveAs),
   styleClip: (put) => ipcRenderer.sendSync("style-clip", put),

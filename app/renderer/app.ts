@@ -4,6 +4,7 @@
  * formatting toolbar, and a live preview of the printed book or the ebook.
  * Talks to the main process through window.wao (see preload).
  */
+import { asterisk, asteriskOutline } from "../../src/util/asterisk.js";
 import type { OpenResult } from "../shared.js";
 import { $, S, emit, esc, h, on, onSynced, showSaved, status, toast, unwrap, wao, type View } from "./state.js";
 import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous, characterPicker, toggleFormatting } from "./editor.js";
@@ -125,15 +126,21 @@ async function open(kind: "docx" | "project", path?: string) {
   }
 }
 
-/** The opening screen's list of projects, each with its ebook cover when it has one. */
+/** The opening screen's list of projects, favourites first, each with its ebook cover when it has one. */
 async function showRecent() {
-  const list = unwrap(await wao.recent());
+  const all = unwrap(await wao.recent()), list = [...all.filter((r) => r.favourite), ...all.filter((r) => !r.favourite)];
   $("recent").hidden = !list.length;
-  $("recent-list").replaceChildren(...list.slice(0, 6).map((r) => {
+  $("recent-list").replaceChildren(...list.slice(0, Math.max(6, list.filter((r) => r.favourite).length)).map((r) => {
     const file = r.path.split(/[\\/]/).pop()!;
     const cover = h("span", { class: `recent-cover${r.cover ? "" : " plain"}`, "aria-hidden": "true" }, r.cover ? h("img", { src: r.cover, alt: "" }) : h("span", {}, r.title));
-    return h("div", { class: "recent-item" },
+    const mark = async () => {
+      unwrap(await wao.favouriteRecent(r.path, !r.favourite));
+      await showRecent();
+      [...document.querySelectorAll<HTMLElement>(".recent-item")].find((x) => x.dataset.path === r.path)?.querySelector<HTMLElement>(".recent-fav")?.focus({ preventScroll: true });
+    };
+    return h("div", { class: "recent-item", "data-path": r.path },
       h("button", { type: "button", class: "recent-open", title: r.path, onclick: () => open("project", r.path) }, cover, h("span", { class: "recent-title" }, r.title || file), h("span", { class: "recent-by" }, ago(r.at))),
+      h("button", { type: "button", class: "recent-fav", title: r.favourite ? "Favourite: kept at the top. Click to undo." : "Make a favourite and keep it at the top", "aria-label": `Favourite: ${r.title || file}`, "aria-pressed": String(!!r.favourite), html: r.favourite ? asterisk(15) : asteriskOutline(17), onclick: mark }),
       h("button", { type: "button", class: "recent-x", title: "Take off this list (the file stays where it is)", "aria-label": `Take ${r.title} off this list`, onclick: async () => { await wao.removeRecent(r.path); showRecent(); } }, "\u00D7"));
   }));
 }

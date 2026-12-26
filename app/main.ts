@@ -167,9 +167,11 @@ function readRecent(): RecentProject[] {
   try { return (JSON.parse(fs.readFileSync(recentFile(), "utf8")) as RecentProject[]).filter((r) => typeof r.path === "string"); } catch { return []; }
 }
 function writeRecent(list: RecentProject[]) {
+  let others = 0;
+  list = list.filter((r) => r.favourite || ++others <= 12);
   try {
     fs.mkdirSync(path.dirname(recentFile()), { recursive: true });
-    fs.writeFileSync(recentFile(), JSON.stringify(list.slice(0, 12)));
+    fs.writeFileSync(recentFile(), JSON.stringify(list));
   } catch (err) { console.error("[recent]", err); } // a list that can't be kept never stops a save
 }
 
@@ -182,11 +184,12 @@ function coverThumb(b: Book): string | undefined {
   return a.data.length < 400_000 ? assetRef(a).url : undefined; // kinds Electron can't scale (SVG, WebP)
 }
 
-/** Put the open project first in the list. */
+/** Put the open project first in the list, after the favourites unless it is one of them. */
 function rememberProject() {
   if (!book || !projectPath) return;
-  const entry: RecentProject = { path: projectPath, title: book.meta.title, author: book.meta.author, at: Date.now(), cover: coverThumb(book) };
-  writeRecent([entry, ...readRecent().filter((r) => r.path !== projectPath)]);
+  const before = readRecent(), favourite = before.find((r) => r.path === projectPath)?.favourite;
+  const entry: RecentProject = { path: projectPath, title: book.meta.title, author: book.meta.author, at: Date.now(), cover: coverThumb(book), ...(favourite ? { favourite } : {}) };
+  writeRecent([entry, ...before.filter((r) => r.path !== projectPath)]);
 }
 
 /** Before replacing an edited book: Save / Don't save / Cancel. */
@@ -382,6 +385,7 @@ handle("library-save", (lib: UserLibrary) => {
 handle("open-docx", (file?: string) => openDocx(file));
 handle("open-project", (file?: string) => openProject(file));
 handle("recent", () => readRecent().filter((r) => fs.existsSync(r.path)));
+handle("recent-favourite", (p: string, on: boolean) => writeRecent(readRecent().map(({ favourite: _, ...r }) => ({ ...r, ...((r.path === p ? on : _) ? { favourite: true } : {}) }))));
 handle("recent-remove", (p: string) => writeRecent(readRecent().filter((r) => r.path !== p)));
 handle("save-project", (saveAs: boolean) => saveProject(saveAs));
 const STYLE_FORMAT = 'electron application/osclipboard;format="application/x-widows-orphans-style"';
@@ -462,7 +466,7 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
     label: "File",
     submenu: [
       { label: "Import Manuscript (.docx)\u2026", accelerator: "CmdOrCtrl+O", click: send("open") },
-      { label: "Open Project\u2026", accelerator: "CmdOrCtrl+Shift+O", click: send("open-project") },
+      { label: "Open Book Project\u2026", accelerator: "CmdOrCtrl+Shift+O", click: send("open-project") },
       { type: "separator" },
       { label: "Save", accelerator: "CmdOrCtrl+S", click: send("save") },
       { label: "Save As\u2026", accelerator: "CmdOrCtrl+Shift+S", click: send("save-as") },

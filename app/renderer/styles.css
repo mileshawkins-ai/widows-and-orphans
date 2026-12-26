@@ -81,9 +81,9 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0 0 0 
 .topbar { display: flex; align-items: center; gap: 18px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .brand { display: flex; align-items: center; gap: 10px; }
 /* The app's mark: a red italic ampersand on an off-white rounded square (as the app icon) */
-.mark, .drop-mark { display: inline-flex; align-items: center; justify-content: center; background: #f4f1ea; border: 1px solid rgba(60, 40, 30, 0.16); border-radius: 22%; color: #b5332a; font: italic 400 20px/1 "WAO Garamond", Georgia, serif; }
+.mark { display: inline-flex; align-items: center; justify-content: center; background: #f4f1ea; border: 1px solid rgba(60, 40, 30, 0.16); border-radius: 22%; color: #b5332a; font: italic 400 20px/1 "WAO Garamond", Georgia, serif; }
 .mark { width: 26px; height: 26px; font-size: 21px; }
-.mark::before, .drop-mark::before { content: "&"; transform: translate(-1px, 1px); }
+.mark::before { content: "&"; transform: translate(-1px, 1px); }
 .wordmark { font-family: "WAO Garamond", Georgia, serif; font-size: 20px; white-space: nowrap; }
 .wordmark i { color: var(--accent); }
 .actions { display: flex; gap: 8px; margin-left: auto; align-items: center; }
@@ -409,16 +409,14 @@ body:not(.has-book) .topbar { display: none; }
 body:not(.has-book) .strip-btn { display: none; }
 .welcome { position: absolute; inset: 0; display: grid; justify-items: center; align-items: safe center; overflow: auto; background: var(--paper); z-index: 20; padding: 28px; }
 .welcome-in { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.welcome-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.welcome-brand .wordmark { font-size: 46px; line-height: 1.1; }
+.welcome .wordmark { font-size: 46px; line-height: 1.1; }
 .welcome h1 { font-family: "WAO Garamond", Georgia, serif; font-weight: 400; font-size: 23px; color: var(--muted); margin: 6px 0 26px; }
 .drop { padding: 30px 48px 24px; border: 2px dashed #cbc3b1; border-radius: 16px; max-width: 640px; background: var(--panel); }
 body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
 .drop p { color: var(--muted); margin: 0 0 18px; }
-.drop-actions { display: flex; gap: 12px; justify-content: center; }
-.drop-actions button { display: inline-flex; align-items: center; gap: 10px; padding: 11px 20px; }
+.drop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.drop-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 11px 20px; white-space: nowrap; }
 .drop .hint { font-size: 12px; margin: 20px 0 0; line-height: 1.6; }
-.drop-mark { width: 72px; height: 72px; font-size: 57px; box-shadow: 0 2px 8px rgba(60, 40, 30, 0.08); }
 .recent { margin-top: 28px; }
 .recent h2 { font: 600 11px "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
 .recent-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
@@ -431,6 +429,8 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .recent-cover.plain span { overflow: hidden; max-height: 100%; overflow-wrap: anywhere; }
 .recent-title { margin-top: 8px; font-size: 12px; line-height: 1.3; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .recent-by { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.recent-fav { position: absolute; top: -2px; left: 2px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(40, 30, 20, 0.3); color: #8d8678; }
+.recent-fav:hover, .recent-fav[aria-pressed="true"] { color: #b5332a; background: #fff; }
 .recent-x { position: absolute; top: -2px; right: 0; width: 20px; height: 20px; padding: 0; border-radius: 50%; line-height: 1; color: var(--muted); opacity: 0; }
 .recent-item:hover .recent-x, .recent-x:focus-visible { opacity: 1; }
 
@@ -1435,6 +1435,9 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 .sb-number, .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
 .sb-number { width: 44px; flex: none; text-align: center; }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }
+.sb-name-box { position: relative; display: flex; flex: 2; min-width: 0; } .sb-name-box .sb-name { flex: 1; width: 100%; padding-left: 31px; }
+#sb-shown { position: absolute; left: 3px; top: 1px; height: 24px; color: #c9c2b4; } #sb-shown:hover, #sb-shown:focus-visible { background: none; color: #6f6758; }
+.unprinted #sb-shown { color: #8d8677; } .unprinted .sb-name:not(:focus) { color: #8d8677; }
 .sb-number:focus, .sb-name:focus { outline: none; border-color: #4c9bff; }
 .sb-link { flex: none; padding: 3px 6px; border: 0; background: none; color: #2f6fd6; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 .sb-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: #f7f3ea; }

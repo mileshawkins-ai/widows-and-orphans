@@ -118,10 +118,11 @@ function secondRow(s: Section): (HTMLElement | null)[] {
   if (own) field.addEventListener("change", () => { flushEditor(); setDetail("title", field.value); field.value = S.book!.meta.title; });
   else field.addEventListener("input", () => { s.title = field.value || undefined; emit("outline"); changed(); });
   field.addEventListener("keydown", (e) => { if (e.key === "Enter") field.blur(); });
-  row.push(field);
-  if (!NAMELESS.includes(s.kind)) {
+  if (NAMELESS.includes(s.kind)) row.push(field);
+  else {
+    // The eye sits in the box, before the name it shows or hides.
     const on = headingShown(s);
-    row.push(tool("sb-shown", on ? EYE : EYE_OFF, on ? "The name is printed on the page. Click to hide it." : "The name is not printed on the page. Click to show it.", () => { s.hideHeading = on; emit("outline"); changed(); }, on));
+    row.push(h("div", { class: "sb-name-box" + (on ? "" : " unprinted") }, tool("sb-shown", on ? EYE : EYE_OFF, on ? "The name is printed on the page. Click to hide it." : "The name is not printed on the page. Click to show it.", () => { s.hideHeading = on; emit("outline"); changed(); }, on), field));
   }
   if (subtitleShown(s)) {
     const sub = h("input", { class: "sb-name sb-subtitle", id: "sb-subtitle", type: "text", spellcheck: "true", value: s.subtitle ?? "", placeholder: "Subtitle", "aria-label": "Subtitle" });

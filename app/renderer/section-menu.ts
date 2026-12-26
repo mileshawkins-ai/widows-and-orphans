@@ -236,7 +236,7 @@ export function entryMenu(id: string, at: { x: number; y: number }, folded: () =
     if (!s) return [];
     const now = editionOfSection(s);
     return only([
-      { label: "Convert to", lead: kindIcon(s.kind), note: s.kind === "chapter" && !isNumbered(s) ? "Unnumbered chapter" : KIND_NAMES[s.kind], disabled: isAutomatic(s.kind), tip: isAutomatic(s.kind) ? AUTOMATIC : undefined, sub: () => kindItems(id) },
+      { label: "Convert to", lead: kindIcon(s.kind), disabled: isAutomatic(s.kind), tip: isAutomatic(s.kind) ? AUTOMATIC : undefined, sub: () => kindItems(id) },
       SEP,
       numberedItem(s), tocItem(s),
       { label: "Included in", lead: now.icon, note: now.name, sub: () => EDITIONS.map((e) => ({ label: e.name, lead: e.icon, tip: e.tip, checked: byId(id)!.edition === e.edition, keepOpen: true, run: () => setEdition(id, e.edition) })) },

@@ -40,6 +40,8 @@ export interface RecentProject {
   at: number;
   /** A small picture of the ebook cover (data: URL), when the book has one. */
   cover?: string;
+  /** Kept at the top of the list, and never dropped from it as newer projects come in. */
+  favourite?: boolean;
 }
 
 export interface UserLibrary {
@@ -80,6 +82,8 @@ export interface WaoApi {
   openProject(path?: string): Promise<Result<OpenResult | null>>;
   /** Projects opened or saved lately whose files still exist, newest first. */
   recent(): Promise<Result<RecentProject[]>>;
+  /** Mark a project on that list as a favourite, or no longer. */
+  favouriteRecent(path: string, on: boolean): Promise<Result<void>>;
   /** Take a project off that list; the file itself is untouched. */
   removeRecent(path: string): Promise<Result<void>>;
   saveProject(saveAs: boolean): Promise<Result<ExportResult>>;

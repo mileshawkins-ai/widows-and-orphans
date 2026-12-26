@@ -111,7 +111,7 @@ function render() {
     h("div", { class: "pf-row" },
       h("button", { class: "small", onclick: () => emitMenu("save") }, "Save"),
       h("button", { class: "small", onclick: () => emitMenu("save-as") }, "Save as\u2026"),
-      h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open project\u2026")),
+      h("button", { class: "small", onclick: () => emitMenu("open-project") }, "Open book project\u2026")),
   ));
 
   root.append(section("Book details",
