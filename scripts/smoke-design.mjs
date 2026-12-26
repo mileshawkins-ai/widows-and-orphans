@@ -201,7 +201,7 @@ try {
   await sleep(700); const lib = library();
   check(lib.looks?.length === 5 && lib.components.length === 2, `kept in the library (${lib.looks?.map((l) => l.name)}; ${lib.components.map((c) => c.name)})`);
   await open("callout"); await act("Delete", "Tip"); check(!(await page.$("#sd-own")), "deleted"); await page.click("#toast-undo"); await sleep(300); check((await mine()).join() === "Tip*", "and brought back");
-  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/^Harbour 2$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
+  await open("template"); await page.click(".sd-keep .sd-new"); await settle(); check(/^Harbour \( Custom 2\)$/.test(await detail("template")), `the whole design can be kept as a template (${await detail("template")})`);
   await page.$eval(".sd-name input", (e) => { e.value = "The lighthouse keeper\u2019s collected letters, large print edition"; e.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
   const thumbs = await page.$$eval(".tpl-card .sd-tile-pv", (l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }));
   const [w, tall] = thumbs[0];

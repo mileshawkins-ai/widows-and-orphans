@@ -29,9 +29,11 @@ try {
   const settle = async () => { await sleep(900); await page.waitForFunction(() => document.getElementById("preview-busy").hidden, { timeout: 90000 }); await sleep(400); };
   const kinds = () => page.$$eval("#nav .row[data-id]", (l) => l.map((r) => ({ id: r.dataset.id, kind: r.className.match(/kind-(\S+)/)?.[1], name: r.querySelector(".name").textContent.trim() })));
   const openId = async (id) => { await page.evaluate((x) => document.querySelector(`#nav .row[data-id="${x}"]`).click(), id); await sleep(700); };
+  /** Open the templates or the settings in the bar above the page. */
+  const panel = async (which) => { if (!(await page.$(`#ed-above .sb-panel[data-panel="${which}"]:not([hidden])`))) { await page.evaluate((w) => document.getElementById(`sb-${w}`).click(), which); await sleep(500); } };
   const thumbs = () => page.$$eval("#ed-above .lk-thumb", (l) => l.map((b) => ({ id: b.dataset.layout, on: b.classList.contains("on"), text: b.querySelector(".lk-host")?.shadowRoot.querySelector(".wao-page").innerText.trim() ?? "" })));
-  const pick = async (id) => { await page.evaluate((x) => document.querySelector(`#ed-above .lk-thumb[data-layout="${x}"]`).click(), id); await settle(); };
-  const option = async (f, v) => { await page.click(`#ed-below [data-field="${f}"] [data-value="${v}"]`); await settle(); };
+  const pick = async (id) => { await panel("templates"); await page.evaluate((x) => document.querySelector(`#ed-above .lk-thumb[data-layout="${x}"]`).click(), id); await settle(); };
+  const option = async (f, v) => { await panel("custom"); await page.click(`#ed-above [data-field="${f}"] [data-value="${v}"]`); await settle(); };
   /** Something measured in the section as the preview prints it. */
   const printed = async (id, fn) => { for (const f of page.frames()) { const r = await f.evaluate((id, src) => { const s = document.querySelector(`.pagedjs_pages section[data-id="${id}"], .pagedjs_pages section[id="${id}"]`); return s && innerWidth > 100 && getComputedStyle(frameElement).visibility !== "hidden" ? new Function("s", `return (${src})(s)`)(s) : null; }, id, fn.toString()).catch(() => null); if (r !== null) return r; } return null; };
 
@@ -43,9 +45,10 @@ try {
     if (seen.has(k.kind)) continue;
     seen.add(k.kind);
     await openId(k.id);
+    check((await thumbs()).length === 0, `${k.name}: the templates are folded away at first`);
+    await panel("templates"); await settle();
     const t = await thumbs();
-    if (k.kind === "chapter") { check(t.length === 0 && await page.$eval("#ed-above", (e) => e.hidden), "chapters have no template library"); continue; }
-    check(t.length >= 6 && t[t.length - 1].id === "custom" && t[0].on && t.every((x) => x.text.length > 3), `${k.name}: ${t.length} templates showing the book's text, Custom last (${t.map((x) => x.id)})`);
+    check(t.length >= 5 && t[0].on && t[0].id === (k.kind === "chapter" ? "book" : "classic") && t.every((x) => x.text.length > 3), `${k.name}: ${t.length} templates showing the book's text (${t.map((x) => x.id)})`);
     await shot(`k-${k.kind}`);
   }
   const id = (kind) => all.find((k) => k.kind === kind).id;
@@ -66,10 +69,11 @@ try {
 
   // Arrows: only when the row is wider than the editor.
   await openId(id("title-page"));
+  await panel("templates"); await sleep(500);
   const arrows = () => page.$$eval("#ed-above .lk-arrow", (l) => l.map((b) => (getComputedStyle(b).display === "none" ? "gone" : b.disabled ? "off" : "on")).join());
   check(await arrows() === "off,on", `arrows appear when the templates don't fit (${await arrows()})`);
   await page.click("#ed-above .lk-arrow.next"); await sleep(700);
-  check(await arrows() === "on,off" && await page.$eval("#ed-above .lk-row", (e) => { const c = e.lastElementChild.getBoundingClientRect(), r = e.getBoundingClientRect(); return c.right <= r.right + 1; }), "the right arrow brings Custom into view");
+  check(await arrows() === "on,off" && await page.$eval("#ed-above .lk-row", (e) => { const c = e.lastElementChild.getBoundingClientRect(), r = e.getBoundingClientRect(); return c.right <= r.right + 1; }), "the right arrow brings the last one into view");
   await shot("1-arrows");
   await page.evaluate(() => { document.querySelector("#ed-above").style.maxWidth = "none"; document.querySelector("#ed-above").style.width = "860px"; }); await sleep(300);
   check(await arrows() === "gone,gone", "no arrows when they all fit");
@@ -87,25 +91,30 @@ try {
 
   await pick("framed"); await shot("4-title-framed");
   await openId(id("copyright")); await page.evaluate(() => document.querySelector("#ed-above").scrollIntoView()); await shot("5-copyright-top");
-  await page.evaluate(() => document.querySelector("#ed-below").scrollIntoView({ block: "end" })); await sleep(300); await shot("6-copyright-below");
+  await panel("custom"); await shot("6-copyright-below");
 
   // Options below: changing one makes the section Custom, starting from the layout it had.
   await openId(id("dedication")); await pick("right");
-  check((await thumbs()).find((x) => x.on).id === "right" && await page.$eval('#ed-below [data-field="align"] [data-value="right"]', (e) => e.classList.contains("on")), "the options show what the chosen template is made of");
+  check((await thumbs()).find((x) => x.on).id === "right", "the chosen template is marked"); await panel("custom");
+  check(await page.$eval('#ed-above [data-field="align"] [data-value="right"]', (e) => e.classList.contains("on")), "the options show what the chosen template is made of");
   await option("letter", "caps");
-  check((await thumbs()).find((x) => x.on).id === "custom", "changing an option selects Custom");
+  await panel("templates"); await settle();
+  const own = await page.$eval("#ed-above .lk-thumb.on", (b) => [b.dataset.layout, b.querySelector(".lk-name").textContent, !!b.querySelector(".own-mark svg")]);
+  check(/^sl/.test(own[0]) && own[1] === "Right aligned ( Custom)" && own[2] && await page.$eval("#sb-look", (e) => e.textContent) === own[1], `changing an option keeps the result as a style of its own (${own})`);
+  await option("size", "large"); await panel("templates");
+  check((await thumbs()).filter((x) => /^sl/.test(x.id)).length === 1, "a further change goes into the same style");
   const did = id("dedication");
   const d = await printed(did, (s) => { const c = getComputedStyle(s.querySelector("p")); return [c.textAlign, c.fontVariantCaps, c.fontStyle].join(); });
   check(d === "right,small-caps,normal", `and keeps the rest of the template (${d})`);
-  await page.evaluate(() => document.querySelector("#ed-above .lk-thumb[data-layout=custom]").scrollIntoView({ block: "nearest", inline: "end" }));
+  await page.evaluate(() => document.querySelector("#ed-above .lk-thumb.own").scrollIntoView({ block: "nearest", inline: "end" }));
   await shot("2-dedication-custom");
-  await pick("middle"); await pick("custom");
-  check(await printed(did, (s) => getComputedStyle(s.querySelector("p")).textAlign) === "right", "Custom remembers the arrangement while another template is tried");
+  await pick("middle"); await pick(own[0]);
+  check(await printed(did, (s) => getComputedStyle(s.querySelector("p")).textAlign) === "right", "the kept style remembers the arrangement while another template is tried");
   await openId(id("epigraph")); await pick("ruled"); await openId(id("part")); await pick("ruled"); await shot("7-part-ruled");
   await openId(id("toc")); await pick("dots");
   const dots = await printed(id("toc"), (s) => { const e = s.querySelector(".lb-toc-chapter .lb-toc-title"); const c = getComputedStyle(e, "::after"); return [c.borderBottomStyle, parseFloat(c.width) > 40].join(); });
   check(dots === "dotted,true", `dotted leaders run to the page numbers (${dots})`);
-  check(await page.$("#ed-below #toc-options .cr-bar"), "the contents page's own options are below it");
+  await panel("custom"); check(await page.$("#ed-above #toc-options .cr-bar"), "the contents page's own options are with its settings");
   await shot("3-contents-dots");
   await openId(id("acknowledgements")); await pick("narrow");
   check(await printed(id("acknowledgements"), (s) => { const b = s.querySelector(".lb-body").getBoundingClientRect(), p = s.getBoundingClientRect(); return b.width / p.width < 0.7; }), "a narrow column is narrower than the page");
@@ -121,9 +130,10 @@ try {
     await page.click("#nav-add"); await sleep(250);
     const clicked = await page.evaluate((l) => { const it = [...document.querySelectorAll(".smenu .smenu-label")].find((x) => x.textContent.trim() === l); it?.closest("button, .smenu-item").click(); return !!it; }, label);
     await settle(); await sleep(400);
+    if (await page.$("#sb-templates")) { await panel("templates"); await settle(); }
     const t = await thumbs();
     if (kind === "blank") { check(clicked && t.length === 0, "a blank page has no template library"); continue; }
-    check(clicked && t.length >= 6 && t[t.length - 1].id === "custom" && t.every((x) => x.text.length > 3), `a new ${label}: ${t.length} templates, none of them empty`);
+    check(clicked && t.length >= 5 && t.every((x) => x.text.length > 3), `a new ${label}: ${t.length} templates, none of them empty`);
     await shot(`n-${kind}`);
   }
 

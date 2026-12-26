@@ -74,19 +74,19 @@ try {
   const spot = await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[1]; const r = p.getBoundingClientRect(); return { x: r.x + r.width * 0.5, y: r.y + r.height * 0.5 }; });
   await page.mouse.click(spot.x, spot.y, { button: "right" }); await sleep(300);
   check(!(await page.$(".split-line")), "no line until a break is pointed at");
-  await (await item("Split the chapter")).hover(); await sleep(250);
-  check((await page.$$(".split-line")).length === 3, "pointing at Split the chapter here draws the line through the paragraph at the caret");
+  await (await item("Split chapter")).hover(); await sleep(250);
+  check((await page.$$(".split-line")).length === 3, "pointing at Split chapter here draws the line through the paragraph at the caret");
   await shot("4-split-line");
   await (await item("Slice above")).hover(); await sleep(250);
   check((await page.$$(".split-line")).length === 1, "Slice above draws it between the paragraphs");
-  await (await item("Break here")).hover(); await sleep(400);
-  await shot("5-break-here");
+  await (await item("Insert break")).hover(); await sleep(400); await (await item("Above", 1)).hover(); await sleep(400);
+  await shot("5-insert-break");
   const n0 = await page.$$eval("#editor .manuscript > *", (l) => l.length);
-  await (await item("Page break", 1)).click(); await sleep(400);
-  check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0 + 2 && !!(await page.$("#editor .manuscript > p + .page-break + p")), "Page break here divides the paragraph and stands between the halves");
+  await (await item("Page break", 2)).click(); await sleep(400);
+  check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0 + 1 && !!(await page.$("#editor .manuscript > p + .page-break + p")), "Insert break, Above, Page break puts it before the paragraph");
   check(!(await page.$(".split-line")), "the line goes with the menu");
   await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
-  check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0, "one undo puts the paragraph back together");
+  check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0, "one undo takes it away");
 
   // ---- an empty line, and the page's own menu
   const below = await page.evaluate(() => { const sc = document.getElementById("editor-scroll"); sc.scrollTop = sc.scrollHeight; const s = document.querySelector("#editor-scroll .sheet:not(.ed-peek)").getBoundingClientRect(); return { x: s.x + 14, y: s.bottom - 14 }; });

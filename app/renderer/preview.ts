@@ -497,7 +497,7 @@ export function stats() {
   if (!S.book) return;
   const st = settings();
   const trim = TRIM_SIZES[st.trim];
-  const words = S.book.sections.reduce((n, s) => n + wordsIn(s.blocks), 0);
+  const words = S.book.sections.reduce((n, s) => n + (s.edition === "draft" ? 0 : wordsIn(s.blocks)), 0); // a draft is not in the book
   $("sb-book").textContent = `${fmt(words)} words${mode() === "print" && S.pages ? ` \u00B7 ${S.pages} pages` : ""}`;
   sectionStats();
   if (mode() === "ebook") { $("stats").textContent = "Ebook preview \u00B7 readers can change the type size"; emit("pages"); return; }
@@ -529,7 +529,8 @@ function wordsIn(blocks: Block[]): number {
     for (const b of bs) {
       switch (b.type) {
         case "paragraph": case "heading": count(b.content); break;
-        case "blockquote": case "text-block": walk(b.blocks); break;
+        case "text-block": if (!b.hidden) walk(b.blocks); break;
+        case "blockquote": walk(b.blocks); break;
         case "verse": b.lines.forEach(count); break;
         case "list": b.items.forEach(walk); break;
         case "table": b.rows.forEach((r) => r.forEach((c) => walk(c.blocks))); break;

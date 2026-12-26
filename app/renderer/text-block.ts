@@ -17,6 +17,8 @@ import { Editor, Extension, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { BOOK_FIELD_NAMES } from "../../src/model/title-blocks.js";
+import type { BookField } from "../../src/model/types.js";
 import { S, changed, h, toast } from "./state.js";
 import { grammarItems } from "./grammar.js";
 import { spellingItems } from "./spelling.js";
@@ -154,7 +156,7 @@ export function setSpaceBeside(editor: Editor, pos: number, side: "above" | "bel
 function labelFor(n: PMNode): string {
   const a = n.attrs;
   const firstKind = n.firstChild?.type.name === "heading" ? `Subheading ${Number(n.firstChild.attrs.level) - 1}` : "Body";
-  const bits = [a.hidden ? "Hidden" : a.look || a.callout ? BLOCK_TYPES.find((x) => x.id === blockTypeOf(a))!.name : firstKind];
+  const bits = [a.hidden ? "Draft" : a.field ? BOOK_FIELD_NAMES[a.field as BookField] : a.look || a.callout ? BLOCK_TYPES.find((x) => x.id === blockTypeOf(a))!.name : firstKind];
   if (a.align) bits.push(ALIGN_NAME[a.align]);
   if (a.indent || a.indentRight) bits.push("indented");
   if (a.spaceAbove || a.spaceBelow) bits.push("spaced");
@@ -171,6 +173,8 @@ function marginLabel(n: PMNode): string {
   const MINUS = `<svg viewBox="0 0 10 10" width="9" height="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 5h5"/></svg>`;
   const fx = (key: string, html: string, name = html) => `<span class="tb-l tb-fx" data-fx="${key}"><button type="button" class="tb-fx-rm" data-rm="${key}" title="Remove ${esc(name.toLowerCase())}" aria-label="Remove ${esc(name.toLowerCase())}">${MINUS}</button><span>${html}</span></span>`;
   const lines: string[] = [];
+  if (a.field) lines.push(`<span class="tb-l tb-field">${BOOK_FIELD_NAMES[a.field as BookField]}</span>`);
+  if (a.hidden) lines.push(`<span class="tb-l tb-draft">Draft</span>`);
   if (a.align) lines.push(fx("align", `<span class="tb-l-ico" title="${ALIGN_NAME[a.align]}">${alignIcon(a.align)}</span>`, "alignment"));
   if ((a.indent || a.indentRight) && t !== "inset") lines.push(fx("indent", "Indent"));
   if (a.spaceAbove || a.spaceBelow) lines.push(fx("space", "Space"));
@@ -196,10 +200,10 @@ export const TextBlockNode = Node.create({
   defining: true,
   addAttributes: () => ({
     ...attr("align"), ...attr("indent", 0), ...attr("indentRight", 0), ...attr("spaceAbove", 0), ...attr("spaceBelow", 0),
-    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false), ...attr("look"), ...attr("own"),
+    ...attr("firstIndent"), ...attr("dropCap"), ...attr("smallCaps"), ...attr("hidden", false), ...attr("callout", false), ...attr("look"), ...attr("own"), ...attr("field"),
   }),
   parseHTML: () => [{ tag: "div.tblock" }],
-  renderHTML: () => ["div", { class: "tblock" }, 0],
+  renderHTML: ({ node }) => ["div", { class: `tblock${node.attrs.hidden ? " tb-hidden" : ""}`, ...(node.attrs.field ? { "data-field": node.attrs.field } : {}) }, 0],
   addKeyboardShortcuts() {
     return {
       "Mod-t": () => { blockHere(this.editor); return true; },
@@ -327,6 +331,7 @@ export const TextBlockNode = Node.create({
         addBelow.hidden = !!a.spaceBelow || sib(1)?.type.name === "spacer";
         above.hidden = !a.spaceAbove; above.style.top = `-${a.spaceAbove || 0}em`; above.style.height = `${a.spaceAbove || 0}em`;
         below.hidden = !a.spaceBelow; below.style.bottom = `-${a.spaceBelow || 0}em`; below.style.height = `${a.spaceBelow || 0}em`;
+        if (a.field) dom.dataset.field = a.field; else delete dom.dataset.field;
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-callout", !!a.callout);
         for (const l of ["note", "chat"]) dom.classList.toggle(`tb-look-${l}`, a.look === l);
@@ -344,7 +349,7 @@ export const TextBlockNode = Node.create({
         type.title = `${now.name}: click to change the type of block`;
         type.setAttribute("aria-label", type.title);
         eye.innerHTML = a.hidden ? EYE_OFF : EYE;
-        eye.title = a.hidden ? "Hidden from the preview, the PDF and the ebook. Click to show it." : "Hide this block from the preview, the PDF and the ebook";
+        eye.title = a.hidden ? "Draft: kept here, but left out of the book. Click to put it back." : "Turn this block into a draft: kept here, but left out of the book";
         eye.setAttribute("aria-label", eye.title);
       };
       apply(node);
@@ -493,6 +498,7 @@ function setBlockAttrs(editor: Editor, pos: number, patch: Record<string, unknow
  * With `each`, every selected paragraph becomes a block of its own.
  */
 export function toggleTextBlock(editor: Editor, each = false) {
+  if (fieldHere(editor)) { toast("This block is one of the book\u2019s details. Delete it to take it off the page."); return; }
   const { state } = editor;
   const { $from, $to, from, to, empty } = state.selection;
   const d = tbDepth($from);
@@ -536,6 +542,40 @@ export function toggleTextBlock(editor: Editor, each = false) {
   editor.commands.focus();
 }
 
+/** A detail of the book on its title page is one paragraph: Enter breaks its line. */
+export const FieldKeys = Extension.create({
+  name: "fieldKeys",
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => (fieldHere(this.editor) ? this.editor.commands.setHardBreak() : false),
+      Backspace: () => atFieldEdge(this.editor, "start"),
+      Delete: () => atFieldEdge(this.editor, "end"),
+    };
+  },
+});
+
+/** The caret is in one of the book's details (title, author...) on a title page: its block's depth, or 0. */
+export function fieldHere(editor: Editor): number {
+  const { $from } = editor.state.selection, d = tbDepth($from);
+  return d && $from.node(d).attrs.field ? d : 0;
+}
+/** At the edge of such a block, Backspace and Delete don't run it into its neighbour; in an empty one they take it away. */
+function atFieldEdge(editor: Editor, edge: "start" | "end"): boolean {
+  const { state } = editor, { $from, empty } = state.selection, d = fieldHere(editor);
+  if (!empty) return false;
+  if (d) {
+    const n = $from.node(d), at = $from.before(d);
+    if (!n.textContent && state.doc.childCount > 1) { editor.view.dispatch(state.tr.delete(at, at + n.nodeSize)); return true; }
+    return edge === "start" ? $from.pos === at + 2 : $from.pos === at + n.nodeSize - 2;
+  }
+  if ($from.depth !== 1 || !$from.parent.isTextblock) return false;
+  const near = edge === "start" ? ($from.parentOffset === 0 ? state.doc.resolve($from.before(1)).nodeBefore : null) : $from.parentOffset === $from.parent.content.size ? state.doc.resolve($from.after(1)).nodeAfter : null;
+  if (!near?.attrs.field) return false;
+  if (!$from.parent.content.size) editor.view.dispatch(state.tr.delete($from.before(1), $from.after(1)));
+  return true;
+}
+
 /** The empty line the caret is in: an empty paragraph (with any next to it), or a blank line inside a paragraph. */
 function emptyLine(editor: Editor): { parent: PMNode; at: number; before: PMNode[]; after: PMNode[]; lines: number } | null {
   const { $from, empty } = editor.state.selection;
@@ -575,6 +615,7 @@ function restAttrs(a: Record<string, any>): Record<string, unknown> {
  * own; anything else becomes a text block, or stops being one.
  */
 export function blockHere(editor: Editor) {
+  if (fieldHere(editor)) { toggleTextBlock(editor); return; }
   const { state } = editor, sel = state.selection;
   const N = state.schema.nodes;
   const put = (at: number, to: number, nodes: PMNode[], select: number) => {
@@ -830,9 +871,9 @@ function blockItems(editor: Editor, pos: number): Item[] {
   const g = groups(editor, refAt(pos));
   const a = g.attrs();
   return [
-    { label: "Unblock", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", tip: "Turns it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
-    { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name, sub: () => typeItems(editor, refAt(pos)) },
-    { label: "Hide block", lead: LEAD.hide, checked: !!a.hidden, run: () => g.set({ hidden: !a.hidden }) },
+    ...(a.field ? [] : [{ label: "Unblock", lead: ICON_TEXT_BLOCK, note: "Ctrl+T", tip: "Turns it back into plain paragraphs", run: () => { editor.commands.setTextSelection(pos + 2); toggleTextBlock(editor); } },
+    { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name, sub: () => typeItems(editor, refAt(pos)) }]),
+    { label: "Draft", lead: LEAD.hide, checked: !!a.hidden, tip: "Kept here, but left out of the printed book and the ebook", run: () => g.set({ hidden: !a.hidden }) },
     SEP,
     ...formatItems(g, a),
   ];
@@ -851,29 +892,29 @@ function formatItems(g: ReturnType<typeof groups>, a: Record<string, any>, block
   ];
 }
 
-/**
- * Slice above or below the block (or paragraph) at the caret: a click slices; the arrow offers
- * the breaks for that side: page, scene and chapter.
- */
+/** Slice above or below the block (or paragraph) at the caret; and a break there: scene, page, line or chapter. */
 function sliceItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
   const { $from } = editor.state.selection;
   if ($from.depth < 1) return [];
   const top = $from.before(1), index = $from.index(0);
   const after = () => { const n = editor.state.doc.nodeAt(top); return top + (n?.nodeSize ?? 0); };
   const put = (side: "above" | "below", json: Record<string, unknown>) => editor.chain().focus().insertContentAt(side === "above" ? top : after(), json).run();
-  const one = (side: "above" | "below"): Item => ({
+  const slice = (side: "above" | "below"): Item => ({
     label: side === "above" ? "Slice above" : "Slice below", lead: side === "above" ? LEAD.sliceAbove : LEAD.sliceBelow,
     hover: () => showSplit(editor, side),
     run: () => put(side, { type: "divider", attrs: { look: "slice" } }),
-    sub: () => [
-      { label: side === "above" ? "Slice above" : "Slice below", lead: LEAD.slice, run: () => put(side, { type: "divider", attrs: { look: "slice" } }) },
-      SEP,
-      { label: `Page break ${side}`, lead: LEAD.pageBreak, run: () => put(side, { type: "pageBreak" }) },
-      { label: `Scene break ${side}`, lead: LEAD.scene, run: () => put(side, { type: "sceneBreak" }) },
-      { label: `Chapter break ${side}`, note: "starts a new chapter", lead: LEAD.chapter, run: () => hooks.splitSection(side === "above" ? index : index + 1) },
-    ].map((it) => (it === SEP ? it : { ...it, hover: () => showSplit(editor, side) })),
   });
-  return [one("above"), one("below")];
+  const breaks = (side: "above" | "below"): Item => {
+    const hover = () => showSplit(editor, side);
+    const scene = () => put(side, { type: "sceneBreak" });
+    return { label: side === "above" ? "Above" : "Below", lead: side === "above" ? LEAD.sliceAbove : LEAD.sliceBelow, hover, run: scene, sub: () => [
+      { label: "Scene break", lead: LEAD.scene, hover, run: scene },
+      { label: "Blank space", lead: ICONS.spacer, hover, run: () => put(side, { type: "sceneBreak", attrs: { plain: true } }) },
+      { label: "Page break", lead: LEAD.pageBreak, hover, run: () => put(side, { type: "pageBreak" }) },
+      ...(hooks.canSplit() ? [{ label: "Chapter break", lead: LEAD.chapter, hover, run: () => hooks.splitSection(side === "above" ? index : index + 1) }] : []),
+    ] };
+  };
+  return [slice("above"), slice("below"), { label: "Insert break", lead: LEAD.scene, sub: () => [breaks("above"), breaks("below")] }];
 }
 
 /** A small box for a space of any size, in lines (0 to 10, in steps of 0.05). */
@@ -905,11 +946,13 @@ function customSpace(editor: Editor, pos: number, k: "spaceAbove" | "spaceBelow"
 
 export interface EditorMenuHooks {
   splitSection: (atBlock?: number) => void;
+  /** Whether this section can be divided: not a title page, which holds the book's details. */
+  canSplit: () => boolean;
   insertPicture?: () => void;
   replacePicture?: (pos: number) => void;
 }
 
-let menuHooks: EditorMenuHooks = { splitSection: () => {} };
+let menuHooks: EditorMenuHooks = { splitSection: () => {}, canSplit: () => false };
 
 /**
  * A light line where a choice in the menu would divide the text: across the page above or below
@@ -1066,10 +1109,16 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
   if (d) {
     const own = blockItems(editor, $from.before(d));
     const [style, ...whole] = customEntry(editor);
-    items.push(...messageItems(editor), ...own.slice(0, 2), ...(style ? [style, own[2], ...whole] : [own[2], SEP]), ...own.slice(4));
+    const cut = own.findIndex((x) => x.sep), draft = own[cut - 1];
+    items.push(...messageItems(editor), ...own.slice(0, cut - 1), ...(style ? [style, draft, ...whole] : [draft, SEP]), ...own.slice(cut + 1));
   } else {
     items.push({ label: "Set as block", note: "Ctrl+T", lead: ICON_TEXT_BLOCK, checked: false, run: () => toggleTextBlock(editor) });
     if ($from.index(0) !== $to.index(0)) items.push({ label: "Set each paragraph as block", lead: LEAD.each, run: () => toggleTextBlock(editor, true) });
+    if ($from.depth === 1 && HOLDS.includes($from.parent.type.name) && $from.parent.content.size) items.push({ label: "Draft", lead: LEAD.hide, checked: false, tip: "Kept here, but left out of the printed book and the ebook", run: () => {
+      toggleTextBlock(editor);
+      const sel = editor.state.selection.$from, at = tbDepth(sel);
+      if (at) setBlockAttrs(editor, sel.before(at), { hidden: true });
+    } });
     items.push(...customEntry(editor));
     if ($from.depth >= 1) {
       const top = $from.before(1);
@@ -1085,32 +1134,9 @@ function contextItems(editor: Editor, hooks: EditorMenuHooks, word = ""): Item[]
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", disabled: empty, run: () => document.execCommand("copy") },
     { label: "Paste", lead: LEAD.paste, note: "Ctrl+V", run: () => { editor.commands.focus(); document.execCommand("paste"); } },
     ...(hyph ? [SEP, hyph] : []),
-    ...(d ? [] : [SEP, ...breakHereItems(editor), { label: "Split the chapter here", note: "at the caret", lead: LEAD.split, hover: () => showSplit(editor, "caret"), run: () => hooks.splitSection() }]),
+    ...(hooks.canSplit() ? [SEP, { label: "Split chapter here", note: "Ctrl+Enter", lead: LEAD.split, hover: () => showSplit(editor, "caret"), run: () => hooks.splitSection() }] : []),
   );
   return items;
-}
-
-/** Breaks at the caret itself; inside a paragraph they divide it there. */
-function breakHereItems(editor: Editor): Item[] {
-  const { $from } = editor.state.selection;
-  if ($from.depth !== 1 || !$from.parent.isTextblock || !$from.parent.content.size) return [];
-  const hover = () => showSplit(editor, "caret");
-  /** Divide the paragraph at the caret (at its ends there is nothing to divide) and put a break between. */
-  const put = (json: Record<string, unknown>) => {
-    const sel = editor.state.selection.$from;
-    const at = sel.parentOffset === 0 ? sel.before(1) : sel.after(1);
-    if (sel.parentOffset === 0 || sel.parentOffset === sel.parent.content.size) { editor.chain().focus().insertContentAt(at, json).run(); return; }
-    const tr = editor.state.tr.split(sel.pos);
-    tr.insert(tr.mapping.map(sel.pos, -1) + 1, editor.schema.nodeFromJSON(json));
-    editor.view.dispatch(tr);
-    editor.commands.focus();
-  };
-  return [{ label: "Break here", note: "at the caret", lead: LEAD.lineBreak, hover, sub: () => [
-    { label: "Line break", note: "Shift+Enter", lead: LEAD.lineBreak, hover, run: () => editor.chain().focus().setHardBreak().run() },
-    { label: "Paragraph break", note: "Enter", lead: LEAD.paraBreak, hover, run: () => editor.chain().focus().splitBlock().run() },
-    { label: "Scene break", lead: LEAD.scene, hover, run: () => put({ type: "sceneBreak" }) },
-    { label: "Page break", lead: LEAD.pageBreak, hover, run: () => put({ type: "pageBreak" }) },
-  ] }];
 }
 
 /** The top-level blocks the selection touches, with their positions. */

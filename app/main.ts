@@ -4,7 +4,7 @@
  * live previews, and exports PDF (with Electron's own Chromium, so users need no
  * separate browser) and EPUB. The window edits the book and sends it back here.
  */
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, shell, Menu, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, shell, Menu, utilityProcess, type UtilityProcess } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,17 +12,18 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Asset, Book } from "../src/model/types.js";
 import { fixDepths } from "../src/model/outline.js";
+import { fieldsFor, titleBlocks } from "../src/model/title-blocks.js";
 import { importDocx } from "../src/import/docx.js";
 import { buildPreviewParts, buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
 import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
 import { prepareBook } from "../src/render/sections.js";
-import { lookThumbs } from "../src/render/look-thumbs.js";
+import { lookThumbs, type SavedLook } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
-import type { AssetRef, BookDoc, ExportResult, OpenResult, LanguageRequest, PreviewMode, UserLibrary } from "./shared.js";
+import type { AssetRef, BookDoc, ExportResult, OpenResult, LanguageRequest, PreviewMode, RecentProject, UserLibrary } from "./shared.js";
 import { upgradeLetters } from "../src/themes/block-styles.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -54,7 +55,7 @@ function displayName() {
 
 function updateTitle() {
   if (!win) return;
-  win.setTitle(book ? `${dirty ? "\u2022 " : ""}${book.meta.title} \u2014 Widows and Orphans` : "Widows and Orphans");
+  win.setTitle(book ? `${book.meta.title} \u2022 Widows and Orphans` : "Widows and Orphans");
   win.setDocumentEdited(dirty);
 }
 
@@ -68,13 +69,15 @@ function adopt(b: Book): Book {
     autoNumber: true,
   };
   if (!TRIM_SIZES[settings.trim]) settings.trim = "5.5x8.5";
-  return { ...prepared, sections: fixDepths(prepared.sections), settings };
+  // Title pages are edited as blocks, one for each of the book's details.
+  const sections = fixDepths(prepared.sections).map((s) => (fieldsFor(s.kind).length && !s.blocks.length ? { ...s, blocks: titleBlocks(s.kind, prepared.meta) } : s));
+  return { ...prepared, sections, settings };
 }
 
 async function openDocx(file?: string): Promise<OpenResult | null> {
   if (!file) {
     const res = await dialog.showOpenDialog(win!, {
-      title: "Open manuscript",
+      title: "Import manuscript",
       filters: [{ name: "Word documents", extensions: ["docx"] }],
       properties: ["openFile"],
     });
@@ -124,6 +127,7 @@ async function openProject(file?: string): Promise<OpenResult | null> {
   sourcePath = "";
   dirty = false;
   app.addRecentDocument(file);
+  rememberProject();
   updateTitle();
   return { book: toDoc(book), fileName: displayName(), projectPath, warnings: [] };
 }
@@ -150,8 +154,39 @@ async function saveProject(saveAs: boolean): Promise<ExportResult> {
   fs.writeFileSync(file, JSON.stringify(data));
   projectPath = file;
   dirty = false;
+  rememberProject();
   updateTitle();
   return { saved: true, path: file };
+}
+
+// ------------------------------------------------------------------ recent projects
+
+const recentFile = () => path.join(app.getPath("userData"), "recent.json");
+
+function readRecent(): RecentProject[] {
+  try { return (JSON.parse(fs.readFileSync(recentFile(), "utf8")) as RecentProject[]).filter((r) => typeof r.path === "string"); } catch { return []; }
+}
+function writeRecent(list: RecentProject[]) {
+  try {
+    fs.mkdirSync(path.dirname(recentFile()), { recursive: true });
+    fs.writeFileSync(recentFile(), JSON.stringify(list.slice(0, 12)));
+  } catch (err) { console.error("[recent]", err); } // a list that can't be kept never stops a save
+}
+
+/** A small picture of the ebook cover for the opening screen. */
+function coverThumb(b: Book): string | undefined {
+  const a = b.meta.cover ? b.assets[b.meta.cover] : undefined;
+  if (!a) return undefined;
+  const img = nativeImage.createFromBuffer(Buffer.from(a.data));
+  if (!img.isEmpty()) return `data:image/jpeg;base64,${img.resize({ height: 300, quality: "good" }).toJPEG(82).toString("base64")}`;
+  return a.data.length < 400_000 ? assetRef(a).url : undefined; // kinds Electron can't scale (SVG, WebP)
+}
+
+/** Put the open project first in the list. */
+function rememberProject() {
+  if (!book || !projectPath) return;
+  const entry: RecentProject = { path: projectPath, title: book.meta.title, author: book.meta.author, at: Date.now(), cover: coverThumb(book) };
+  writeRecent([entry, ...readRecent().filter((r) => r.path !== projectPath)]);
 }
 
 /** Before replacing an edited book: Save / Don't save / Cancel. */
@@ -224,7 +259,7 @@ async function exportPdfFile(target?: string): Promise<ExportResult> {
   const trim = TRIM_SIZES[book.settings!.trim];
   const filePath = target ?? await askSavePath({
     title: "Export print PDF",
-    defaultPath: path.join(outputDir(), `${safeName(book.meta.title)} (${trim.id} ${theme.name}).pdf`),
+    defaultPath: path.join(outputDir(), `${safeName(book.meta.title)} (${trim.id} ${safeName(theme.name.replace(/[*]\s?/g, ""))}).pdf`),
     filters: [{ name: "PDF", extensions: ["pdf"] }],
   });
   if (!filePath) return { saved: false };
@@ -346,6 +381,8 @@ handle("library-save", (lib: UserLibrary) => {
 });
 handle("open-docx", (file?: string) => openDocx(file));
 handle("open-project", (file?: string) => openProject(file));
+handle("recent", () => readRecent().filter((r) => fs.existsSync(r.path)));
+handle("recent-remove", (p: string) => writeRecent(readRecent().filter((r) => r.path !== p)));
 handle("save-project", (saveAs: boolean) => saveProject(saveAs));
 const STYLE_FORMAT = 'electron application/osclipboard;format="application/x-widows-orphans-style"';
 ipcMain.on("style-clip", async (e, put?: string) => {
@@ -372,9 +409,9 @@ handle("preview-parts", () => {
   // One folder for the whole session: each section's document is written once per version.
   return buildPreviewParts(book, { theme: currentTheme(), trim: TRIM_SIZES[book.settings!.trim], dir: path.join(workDir, "parts"), sharedDir: path.join(workDir, "shared") });
 });
-handle("look-thumbs", (id: string) => {
+handle("look-thumbs", (id: string, saved?: SavedLook[]) => {
   if (!book) throw new Error("No manuscript open.");
-  return lookThumbs(book, id, currentTheme(), TRIM_SIZES[book.settings!.trim]);
+  return lookThumbs(book, id, currentTheme(), TRIM_SIZES[book.settings!.trim], saved);
 });
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
@@ -424,7 +461,7 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
   {
     label: "File",
     submenu: [
-      { label: "Open Manuscript (Word)\u2026", accelerator: "CmdOrCtrl+O", click: send("open") },
+      { label: "Import Manuscript (.docx)\u2026", accelerator: "CmdOrCtrl+O", click: send("open") },
       { label: "Open Project\u2026", accelerator: "CmdOrCtrl+Shift+O", click: send("open-project") },
       { type: "separator" },
       { label: "Save", accelerator: "CmdOrCtrl+S", click: send("save") },

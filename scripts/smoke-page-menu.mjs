@@ -81,7 +81,7 @@ try {
   // ---- the heading
   await openSec("The Road"); await openSec("Aldwick"); await settle();
   await right(ON + ".lb-chapter-head .lb-title");
-  check((await labels()).join("|").startsWith("Customisations|Show heading|Show chapter number|Numbered|Include in contents"), `right-clicking the heading has its choices (${(await labels()).join(", ")})`);
+  check((await labels()).join("|").startsWith("Customisations|Show heading|Show chapter number|Numbered|Include in Table of Contents"), `right-clicking the heading has its choices (${(await labels()).join(", ")})`);
   await shot("3-heading-menu");
   await pick("Show chapter number"); await settle();
   const head = async () => (await live()).evaluate((s) => document.querySelector(s)?.innerText.trim().replace(/\s+/g, " ") ?? "", ON + ".lb-chapter-head");
@@ -97,7 +97,7 @@ try {
   // ---- a page
   await right(`${ON}p[data-wb], ${ON}[data-wb] p`);
   const pl = await labels();
-  check(["Page number on this page", "Header on this page", "Show heading", "Blank page before", "All settings"].every((l) => pl.some((x) => x.startsWith(l))), `right-clicking a page has the page's settings (${pl.join(", ")})`);
+  check(["Page number on this page", "Header on this page", "Show heading", "Blank page before", "Settings"].every((l) => pl.some((x) => x.startsWith(l))), `right-clicking a page has the page's settings (${pl.join(", ")})`);
   await shot("5-page-menu"); await esc();
   const g = await spot("#wao-gear"); await page.mouse.click(g.x, g.y); await sleep(400);
   check((await labels()).length === pl.length, "the settings button above the page opens the same menu");

@@ -425,6 +425,10 @@ export interface Item {
   lead?: string;
   /** A two-way switch drawn in the row, e.g. [icon] Ragged | Justified [icon]. */
   segs?: { label: string; icon: string; on: boolean; run: () => void }[];
+  /** A row of small icons to choose from, at the right of the label; the label names the choice. */
+  icons?: { label: string; icon: string; on: boolean; run: () => void }[];
+  /** A class for the row. */
+  cls?: string;
   /** Called when the pointer reaches the item, e.g. to show in the page where something will go. */
   hover?: () => void;
   /** An explanation, shown when the pointer rests on the row. */
@@ -527,7 +531,7 @@ function menuItems(): Item[] {
 
 let openTimer = 0;
 /** The open menu: how to build its items (rebuilt after a toggle) and where it sits. */
-let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void; onLeaveItem?: () => void } | null = null;
+let active: { build: () => Item[]; at: { x: number; y: number }; onClose?: () => void; onLeaveItem?: () => void; cls?: string } | null = null;
 
 export function closeMenu() {
   document.querySelectorAll(".smenu").forEach((m) => m.remove());
@@ -569,10 +573,10 @@ function keys(e: KeyboardEvent) {
 }
 
 /** Open a menu (with hover submenus) at a point: the style menu, or a right-click menu. */
-export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void, onLeaveItem?: () => void) {
+export function popupMenu(build: () => Item[], at: { x: number; y: number }, onClose?: () => void, onLeaveItem?: () => void, cls = "") {
   (window as unknown as { __lastMenuAt?: { x: number; y: number } }).__lastMenuAt = at;
   closeMenu();
-  active = { build, at, onClose, onLeaveItem };
+  active = { build, at, onClose, onLeaveItem, cls };
   renderMenu(build(), 0, at);
   document.addEventListener("mousedown", outside, true);
   document.addEventListener("keydown", keys, true);
@@ -580,7 +584,7 @@ export function popupMenu(build: () => Item[], at: { x: number; y: number }, onC
 
 function renderMenu(items: Item[], level: number, at: { x: number; y: number; alignRight?: number }): HTMLElement {
   document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) >= level) m.remove(); });
-  const menu = h("div", { class: "smenu", role: "menu", "data-level": String(level) });
+  const menu = h("div", { class: `smenu${active?.cls ? ` ${active.cls}` : ""}`, role: "menu", "data-level": String(level) });
   // Every row has the same columns, so icons, ticks and arrows each stand in one line:
   // icon, name, value or hotkey, tick, arrow. A menu leaves out a column that none of its rows needs.
   const has = { lead: items.some((i) => i.lead !== undefined || i.add), check: items.some((i) => i.checked !== undefined), arrow: items.some((i) => i.sub) };
@@ -608,7 +612,19 @@ function renderMenu(items: Item[], level: number, at: { x: number; y: number; al
       menu.append(sw);
       continue;
     }
-    const row = h("div", { class: `smenu-item${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", title: it.tip ?? null, "aria-haspopup": it.sub ? "menu" : null });
+    if (it.icons) {
+      const line = h("div", { class: "smenu-icons", role: "radiogroup", "aria-label": it.label }, h("span", { class: "smenu-label" }, it.label));
+      for (const c of it.icons) {
+        const b = h("button", { type: "button", class: "smenu-ico" + (c.on ? " on" : ""), role: "radio", "aria-checked": String(c.on), title: c.label, "aria-label": c.label, html: c.icon });
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", (e) => { e.stopPropagation(); if (!c.on) c.run(); reopen(); });
+        line.append(b);
+      }
+      line.addEventListener("mouseenter", () => document.querySelectorAll<HTMLElement>(".smenu").forEach((m) => { if (Number(m.dataset.level) > level) m.remove(); }));
+      menu.append(line);
+      continue;
+    }
+    const row = h("div", { class: `smenu-item${it.cls ? ` ${it.cls}` : ""}${it.add ? " add" : ""}${it.checked ? " checked" : ""}`, role: "menuitem", tabindex: "-1", title: it.tip ?? null, "aria-haspopup": it.sub ? "menu" : null });
     row.append(
       has.lead ? h("span", { class: "smenu-lead", "aria-hidden": "true", html: it.add ? "+" : it.lead ?? "" }) : "",
       h("span", { class: "smenu-label" }, h("span", { style: it.css ?? "" }, it.label)),
@@ -682,7 +698,7 @@ function reopen() {
   let items = active.build();
   renderMenu(items, 0, active.at);
   open.forEach((i, level) => {
-    const it = items.filter((x) => !x.sep && !x.info && !x.segs)[i], row = rows(level)[i];
+    const it = items.filter((x) => !x.sep && !x.info && !x.segs && !x.icons)[i], row = rows(level)[i];
     items = it?.sub?.() ?? [];
     if (row && it?.sub) openSub(row, it, level);
   });

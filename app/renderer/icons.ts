@@ -52,6 +52,6 @@ export const ICONS = {
   insert: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M8 5.2v5.6M5.2 8h5.6"/>`),
   /** A spacer: the gap, in brackets, between the paragraphs above and below. */
   spacer: svg(`<path d="M2 1.8h12M2 14.2h12" opacity="0.5"/><path d="M5.4 4.6H2.8v6.8h2.6M10.6 4.6h2.6v6.8h-2.6" stroke="${A}"/>`),
-  heading: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M5.7 5v6M10.3 5v6M5.7 8h4.6"/>`),
+  heading: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M4.7 4.6h3v.7l-.8.2v2h2.2v-2l-.8-.2v-.7h3v.7l-.8.2v5l.8.2v.7h-3v-.7l.8-.2V8.4H6.9v2.1l.8.2v.7h-3v-.7l.8-.2v-5l-.8-.2z" fill="currentColor" stroke="none"/>`),
   trash: svg(`<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/>`),
 };

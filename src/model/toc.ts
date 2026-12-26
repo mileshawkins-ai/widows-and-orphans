@@ -39,7 +39,7 @@ export function tocEntries(book: Pick<Book, "sections" | "settings">, all = fals
   const depths = sectionDepths(book.sections);
   const out: TocEntry[] = [];
   book.sections.forEach((s, i) => {
-    if (NEVER.includes(s.kind)) return;
+    if (NEVER.includes(s.kind) || s.edition === "draft") return;
     const level = s.kind === "volume" ? t.volumes : s.kind === "part" ? t.parts : s.kind === "chapter" ? t.chapters : true;
     const included = s.inToc && level;
     const blankPage = s.kind === "uncategorized" && !s.title && !s.inToc;

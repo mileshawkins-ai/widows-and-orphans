@@ -29,8 +29,10 @@ try {
   const settle = async () => { await sleep(900); await page.waitForFunction(() => document.getElementById("preview-busy").hidden, { timeout: 90000 }); await sleep(400); };
   const book = async (fn, ...a) => { for (const f of page.frames()) { const r = await f.evaluate((src, a) => { const t = document.querySelector(".lb-copyright-text"); return t && innerWidth > 100 && getComputedStyle(frameElement).visibility !== "hidden" ? new Function("t", "a", `return (${src})(t, ...a)`)(t, a) : null; }, fn.toString(), a).catch(() => null); if (r !== null) return r; } return null; };
   const text = () => page.$$eval("#editor .manuscript > p", (l) => l.map((x) => x.textContent));
-  const row = (id) => `#ed-below [data-part="${id}"]`;
-  const ticked = () => page.$$eval("#ed-below .cb-row", (l) => l.filter((x) => x.querySelector("input").checked).map((x) => x.dataset.part));
+  /** Open the templates or the settings in the bar above the page. */
+  const panel = async (which) => { if (!(await page.$(`#ed-above .sb-panel[data-panel="${which}"]:not([hidden])`))) { await page.evaluate((w) => document.getElementById(`sb-${w}`).click(), which); await sleep(500); } };
+  const row = (id) => `#ed-above [data-part="${id}"]`;
+  const ticked = () => page.$$eval("#ed-above .cb-row", (l) => l.filter((x) => x.querySelector("input").checked).map((x) => x.dataset.part));
   const undo = async () => { await page.focus("#editor .manuscript"); await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(200); };
 
   await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 });
@@ -39,8 +41,10 @@ try {
 
   const place = await book((t) => { const p = t.closest(".pagedjs_page").querySelector(".pagedjs_page_content").getBoundingClientRect(), r = t.getBoundingClientRect(); return [p.top, p.bottom, r.top, r.bottom].map(Math.round); });
   check(place && place[1] - place[3] >= 0 && place[1] - place[3] < 20, `the text ends at the foot of the page (${place})`);
-  check(await page.evaluate(() => { const a = document.querySelector("#ed-above"), b = document.querySelector("#ed-below"); return a.children.length === 1 && !!a.querySelector(".lk-gallery") && !!b.querySelector(".lk-options") && !!b.querySelector(".cr-bar") && !!b.querySelector(".cr-build"); }), "only the templates stand above the page; every other option is below it");
-  await page.click('.lk-thumb[data-layout="ruled"]'); await settle();
+  check(await page.evaluate(() => { const a = document.querySelector("#ed-above"); return !a.querySelector(".lk-gallery, .lk-options, .cr-bar"); }), "above the page stands only a bar: its templates and settings are put away");
+  await panel("templates");
+  await page.click('.lk-thumb[data-layout="ruled"]'); await settle(); await panel("custom");
+  check(await page.evaluate(() => !document.querySelector("#ed-above .lk-gallery") && !!document.querySelector("#ed-above .lk-options") && !!document.querySelector("#ed-above .cr-bar") && !!document.querySelector("#ed-above .cr-build")), "the asterisk opens every setting in the templates\u2019 place");
 
   // The builder follows the text.
   const t0 = await ticked();
@@ -73,10 +77,10 @@ try {
   await settle();
   const pr = await book((t) => [t.textContent, new Set([...document.querySelectorAll(".lb-copyright-text")].map((x) => x.closest(".pagedjs_page")?.id)).size]);
   check(pr && /Cover design by Jane Doe and Co/.test(pr[0].replace(/\u00AD/g, "")) && /Printed in Germany/.test(pr[0].replace(/\u00AD/g, "")) && pr[1] === 1, `the printed page has the new lines and stays one page (${pr?.[1]})`);
-  await page.evaluate(() => document.querySelector("#ed-below").scrollIntoView({ block: "end" }));
+  await page.evaluate(() => document.querySelector("#ed-above").scrollIntoView({ block: "end" }));
   await shot("3-builder");
   // Everything at once in the narrowest layout: runs on to a second page, loses nothing.
-  await page.evaluate(() => document.querySelector('.lk-thumb[data-layout="narrow"]').click());
+  await panel("templates"); await page.evaluate(() => document.querySelector('.lk-thumb[data-layout="narrow"]').click()); await sleep(300); await panel("custom");
   for (const id of ["accuracy", "memoir"]) await page.click(`${row(id)} .cb-tick`);
   for (const id of ["editor", "interior", "illustrations", "photo"]) { await page.click(`${row(id)} .cb-value`); await page.keyboard.type("Alex Roe"); }
   await page.click(`${row("publisher")} .cb-value`); await page.keyboard.type("Salt House"); await sleep(300);
@@ -87,7 +91,7 @@ try {
   check(got === want, `a very full page prints every word (${got.length} of ${want.length} letters)`);
   await shot("4-full-narrow");
   await page.evaluate(() => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => /Low Water/.test(r.textContent)).click()); await sleep(400);
-  check(await page.$eval("#ed-below", (e) => e.hidden), "other sections do not show the builder");
+  check(!(await page.$("#ed-above .cr-build")), "other sections do not show the builder");
 } finally {
   await browser.disconnect();
   proc.kill();

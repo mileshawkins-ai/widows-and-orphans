@@ -90,7 +90,7 @@ try {
   await shot("2-contents-right-click");
   await item("Numbered");
   check((await rows()).find((x) => x.key === hw).no === "", "right-click makes a chapter unnumbered");
-  await item("Numbered"); await item("Include in contents");
+  await item("Numbered"); await item("Include in Table of Contents");
   check((await rows()).find((x) => x.key === hw).out, "right-click leaves an entry out; it stays in the table, struck through");
   await page.keyboard.press("Escape"); await settle();
   check(!by(await printed(), "The Harbour Wall"), "an entry left out isn't printed in the contents");
@@ -102,16 +102,17 @@ try {
   await page.keyboard.down("Control"); await page.keyboard.down("Alt"); await page.keyboard.press("2"); await page.keyboard.up("Alt"); await page.keyboard.up("Control"); await sleep(500);
   check(await page.$$eval("#editor h2", (l) => l.some((x) => x.textContent === "Oilcloth")), "a subheading was made in the chapter");
   await openNav("Contents");
+  await page.click("#sb-custom"); await sleep(300);
   await page.click('[data-toc="subheadings"]'); await settle();
   r = await rows(); p = await printed();
   const sub = r.find((x) => x.title === "Oilcloth");
   check(sub?.kind === "heading" && by(p, "Oilcloth")?.page === sub.page && sub.page !== "", `subheadings can be listed, with their page (${sub?.page})`);
   await focus(sub.key); await page.keyboard.type(" and Twine"); await sleep(200);
-  await page.click(`#toc-pane .toc-row[data-key="${sub.key}"] .toc-title`, { button: "right" }); await sleep(250); await item("Include in contents"); await page.keyboard.press("Escape");
+  await page.click(`#toc-pane .toc-row[data-key="${sub.key}"] .toc-title`, { button: "right" }); await sleep(250); await item("Include in Table of Contents"); await page.keyboard.press("Escape");
   await openNav(chapters[0].title);
   check(await page.$$eval("#editor h2", (l) => l.some((x) => x.textContent === "Oilcloth and Twine" && x.hasAttribute("data-no-toc"))), "a subheading renamed or left out in the table changes in its chapter");
   await openNav("Contents");
-  await page.click(`#toc-pane .toc-row[data-key="${sub.key}"] .toc-title`, { button: "right" }); await sleep(250); await item("Include in contents"); await page.keyboard.press("Escape");
+  await page.click(`#toc-pane .toc-row[data-key="${sub.key}"] .toc-title`, { button: "right" }); await sleep(250); await item("Include in Table of Contents"); await page.keyboard.press("Escape");
   const box = async (c) => (await page.$(`#toc-pane .toc-cols [data-col="${c}"]`)).boundingBox();
   const a = await box("page"), b = await box("number");
   await page.mouse.move(a.x + 20, a.y + 5); await page.mouse.down(); await page.mouse.move(b.x + 40, b.y + 5, { steps: 4 }); await page.mouse.move(b.x + 5, b.y + 5, { steps: 4 }); await page.mouse.up(); await sleep(300);
@@ -163,8 +164,7 @@ try {
 
   // Without a Notes page, notes follow each chapter.
   await openNav("Notes");
-  await page.evaluate(() => { const row = [...document.querySelectorAll("#nav .row[data-id]")].find((x) => x.querySelector(".name").textContent === "Notes"); row.querySelector(".gear").click(); }); await sleep(300);
-  await page.click("#popover .danger"); await settle();
+  await page.evaluate(() => [...document.querySelectorAll("#nav .row[data-id]")].find((x) => x.querySelector(".name").textContent === "Notes").focus()); await page.keyboard.press("Delete"); await settle();
   const after = await (async () => { for (const f of page.frames()) { const c = await f.evaluate(() => [...document.querySelectorAll(".pagedjs_pages .lb-en-after")].map((x) => x.innerText.replace(/\s+/g, " ").replace(/\u00AD/g, "").trim()).filter(Boolean)).catch(() => []); if (c.length) return c; } return []; })();
   await openNav(chapters[0].title); await settle(); await shot("7-notes-after-chapter");
   check(new Set(after).size === 2 && after.some((t) => /1\. Harbour records/.test(t)), `with the Notes page deleted, each chapter's notes follow its text (${after.join(" | ")})`);

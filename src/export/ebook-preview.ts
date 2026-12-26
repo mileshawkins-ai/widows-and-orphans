@@ -7,13 +7,14 @@ import path from "node:path";
 import type { Book } from "../model/types.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
 import { esc, type RenderContext } from "../render/html.js";
+import { editionOf } from "../model/editions.js";
 import { prepareBook, renderSectionContent, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { withExtraFamilies } from "../themes/book-fonts.js";
 import { fontFaceCss, fontFileName, type Theme } from "../themes/theme.js";
 
 export async function buildEbookPreviewHtml(input: Book, baseTheme: Theme, dir: string): Promise<string> {
-  const book = prepareBook(input);
+  const book = prepareBook(editionOf(input, "ebook"));
   const theme = withBookFonts(baseTheme, book);
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });
   fs.mkdirSync(path.join(dir, "images"), { recursive: true });

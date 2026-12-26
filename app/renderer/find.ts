@@ -13,6 +13,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Block, Inline } from "../../src/model/types.js";
 import { getEditor } from "./editor.js";
 import { ICONS } from "./icons.js";
+import { readTitlePage } from "./details.js";
 import { $, S, changed, emit, h, on } from "./state.js";
 
 type Scope = "book" | "section";
@@ -168,6 +169,7 @@ function replaceAll() {
       inlineRuns(s.blocks, (inl) => {
         for (const i of inl) if (i.type === "text") i.text = i.text.replace(re, () => { n++; return replIn.value; });
       });
+      readTitlePage(s); // on a title page, the words are the book's details
     }
     changed();
   }

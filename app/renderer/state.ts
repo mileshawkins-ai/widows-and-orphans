@@ -51,6 +51,12 @@ type Events = {
   cover: [];
   /** The editor switched to another section. */
   select: [id: string, block?: number];
+  /** The open section's text was changed from outside the editor: show it again. */
+  "section-text": [];
+  /** A saved section style was added, renamed or deleted. */
+  look: [];
+  /** Show a section's settings above its page. */
+  "section-settings": [id: string];
   /** Text in the open section changed (after the editor has written it to S.book). */
   content: [];
   /** Show a widow, orphan or short last line in the preview. */
@@ -133,6 +139,8 @@ export const KIND_NAMES: Record<string, string> = {
 
 /** The name a section goes by in the navigator. */
 export function sectionName(s: Section): string {
+  // A title page goes by the book's own title.
+  if (s.kind === "title-page" || s.kind === "half-title") return S.book?.meta.title || KIND_NAMES[s.kind];
   if (s.kind === "chapter") return s.title || (s.label ? `Chapter ${s.label}` : "Untitled chapter");
   if (s.kind === "part" || s.kind === "volume") {
     const base = `${KIND_NAMES[s.kind]}${s.label ? " " + s.label : ""}`;
@@ -142,12 +150,18 @@ export function sectionName(s: Section): string {
   return s.title || KIND_NAMES[s.kind] || s.kind;
 }
 
+/** The Save button shows whether there is anything to save. */
+export function showSaved() {
+  $("save").classList.toggle("unsaved", S.dirty);
+  $("save").title = S.dirty ? "Save your changes (Ctrl+S)" : "Everything is saved";
+}
+
 /** Record a change: marks the book as edited and (after a pause) syncs it to the main process and refreshes the preview. */
 let syncTimer = 0;
 let syncListeners: (() => void)[] = [];
 export function changed(delay = 300) {
   if (!S.book) return;
-  if (!S.dirty) { S.dirty = true; wao.setDirty(true); }
+  if (!S.dirty) { S.dirty = true; showSaved(); wao.setDirty(true); }
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(async () => {
     await wao.setBook(S.book!);

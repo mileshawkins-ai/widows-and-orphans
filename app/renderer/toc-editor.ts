@@ -9,7 +9,7 @@ import { plainText } from "../../src/model/types.js";
 import { fixDepths, indent, isNumbered, isTwoPage, moveDown, moveUp, outdent, parentOf, renumber, subtreeRange } from "../../src/model/outline.js";
 import { tocColumns, tocEntries, tocSettings, type TocEntry } from "../../src/model/toc.js";
 import { ICONS } from "./icons.js";
-import { kindIcon } from "./navigator.js";
+import { kindIcon } from "./page-icons.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, h, info, newSectionId, on, settings } from "./state.js";
 
@@ -29,9 +29,12 @@ export function showTocEditor() {
   const pane = $("toc-pane");
   pane.hidden = !isOpen();
   if (pane.hidden) { pane.replaceChildren(); return; }
-  document.getElementById("toc-options")?.replaceChildren(optionsBar());
+  showTocOptions();
   drawTable();
 }
+
+/** What the contents list, in the bar above the page while its settings are open. */
+export const showTocOptions = () => document.getElementById("toc-options")?.replaceChildren(optionsBar());
 
 /** Redraw, keeping the caret where it is. */
 function redraw() {
@@ -64,11 +67,11 @@ function optionsBar(): HTMLElement {
     h("button", { class: "chip v-chip" + (t[key] ? " on" : ""), type: "button", "data-toc": key, "aria-pressed": String(t[key]), title, onclick: () => setToc({ [key]: !t[key] }) },
       label, h("span", { class: "toc-tick", "aria-hidden": "true" }, t[key] ? "\u2713" : ""));
   return h("div", { class: "cr-bar" },
-    h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Include"),
+    h("div", { class: "cr-row" }, h("span", { class: "lk-ico", html: ICONS.list }), h("span", { class: "cr-label" }, "Include"),
       chip("volumes", "Volumes", "List volumes"), chip("parts", "Parts", "List parts"), chip("chapters", "Chapters", "List chapters"),
       chip("subheadings", "Subheadings", "List subheadings under their chapter"), chip("subsubheadings", "Sub-subheadings", "List the second level of subheadings"),
       info("Type in the table to rename an entry everywhere in the book. Enter adds a chapter below. Tab puts an entry inside the part above, Shift+Tab takes it out. Up and Down move between titles. Right-click an entry to leave it out or change its numbering. Drag a column heading to move the column, or its edge to resize it.")),
-    h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Columns"),
+    h("div", { class: "cr-row" }, h("span", { class: "lk-ico", html: ICONS.table }), h("span", { class: "cr-label" }, "Columns"),
       chip("numbers", "Chapter numbers", "Show the chapter-number column"), chip("pages", "Page numbers", "Show the page-number column in print (ebooks have no pages)")));
 }
 
@@ -248,7 +251,7 @@ function rowMenu(e: TocEntry, at: { x: number; y: number }) {
   if (e.heading) {
     const hd = e.heading;
     popupMenu(() => [
-      { label: "Include in contents", lead: ICONS.list, checked: !hd.noToc, run: () => { hd.noToc = hd.noToc ? undefined : true; done(); }, keepOpen: true },
+      { label: "Include in Table of Contents", lead: ICONS.list, checked: !hd.noToc, run: () => { hd.noToc = hd.noToc ? undefined : true; done(); }, keepOpen: true },
       SEP,
       { label: "Go to this subheading", lead: ICONS.heading, run: () => emit("select", id, e.block) },
     ], at);
@@ -257,7 +260,7 @@ function rowMenu(e: TocEntry, at: { x: number; y: number }) {
   const numberable = ["chapter", "part", "volume"].includes(e.section.kind);
   const move = (fn: typeof moveUp) => () => { const n = fn(book.sections, book.sections.findIndex((x) => x.id === id)); if (n) { book.sections = n; done(); } };
   popupMenu((): Item[] => [
-    { label: "Include in contents", lead: ICONS.list, checked: sec().inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
+    { label: "Include in Table of Contents", lead: ICONS.list, checked: sec().inToc, run: () => { sec().inToc = !sec().inToc; done(); }, keepOpen: true },
     ...(numberable ? [{ label: "Numbered", lead: ICONS.numbers, checked: isNumbered(sec()), run: () => { const x = sec(); x.numbered = !isNumbered(x); if (!x.numbered) x.label = undefined; done(); }, keepOpen: true }] : []),
     SEP,
     { label: "Move up", lead: ICONS.up, run: move(moveUp), keepOpen: true },

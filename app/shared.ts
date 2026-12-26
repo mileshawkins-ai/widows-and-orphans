@@ -31,6 +31,17 @@ export interface ExportResult {
   detail?: string;
 }
 
+/** A project on the opening screen's list. */
+export interface RecentProject {
+  path: string;
+  title: string;
+  author?: string;
+  /** When it was last opened or saved (ms). */
+  at: number;
+  /** A small picture of the ebook cover (data: URL), when the book has one. */
+  cover?: string;
+}
+
 export interface UserLibrary {
   templates: TemplateSpec[];
   components: Component[];
@@ -67,6 +78,10 @@ export interface WaoApi {
   saveLibrary(lib: UserLibrary): Promise<Result<void>>;
   openDocx(path?: string): Promise<Result<OpenResult | null>>;
   openProject(path?: string): Promise<Result<OpenResult | null>>;
+  /** Projects opened or saved lately whose files still exist, newest first. */
+  recent(): Promise<Result<RecentProject[]>>;
+  /** Take a project off that list; the file itself is untouched. */
+  removeRecent(path: string): Promise<Result<void>>;
   saveProject(saveAs: boolean): Promise<Result<ExportResult>>;
   /** The mark a copied style leaves on the clipboard: `put` leaves one, and the answer is the one there
       now, empty once anything else was copied, here or in another program. At once, for a menu. */
@@ -76,7 +91,7 @@ export interface WaoApi {
   preview(mode: PreviewMode): Promise<Result<string>>;
   /** The print preview in parts: one small document per section, and a shell that assembles them. */
   /** The section's text in each of its layouts, for the template library. */
-  lookThumbs(sectionId: string): Promise<Result<import("../src/render/look-thumbs.js").LookThumbs>>;
+  lookThumbs(sectionId: string, saved?: import("../src/render/look-thumbs.js").SavedLook[]): Promise<Result<import("../src/render/look-thumbs.js").LookThumbs>>;
   previewParts(): Promise<Result<{ shell: string; parts: { id: string; key: string; start: "right" | "left" | "either"; url: string }[] }>>;
   exportPdf(): Promise<Result<ExportResult>>;
   exportEpub(): Promise<Result<ExportResult>>;

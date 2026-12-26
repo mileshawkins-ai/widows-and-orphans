@@ -7,7 +7,7 @@
  * settings one by one. The preview on the right shows each choice as it is made.
  *
  * Changing anything on a built-in template first makes the user's own copy
- * ("Harbour 1", with a red asterisk), so the library templates never change. Custom templates
+ * ("Harbour (* Custom)", the asterisk in red), so the library templates never change. Custom templates
  * are kept in the user's library and travel inside the book's project file.
  */
 import {
@@ -25,7 +25,7 @@ import { markInstance } from "./preview.js";
 import { sampleView } from "./sample.js";
 import { sectionIcon, settingIcon } from "./setting-icons.js";
 import { numberField } from "./number-field.js";
-import { nextName } from "./style-names.js";
+import { customMark, customOf, styleName } from "./style-names.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
 import { blockStyles, type BlockStyles } from "../../src/themes/block-styles.js";
@@ -129,14 +129,12 @@ export function edit(fn: (t: TemplateSpec) => void) {
   render();
 }
 
-/** The red asterisk after the name of anything of the user's own. */
-export const customMark = (): HTMLElement => h("span", { class: "own-mark", title: "Custom", role: "img", "aria-label": "custom", html: asterisk(10) });
-/** "Harbour 1", "Harbour 2": the template it was made from, and the next free number. */
-const newTemplateName = (t: TemplateSpec): string => nextName(t.builtIn ? t.name : t.name.replace(/ \d+$/, ""), S.library.templates.map((x) => x.name));
+/** "Harbour (* Custom)": the template it was made from. */
+const newTemplateName = (t: TemplateSpec): string => customOf(t.name, S.library.templates.map((x) => x.name));
 /** Up to v0.5.0 templates were named "Harbour (my version)" and "Harbour (mine)". */
 function renameOld() {
   const inBook = (settings().template as { spec?: TemplateSpec } | undefined)?.spec, old = / \((my version|mine)\)$/;
-  for (const t of S.library.templates) if (old.test(t.name)) t.name = nextName(t.name.replace(old, ""), S.library.templates.map((x) => x.name));
+  for (const t of S.library.templates) if (old.test(t.name)) t.name = customOf(t.name.replace(old, ""), S.library.templates.map((x) => x.name));
   // Up to v0.5.0 page numbers had styles of their own, and callouts neither a shadow nor a title.
   const t = currentSpec(), usual = typeOf("headers").get(t);
   for (const l of S.library.looks ?? []) {
@@ -145,7 +143,7 @@ function renameOld() {
     else if (l.type === "folios") { l.type = "headers"; l.value = { ...usual, ...l.value, type: tidySpecs({ main: usual.type?.main ?? {}, folio: type?.main ?? {} }) }; }
     else if (l.type === "headers" && !l.value.folio) l.value = { ...usual, ...l.value, type: tidySpecs({ main: type?.main ?? {}, folio: usual.type?.folio ?? {} }) };
   }
-  if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? nextName(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
+  if (inBook && old.test(inBook.name)) inBook.name = S.library.templates.find((x) => x.id === inBook.id)?.name ?? customOf(inBook.name.replace(old, ""), S.library.templates.map((x) => x.name));
 }
 
 function makeCopy(t: TemplateSpec): TemplateSpec {
@@ -383,7 +381,7 @@ function templatePage(t: TemplateSpec): (Node | null)[] {
   const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
       h("div", { class: "sd-tile-pv" }, sampleView(x, typeOf("template").sample, 0.42)),
-      h("div", { class: "tpl-meta" }, h("strong", {}, x.name, x.builtIn ? null : customMark()), info(x.description)),
+      h("div", { class: "tpl-meta" }, h("strong", {}, ...styleName(x.name, !x.builtIn)), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));
     card.addEventListener("click", () => { apply(x); render(); });

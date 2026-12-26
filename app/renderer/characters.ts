@@ -100,7 +100,6 @@ export const FormattingMarks = Extension.create({
 
 export function showFormatting(_editor: Editor, on: boolean) {
   document.body.classList.toggle("show-chars", on);
-  document.getElementById("view-chars")?.setAttribute("aria-pressed", String(on));
   localStorage.setItem("wao-chars", on ? "1" : "0");
   redraw?.();
 }

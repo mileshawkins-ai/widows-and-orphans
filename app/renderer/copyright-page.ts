@@ -1,10 +1,12 @@
 /**
- * The copyright page's own controls, below the page: ready-made texts, book details to
+ * The copyright page's own settings, in the bar above the page: ready-made texts, book details to
  * insert, and the parts of the text to tick on and off. (Its layouts: section-look.ts.)
  *
  * The page is ordinary text. A part counts as ticked when a paragraph with its wording is on
  * the page, so typing, undo and the tick boxes never disagree.
  */
+import { BOOK_FIELDS } from "../../src/model/title-blocks.js";
+import { detailsChanged } from "./details.js";
 import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PmNode } from "@tiptap/pm/model";
@@ -12,6 +14,8 @@ import {
   COPYRIGHT_PARTS, COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue, isbnOf, type CopyrightPart,
 } from "../../src/model/copyright.js";
 import type { Block, FieldName, Inline } from "../../src/model/types.js";
+import { ICONS } from "./icons.js";
+import { LEAD } from "./text-block.js";
 import { $, S, changed, h, info, toast } from "./state.js";
 
 let deps: { editor: () => Editor; writeBack: () => void; setBlocks: (b: Block[]) => void };
@@ -30,9 +34,9 @@ export function initCopyrightPage(d: typeof deps) {
  * (they always show the current value from the Book tab).
  */
 export function copyrightBar(): HTMLElement {
-  const texts = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Wording"),
+  const texts = h("div", { class: "cr-row" }, h("span", { class: "lk-ico", html: LEAD.para }), h("span", { class: "cr-label" }, "Wording"),
     ...COPYRIGHT_PRESETS.map((p) => h("button", { class: "chip", type: "button", title: p.description, "data-preset": p.id, onclick: () => usePreset(p.id) }, p.name)));
-  const fields = h("div", { class: "cr-row" }, h("span", { class: "cr-label" }, "Insert"),
+  const fields = h("div", { class: "cr-row" }, h("span", { class: "lk-ico", html: ICONS.insert }), h("span", { class: "cr-label" }, "Insert"),
     ...(Object.keys(FIELD_NAMES) as FieldName[]).map((n) => {
       const b = h("button", { class: "chip field-chip", type: "button", title: `Insert the ${FIELD_NAMES[n].toLowerCase()} from the Book tab`, "data-field": n }, FIELD_NAMES[n]);
       b.addEventListener("mousedown", (e) => e.preventDefault());
@@ -125,10 +129,11 @@ function metaValue(key: NonNullable<CopyrightPart["meta"]>["key"]): string {
 
 /** A detail such as the ISBN: kept with the book, so the Book tab, cover and ebook use it too. */
 function setMeta(key: NonNullable<CopyrightPart["meta"]>["key"], value: string) {
-  const m = S.book!.meta as unknown as Record<string, string | undefined>;
+  const m = S.book!.meta as unknown as Record<string, string | undefined>, was = { ...S.book!.meta };
   m[key] = value.trim() ? value : undefined;
   const box = document.querySelector<HTMLInputElement>(`#book-tab [data-key="${key}"]`);
   if (box) box.value = value;
+  if ((BOOK_FIELDS as string[]).includes(key)) { detailsChanged(was); return; }
   changed();
   document.dispatchEvent(new Event("wao-meta"));
 }
@@ -161,7 +166,7 @@ export function copyrightBuilder(): HTMLElement {
       h("label", { class: "cb-tick" }, tick, h("span", {}, part.label)), part.hint ? info(part.hint) : null, box);
   });
   const el = h("div", { class: "cr-build" },
-    h("div", { class: "cb-head" }, h("span", { class: "cr-label" }, "Build your own"),
+    h("div", { class: "cb-head" }, h("span", { class: "lk-ico", html: ICONS.tick }), h("span", { class: "cr-label" }, "Build your own"),
       info("Tick a line to put it on the page, untick it to take it off. ISBNs and the publisher are the same as on the Book tab.")),
     h("div", { class: "cb-grid" }, ...rows));
   syncInto(el);
@@ -170,7 +175,7 @@ export function copyrightBuilder(): HTMLElement {
 
 /** The boxes follow the page. */
 export function syncCopyrightBuilder() {
-  const el = document.querySelector<HTMLElement>("#ed-below .cr-build");
+  const el = document.querySelector<HTMLElement>("#ed-above .cr-build");
   if (!el || !page()) return;
   syncInto(el);
 }

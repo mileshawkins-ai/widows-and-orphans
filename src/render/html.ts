@@ -9,6 +9,7 @@ import { roman as toRoman } from "../themes/templates.js";
 import { blackOut, plainText } from "../model/types.js";
 import { headingAnchor } from "../model/toc.js";
 import { fieldValue } from "../model/copyright.js";
+import { fieldInlines } from "../model/title-blocks.js";
 import type { Theme } from "../themes/theme.js";
 import { BUILT_IN_COMPONENTS, type SceneBreakComponent } from "../themes/templates.js";
 
@@ -199,11 +200,30 @@ const ownClass = (b: Block) => { const mine = ownLook(b); return mine ? ` lb-own
 const listClass = (b: List | Table) => { const mine = ownLook(b); return mine ? `lb-own-${mine.key}` : `lb-${b.type}`; };
 
 /**
+ * A book detail on a title page: one element, set by the book's style. It only gets a wrapper
+ * when the block has formatting of its own.
+ */
+function renderFieldBlock(b: TextBlock, ctx: RenderContext): string {
+  const line = fieldInlines(b);
+  if (!plainText(line)) return "";
+  const mine = ownLook(b), mark = `lb-bf-${b.field}`;
+  const tag = b.field === "title" ? "h1" : "p";
+  const inside = b.blocks.length === 1 ? formatClasses(b.blocks[0] as BlockFormat) : [];
+  const el = (extra: string[]) => `<${tag} class="${[`lb-book-${b.field}`, ...extra, ...inside].join(" ")}">${renderInlines(line, ctx)}</${tag}>`;
+  const cls = [b.callout && mine?.kind !== "callout" ? "lb-callout" : "", mine ? `lb-own-${mine.key}` : "", ...formatClasses(b), b.smallCaps ? "lb-tb-sc-all" : ""].filter(Boolean);
+  // Padding, not a margin: it adds to the space the style leaves above a title.
+  const style = [b.spaceAbove ? `padding-top:${b.spaceAbove}em` : "", b.spaceBelow ? `padding-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
+  if (!cls.length && !style) return el([mark]);
+  return `<div class="${["lb-tblock", mark, ...cls].join(" ")}"${style ? ` style="${style}"` : ""}>${el([])}</div>`;
+}
+
+/**
  * A text block: its paragraphs inside a div carrying the block's own formatting. The first
  * paragraph begins as the text flow says (no indent after a heading, drop cap at the opening)
  * unless the block sets its own indent, drop cap or small-caps lead-in.
  */
 function renderTextBlock(b: TextBlock, ctx: RenderContext, first: boolean, opening: boolean): string {
+  if (b.field) return renderFieldBlock(b, ctx);
   const mine = ownLook(b);
   const kind = ownKind(b);
   const cls = ["lb-tblock", kind === "text" || kind === "inset" || kind === "aligned" ? `lb-tb-${kind}` : "", b.callout && mine?.kind !== "callout" ? "lb-callout" : "", b.look && !mine ? `lb-look-${b.look}` : "", mine ? `lb-own-${mine.key}` : "", ...formatClasses(b),
