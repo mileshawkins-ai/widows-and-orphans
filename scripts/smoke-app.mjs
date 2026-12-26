@@ -456,7 +456,7 @@ try {
   await shot("2c-entry-right-click-menu");
   check(!(await page.$$eval(".smenu-label", (l) => l.map((x) => x.textContent.trim()))).some((x) => /Move up|Move down|nside|out a level/.test(x)), "the menu has no moving or nesting: that is done by dragging");
   const side0 = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()).find((x) => /^Begins on/.test(x)));
-  await (await item(0, "Begins on")).click(); await sleep(300);
+  await (await item(0, side0)).click(); await sleep(300);
   const side1 = await page.$$eval(".smenu .smenu-label", (l) => l.map((x) => x.textContent.trim()).find((x) => /^Begins on/.test(x)));
   check(side0 !== side1 && await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), `the menu switches the start page (${side0} to ${side1})`);
   await (await item(0, "Convert to")).hover(); await sleep(400);
