@@ -156,6 +156,48 @@ const cases: Case[] = [
     expect: ["part One | Before", "chapter 1", "chapter 2", "part Two | After", "chapter 3"],
   },
   {
+    name: "parts Heading 1, titled chapters Heading 2, sections Heading 3",
+    children: [h("Part One: Before"), h("Gulls", 2), ...prose(3), h("Nests", 3), ...prose(3), h("Herring", 2), ...prose(3), h("Part Two: After"), h("Salt", 2), ...prose(3)],
+    expect: ["part One | Before", "chapter | Gulls", "chapter | Herring", "part Two | After", "chapter | Salt"],
+    check: (s) => (headings(s[1]).join() === "2:Nests" ? undefined : `subheadings: ${headings(s[1])}`),
+  },
+  {
+    name: "parts and other sections Heading 1, titled chapters Heading 2",
+    children: [
+      h("The Salt Road"), p("by Imogen Thale"), h("A Word on Names"), ...prose(3), h("Introduction"), ...prose(3), h("Part One"), h("Gulls", 2), ...prose(3), h("Herring", 2), ...prose(3),
+      h("Part Two"), h("Salt", 2), ...prose(3), h("Rope", 2), ...prose(3), h("Epilogue"), ...prose(3), h("Where They Are Now"), ...prose(3), h("Acknowledgements"), p("Thank you, all.")],
+    meta: { title: "The Salt Road", author: "Imogen Thale" },
+    expect: ["uncategorized/front | A Word on Names", "uncategorized/front | Introduction", "part One", "chapter | Gulls", "chapter | Herring", "part Two", "chapter | Salt", "chapter | Rope",
+      "chapter/body | Epilogue", "uncategorized/back | Where They Are Now", "acknowledgements/back | Acknowledgements"],
+  },
+  {
+    name: "parts Heading 1 with an opening text, titled chapters Heading 2",
+    children: [h("Part One: Before"), ...prose(3), h("Gulls", 2), ...prose(3), h("Herring", 2), ...prose(3), h("Part Two: After"), ...prose(3), h("Salt", 2), ...prose(3)],
+    expect: ["part One | Before", "chapter | Gulls", "chapter | Herring", "part Two | After", "chapter | Salt"],
+    check: (s) => (s[0].blocks.length === 3 ? undefined : "the part's opening text was lost"),
+  },
+  {
+    name: "part number Heading 1, its title a plain line, numbered chapter titles Heading 2",
+    children: [h("PART I"), p("Before", { center: true }), h("1. Gulls", 2), ...prose(3), h("2. Herring", 2), ...prose(3), h("PART II"), p("After", { center: true }), h("3. Salt", 2), ...prose(3)],
+    expect: ["part I | Before", "chapter 1 | Gulls", "chapter 2 | Herring", "part II | After", "chapter 3 | Salt"],
+  },
+  {
+    name: "titled parts Heading 1 and titled chapters Heading 2 on new pages",
+    children: [h("Winter"), h("Gulls", 2, { br: true }), ...prose(), h("Herring", 2, { br: true }), ...prose(), h("Spring", 1, { br: true }), h("Salt", 2, { br: true }), ...prose(), h("Rope", 2, { br: true }), ...prose()],
+    expect: ["part | Winter", "chapter | Gulls", "chapter | Herring", "part | Spring", "chapter | Salt", "chapter | Rope"],
+  },
+  {
+    name: "parts and chapters both Heading 1, sections Heading 2",
+    children: [h("Part One: Before"), h("Gulls"), ...prose(3), h("Nests", 2), ...prose(3), h("Herring"), ...prose(3), h("Nets", 2), ...prose(3), h("Part Two: After"), h("Salt"), ...prose(3), h("Pans", 2), ...prose(3)],
+    expect: ["part One | Before", "chapter | Gulls", "chapter | Herring", "part Two | After", "chapter | Salt"],
+    check: (s) => (headings(s[1]).join() === "2:Nests" ? undefined : `subheadings: ${headings(s[1])}`),
+  },
+  {
+    name: "titled chapters Heading 1 that open with a Heading 2 section",
+    children: [h("Soil"), h("What it is", 2), ...prose(3), h("What it needs", 2), ...prose(3), h("Rain"), h("Where it falls", 2), ...prose(3), h("Where it goes", 2), ...prose(3)],
+    expect: ["chapter | Soil", "chapter | Rain"],
+  },
+  {
     name: "parts without the word Part (Heading 1), numbered chapters Heading 2",
     children: [h("Winter"), h("1", 2), ...prose(), h("2", 2), ...prose(), h("Spring"), h("3", 2), ...prose(), h("4", 2), ...prose()],
     expect: ["part | Winter", "chapter 1", "chapter 2", "part | Spring", "chapter 3", "chapter 4"],

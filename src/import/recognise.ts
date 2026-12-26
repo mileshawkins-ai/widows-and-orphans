@@ -194,6 +194,10 @@ export function recognise(paras: Para[], core: { title?: string; author?: string
       for (const l of used) {
         const bare = count(l, isType("number")), plain = count(l, isPlainTitle);
         if (bare >= 2) { chapterLevel = l; break; }
+        // "Part One" leading straight to a lower heading: the chapters are down there, whatever else shares the parts' level.
+        const parts = levels.flatMap((x, i) => (x === l && isType("part", "book", "volume")(i) ? [i] : []));
+        const under = parts.map((i) => levels[nextHeading(i)]).filter((x) => x !== undefined && x > l) as number[];
+        if (under.length > parts.length / 2) { chapterLevel = Math.min(...under); continue; }
         if (!plain) continue;
         const below = used.find((x) => x > l && count(x, isPlainTitle) + count(x, isType("number")) >= 2);
         chapterLevel = l;
@@ -209,7 +213,8 @@ export function recognise(paras: Para[], core: { title?: string; author?: string
         const bareTops = tops.every((t) => { const k = nextHeading(t); return k < lines.length && levels[k] === below && wordsFrom(t + 1, k) < 40; });
         const subs = levels.flatMap((x, i) => (x === below ? [i] : []));
         const typical = subs.map((i) => wordsFrom(i + 1, nextHeading(i))).sort((a, b) => a - b)[subs.length >> 1];
-        if (bareTops && typical >= (tops.length === 1 ? 0 : 800)) { chapterLevel = below; continue; }
+        const ownPages = subs.filter((i) => lines[i].newPage).length > subs.length / 2;
+        if (bareTops && (ownPages || typical >= (tops.length === 1 ? 0 : 800))) { chapterLevel = below; continue; }
         break;
       }
       // Only "Introduction", "Epilogue" and the like are styled.
@@ -254,7 +259,9 @@ export function recognise(paras: Para[], core: { title?: string; author?: string
       if (unit || h?.type === "named") add(i, unit ?? h!.kind!, "style", h);
       return;
     }
-    if (l < chapterLevel) add(i, h?.type === "named" ? h.kind! : unit ?? "part", "style", h);
+    // Next to "Part One", a title without chapters under it is a section of its own ("A Word on Names").
+    const above = count(l, isType("part", "book", "volume")) > 0 && levels[nextHeading(i)] !== chapterLevel ? "uncategorized" : "part";
+    if (l < chapterLevel) add(i, h?.type === "named" ? h.kind! : unit ?? above, "style", h);
     else if (l === chapterLevel) add(i, h?.type === "named" ? h.kind! : unit ?? "chapter", "style", h);
     else if (h?.type === "chapter" && count(chapterLevel, isType("chapter")) > 0) add(i, "chapter", "style", h);
     else if (h?.type === "named" && h.strong && (p.newPage || h.kind === "acknowledgements" || h.kind === "about-author") && h.kind !== "uncategorized") add(i, h.kind!, "style", h);
