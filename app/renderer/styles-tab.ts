@@ -208,7 +208,7 @@ function renderOutline() {
     if (g.id === "home") {
       const on = openType === "template";
       const li = h("div", { class: "acc-head so-el so-home" + (on ? " active" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": "template", "data-group": g.id, onclick: () => open("template") },
-        h("span", { class: "set-ico", html: TEMPLATES }), h("span", { class: "name acc-name" }, g.name), h("span", { class: "so-detail", title: t.name }, t.name), t.builtIn ? null : customMark());
+        h("span", { class: "set-ico", html: TEMPLATES }), h("span", { class: "name acc-name" }, g.name), h("span", { class: "so-detail", title: t.name }, ...styleName(t.name, !t.builtIn)));
       keys(li);
       root.append(li);
       continue;
@@ -219,7 +219,7 @@ function renderOutline() {
       h("button", { class: "acc-toggle", type: "button", "aria-expanded": String(!closed), onclick: toggle }, h("span", { class: "chev", html: ICONS.chevron }), h("span", { class: "acc-name" }, g.name))));
     if (closed) continue;
     root.append(h("ul", { class: "tree", role: "tree", "aria-label": g.name }, ...TYPES.filter((x) => x.group === g.id).map((x) => {
-      const on = x.id === openType, own = x.id === "template" ? !t.builtIn : usesOwn(x, t), detail = detailOf(x, t), list = countOf(x);
+      const on = x.id === openType, own = usesOwn(x, t), detail = detailOf(x, t), list = countOf(x);
       const li = h("li", { class: "row so-el" + (on ? " active" : "") + (list && !list.length ? " none" : ""), role: "treeitem", tabindex: "0", "aria-selected": String(on), "data-el": x.id, onclick: () => open(x.id) },
         h("span", { class: "name" }, x.name), detail ? h("span", { class: "so-detail", title: detail }, ...(own && / \(\* Custom/.test(detail) ? styleName(detail, true) : [detail])) : null, own && !/ \(\* Custom/.test(detail) ? customMark() : null);
       keys(li);
