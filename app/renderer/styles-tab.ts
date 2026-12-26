@@ -448,7 +448,7 @@ export const nameLater = (id: string, name: string) => typedNames.set(id, name);
 
 interface Saving { name: string; /** There is something the library doesn't have. */ changed: boolean; /** What is in use is the library's, and can be called something else. */ renames: boolean; what: string; save: (name: string) => boolean }
 
-const LIBRARY_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h2.6v11H2ZM4.6 2.5h2.6v11H4.6Z"/><path d="M11.5 3v6.2M9 7l2.5 2.5L14 7M8.9 13.5h5.2" stroke="#4c9bff"/></svg>`;
+export const LIBRARY_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h2.6v11H2ZM4.6 2.5h2.6v11H4.6Z"/><path d="M11.5 3v6.2M9 7l2.5 2.5L14 7M8.9 13.5h5.2" stroke="#4c9bff"/></svg>`;
 /** The last line of every section: until it is used, what has been changed belongs to this project only. */
 export function saveRow(id: string, o: Saving): HTMLElement {
   const name = h("input", { value: typedNames.get(id) ?? o.name, disabled: !o.changed && !o.renames, "aria-label": `Name of the ${o.what}`, title: "Its name in the style library" }) as HTMLInputElement;

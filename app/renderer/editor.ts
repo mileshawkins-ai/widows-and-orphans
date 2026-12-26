@@ -961,6 +961,8 @@ export function openSection(id: string, block?: number) {
   drawLayoutFlags();
   drawHyphens();
   renderContinuous();
+  // In the one long scroll, the section chosen comes to the top, its bar in view.
+  if (continuous && block === undefined) $("editor-scroll").scrollTop += $("ed-above").getBoundingClientRect().top - $("editor-scroll").getBoundingClientRect().top - 24;
 }
 
 /** Continuous mode: the whole book in one scroll. The section being edited is live; the others are drawn read-only around it. */

@@ -91,8 +91,8 @@ function tool(id: string, icon: string, title: string, run: () => void, on?: boo
 function drawRows() {
   const s = open(), rows = document.querySelector<HTMLElement>("#ed-above .sb-rows");
   if (!s || !rows) return;
-  const templates = hasLooks(s) ? h("button", { class: "sb-templates", type: "button", id: "sb-templates", title: "Templates for this kind of section", "aria-expanded": String(panel === "templates") },
-    h("span", { "aria-hidden": "true", html: TEMPLATES }), h("span", {}, "Templates"), h("span", { class: "sb-look", id: "sb-look" }), h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN })) : h("span");
+  const templates = hasLooks(s) ? h("button", { class: "sb-templates", type: "button", id: "sb-templates", title: "Templates", "aria-label": "Templates", "aria-expanded": String(panel === "templates") },
+    h("span", { "aria-hidden": "true", html: TEMPLATES }), h("span", { class: "sb-look", id: "sb-look" }), h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN })) : h("span");
   templates.addEventListener("click", () => openPanel(panel === "templates" ? "" : "templates"));
   const custom = hasSettings(s) ? tool("sb-custom", STAR, "Custom settings for this section", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom") : h("span");
   rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, custom), h("div", { class: "sb-row sb-second" }, ...secondRow(s)));

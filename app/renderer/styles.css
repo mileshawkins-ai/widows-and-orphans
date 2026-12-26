@@ -1272,6 +1272,7 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 .lk-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 22px; }
 .lk-fields .cr-label { width: 74px; }
 .lk-options .chip { min-height: 24px; }
+.lk-save { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; } .lk-save[hidden] { display: none; }
 .icon-chip { padding: 3px 7px; }
 .lk-point { animation: lk-point 1.4s ease-out; border-radius: 6px; }
 @keyframes lk-point { 0%, 40% { box-shadow: 0 0 0 6px rgba(76, 155, 255, 0.22); } 100% { box-shadow: 0 0 0 6px transparent; } }
@@ -1446,12 +1447,13 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 .sb-templates > span:first-child { display: grid; }
 .sb-templates:hover, .sb-templates[aria-expanded="true"] { border-color: #4c9bff; }
 .sb-templates[aria-expanded="true"] .sb-down { transform: rotate(180deg); }
-.sb-look { color: var(--muted); overflow: hidden; text-overflow: ellipsis; } .sb-look:not(:empty)::before { content: "\00B7"; margin-right: 6px; }
+.sb-look { color: #8d8677; font-style: italic; overflow: hidden; text-overflow: ellipsis; }
 .sb-look .own-mark, .lk-name .own-mark { margin-left: 0; }
 .sb-tool { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none; color: #8d8677; }
 .sb-tool:hover { background: #ece6d9; color: var(--ink); }
+.sb-tool:hover:not(:disabled) { border-color: transparent; }
 .sb-tool.on { color: #2f6fd6; }
-#sb-custom { width: 30px; height: 28px; border-color: var(--line-soft); background: #fff; } #sb-custom:hover, #sb-custom.on { border-color: #4c9bff; }
+#sb-custom { width: 30px; height: 28px; color: #aaa396; } #sb-custom:hover, #sb-custom.on { background: none; color: #b5332a; } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
 .sb-number, .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
 .sb-number { width: 44px; flex: none; text-align: center; }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }

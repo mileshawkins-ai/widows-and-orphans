@@ -17,11 +17,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (cond, msg) => { console.log(`${cond ? "ok" : "FAILED"} - ${msg}`); if (!cond) failed++; };
 async function start() {
-  const proc = spawn(path.resolve("node_modules/electron/dist/electron"), [".", "--no-sandbox", "--remote-debugging-port=9353", `--user-data-dir=${profile}`], {
+  const proc = spawn(path.resolve("node_modules/electron/dist/electron"), [".", "--no-sandbox", "--remote-debugging-port=9371", `--user-data-dir=${profile}`], {
     env: { ...process.env, WAO_TEST_SAVE_DIR: outDir }, stdio: "ignore",
   });
   let browser, page;
-  for (let i = 0; i < 40 && !browser; i++) { await sleep(400); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9353", defaultViewport: null }).catch(() => undefined); }
+  for (let i = 0; i < 40 && !browser; i++) { await sleep(400); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9371", defaultViewport: null }).catch(() => undefined); }
   if (!browser) throw new Error("could not connect to Electron");
   for (let i = 0; i < 20 && !page; i++) { page = (await browser.pages()).find((p) => p.url().endsWith("renderer/index.html")); if (!page) await sleep(300); }
   page.on("pageerror", (e) => check(false, `no script errors (${e.message})`));

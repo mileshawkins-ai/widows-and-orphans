@@ -103,6 +103,14 @@ try {
   check(/^sl/.test(own[0]) && own[1] === "Right aligned ( Custom)" && own[2] && await page.$eval("#sb-look", (e) => e.textContent) === own[1], `changing an option keeps the result as a style of its own (${own})`);
   await option("size", "large"); await panel("templates");
   check((await thumbs()).filter((x) => /^sl/.test(x.id)).length === 1, "a further change goes into the same style");
+  // It is the project's own until it is put in the library; the library's then only changes when told to.
+  const library = () => { try { return (JSON.parse(fs.readFileSync(path.join(outDir, "profile", "library.json"), "utf8")).looks ?? []).map((x) => x.name).join(); } catch { return ""; } };
+  await sleep(900); check(library() === "", `the style library has nothing of it (${library()})`);
+  await panel("custom"); await page.click("#lk-save"); await sleep(600);
+  check(library() === "Right aligned (* Custom)" && await page.$eval("#lk-save", (e) => e.hidden), `"Save to style library" puts it there (${library()})`);
+  await option("size", "normal"); await panel("templates"); await sleep(900);
+  check(library() === "Right aligned (* Custom)" && (await page.$eval("#sb-look", (e) => e.textContent)) === "Right aligned ( Custom 2)", "a later change is the project's again");
+  await pick(own[0]);
   const did = id("dedication");
   const d = await printed(did, (s) => { const c = getComputedStyle(s.querySelector("p")); return [c.textAlign, c.fontVariantCaps, c.fontStyle].join(); });
   check(d === "right,small-caps,normal", `and keeps the rest of the template (${d})`);

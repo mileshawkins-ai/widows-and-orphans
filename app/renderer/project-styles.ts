@@ -3,12 +3,14 @@
  * Styles tab stays here, saved with the book, until it is put in the style library on purpose.
  */
 import { newId, type Component, type TemplateSpec } from "../../src/themes/templates.js";
+import type { UserLibrary } from "../shared.js";
 import { S, settings } from "./state.js";
 import { customOf } from "./style-names.js";
 
+type LibraryLook = NonNullable<UserLibrary["looks"]>[number];
 /** A template changed in this project, and the one it was made from. */
 export type ProjectTemplate = TemplateSpec & { origin?: string };
-export interface ProjectStyles { templates: ProjectTemplate[]; components: Component[] }
+export interface ProjectStyles { templates: ProjectTemplate[]; components: Component[]; /** Styles of single sections, by kind: `section:title-page`. */ looks?: LibraryLook[] }
 
 const NONE: ProjectStyles = { templates: [], components: [] };
 /** What the project has of its own, to look at. */
@@ -17,6 +19,18 @@ export const project = (): ProjectStyles => (S.book?.settings?.ownStyles as Proj
 export function ownProject(): ProjectStyles {
   const st = settings() as { ownStyles?: unknown };
   return (st.ownStyles ??= { templates: [], components: [] }) as ProjectStyles;
+}
+
+/** The user's own styles for one kind of section: the project's first, then the library's. */
+export function ownLooks(type: string): LibraryLook[] {
+  const here = (project().looks ?? []).filter((x) => x.type === type);
+  return [...here, ...(S.library.looks ?? []).filter((x) => x.type === type && !here.some((o) => o.id === x.id))];
+}
+/** Put a section's style, or a chapter's heading, in the style library, for every book. */
+export function moveToLibrary(id: string) {
+  const own = project(), look = own.looks?.find((x) => x.id === id), c = own.components.find((x) => x.id === id);
+  if (look) { (S.library.looks ??= []).push(look); own.looks = own.looks!.filter((x) => x !== look); }
+  if (c) { S.library.components = [structuredClone(c), ...S.library.components.filter((x) => x.id !== id)]; own.components = own.components.filter((x) => x !== c); }
 }
 
 /** The user's own headings and ornaments: the project's first, then the library's. */

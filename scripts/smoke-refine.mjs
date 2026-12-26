@@ -113,7 +113,8 @@ try {
   // ---- continuous mode: labels everywhere, settings only on the open one
   await page.click("#view-continuous"); await sleep(700);
   const c = await ev(() => [document.querySelectorAll(".cont-item").length, document.querySelectorAll(".cont-item .sb-type").length, document.querySelectorAll(".sb-rows").length, document.querySelectorAll(".cont-item :is(.sb-templates, .sb-name)").length]);
-  check(c[0] > 5 && c[0] === c[1] && c[2] === 1 && c[3] === 0, `every page has its label, only the open one its settings (${c})`); await shot("5-continuous");
+  check(c[0] > 5 && c[0] === c[1] && c[2] === 1 && c[3] === 0, `every page has its label, only the open one its settings (${c})`);
+  await open(id("acknowledgements")); check(await ev(() => { const d = document.querySelector("#ed-above").getBoundingClientRect().top - document.querySelector("#editor-scroll").getBoundingClientRect().top; return d > -5 && d < 80; }), "choosing an entry in the sidebar scrolls to it"); await shot("5-continuous");
 } finally {
   await browser.disconnect();
   proc.kill();
