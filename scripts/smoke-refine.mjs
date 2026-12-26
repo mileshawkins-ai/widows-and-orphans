@@ -45,7 +45,10 @@ try {
   await open(id("title-page"));
   check((await page.$$eval("#editor .tblock[data-field]", (l) => l.map((b) => b.dataset.field))).join() === "title,subtitle,author", "the title page has a block for each of the book's details");
   await page.click('#editor [data-field="title"] p'); await sleep(200); await press("End"); await page.keyboard.type(" North"); await sleep(700);
+  const star = async () => { if (!(await page.$('#ed-above .sb-panel[data-panel="custom"]:not([hidden])'))) { await page.click("#sb-custom"); await sleep(400); } };
+  check(!(await page.$("#sb-name")), "the bar has no field for the name"); await star();
   check(await val("#sb-name") === "The Salt Road North" && await val('#book-tab [data-key="title"]') === "The Salt Road North" && (await rows()).find((r) => r.kind === "title-page").name === "The Salt Road North", "a title typed there is the book's title everywhere");
+  await page.click('#editor [data-field="title"] p'); await sleep(200);
   await press("Home", "ArrowRight", "ArrowRight", "ArrowRight", "Enter"); await sleep(400);
   check(await page.$eval('#editor [data-field="title"] .tb-body', (e) => e.querySelectorAll("p").length === 1 && !!e.querySelector("p br")) && await val("#sb-name") === "The Salt Road North", "Enter breaks the title's line and leaves its words alone");
   await page.click("#sb-name", { count: 3 }); await page.keyboard.type("Salt Roads"); await press("Enter"); await sleep(400);
@@ -57,15 +60,15 @@ try {
 
   // ---- number and name
   const ch = id("chapter"), ch2 = id("chapter", 1);
-  await open(ch); await page.click("#sb-number"); await page.keyboard.type("7"); await press("Enter"); await sleep(300);
-  await open(ch2); check(await val("#sb-number") === "8", "a number typed for a chapter carries on in the ones after it");
-  await open(ch); await page.click("#sb-numbered"); await sleep(300);
+  await open(ch); await star(); await page.click("#sb-number"); await page.keyboard.type("7"); await press("Enter"); await sleep(300);
+  await open(ch2); await star(); check(await val("#sb-number") === "8", "a number typed for a chapter carries on in the ones after it");
+  await open(ch); await star(); await page.click("#sb-numbered"); await sleep(300);
   check(!(await page.$("#sb-number")) && /unnumbered/i.test(await page.$eval(".sb-type", (e) => e.textContent)), "the number can be switched off");
   await page.click("#sb-numbered"); await sleep(300);
   await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => e.classList.contains("off")), "the eye leaves the name off the page"); await page.click("#sb-shown"); await sleep(300);
   await page.click("#sb-add"); await sleep(300); await item("^Subtitle"); await page.keyboard.type("A beginning"); await sleep(400);
   check(await page.$eval("#ed-subtitle", (e) => !e.hidden && e.value) === "A beginning", "the plus adds a subtitle, on the page too");
-  await open(id("copyright")); check(await page.$eval("#ed-head", (e) => e.hidden), "a copyright page shows no name"); await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => !e.hidden), "until its eye is opened");
+  await open(id("copyright")); check(await page.$eval("#ed-head", (e) => e.hidden), "a copyright page shows no name"); await star(); await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => !e.hidden), "until its eye is opened");
 
   // ---- another type: moves to its place, keeps the words, and can be undone
   await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();
@@ -131,7 +134,8 @@ try {
   const c = await ev(() => [document.querySelectorAll(".cont-item").length, document.querySelectorAll(".cont-item .sb-type").length, document.querySelectorAll(".sb-rows").length, document.querySelectorAll(".cont-item :is(.sb-templates, .sb-name)").length]);
   check(c[0] > 5 && c[0] === c[1] && c[2] === 1 && c[3] === 0, `every page has its label, only the open one its settings (${c})`);
   await ev(() => [...document.querySelectorAll(".cont-item .sb-type button")].find((b) => b.getClientRects().length).click()); await sleep(300); check((await page.$$(".smenu-item")).length > 5, "a label in the continuous book opens the same menu"); await esc();
-  await open(id("acknowledgements")); check(await ev(() => { const d = document.querySelector("#ed-above").getBoundingClientRect().top - document.querySelector("#editor-scroll").getBoundingClientRect().top; return d > -5 && d < 80; }), "choosing an entry in the sidebar scrolls to it"); await shot("5-continuous");
+  await open(id("acknowledgements")); const far = await ev(() => { const v = document.querySelector("#editor-scroll"), d = document.querySelector("#ed-above").getBoundingClientRect().top - v.getBoundingClientRect().top; return [Math.round(d), Math.round(v.scrollHeight - v.clientHeight - v.scrollTop)]; });
+  check(far[0] > -5 && (far[0] < 80 || far[1] < 3), `choosing an entry in the sidebar scrolls to it (${far})`); await shot("5-continuous");
 } finally {
   await browser.disconnect();
   proc.kill();

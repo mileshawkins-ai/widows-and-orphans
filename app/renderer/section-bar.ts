@@ -1,7 +1,7 @@
 /**
- * The bar above the page of the open section. First row: what kind of section it is (with the
- * arrow to change it), its templates, and its own settings. Second row: its number and name, and
- * a plus for what can be added. The templates and the settings open below the rows, one at a time.
+ * The bar above the page of the open section. What kind of section it is (its icon changes
+ * that), its templates, a plus for what can be added, and the asterisk for its own settings, which
+ * begin with its number and name. The templates and the settings open below, one at a time.
  */
 import { headingShown, isAutomatic, NAMELESS, showsSubtitle } from "../../src/model/change-kind.js";
 import { isNumbered } from "../../src/model/outline.js";
@@ -51,7 +51,8 @@ export function kindButton(s: Section): HTMLElement {
 /** Whether the page shows a field for the subtitle. */
 export const subtitleShown = (s: Section) => showsSubtitle(s.kind) && (!!s.subtitle || adding === s.id);
 
-const hasSettings = (s: Section) => hasLooks(s) || ["copyright", "toc", "full-page-image"].includes(s.kind);
+/** The empty subtitle field on the page was left. */
+export function stopAdding() { if (adding) { adding = ""; emit("outline"); } }
 
 export function initSectionBar() {
   on("outline", refresh);
@@ -63,7 +64,7 @@ export function initSectionBar() {
 export function showSectionBar(s: Section) {
   if (shown !== s.id) { panel = ""; adding = ""; }
   shown = s.id;
-  if (panel === "custom" && !hasSettings(s) || panel === "templates" && !hasLooks(s)) panel = "";
+  if (panel === "templates" && !hasLooks(s)) panel = "";
   const el = $("ed-above");
   el.hidden = false;
   el.replaceChildren(h("div", { class: "sb-rows" }), h("div", { class: "sb-panel", hidden: true }));
@@ -75,12 +76,9 @@ export function showSectionBar(s: Section) {
 function refresh() {
   const s = open(), rows = document.querySelector<HTMLElement>("#ed-above .sb-rows");
   if (!s || !rows || shown !== s.id) return;
-  if (rows.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement) {
-    const type = rows.querySelector(".sb-type");
-    type?.replaceWith(kindButton(s));
-    return;
-  }
   drawRows();
+  const names = document.querySelector<HTMLElement>("#ed-above .sb-names");
+  if (names && !(names.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) names.replaceChildren(...nameRow(s).filter((x): x is HTMLElement => !!x));
 }
 
 function tool(id: string, icon: string, title: string, run: () => void, on?: boolean): HTMLElement {
@@ -95,12 +93,14 @@ function drawRows() {
   const templates = hasLooks(s) ? h("button", { class: "sb-templates", type: "button", id: "sb-templates", title: "Templates", "aria-label": "Templates", "aria-expanded": String(panel === "templates") },
     h("span", { "aria-hidden": "true", html: TEMPLATES }), h("span", { class: "sb-look", id: "sb-look" }), h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN })) : h("span");
   templates.addEventListener("click", () => openPanel(panel === "templates" ? "" : "templates"));
-  const custom = hasSettings(s) ? tool("sb-custom", STAR, "Custom settings for this section", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom") : h("span");
-  rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, custom), h("div", { class: "sb-row sb-second" }, ...secondRow(s)));
+  const custom = tool("sb-custom", STAR, "Custom settings for this section: name, number and look", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom");
+  const plus = addItems(s).length ? tool("sb-add", ICONS.plus, "Add to this section", () => { const r = plus!.getBoundingClientRect(); popupMenu(() => addItems(s), { x: r.left, y: r.bottom + 4 }); }) : null;
+  rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, h("span", { class: "sb-end" }, plus, custom)));
   syncLook();
 }
 
-function secondRow(s: Section): (HTMLElement | null)[] {
+/** The first line of the settings: the number, the name with the eye that prints it or not, the subtitle. */
+function nameRow(s: Section): (HTMLElement | null)[] {
   const auto = S.book!.settings?.autoNumber !== false, counted = COUNTED.includes(s.kind), numbered = counted && isNumbered(s);
   const name = KIND_NAMES[s.kind], row: (HTMLElement | null)[] = [];
   if (counted) {
@@ -137,10 +137,6 @@ function secondRow(s: Section): (HTMLElement | null)[] {
     b.addEventListener("click", () => goToField("title"));
     row.push(b);
   }
-  if (addItems(s).length) {
-    const plus = tool("sb-add", ICONS.plus, "Add to this section", () => { const r = plus.getBoundingClientRect(); popupMenu(() => addItems(s), { x: r.left, y: r.bottom + 4 }); });
-    row.push(plus);
-  }
   return row;
 }
 
@@ -174,7 +170,7 @@ function addItems(s: Section): Item[] {
     emit("outline"); changed();
     emit("select", s.id, s.blocks.findIndex((b) => fieldOf(b) === f)); // ready to type in
   } }));
-  if (showsSubtitle(s.kind) && !subtitleShown(s)) items.push({ label: "Subtitle", lead: ADD.subtitle, run: () => { adding = s.id; emit("outline"); setTimeout(() => document.getElementById("sb-subtitle")?.focus()); } });
+  if (showsSubtitle(s.kind) && !subtitleShown(s)) items.push({ label: "Subtitle", lead: ADD.subtitle, run: () => { adding = s.id; emit("outline"); setTimeout(() => document.getElementById("ed-subtitle")?.focus()); } });
   if (showsSubtitle(s.kind) && s.blocks[0]?.type !== "blockquote") items.push({ label: "Opening quotation", lead: QUOTE, run: () => {
     flushEditor();
     s.blocks = [{ type: "blockquote", blocks: [{ type: "paragraph", content: [] }] }, ...s.blocks];
@@ -188,11 +184,10 @@ function addItems(s: Section): Item[] {
 export function openPanel(p: Panel) {
   const s = open();
   if (!s) return;
-  panel = (p === "custom" && !hasSettings(s)) || (p === "templates" && !hasLooks(s)) ? "" : p;
+  panel = p === "templates" && !hasLooks(s) ? "" : p;
   drawRows();
   drawPanel();
   if (p) $("editor-scroll").scrollTop = Math.max(0, $("editor-scroll").scrollTop + $("ed-above").getBoundingClientRect().top - $("editor-scroll").getBoundingClientRect().top - 12);
-  if (p && !panel) document.getElementById("sb-name")?.focus(); // nothing more to set than its name
 }
 
 function drawPanel() {
@@ -206,7 +201,7 @@ function drawPanel() {
     revealChosen();
     void drawThumbs();
   } else if (panel === "custom") {
-    el.replaceChildren(...(hasLooks(s) ? [lookOptions(s)] : []), ...(s.kind === "toc" ? [h("div", { id: "toc-options" })] : []), ...(s.kind === "copyright" ? [copyrightBar(), copyrightBuilder()] : []), ...(s.kind === "full-page-image" ? [pictureOptions(s)] : []));
+    el.replaceChildren(h("div", { class: "sb-row sb-names" }, ...nameRow(s)), ...(hasLooks(s) ? [lookOptions(s)] : []), ...(s.kind === "toc" ? [h("div", { id: "toc-options" })] : []), ...(s.kind === "copyright" ? [copyrightBar(), copyrightBuilder()] : []), ...(s.kind === "full-page-image" ? [pictureOptions(s)] : []));
     if (s.kind === "toc") showTocOptions();
     syncLook();
   } else el.replaceChildren();

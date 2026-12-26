@@ -21,7 +21,7 @@ import { plainText, type Block, type FieldName, type Section } from "../../src/m
 import { tocEntries } from "../../src/model/toc.js";
 import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
 import { initSectionLook, syncLook } from "./section-look.js";
-import { initSectionBar, kindButton, openPanel, pictureView, showSectionBar, subtitleShown } from "./section-bar.js";
+import { initSectionBar, kindButton, openPanel, pictureView, showSectionBar, stopAdding, subtitleShown } from "./section-bar.js";
 import { initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { readTitlePage } from "./details.js";
 import { headingShown, NAMELESS } from "../../src/model/change-kind.js";
@@ -818,6 +818,7 @@ export function initEditor() {
       changed();
     });
   }
+  $("ed-subtitle").addEventListener("blur", () => { if (!($("ed-subtitle") as HTMLInputElement).value) stopAdding(); });
   on("select", (id, block) => openSection(id, block));
   on("section-text", reloadText);
   initSectionBar();
@@ -915,7 +916,7 @@ function renderHead() {
   const unlinked = !!s.ownHeading && s.kind === "chapter";
   $("ed-head").classList.toggle("unlinked", unlinked);
   $("ed-head").querySelector(".blk-label")!.textContent = `${kindName} heading${unlinked ? " \u00B7 own look" : ""}`;
-  $("ed-title").title = shown ? "" : "Left out of the book's pages, but kept in the contents. The eye above the page shows it.";
+  $("ed-title").title = shown ? "" : "Left out of the book's pages, but kept in the contents. The eye under the asterisk above the page shows it.";
   $("ed-subtitle").hidden = !subtitleShown(s) && document.activeElement !== st;
   $("editor-scroll").classList.toggle("draft", s.edition === "draft");
 }

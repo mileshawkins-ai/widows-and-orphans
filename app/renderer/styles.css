@@ -1421,7 +1421,7 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .row .in-edition svg { width: 14px; height: 14px; }
 .row.draft .name { color: #aaa498; font-style: italic; }
 .row.draft .start-ico { opacity: 0.45; }
-.row .num-pill:is(.is-draft, .is-shown) { width: 14px; padding: 0; display: grid; place-items: center end; color: #8d8677; } .row .num-pill:is(.is-draft, .is-shown) svg { width: 12px; height: 12px; }
+.row .num-pill:is(.is-draft, .is-shown) { width: 14px; padding: 0; display: grid; place-items: center end; color: #8d8677; } .row .num-pill.is-draft { color: #aaa498; } .row .num-pill:is(.is-draft, .is-shown) svg { width: 12px; height: 12px; }
 .row .num-pill.is-shown { opacity: 0; } .row:hover .num-pill.is-shown, .row .num-pill.is-shown:focus-visible { opacity: 0.7; } .row .num-pill:is(.is-draft, .is-shown):hover { color: var(--accent); opacity: 1; }
 .row .num-pill.circled { opacity: 1; color: #9d9585; } .row:not(:hover) .num-pill.circled:not(:focus-visible) svg:not(.no-number), .row:hover .num-pill.circled .no-number, .row .num-pill.circled:focus-visible .no-number { display: none; }
 
@@ -1447,7 +1447,7 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 .sb-row { display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .sb-first { display: grid; grid-template-columns: 1fr auto 1fr; }
 .sb-first > :last-child { justify-self: end; }
-.sb-second { margin-top: 4px; }
+.sb-end { display: inline-flex; align-items: center; gap: 2px; }
 .sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin-left: -5px; font: 700 11px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #8d8677; white-space: nowrap; }
 button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-visible) { background: #e3eefc; border-color: #9cc3f5; color: #2f6fd6; } button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
 .sb-kind-ico { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none; color: #8d8677; } .sb-down { display: grid; opacity: 0.8; }
