@@ -140,12 +140,18 @@ export function sectionName(s: Section): string {
   return s.title || KIND_NAMES[s.kind] || s.kind;
 }
 
+/** The Save button shows whether there is anything to save. */
+export function showSaved() {
+  $("save").classList.toggle("unsaved", S.dirty);
+  $("save").title = S.dirty ? "Save your changes (Ctrl+S)" : "Everything is saved";
+}
+
 /** Record a change: marks the book as edited and (after a pause) syncs it to the main process and refreshes the preview. */
 let syncTimer = 0;
 let syncListeners: (() => void)[] = [];
 export function changed(delay = 300) {
   if (!S.book) return;
-  if (!S.dirty) { S.dirty = true; wao.setDirty(true); }
+  if (!S.dirty) { S.dirty = true; showSaved(); wao.setDirty(true); }
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(async () => {
     await wao.setBook(S.book!);

@@ -5,7 +5,7 @@
  * Talks to the main process through window.wao (see preload).
  */
 import type { OpenResult } from "../shared.js";
-import { $, S, emit, esc, on, onSynced, status, toast, unwrap, wao, type View } from "./state.js";
+import { $, S, emit, esc, h, on, onSynced, showSaved, status, toast, unwrap, wao, type View } from "./state.js";
 import { initEditor, openSection, flushEditor, onCaretMove, caretBlock, isContinuous, setContinuous, characterPicker, toggleFormatting } from "./editor.js";
 import { initNavigator } from "./navigator.js";
 import { initBookTab, onBookTabCommand, renderBookTab } from "./book-tab.js";
@@ -91,6 +91,7 @@ function loaded(r: OpenResult) {
   S.fileName = r.fileName;
   S.projectPath = r.projectPath ?? "";
   S.dirty = false;
+  showSaved();
   S.pages = 0;
   document.body.classList.add("has-book");
   $("welcome").hidden = true;
@@ -124,6 +125,23 @@ async function open(kind: "docx" | "project", path?: string) {
   }
 }
 
+/** The opening screen's list of projects, each with its ebook cover when it has one. */
+async function showRecent() {
+  const list = unwrap(await wao.recent());
+  $("recent").hidden = !list.length;
+  $("recent-list").replaceChildren(...list.slice(0, 6).map((r) => {
+    const file = r.path.split(/[\\/]/).pop()!;
+    const cover = h("span", { class: `recent-cover${r.cover ? "" : " plain"}`, "aria-hidden": "true" }, r.cover ? h("img", { src: r.cover, alt: "" }) : h("span", {}, r.title));
+    return h("div", { class: "recent-item" },
+      h("button", { type: "button", class: "recent-open", title: r.path, onclick: () => open("project", r.path) }, cover, h("span", { class: "recent-title" }, r.title || file), h("span", { class: "recent-by" }, ago(r.at))),
+      h("button", { type: "button", class: "recent-x", title: "Take off this list (the file stays where it is)", "aria-label": `Take ${r.title} off this list`, onclick: async () => { await wao.removeRecent(r.path); showRecent(); } }, "\u00D7"));
+  }));
+}
+function ago(at: number) {
+  const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days} days ago` : new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
 async function save(saveAs: boolean) {
   if (!S.book) return;
   flushEditor();
@@ -132,6 +150,7 @@ async function save(saveAs: boolean) {
     const r = unwrap(await wao.saveProject(saveAs));
     if (r.saved && r.path) {
       S.dirty = false;
+      showSaved();
       S.projectPath = r.path;
       status(`Saved ${r.path.split(/[\\/]/).pop()}.`);
       renderBookTab(); // refresh the File box
@@ -207,10 +226,9 @@ async function init() {
   initFind();
   initCover();
   $("zen").onclick = () => toggleZen();
-  // Editor view: brackets on/off, Chapter or Continuous.
+  // Editor view: blocks, slices and lines shown or not; one chapter or the whole book.
   const marks = (on: boolean) => { document.body.classList.toggle("show-marks", on); $("view-marks").setAttribute("aria-pressed", String(on)); localStorage.setItem("wao-marks", on ? "1" : "0"); };
   marks(localStorage.getItem("wao-marks") === "1");
-  $("view-chars").onclick = () => toggleFormatting();
   if (localStorage.getItem("wao-chars") === "1") toggleFormatting();
   $("view-marks").onclick = () => marks(!document.body.classList.contains("show-marks"));
   const mode = (cont: boolean) => { $("view-chapter").setAttribute("aria-checked", String(!cont)); $("view-continuous").setAttribute("aria-checked", String(cont)); };
@@ -225,7 +243,6 @@ async function init() {
   $("editor").addEventListener("click", (e) => { if ((e.ctrlKey || e.metaKey) && S.book && S.current) setTimeout(() => reveal(S.current!, caretBlock(), true, true), 30); });
   onSynced(() => refresh());
 
-  $("open").onclick = () => open("docx");
   $("open-big").onclick = () => open("docx");
   $("open-project-big").onclick = () => open("project");
   $("save").onclick = () => save(false);
@@ -234,6 +251,7 @@ async function init() {
   onBookTabCommand(command);
   wao.onMenu(command);
   wao.onOpenPath((p) => open(/\.wao$/i.test(p) ? "project" : "docx", p));
+  showRecent();
   const first = unwrap(await wao.ready());
   if (first) open(/\.wao$/i.test(first) ? "project" : "docx", first);
 

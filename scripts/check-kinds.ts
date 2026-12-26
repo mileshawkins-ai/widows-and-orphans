@@ -23,7 +23,7 @@ let lost = "", changed = "";
 for (const from of [...kinds, "full-page-image" as const]) for (const to of kinds) {
   const words = ["My own title", "My own subtitle", "Body words"];
   const hasSub = ["chapter", "part", "volume", "uncategorized", "acknowledgements", "about-author", "also-by"].includes(from);
-  const s = sec("x", from, "body", { title: words[0], ...(hasSub ? { subtitle: words[1] } : {}), blocks: [p(words[2])], ...(from === "full-page-image" ? { image: { assetId: "pic", alt: "A picture" } } : {}) });
+  const s = sec("x", from, "body", { title: words[0], ...(hasSub ? { subtitle: words[1] } : {}), blocks: [p(words[2])], ...(from === "full-page-image" ? { image: { assetId: "pic", alt: "A picture", bleed: false, spread: false } } : {}) });
   const t = asKind(s, to, meta);
   const all = JSON.stringify([t.title, t.subtitle, t.blocks]);
   for (const w of [words[0], ...(hasSub ? [words[1]] : []), words[2], ...(from === "full-page-image" ? ["pic"] : [])]) if (!all.includes(w)) lost += ` ${from}>${to}:${w}`;

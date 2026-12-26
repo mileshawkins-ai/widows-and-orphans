@@ -405,14 +405,35 @@ body.resizing-v iframe { pointer-events: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- welcome ---------- */
-.welcome { position: absolute; inset: 0; display: grid; place-items: center; background: var(--paper); z-index: 20; }
-.drop { text-align: center; padding: 48px 64px; border: 2px dashed #cbc3b1; border-radius: 16px; max-width: 600px; background: var(--panel); }
+body:not(.has-book) { grid-template-rows: 1fr auto; }
+body:not(.has-book) .topbar { display: none; }
+body:not(.has-book) .strip-btn { display: none; }
+.welcome { position: absolute; inset: 0; display: grid; justify-items: center; align-items: safe center; overflow: auto; background: var(--paper); z-index: 20; padding: 28px; }
+.welcome-in { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.welcome-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.welcome-brand .wordmark { font-size: 46px; line-height: 1.1; }
+.welcome h1 { font-family: "WAO Garamond", Georgia, serif; font-weight: 400; font-size: 23px; color: var(--muted); margin: 6px 0 26px; }
+.drop { padding: 30px 48px 24px; border: 2px dashed #cbc3b1; border-radius: 16px; max-width: 640px; background: var(--panel); }
 body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
-.drop h1 { font-family: "WAO Garamond", Georgia, serif; font-weight: 400; font-size: 32px; margin: 14px 0 6px; }
-.drop p { color: var(--muted); margin: 8px 0 16px; }
-.drop-actions { display: flex; gap: 10px; justify-content: center; }
-.drop .hint { font-size: 12px; margin-top: 20px; line-height: 1.5; }
-.drop-mark { width: 84px; height: 84px; margin: 0 auto 6px; font-size: 66px; box-shadow: 0 2px 8px rgba(60, 40, 30, 0.08); }
+.drop p { color: var(--muted); margin: 0 0 18px; }
+.drop-actions { display: flex; gap: 12px; justify-content: center; }
+.drop-actions button { display: inline-flex; align-items: center; gap: 10px; padding: 11px 20px; }
+.drop .hint { font-size: 12px; margin: 20px 0 0; line-height: 1.6; }
+.drop-mark { width: 72px; height: 72px; font-size: 57px; box-shadow: 0 2px 8px rgba(60, 40, 30, 0.08); }
+.recent { margin-top: 28px; }
+.recent h2 { font: 600 11px "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+.recent-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+.recent-item { position: relative; width: 104px; }
+.recent-open { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 6px 4px; border: 0; background: transparent; border-radius: 8px; }
+.recent-open:hover { background: var(--hover); }
+.recent-cover { display: grid; place-items: center; width: 84px; height: 126px; border-radius: 2px; overflow: hidden; background: #fff; box-shadow: 0 1px 5px rgba(40, 30, 20, 0.28); }
+.recent-cover img { width: 100%; height: 100%; object-fit: cover; }
+.recent-cover.plain { padding: 8px; font: 13px/1.2 "WAO Garamond", Georgia, serif; color: var(--ink); }
+.recent-cover.plain span { overflow: hidden; max-height: 100%; overflow-wrap: anywhere; }
+.recent-title { margin-top: 8px; font-size: 12px; line-height: 1.3; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.recent-by { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.recent-x { position: absolute; top: -2px; right: 0; width: 20px; height: 20px; padding: 0; border-radius: 50%; line-height: 1; color: var(--muted); opacity: 0; }
+.recent-item:hover .recent-x, .recent-x:focus-visible { opacity: 1; }
 
 /* ---------- popover, status, toast ---------- */
 .popover { position: fixed; z-index: 50; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(0,0,0,0.18); padding: 12px; max-height: 80vh; overflow: auto; }
@@ -1270,7 +1291,6 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 /* Samples of section openings, set as the base style sets them before the choices are added. */
 
 /* Formatting marks: drawn over the text, so nothing moves when they are shown. */
-.pilcrow { font: 15px/1 Georgia, serif; }
 #view-chars[aria-pressed="true"] { background: #e8f1fe; color: #2f6fd6; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.2); }
 .fm { position: relative; }
 .fm::after { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 400 0.95em/1 Georgia, serif; color: #4c9bff; pointer-events: none; white-space: pre; text-indent: 0; }
@@ -1336,3 +1356,17 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 /* Internal numbers written out, as in the book. */
 @counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
 .tb-star svg, .sp-star svg, .blk-star svg, .ed-star svg { display: block; margin: auto; }
+
+/* Icons that show a mode: grey, with light blue on the part that says which one is chosen */
+#view .view-seg .seg-ico { color: #9a958a; }
+#view .view-seg .seg-ico[aria-selected="true"] { color: #6c6a64; background: transparent; }
+#view .seg-ico[aria-selected="true"] svg .screen, #view .seg-ico[aria-selected="true"] svg .pg { stroke: #4c9bff; stroke-width: 1.5; }
+#view-group .view-seg button { display: inline-grid; place-items: center; width: 34px; height: 26px; padding: 0; }
+#view-group .view-seg .edge { stroke: #a8a398; }
+#view-group .view-seg .cut { stroke: #4c9bff; stroke-dasharray: 1.6 1.7; opacity: 0.6; }
+#view-group .view-seg button[aria-checked="true"] { background: #eef5ff; }
+#view-group .view-seg button[aria-checked="true"] .cut { opacity: 1; stroke-width: 1.7; }
+#view-group .view-seg button[aria-checked="true"] .edge { stroke: #6c6a64; }
+#view-marks[aria-pressed="true"] { background: #e3eefc; border-color: #9cc3f5; }
+#save { position: relative; }
+#save.unsaved::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
