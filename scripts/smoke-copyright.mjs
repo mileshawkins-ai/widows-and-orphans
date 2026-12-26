@@ -44,7 +44,7 @@ try {
   check(await page.evaluate(() => { const a = document.querySelector("#ed-above"); return !a.querySelector(".lk-gallery, .lk-options, .cr-bar"); }), "above the page stands only a bar: its templates and settings are put away");
   await panel("templates");
   await page.click('.lk-thumb[data-layout="ruled"]'); await settle(); await panel("custom");
-  check(await page.evaluate(() => !document.querySelector("#ed-above .lk-gallery") && !!document.querySelector("#ed-above .lk-options") && !!document.querySelector("#ed-above .cr-bar") && !!document.querySelector("#ed-above .cr-build")), "the asterisk opens every setting in the templates\u2019 place");
+  check(await page.evaluate(() => !document.querySelector("#ed-above .lk-gallery") && !document.querySelector("#ed-above .lk-options") && !!document.querySelector("#ed-above .cr-bar") && !!document.querySelector("#ed-above .cr-build")), "the asterisk opens the options of the page in the templates\u2019 place, without its look");
 
   // The builder follows the text.
   const t0 = await ticked();

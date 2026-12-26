@@ -1,22 +1,23 @@
 /**
  * The bar above the page of the open section. What kind of section it is (its icon changes
- * that), its templates, a plus for what can be added, and the asterisk for its own settings, which
- * begin with its number and name. The templates and the settings open below, one at a time.
+ * that), its templates, a plus for what can be added, and the asterisk for the options of this
+ * section alone. The templates and the options open below, one at a time.
  */
+import { CHAPTER_ICONS, chapterIcon } from "../../src/model/chapter-icons.js";
 import { headingShown, isAutomatic, NAMELESS, showsSubtitle } from "../../src/model/change-kind.js";
 import { isNumbered } from "../../src/model/outline.js";
 import { addField, BOOK_FIELD_NAMES, fieldOf, fieldsFor } from "../../src/model/title-blocks.js";
 import type { BookField, Section } from "../../src/model/types.js";
-import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { copyrightBar, copyrightBuilder } from "./copyright-page.js";
 import { setDetail } from "./details.js";
 import { flushEditor, goToField } from "./editor.js";
-import { ICONS, NO_NUMBER } from "./icons.js";
+import { ICONS } from "./icons.js";
 import { STAR } from "./linked.js";
 import { kindIcon } from "./page-icons.js";
 import { drawThumbs, hasLooks, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
-import { cycleState, kindItems, numberOf, setNumbered } from "./section-menu.js";
+import { cycleState, EDITIONS, kindItems, numberOf, setEdition, tocItem } from "./section-menu.js";
 import { popupMenu, type Item } from "./style-menu.js";
+import { openStyles } from "./styles-tab.js";
 import { showTocOptions } from "./toc-editor.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, on, sectionName, toast, unwrap, wao } from "./state.js";
 
@@ -27,8 +28,9 @@ const DOWN = `<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="
 const open = () => S.book?.sections.find((x) => x.id === S.current);
 type Panel = "templates" | "custom" | "";
 let panel: Panel = "", shown = "";
-/** A subtitle field opened with the plus, still empty. */
-let adding = "";
+/** A line added to the open section that has nothing in it yet: a subtitle, an author or an icon. */
+type Extra = "subtitle" | "author" | "icon";
+let adding: Extra | "" = "";
 
 /** What kind of section follows, and only that: "Chapter", "Title". Its number stands in the sidebar and under the asterisk. */
 export const kindLabel = (s: Section) => (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
@@ -43,10 +45,12 @@ export function kindButton(s: Section): HTMLElement {
   return h("div", { class: "sb-type" }, b, words);
 }
 
-/** Whether the page shows a field for the subtitle. */
-export const subtitleShown = (s: Section) => showsSubtitle(s.kind) && (!!s.subtitle || adding === s.id);
+/** Whether a section shows its line for a subtitle, an author or an icon. */
+export const extraShown = (s: Section, x: Extra) => showsSubtitle(s.kind) && (!!s[x] || (adding === x && s.id === S.current));
+/** The icon over a section's heading, for the editor. */
+export const iconOf = (s: Section) => (showsSubtitle(s.kind) ? chapterIcon(s, (id) => S.book!.assets[id]?.url) : "");
 
-/** The empty subtitle field on the page was left. */
+/** An empty field on the page was left. */
 export function stopAdding() { if (adding) { adding = ""; emit("outline"); } }
 
 export function initSectionBar() {
@@ -73,7 +77,7 @@ function refresh() {
   if (!s || !rows || shown !== s.id) return;
   drawRows();
   const names = document.querySelector<HTMLElement>("#ed-above .sb-names");
-  if (names && !(names.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) names.replaceChildren(...nameRow(s).filter((x): x is HTMLElement => !!x));
+  if (names && !(names.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) names.replaceChildren(...settingRows(s));
 }
 
 function tool(id: string, icon: string, title: string, run: () => void, on?: boolean): HTMLElement {
@@ -88,55 +92,132 @@ function drawRows() {
   const templates = hasLooks(s) ? h("button", { class: "sb-templates", type: "button", id: "sb-templates", title: "Templates", "aria-label": "Templates", "aria-expanded": String(panel === "templates") },
     h("span", { "aria-hidden": "true", html: TEMPLATES }), h("span", { class: "sb-look", id: "sb-look" }), h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN })) : h("span");
   templates.addEventListener("click", () => openPanel(panel === "templates" ? "" : "templates"));
-  const custom = tool("sb-custom", STAR, "Custom settings for this section: name, number and look", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom");
+  const custom = tool("sb-custom", STAR, "Options for this section", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom");
   const plus = addItems(s).length ? tool("sb-add", ICONS.plus, "Add to this section", () => { const r = plus!.getBoundingClientRect(); popupMenu(() => addItems(s), { x: r.left, y: r.bottom + 4 }); }) : null;
   rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, h("span", { class: "sb-end" }, plus, custom)));
   syncLook();
 }
 
-/** The first line of the settings: the number, the name with the eye that prints it or not, the subtitle. */
-function nameRow(s: Section): (HTMLElement | null)[] {
-  const name = KIND_NAMES[s.kind], row: (HTMLElement | null)[] = [];
+interface Pick { value: string; label: string; on: boolean; tip?: string; icon?: string; off?: boolean; run: () => void }
+/** One line of the options: an icon, what it is about, and the choices or the field. */
+function line(id: string, icon: string, label: string, ...rest: (HTMLElement | null)[]): HTMLElement {
+  return h("div", { class: "cr-row", "data-option": id }, h("span", { class: "lk-ico", html: icon }), h("span", { class: "cr-label" }, label), ...rest);
+}
+const picks = (label: string, list: Pick[]) => h("span", { class: "cr-chips" }, ...list.map((p) => {
+  const b = h("button", { class: `chip v-chip${p.icon ? " icon-chip" : ""}${p.on ? " on" : ""}`, type: "button", "data-value": p.value, "aria-pressed": String(p.on), "aria-label": `${label}: ${p.label}`, title: p.tip ?? p.label, disabled: !!p.off, html: p.icon ?? "" });
+  if (!p.icon) b.textContent = p.label;
+  b.addEventListener("click", () => { if (!p.on) p.run(); });
+  return b;
+}));
+/** The cross at the end of a line that was added. */
+function remove(s: Section, x: Extra, name: string): HTMLElement {
+  return tool(`sb-no-${x}`, CROSS, `Remove the ${name}`, () => { adding = ""; s[x] = undefined; emit("outline"); changed(); });
+}
+
+/** The options of this section alone. How sections of its kind look is in the Styles tab. */
+function settingRows(s: Section): HTMLElement[] {
+  const name = KIND_NAMES[s.kind], kind = name.toLowerCase(), rows: HTMLElement[] = [];
+  const save = () => { emit("outline"); changed(); };
+  if (!NAMELESS.includes(s.kind)) {
+    const on = headingShown(s), show = (v: boolean) => () => { s.hideHeading = !v; save(); };
+    rows.push(line("heading", ICONS.heading, "Heading", picks("Heading", [
+      { value: "show", label: "Show", on, tip: "The heading is printed on the page", run: show(true) },
+      { value: "hide", label: "Hide", on: !on, tip: "The heading is left out of the pages; the contents still list it", run: show(false) }])));
+  }
+  const hidden = s.edition === "draft";
   if (COUNTED.includes(s.kind)) {
     // The number follows from the order of the book, so it is plain text; only whether it has one is a choice.
-    const hidden = s.edition === "draft", numbered = !hidden && isNumbered(s), number = numbered && numberOf(s);
-    if (number) row.push(h("span", { class: "sb-number", id: "sb-number", title: `${name} ${number}, counted in the order of the book` }, number));
-    const chapter = s.kind === "chapter";
-    const tip = hidden ? `Hidden: left out of the book and its numbering. Click to put it back${chapter ? ", with a number" : ""}.` : !numbered ? `Unnumbered. Click to ${chapter ? "hide it: left out of the book" : "number it"}.` : "Numbered automatically. Click to leave it unnumbered.";
-    row.push(tool("sb-numbered", hidden ? EYE_OFF : numbered ? ICONS.numbers : NO_NUMBER, tip, () => chapter || hidden ? cycleState(s.id) : setNumbered(s, !numbered), numbered));
+    const numbered = !hidden && isNumbered(s), number = numbered && numberOf(s);
+    rows.push(line("number", ICONS.numbers, "Number", picks("Number", [
+      { value: "numbered", label: "Numbered", on: numbered, tip: "Numbered automatically, in the order of the book", run: () => cycleState(s.id, "numbered") },
+      { value: "unnumbered", label: "Unnumbered", on: !hidden && !numbered, tip: `The ${kind} has no number; the ones after it renumber`, run: () => cycleState(s.id, "unnumbered") },
+      { value: "draft", label: "Draft", on: hidden, tip: "Hidden: kept here, but left out of the book and its numbering", run: () => cycleState(s.id, "hidden") }]),
+      number ? h("span", { class: "sb-number", id: "sb-number", title: `${name} ${number}, counted in the order of the book` }, `${name} ${number}`) : null));
   }
   // A title page is named by the book itself.
   const own = fieldsFor(s.kind).length > 0;
   const field = h("input", { class: "sb-name", id: "sb-name", type: "text", spellcheck: "true", value: own ? S.book!.meta.title : s.title ?? "", placeholder: own ? "Title of the book" : s.kind === "chapter" ? "Chapter name" : `${name} name`, "aria-label": own ? "Title of the book" : "Name of the section", title: own ? "The book\u2019s title, here and under Book details" : "" });
   if (own) field.addEventListener("change", () => { flushEditor(); setDetail("title", field.value); field.value = S.book!.meta.title; });
-  else field.addEventListener("input", () => { s.title = field.value || undefined; emit("outline"); changed(); });
+  else field.addEventListener("input", () => { s.title = field.value || undefined; save(); });
   field.addEventListener("keydown", (e) => { if (e.key === "Enter") field.blur(); });
-  if (NAMELESS.includes(s.kind)) row.push(field);
-  else {
-    // The eye sits in the box, before the name it shows or hides.
-    const on = headingShown(s);
-    row.push(h("div", { class: "sb-name-box" + (on ? "" : " unprinted") }, tool("sb-shown", on ? EYE : EYE_OFF, on ? "The name is printed on the page. Click to hide it." : "The name is not printed on the page. Click to show it.", () => { s.hideHeading = on; emit("outline"); changed(); }, on), field));
-  }
-  if (subtitleShown(s)) {
-    const sub = h("input", { class: "sb-name sb-subtitle", id: "sb-subtitle", type: "text", spellcheck: "true", value: s.subtitle ?? "", placeholder: "Subtitle", "aria-label": "Subtitle" });
-    sub.addEventListener("input", () => { adding = s.id; s.subtitle = sub.value || undefined; emit("outline"); changed(); });
-    sub.addEventListener("keydown", (e) => { if (e.key === "Enter") sub.blur(); });
-    sub.addEventListener("blur", () => { if (sub.value || !sub.isConnected) return; adding = ""; emit("outline"); });
-    row.push(sub);
-  }
+  let details: HTMLElement | null = null;
   if (own) {
-    const b = h("button", { class: "sb-link", type: "button", id: "sb-details", title: "Open the book\u2019s title, subtitle, author and publisher in the sidebar" }, "Book details");
-    b.addEventListener("click", () => goToField("title"));
-    row.push(b);
+    details = h("button", { class: "sb-link", type: "button", id: "sb-details", title: "Open the book\u2019s title, subtitle, author and publisher in the sidebar" }, "Book details");
+    details.addEventListener("click", () => goToField("title"));
   }
-  return row;
+  rows.push(line("title", ADD.title, "Title", field, details));
+
+  const words = (x: "subtitle" | "author", label: string, placeholder: string) => {
+    if (!extraShown(s, x)) return;
+    const el = h("input", { class: `sb-name${x === "subtitle" ? " sb-subtitle" : ""}`, id: `sb-${x}`, type: "text", spellcheck: String(x === "subtitle"), value: s[x] ?? "", placeholder, "aria-label": placeholder });
+    el.addEventListener("input", () => { adding = x; s[x] = el.value || undefined; save(); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") el.blur(); });
+    rows.push(line(x, ADD[x], label, el, remove(s, x, label.toLowerCase())));
+  };
+  words("subtitle", "Subtitle", "Subtitle");
+  words("author", "Author", `${name} author`);
+  if (extraShown(s, "icon")) {
+    const now = s.icon, own = now && "assetId" in now ? now.assetId : "";
+    const list: Pick[] = CHAPTER_ICONS.map((c) => ({ value: c.id, label: c.name, icon: c.svg, on: !!now && "name" in now && now.name === c.id, run: () => { s.icon = { name: c.id }; save(); } }));
+    if (own && S.book!.assets[own]) list.push({ value: "own", label: "Your picture", icon: `<img src="${S.book!.assets[own].url}" alt=""/>`, on: true, run: () => {} });
+    const choose = h("button", { class: "chip", type: "button", id: "sb-icon-picture", title: "Use a picture of your own: a small drawing prints best" }, own ? "Another picture\u2026" : "Picture\u2026");
+    choose.addEventListener("click", () => void chooseIcon(s));
+    const box = picks("Icon", list);
+    box.append(choose);
+    rows.push(line("icon", ADD.icon, "Icon", box, remove(s, "icon", "icon")));
+  }
+  const more = showsSubtitle(s.kind) ? (["subtitle", "author", "icon"] as const).filter((x) => !extraShown(s, x)) : [];
+  if (more.length) rows.push(line("add", ICONS.plus, "Add", h("span", { class: "cr-chips" }, ...more.map((x) => {
+    const b = h("button", { class: "chip", type: "button", "data-add": x, title: ADD_TIP[x] }, addName(s, x));
+    b.addEventListener("click", () => { addExtra(x); document.getElementById(`sb-${x}`)?.focus(); });
+    return b;
+  }))));
+  if (!COUNTED.includes(s.kind)) rows.push(line("edition", EDITIONS[0].icon, "Included in", picks("Included in", EDITIONS.map((e) => ({ value: e.edition ?? "both", label: e.edition === "draft" ? "Draft" : e.name, tip: e.tip, on: s.edition === e.edition, run: () => setEdition(s.id, e.edition) })))));
+  const toc = tocItem(s);
+  if (toc) rows.push(line("toc", ICONS.list, "Contents", picks("Table of contents", [
+    { value: "yes", label: "Include", tip: "Listed in the table of contents", on: s.inToc, off: hidden, run: () => { s.inToc = true; save(); } },
+    { value: "no", label: "Leave out", tip: "Not listed in the table of contents", on: !s.inToc, off: hidden, run: () => { s.inToc = false; save(); } }])));
+  return rows;
+}
+
+/** Where the look of a section of this kind is edited, as the last line of its options. */
+function styleLink(s: Section): HTMLElement | null {
+  const to = (what: string, run: () => void) => {
+    const b = h("button", { class: "sb-link", type: "button", id: "sb-style" }, "click here");
+    b.addEventListener("click", run);
+    return h("p", { class: "sb-style-line" }, `To edit ${what}, `, b, ".");
+  };
+  if (s.kind === "part" || s.kind === "volume") return to(`${s.kind} style`, () => openStyles("parts"));
+  if (s.kind === "chapter" || (s.kind === "uncategorized" && s.matter === "body")) return to("chapter style", () => openStyles("headings"));
+  if (s.kind === "full-page-image") return null;
+  // Pages set by a template of their own, not by a heading style.
+  if (!showsSubtitle(s.kind) && !["toc", "endnotes", "testimonials"].includes(s.kind)) return hasLooks(s) ? to("the layout of this page", () => openPanel("templates")) : null;
+  return to("the heading style of front and back matter", () => openStyles("matter"));
+}
+
+const ADD_TIP: Record<Extra, string> = { subtitle: "A line under the title", author: "Who wrote it, under the title: for a book by several people", icon: "A small picture above the heading" };
+const addName = (s: Section, x: Extra) => (x === "subtitle" ? "Subtitle" : `${s.kind === "chapter" ? "Chapter " : ""}${x}`.replace(/^./, (c) => c.toUpperCase()));
+function addExtra(x: Extra) { adding = x; emit("outline"); }
+
+async function chooseIcon(s: Section) {
+  try {
+    const a = unwrap(await wao.addImage());
+    if (!a) return;
+    S.book!.assets[a.id] = a;
+    s.icon = { assetId: a.id };
+    emit("outline"); changed();
+  } catch (e) {
+    toast(`<strong>Couldn't add the picture</strong><br/>${esc((e as Error).message)}`);
+  }
 }
 
 const TITLE = (blue: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">${blue}</svg>`;
-const ADD: Record<BookField, string> = {
+const CROSS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M4.8 4.8l6.4 6.4M11.2 4.8l-6.4 6.4"/></svg>`;
+const ADD: Record<BookField | "icon", string> = {
   title: TITLE(`<path d="M3 4h10" stroke="#4c9bff" stroke-width="2"/><path d="M5 8h6M5.5 13h5" opacity="0.5"/>`),
   subtitle: TITLE(`<path d="M3 4h10" stroke-width="2" opacity="0.5"/><path d="M4.5 8h7" stroke="#4c9bff"/>`),
   author: TITLE(`<path d="M3 3.5h10" opacity="0.5"/><circle cx="8" cy="8" r="1.8" stroke="#4c9bff"/><path d="M4.8 13.5c.3-3 6.1-3 6.4 0" stroke="#4c9bff"/>`),
+  icon: TITLE(`<path d="m8 1.8 1.1 2.4 2.6.3-1.9 1.8.5 2.6L8 7.6 5.7 8.9l.5-2.6L4.3 4.5l2.6-.3Z" stroke="#4c9bff"/><path d="M3 12.8h10" stroke-width="2" opacity="0.5"/>`),
   publisher: TITLE(`<path d="M3 3.5h10M5 7h6" opacity="0.5"/><path d="M5 12.5h6" stroke="#4c9bff" stroke-width="1.8"/>`),
 };
 const QUOTE = TITLE(`<path d="M3 9.5h10M3 12.5h10" opacity="0.5"/><path d="M5 6.2C3.6 6.2 3.6 3 5.6 2.6M9.4 6.2C8 6.2 8 3 10 2.6" stroke="#4c9bff"/>`);
@@ -149,7 +230,10 @@ function addItems(s: Section): Item[] {
     emit("outline"); changed();
     emit("select", s.id, s.blocks.findIndex((b) => fieldOf(b) === f)); // ready to type in
   } }));
-  if (showsSubtitle(s.kind) && !subtitleShown(s)) items.push({ label: "Subtitle", lead: ADD.subtitle, run: () => { adding = s.id; emit("outline"); setTimeout(() => document.getElementById("ed-subtitle")?.focus()); } });
+  if (showsSubtitle(s.kind)) for (const x of ["subtitle", "author", "icon"] as const) if (!extraShown(s, x)) items.push({ label: addName(s, x), lead: ADD[x], tip: ADD_TIP[x], run: () => {
+    addExtra(x);
+    if (x === "icon") openPanel("custom"); else setTimeout(() => document.getElementById(`ed-${x}`)?.focus());
+  } });
   if (showsSubtitle(s.kind) && s.blocks[0]?.type !== "blockquote") items.push({ label: "Opening quotation", lead: QUOTE, run: () => {
     flushEditor();
     s.blocks = [{ type: "blockquote", blocks: [{ type: "paragraph", content: [] }] }, ...s.blocks];
@@ -175,12 +259,13 @@ function drawPanel() {
   el.hidden = !panel;
   el.dataset.panel = panel;
   if (panel === "templates") {
-    el.replaceChildren(lookGallery(s));
+    el.replaceChildren(lookGallery(s), ...(s.kind === "chapter" ? [] : [h("div", { class: "sb-look-box" }, lookOptions(s))]));
     syncLook();
     revealChosen();
     void drawThumbs();
   } else if (panel === "custom") {
-    el.replaceChildren(h("div", { class: "sb-row sb-names" }, ...nameRow(s)), ...(hasLooks(s) ? [lookOptions(s)] : []), ...(s.kind === "toc" ? [h("div", { id: "toc-options" })] : []), ...(s.kind === "copyright" ? [copyrightBar(), copyrightBuilder()] : []), ...(s.kind === "full-page-image" ? [pictureOptions(s)] : []));
+    const link = styleLink(s);
+    el.replaceChildren(h("div", { class: "cr-bar sb-names" }, ...settingRows(s)), ...(s.kind === "toc" ? [h("div", { id: "toc-options" })] : []), ...(s.kind === "copyright" ? [copyrightBar(), copyrightBuilder()] : []), ...(s.kind === "full-page-image" ? [pictureOptions(s)] : []), ...(link ? [link] : []));
     if (s.kind === "toc") showTocOptions();
     syncLook();
   } else el.replaceChildren();

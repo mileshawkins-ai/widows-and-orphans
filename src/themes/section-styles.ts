@@ -60,6 +60,7 @@ export function sectionStyleCss(s: SectionStyles | undefined, headingFont: strin
     }
     if (p.look === "left") {
       rule(".lb-part-head, .lb-volume .lb-part-head", "text-align: left;");
+      rule(".lb-part-head .lb-head-icon, .lb-part-head .lb-head-author", "text-align: left;");
       rule(label, "text-align: left; font-variant: normal; text-transform: uppercase; letter-spacing: 0.24em; font-size: 0.8em; font-weight: 600;");
       rule(title, "text-align: left; font-size: 2.2em; font-style: normal; font-weight: 400; border-top: 0.6pt solid currentColor; padding-top: 0.35em; margin-top: 0.4em;");
     }

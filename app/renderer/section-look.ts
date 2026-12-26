@@ -9,7 +9,6 @@ import type { Section, SectionKind, SectionLook } from "../../src/model/types.js
 import { newId, type HeadingComponent } from "../../src/themes/templates.js";
 import { changeLook } from "../../src/themes/type-spec.js";
 import { ICONS } from "./icons.js";
-import { HEADING_PARTS } from "./linked.js";
 import { settingIcon } from "./setting-icons.js";
 import { customOf, nextName, styleName } from "./style-names.js";
 import { keepInProject, moveToLibrary, ownComponents, ownLooks, ownProject, project } from "./project-styles.js";
@@ -254,14 +253,13 @@ const chip = (label: string, name: string, v: string | number, icon: string | un
 const fieldRow = (field: string, icon: string, label: string, chips: HTMLElement[]) =>
   h("div", { class: "cr-row", "data-field": field }, h("span", { class: "lk-ico", html: settingIcon(field, icon || undefined) }), h("span", { class: "cr-label" }, label), h("span", { class: "cr-chips" }, ...chips));
 
+/** What a special page’s template is made of, under the templates. A chapter’s look is edited in the Styles tab. */
 export function lookOptions(s: Section): HTMLElement {
-  const rows = s.kind === "chapter"
-    ? HEADING_PARTS.map((p) => fieldRow(p.key, "", p.name, p.values.map(([v, name]) => chip(p.name, name, v, p.key === "align" ? alignIcon(v as Align) : undefined, () => setHeading(open()!, p.key, v)))))
-    : fieldsOf(s.kind).map(({ field, label, values }) => fieldRow(field, FIELD_ICON[field] ?? "", label, values.map(([v, name]) => chip(label, name, v, ICON[field]?.[v], () => set(field, v)))));
+  const rows = fieldsOf(s.kind).map(({ field, label, values }) => fieldRow(field, FIELD_ICON[field] ?? "", label, values.map(([v, name]) => chip(label, name, v, ICON[field]?.[v], () => set(field, v)))));
   const save = h("button", { class: "small lk-save", id: "lk-save", type: "button", title: "Offer this style in every book", html: LIBRARY_ICON });
   save.append(" Save to style library");
   save.addEventListener("click", () => toLibrary(chosenId(open()!)));
-  return h("div", { class: "lk-options" }, h("div", { class: `lk-fields${s.kind === "chapter" ? " one" : ""}` }, ...rows), save);
+  return h("div", { class: "lk-options" }, h("div", { class: "lk-fields" }, ...rows), save);
 }
 /** An icon for each setting, for those the menus have none for. */
 const FIELD_ICON: Partial<Record<keyof SectionLook, string>> = {

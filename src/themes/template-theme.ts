@@ -80,7 +80,7 @@ ${scope}.lb-chapter-head .lb-label { font-family: ${font}; text-align: ${h.align
 ${scope}.lb-chapter-head .lb-label::after { ${rule} }
 ${scope}.lb-chapter-head .lb-title { font-family: ${font}; text-align: ${h.align}; margin-top: 0.6em; ${title[h.titleStyle]} }
 ${scope}.lb-chapter-head .lb-title-empty { display: none; }
-${scope}.lb-chapter-head .lb-subtitle { text-align: ${h.align}; text-indent: 0; }
+${scope}.lb-chapter-head .lb-subtitle, ${scope}.lb-chapter-head .lb-head-icon, ${scope}.lb-chapter-head .lb-head-author { text-align: ${h.align}; text-indent: 0; }
 ${typeCss(h.type, HEADING_PARTS, scope)}
 `;
 }

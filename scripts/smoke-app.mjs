@@ -629,7 +629,7 @@ try {
     check(/ISBN 978-1-23456-789-7/.test(text) && /Also available as an ebook\./.test(text) && !/ebook: ISBN/.test(text), `the preview shows the print ISBN and the plain ebook line (${text.slice(-160)})`);
     await shot("12-copyright-page");
     d = nextLayout();
-    await page.click('#ed-above [data-field="place"] [data-value="middle"]');
+    await page.click('#sb-templates'); await sleep(400); await page.click('#ed-above [data-field="place"] [data-value="middle"]');
     await d; await idle(); await sleep(300);
     check(await (await pf()).evaluate(() => !!document.querySelector(".lk-place-middle .lb-copyright-text")), "the copyright text can sit at the top, centre or bottom of its page");
     await shot("12b-copyright-centred");

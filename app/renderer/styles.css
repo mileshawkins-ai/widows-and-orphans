@@ -1465,12 +1465,8 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .sb-tool.on { color: #2f6fd6; }
 #sb-custom { width: 30px; color: #aaa396; } #sb-custom:hover, #sb-custom.on { background: none; color: #b5332a; } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
 .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
-.sb-number { flex: none; min-width: 14px; padding: 0 2px; font: 13px "Segoe UI", system-ui, sans-serif; text-align: right; color: #6f6758; font-variant-numeric: tabular-nums; cursor: default; }
-#sb-numbered .no-number { width: 15px; height: 15px; }
+.sb-number { flex: none; margin-left: 6px; font: 12.5px "Segoe UI", system-ui, sans-serif; color: #6f6758; cursor: default; }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }
-.sb-name-box { position: relative; display: flex; flex: 2; min-width: 0; } .sb-name-box .sb-name { flex: 1; width: 100%; padding-left: 31px; }
-#sb-shown { position: absolute; left: 3px; top: 1px; height: 24px; color: #c9c2b4; } #sb-shown:hover, #sb-shown:focus-visible { background: none; color: #6f6758; }
-.unprinted #sb-shown { color: #8d8677; } .unprinted .sb-name:not(:focus) { color: #8d8677; }
 .sb-name:focus { outline: none; border-color: #4c9bff; }
 .sb-link { flex: none; padding: 3px 6px; border: 0; background: none; color: #2f6fd6; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 .sb-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: #f7f3ea; }
@@ -1510,7 +1506,7 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .pic-view { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .pic-view img { max-width: 78%; max-height: 520px; box-shadow: 0 0 0 1px var(--line-soft); } .pic-view.spread img { max-width: 100%; }
 .pic-none { width: 200px; height: 280px; display: grid; place-items: center; border: 1px dashed #c9c4ba; border-radius: 3px; color: #a39b8b; } .pic-none svg { width: 40px; height: 40px; }
-#pic-pane[hidden], .ed-head[hidden], .ed-subtitle[hidden] { display: none; }
+#pic-pane[hidden], .ed-head[hidden], .ed-subtitle[hidden], .ed-icon[hidden] { display: none; }
 .lk-fields .cr-row { flex-wrap: nowrap; align-items: flex-start; } .lk-fields :is(.lk-ico, .cr-label) { margin-top: 4px; }
 .lk-fields.one { grid-template-columns: 1fr; } .lk-fields.one .cr-label { width: 150px; }
 .cr-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
@@ -1523,3 +1519,14 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 #ed-above :is(.sb-name, .cb-value) { border-color: #ddd5c5; }
 #ed-above :is(.sb-name, .cb-value):hover:not(:focus) { border-color: #b3ab99; }
 #ed-above :is(.sb-name, .cb-value):focus { background-color: rgba(76, 155, 255, 0.06); border-color: #4c9bff; }
+
+/* The options of a section, one to a line; the last one says where its look is edited. */
+.sb-panel[data-panel="custom"] .cr-row { gap: 6px; } .sb-names .cr-row { flex-wrap: nowrap; min-height: 26px; } .sb-names .cr-label { width: 84px; }
+.sb-names .chip { min-height: 24px; } .sb-names .chip:disabled { opacity: 0.5; }
+.sb-names .icon-chip :is(svg, img) { width: 16px; height: 16px; object-fit: contain; }
+.sb-names .sb-tool { flex: none; color: #aaa396; } .sb-names .sb-tool:hover { background: none; color: #b5332a; }
+.sb-panel .sb-style-line { margin-bottom: 0; font-size: 12.5px; color: #6f6758; } .sb-style-line .sb-link { padding: 0; font-size: inherit; }
+.sb-look-box { margin: 10px 0 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: #f7f3ea; }
+.sb-panel[data-panel="templates"] > .sb-look-box { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.ed-icon { margin: 0 0 10px; text-align: center; color: #333; line-height: 1; } .ed-icon svg { width: 38px; height: 38px; } .ed-icon img { max-width: 150px; max-height: 66px; }
+.ed-author, .cont-sec .cont-author { font-style: normal; }

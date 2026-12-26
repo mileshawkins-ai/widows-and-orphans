@@ -131,6 +131,11 @@ h1.lb-half-title { text-align: center; font-size: 1.5em; ${print ? "margin-top: 
 figure.lb-fullpage { margin: 0; text-align: center; }
 figure.lb-fullpage img { max-width: 100%; ${print ? "" : "max-height: 95vh;"} }
 
+/* --- an icon over a heading, an author under it --- */
+.lb-head-icon { text-indent: 0; text-align: center; margin: 0 0 1em; line-height: 1; }
+.lb-head-icon img { display: inline-block; ${print ? "max-height: 0.7in; max-width: 1.6in;" : "max-height: 4em; max-width: 60%;"} }
+.lb-head-author { text-indent: 0; text-align: center; margin-top: 0.9em; }
+
 /* --- part pages --- */
 .lb-part-head, .lb-volume .lb-part-head { text-align: center; ${print ? "padding-top: 32%;" : "margin-top: 3em;"} }
 .lb-part-head .lb-label { text-indent: 0; text-align: center; font-variant: small-caps; letter-spacing: 0.2em; }

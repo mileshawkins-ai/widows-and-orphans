@@ -61,16 +61,27 @@ try {
   // ---- number and name
   const ch = id("chapter"), ch2 = id("chapter", 1);
   const number = () => page.$eval("#sb-number", (e) => e.tagName === "SPAN" && e.textContent).catch(() => "");
-  await open(ch2); await star(); check(await number() === "2", "the number of a chapter is plain text, not a field");
-  await open(ch); await star(); await page.click("#sb-numbered"); await sleep(300);
+  const option = async (o, v) => { await star(); await page.click(`.sb-names [data-option="${o}"] [data-value="${v}"]`); await sleep(400); };
+  await open(ch2); await star(); check(await number() === "Chapter 2", "the number of a chapter is plain text, not a field");
+  await open(ch); await option("number", "unnumbered");
   check(await number() === "" && await page.$(`#nav .row[data-id="${ch}"] .no-number`) && (await page.$eval(".sb-type", (e) => e.textContent)) === "Chapter", "the number can be switched off");
-  await page.click("#sb-numbered"); await sleep(300); check(await page.$(`#nav .row[data-id="${ch}"] .num-pill.is-draft`), "a second click hides the chapter");
-  await open(ch2); await star(); check(await number() === "1", "the chapters after it are renumbered"); await open(ch); await star();
-  await page.click("#sb-numbered"); await sleep(300); check(await number() === "1", "a third click puts it back with its number");
-  await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => e.classList.contains("off")), "the eye leaves the name off the page"); await page.click("#sb-shown"); await sleep(300);
+  await option("number", "draft"); check(await page.$(`#nav .row[data-id="${ch}"] .num-pill.is-draft`), "a chapter can be a draft");
+  await open(ch2); await star(); check(await number() === "Chapter 1", "the chapters after it are renumbered"); await open(ch);
+  await option("number", "numbered"); check(await number() === "Chapter 1", "and it can be put back with its number");
+  await option("heading", "hide"); check(await page.$eval("#ed-head", (e) => e.classList.contains("off")), "the heading can be left off the page"); await option("heading", "show");
+  check(!(await page.$("#ed-above .sb-panel .lk-fields")), "no settings for the look of a chapter are among its options");
+  await option("toc", "no"); check(await ev(() => document.querySelector('.sb-names [data-option="toc"] .on').dataset.value) === "no", "a chapter can be left out of the contents"); await option("toc", "yes");
+  await page.click('.sb-names [data-add="author"]'); await sleep(300); await page.keyboard.type("Ann Tide"); await sleep(400);
+  check(await page.$eval("#ed-author", (e) => !e.hidden && e.value) === "Ann Tide", "an author can be added, and shows on the page");
+  await page.click('.sb-names [data-add="icon"]'); await sleep(300); await option("icon", "anchor");
+  check(await page.$("#ed-icon:not([hidden]) svg"), "an icon can be added"); await settle();
+  check(await printed("Ann Tide"), "the printed chapter has its author"); await shot("1b-chapter-options");
+  await page.click("#sb-style"); await sleep(600); check(await page.$eval("#style-designer", (e) => !e.hidden) && /Chapter headings/.test(await page.$eval("#style-designer", (e) => e.innerText)), "the last line opens the chapter headings in the Styles tab");
+  await page.click('#tabs [data-tab="contents-tab"]').catch(() => ev(() => [...document.querySelectorAll("#tabs [data-tab]")][1].click())); await sleep(400); await open(ch); await star();
+  await page.click("#sb-no-icon"); await sleep(300); check(!(await page.$("#ed-icon:not([hidden])")), "and taken off again");
   await page.click("#sb-add"); await sleep(300); await item("^Subtitle"); await page.keyboard.type("A beginning"); await sleep(400);
   check(await page.$eval("#ed-subtitle", (e) => !e.hidden && e.value) === "A beginning", "the plus adds a subtitle, on the page too");
-  await open(id("copyright")); check(await page.$eval("#ed-head", (e) => e.hidden), "a copyright page shows no name"); await star(); await page.click("#sb-shown"); await sleep(300); check(await page.$eval("#ed-head", (e) => !e.hidden), "until its eye is opened");
+  await open(id("copyright")); check(await page.$eval("#ed-head", (e) => e.hidden), "a copyright page shows no name"); await option("heading", "show"); check(await page.$eval("#ed-head", (e) => !e.hidden), "until it is shown");
 
   // ---- another type: moves to its place, keeps the words, and can be undone
   await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();

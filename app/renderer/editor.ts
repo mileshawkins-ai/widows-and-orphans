@@ -21,10 +21,10 @@ import { plainText, type Block, type FieldName, type Section } from "../../src/m
 import { tocEntries } from "../../src/model/toc.js";
 import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
 import { initSectionLook, syncLook } from "./section-look.js";
-import { initSectionBar, kindButton, openPanel, pictureView, showSectionBar, stopAdding, subtitleShown } from "./section-bar.js";
+import { initSectionBar, kindButton, openPanel, pictureView, showSectionBar, stopAdding, extraShown, iconOf } from "./section-bar.js";
 import { initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { readTitlePage } from "./details.js";
-import { headingShown, NAMELESS } from "../../src/model/change-kind.js";
+import { headingShown, showsSubtitle, NAMELESS } from "../../src/model/change-kind.js";
 import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
 import { canSplit } from "@tiptap/pm/transform";
 import { blocksToDoc, docToBlocks } from "./convert.js";
@@ -807,18 +807,19 @@ export function initEditor() {
   initEditorMenus(editor, { splitSection: splitSectionAtCaret, canSplit: splittable, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
-  for (const id of ["ed-title", "ed-subtitle"]) {
+  for (const id of ["ed-title", "ed-subtitle", "ed-author"]) {
     $(id).addEventListener("input", () => {
       const s = section();
       if (!s) return;
       const v = ($(id) as HTMLInputElement).value;
       if (id === "ed-title") s.title = v || undefined;
+      else if (id === "ed-author") s.author = v || undefined;
       else s.subtitle = v || undefined;
       emit("outline");
       changed();
     });
   }
-  $("ed-subtitle").addEventListener("blur", () => { if (!($("ed-subtitle") as HTMLInputElement).value) stopAdding(); });
+  for (const id of ["ed-subtitle", "ed-author"]) $(id).addEventListener("blur", () => { if (!($(id) as HTMLInputElement).value) stopAdding(); });
   on("select", (id, block) => openSection(id, block));
   on("section-text", reloadText);
   initSectionBar();
@@ -917,7 +918,13 @@ function renderHead() {
   $("ed-head").classList.toggle("unlinked", unlinked);
   $("ed-head").querySelector(".blk-label")!.textContent = `${kindName} heading${unlinked ? " \u00B7 own look" : ""}`;
   $("ed-title").title = shown ? "" : "Left out of the book's pages, but kept in the contents. The eye under the asterisk above the page shows it.";
-  $("ed-subtitle").hidden = !subtitleShown(s) && document.activeElement !== st;
+  $("ed-subtitle").hidden = !extraShown(s, "subtitle") && document.activeElement !== st;
+  const by = $("ed-author") as HTMLInputElement;
+  if (document.activeElement !== by) by.value = s.author ?? "";
+  by.hidden = !extraShown(s, "author") && document.activeElement !== by;
+  const icon = iconOf(s);
+  $("ed-icon").innerHTML = icon;
+  $("ed-icon").hidden = !icon;
   $("editor-scroll").classList.toggle("draft", s.edition === "draft");
 }
 
@@ -1021,7 +1028,8 @@ function renderContinuous() {
     if (sec.kind === "toc") body.replaceChildren(...tocEntries(S.book).map((e) => h("p", { class: "cont-toc", style: `padding-left:${e.depth * 1.4}em` }, e.heading ? plainText(e.heading.content) : sectionName(e.section))));
     if (GENERATED_NOTE[sec.kind]) body.replaceChildren(h("p", { class: "ed-note" }, GENERATED_NOTE[sec.kind]));
     const part = h("div", { class: "cont-sec", title: "Click to edit this part" },
-      sec.title && headingShown(sec) ? h("h2", { class: "cont-title" }, sec.title) : "", sec.subtitle && headingShown(sec) ? h("p", { class: "cont-subtitle" }, sec.subtitle) : "", body);
+      headingShown(sec) && iconOf(sec) ? h("div", { class: "ed-icon", html: iconOf(sec) }) : "",
+      sec.title && headingShown(sec) ? h("h2", { class: "cont-title" }, sec.title) : "", sec.subtitle && headingShown(sec) ? h("p", { class: "cont-subtitle" }, sec.subtitle) : "", sec.author && showsSubtitle(sec.kind) && headingShown(sec) ? h("p", { class: "cont-subtitle cont-author" }, sec.author) : "", body);
     const whole = h("div", { class: `cont-item${sec.edition === "draft" ? " draft" : ""}`, "data-id": sec.id, "data-kind": sec.kind }, h("div", { class: "sb-label" }, kindButton(sec)), part);
     part.addEventListener("mousedown", (e) => {
       e.preventDefault();

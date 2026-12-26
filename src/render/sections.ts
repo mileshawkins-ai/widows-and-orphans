@@ -5,6 +5,7 @@
 import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
 import { renumber } from "../model/outline.js";
 import { isPlaced, lookClasses, lookOf } from "../model/looks.js";
+import { chapterIcon } from "../model/chapter-icons.js";
 import { headingAnchor, tocColumns, tocEntries, tocSettings } from "../model/toc.js";
 import { headingShown } from "../model/change-kind.js";
 import { titleBlocks } from "../model/title-blocks.js";
@@ -142,6 +143,13 @@ const fieldStart = (field: string) => new RegExp(`<\\w+(?: data-wb="[^"]*")? cla
 /** The name of a page that prints none by itself, once its author shows it. */
 const shownName = (s: Section) => (headingShown(s) && s.title ? `<h1 class="lb-section-title">${esc(s.title)}</h1>\n` : "");
 
+/** What a section has over its heading and under its title. */
+const headIcon = (s: Section, ctx: RenderContext) => {
+  const icon = chapterIcon(s, (id) => { const a = ctx.book.assets[id]; return a && `images/${esc(a.fileName)}`; });
+  return icon ? `<p class="lb-head-icon">${icon}</p>\n` : "";
+};
+const headAuthor = (s: Section) => (s.author ? `\n<p class="lb-head-author">${esc(s.author)}</p>` : "");
+
 function sectionHtml(s: Section, ctx: RenderContext): string {
   const { book, theme } = ctx;
   switch (s.kind) {
@@ -172,8 +180,8 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
     case "part":
       if (s.hideHeading) return `<header class="lb-part-head"></header>\n${renderBlocks(s.blocks, ctx)}`;
       return `<header class="lb-part-head">
-${s.hideLabel || !(theme.openingLabel ?? theme.formatLabel).call(theme, s) ? "" : `<p class="lb-label">${esc((theme.openingLabel ?? theme.formatLabel).call(theme, s))}</p>`}
-${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
+${headIcon(s, ctx)}${s.hideLabel || !(theme.openingLabel ?? theme.formatLabel).call(theme, s) ? "" : `<p class="lb-label">${esc((theme.openingLabel ?? theme.formatLabel).call(theme, s))}</p>`}
+${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}${headAuthor(s)}
 </header>
 ${renderBlocks(s.blocks, ctx)}`;
     case "dedication":
@@ -182,14 +190,14 @@ ${renderBlocks(s.blocks, ctx)}`;
     case "chapter": {
       const label = s.hideLabel ? "" : (theme.openingLabel ?? theme.formatLabel).call(theme, s);
       const head = s.hideHeading ? "" : `<header class="lb-chapter-head">
-${label ? `<p class="lb-label">${esc(label)}</p>` : ""}
+${headIcon(s, ctx)}${label ? `<p class="lb-label">${esc(label)}</p>` : ""}
 ${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : label ? `<h1 class="lb-title lb-title-empty">${esc(label)}</h1>` : ""}
-${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
+${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}${headAuthor(s)}
 </header>`;
       return `${head}\n<div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
     }
     default:
-      return `<header class="lb-chapter-head">${s.title && !s.hideHeading ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle && !s.hideHeading ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}</header>
+      return `<header class="lb-chapter-head">${s.hideHeading ? "" : headIcon(s, ctx)}${s.title && !s.hideHeading ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle && !s.hideHeading ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}${s.hideHeading ? "" : headAuthor(s)}</header>
 <div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
   }
 }

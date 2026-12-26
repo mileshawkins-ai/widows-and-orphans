@@ -21,17 +21,17 @@ const sec = (id: string, kind: SectionKind, matter: Section["matter"], more: Par
 const kinds = KIND_GROUPS.flat();
 let lost = "", changed = "";
 for (const from of [...kinds, "full-page-image" as const]) for (const to of kinds) {
-  const words = ["My own title", "My own subtitle", "Body words"];
+  const words = ["My own title", "My own subtitle", "Body words", "My own author"];
   const hasSub = ["chapter", "part", "volume", "uncategorized", "acknowledgements", "about-author", "also-by"].includes(from);
-  const s = sec("x", from, "body", { title: words[0], ...(hasSub ? { subtitle: words[1] } : {}), blocks: [p(words[2])], ...(from === "full-page-image" ? { image: { assetId: "pic", alt: "A picture", bleed: false, spread: false } } : {}) });
+  const s = sec("x", from, "body", { title: words[0], ...(hasSub ? { subtitle: words[1], author: words[3] } : {}), blocks: [p(words[2])], ...(from === "full-page-image" ? { image: { assetId: "pic", alt: "A picture", bleed: false, spread: false } } : {}) });
   const t = asKind(s, to, meta);
-  const all = JSON.stringify([t.title, t.subtitle, t.blocks]);
-  for (const w of [words[0], ...(hasSub ? [words[1]] : []), words[2], ...(from === "full-page-image" ? ["pic"] : [])]) if (!all.includes(w)) lost += ` ${from}>${to}:${w}`;
+  const all = JSON.stringify([t.title, t.subtitle, t.author, t.blocks]);
+  for (const w of [words[0], ...(hasSub ? [words[1], words[3]] : []), words[2], ...(from === "full-page-image" ? ["pic"] : [])]) if (!all.includes(w)) lost += ` ${from}>${to}:${w}`;
   const b = asKind(t, from, meta);
-  if (showsTitle(from) && from !== to && (b.title !== s.title || b.subtitle !== s.subtitle || JSON.stringify(b.blocks.filter((x) => !fieldOf(x))) !== JSON.stringify(s.blocks))) changed += ` ${from}>${to}`;
+  if (showsTitle(from) && from !== to && (b.title !== s.title || b.subtitle !== s.subtitle || b.author !== s.author || JSON.stringify(b.blocks.filter((x) => !fieldOf(x))) !== JSON.stringify(s.blocks))) changed += ` ${from}>${to}`;
 }
 ok(!lost, `no words are lost in any change of type${lost}`);
-ok(!changed, `changing back restores title, subtitle and text${changed}`);
+ok(!changed, `changing back restores title, subtitle, author and text${changed}`);
 ok(asKind(sec("d", "dedication", "front", { title: "Dedication", blocks: [p("For you")] }), "chapter", meta).title === undefined, "a name the app gave is not taken for the author's");
 
 // Places

@@ -33,7 +33,7 @@ try {
   const panel = async (which) => { if (!(await page.$(`#ed-above .sb-panel[data-panel="${which}"]:not([hidden])`))) { await page.evaluate((w) => document.getElementById(`sb-${w}`).click(), which); await sleep(500); } };
   const thumbs = () => page.$$eval("#ed-above .lk-thumb", (l) => l.map((b) => ({ id: b.dataset.layout, on: b.classList.contains("on"), text: b.querySelector(".lk-host")?.shadowRoot.querySelector(".wao-page").innerText.trim() ?? "" })));
   const pick = async (id) => { await panel("templates"); await page.evaluate((x) => document.querySelector(`#ed-above .lk-thumb[data-layout="${x}"]`).click(), id); await settle(); };
-  const option = async (f, v) => { await panel("custom"); await page.click(`#ed-above [data-field="${f}"] [data-value="${v}"]`); await settle(); };
+  const option = async (f, v) => { await panel("templates"); await page.click(`#ed-above [data-field="${f}"] [data-value="${v}"]`); await settle(); };
   /** Something measured in the section as the preview prints it. */
   const printed = async (id, fn) => { for (const f of page.frames()) { const r = await f.evaluate((id, src) => { const s = document.querySelector(`.pagedjs_pages section[data-id="${id}"], .pagedjs_pages section[id="${id}"]`); return s && innerWidth > 100 && getComputedStyle(frameElement).visibility !== "hidden" ? new Function("s", `return (${src})(s)`)(s) : null; }, id, fn.toString()).catch(() => null); if (r !== null) return r; } return null; };
 
@@ -95,7 +95,7 @@ try {
 
   // Options below: changing one makes the section Custom, starting from the layout it had.
   await openId(id("dedication")); await pick("right");
-  check((await thumbs()).find((x) => x.on).id === "right", "the chosen template is marked"); await panel("custom");
+  check((await thumbs()).find((x) => x.on).id === "right", "the chosen template is marked"); await panel("templates");
   check(await page.$eval('#ed-above [data-field="align"] [data-value="right"]', (e) => e.classList.contains("on")), "the options show what the chosen template is made of");
   await option("letter", "caps");
   await panel("templates"); await settle();
@@ -106,7 +106,7 @@ try {
   // It is the project's own until it is put in the library; the library's then only changes when told to.
   const library = () => { try { return (JSON.parse(fs.readFileSync(path.join(outDir, "profile", "library.json"), "utf8")).looks ?? []).map((x) => x.name).join(); } catch { return ""; } };
   await sleep(900); check(library() === "", `the style library has nothing of it (${library()})`);
-  await panel("custom"); await page.click("#lk-save"); await sleep(600);
+  await panel("templates"); await page.click("#lk-save"); await sleep(600);
   check(library() === "Right aligned (* Custom)" && await page.$eval("#lk-save", (e) => e.hidden), `"Save to style library" puts it there (${library()})`);
   await option("size", "normal"); await panel("templates"); await sleep(900);
   check(library() === "Right aligned (* Custom)" && (await page.$eval("#sb-look", (e) => e.textContent)) === "Right aligned ( Custom 2)", "a later change is the project's again");

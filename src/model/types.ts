@@ -126,6 +126,10 @@ export interface Section {
   /** Chapter number or label, e.g. "1" or "One"; styles decide how to show it. */
   label?: string;
   subtitle?: string;
+  /** Who wrote this chapter, in a book by several people; printed under the title. */
+  author?: string;
+  /** A small picture above the heading: one of the drawings in chapter-icons.ts, or the author's own. */
+  icon?: { name: string } | { assetId: string };
   /** Show in table of contents / EPUB nav. */
   inToc: boolean;
   /** Widow and orphan warnings the author chose to ignore ("kind:text"). */
@@ -171,7 +175,7 @@ export interface Section {
   /** The saved custom style (its id in the library) that `look` was last kept under. */
   lookId?: string;
   /** Words that had a place of their own (a title, a picture) and went into the text when the section changed type, so that changing back can lift them out again. */
-  moved?: { title?: string; subtitle?: string };
+  moved?: { title?: string; subtitle?: string; author?: string };
   blocks: Block[];
 }
 

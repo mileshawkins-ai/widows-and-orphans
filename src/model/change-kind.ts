@@ -36,6 +36,7 @@ export const NAMELESS: SectionKind[] = ["half-title", "title-page", "full-page-i
 /** Whether a section's name is printed on its page. */
 export const headingShown = (s: Pick<Section, "kind" | "hideHeading">) => !NAMELESS.includes(s.kind) && (s.hideHeading === undefined ? showsTitle(s.kind) : !s.hideHeading);
 export const showsTitle = (k: SectionKind) => !["half-title", "title-page", "copyright", "dedication", "epigraph", "full-page-image"].includes(k);
+/** Kinds with room under and over their title: for a subtitle, an author and an icon. */
 export const showsSubtitle = (k: SectionKind) => ["chapter", "part", "volume", "uncategorized", "acknowledgements", "about-author", "also-by"].includes(k);
 
 const line = (text: string): Block => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -59,14 +60,20 @@ export function asKind(s: Section, kind: SectionKind, meta: BookMeta): Section {
   if (was.subtitle && !subtitle && !was.title && showsSubtitle(kind) && isLine(blocks[0], was.subtitle)) {
     subtitle = was.subtitle; blocks.shift(); was.subtitle = undefined;
   }
+  let author = showsSubtitle(s.kind) ? s.author?.trim() || undefined : undefined;
+  if (was.author && !author && !was.title && !was.subtitle && showsSubtitle(kind) && isLine(blocks[0], was.author)) {
+    author = was.author; blocks.shift(); was.author = undefined;
+  }
   const top: Block[] = [];
   if (title && !showsTitle(kind)) { top.push(line(title)); was.title = title; title = undefined; }
   if (subtitle && !showsSubtitle(kind)) { top.push(line(subtitle)); was.subtitle = subtitle; subtitle = undefined; }
+  if (author && !showsSubtitle(kind)) { top.push(line(author)); was.author = author; author = undefined; }
   if (s.kind === "full-page-image" && s.image?.assetId) top.push({ type: "figure", assetId: s.image.assetId, alt: s.image.alt });
   out.blocks = [...(fieldsFor(kind).length ? titleBlocks(kind, meta) : []), ...top, ...blocks];
   out.title = title ?? START_TITLE[kind] ?? (showsTitle(kind) ? undefined : GIVEN[kind]?.at(-1));
   out.subtitle = subtitle;
-  out.moved = was.title || was.subtitle ? { title: was.title, subtitle: was.subtitle } : undefined;
+  out.author = author;
+  out.moved = was.title || was.subtitle || was.author ? { title: was.title, subtitle: was.subtitle, author: was.author } : undefined;
   if (kind !== "full-page-image") out.image = undefined;
   // A chapter that was counted is counted again; "unnumbered" is a choice for chapters and parts only.
   if (!["chapter", "part", "volume"].includes(kind)) { out.hideLabel = undefined; if (isNumbered(s) && s.numbered === undefined) out.label = undefined; }
