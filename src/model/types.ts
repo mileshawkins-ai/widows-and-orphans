@@ -138,7 +138,7 @@ export interface Section {
   hiddenHeads?: number[];
   /** No headers on any page of this section. */
   noHeads?: boolean;
-  /** The heading is left out of the pages; the section keeps its place and name in the contents. */
+  /** The heading is left out of the pages; the section keeps its place and name in the contents. Missing = as its kind does: a copyright page, dedication or epigraph prints no heading. */
   hideHeading?: boolean;
   /** The chapter (or part) number is left out of the heading; it is still counted. */
   hideLabel?: boolean;
@@ -164,8 +164,16 @@ export interface Section {
   numbered?: boolean;
   /** For full-page-image sections. */
   image?: SectionImage;
+  /** Which editions the section is in; missing = print and ebook. "draft": kept in the manuscript, in neither. */
+  edition?: Edition;
+  /** The saved custom style (its id in the library) that `look` was last kept under. */
+  lookId?: string;
+  /** Words that had a place of their own (a title, a picture) and went into the text when the section changed type, so that changing back can lift them out again. */
+  moved?: { title?: string; subtitle?: string };
   blocks: Block[];
 }
+
+export type Edition = "print" | "ebook" | "draft";
 
 /** Book-wide rule for which page chapters open on. */
 export type ChapterStartRule = "right" | "left" | "either" | "first-right" | "alternate";
@@ -317,6 +325,9 @@ export interface TextStyle {
   firstLine?: number;
 }
 
+/** The book details that a title page shows as blocks. */
+export type BookField = "title" | "subtitle" | "author" | "publisher";
+
 export type TextBlockLook = "note" | "chat";
 
 /**
@@ -345,8 +356,10 @@ export interface TextBlock extends BlockFormat {
    * a line with a name or a time.
    */
   look?: TextBlockLook;
-  /** Kept in the manuscript but left out of the preview, the PDF and the ebook. */
+  /** A draft: kept in the manuscript but left out of the preview, the PDF and the ebook. */
   hidden?: boolean;
+  /** On a title page: the book detail this block shows. Its words and the detail follow each other; its line breaks are its own. */
+  field?: BookField;
   /** Unlinked from the book's style: a look of its own. */
   own?: Partial<BlockStyles>;
 }

@@ -6,6 +6,8 @@ import { defaultStart, type Book, type Section, type StartPage } from "../model/
 import { renumber } from "../model/outline.js";
 import { isPlaced, lookClasses, lookOf } from "../model/looks.js";
 import { headingAnchor, tocColumns, tocEntries, tocSettings } from "../model/toc.js";
+import { headingShown } from "../model/change-kind.js";
+import { titleBlocks } from "../model/title-blocks.js";
 import { addNotesPage, endnoteGroups, notesPage } from "../model/endnotes.js";
 import { COPYRIGHT_PRESETS, withoutEmptyFields } from "../model/copyright.js";
 import { esc, plainText, renderBlocks, renderEndnote, renderInlines, renderNoteAsides, sectionTocTitle, type RenderContext } from "./html.js";
@@ -119,30 +121,42 @@ export function tocList(ctx: RenderContext, s?: Section): string {
   return html;
 }
 
+/** A title or half title page: the book's details as blocks, and whatever else was put there. */
+function titlePageHtml(s: Section, ctx: RenderContext): string {
+  const { book } = ctx;
+  const blocks = s.blocks.length ? s.blocks : titleBlocks(s.kind, book.meta);
+  let html = renderBlocks(blocks, ctx).replace(/ class="lb-first lb-opening"/g, "").replace(/ class="lb-opening"/g, "");
+  if (s.kind === "half-title") return html.replace(/\blb-book-title\b/g, "lb-half-title");
+  const img = book.meta.publisherLogo ? book.assets[book.meta.publisherLogo] : undefined;
+  if (img) {
+    // The logo stands above the publisher's name, wherever that is.
+    const logo = `<p class="lb-book-logo"><img src="images/${esc(img.fileName)}" alt="${esc(book.meta.publisher ?? "Publisher")}"/></p>`;
+    const at = html.search(fieldStart("publisher"));
+    html = at < 0 ? `${html}\n${logo}` : `${html.slice(0, at)}${logo}\n${html.slice(at)}`;
+  }
+  return html;
+}
+/** Where a book detail's element starts. */
+const fieldStart = (field: string) => new RegExp(`<\\w+(?: data-wb="[^"]*")? class="[^"]*\\blb-bf-${field}\\b`);
+
+/** The name of a page that prints none by itself, once its author shows it. */
+const shownName = (s: Section) => (headingShown(s) && s.title ? `<h1 class="lb-section-title">${esc(s.title)}</h1>\n` : "");
+
 function sectionHtml(s: Section, ctx: RenderContext): string {
   const { book, theme } = ctx;
   switch (s.kind) {
     case "title-page":
-      return [
-        `<h1 class="lb-book-title">${esc(book.meta.title)}</h1>`,
-        book.meta.subtitle ? `<p class="lb-book-subtitle">${esc(book.meta.subtitle)}</p>` : "",
-        `<p class="lb-book-author">${esc(book.meta.author)}</p>`,
-        book.meta.publisherLogo && book.assets[book.meta.publisherLogo]
-          ? `<p class="lb-book-logo"><img src="images/${esc(book.assets[book.meta.publisherLogo].fileName)}" alt="${esc(book.meta.publisher ?? "Publisher")}"/></p>`
-          : "",
-        book.meta.publisher ? `<p class="lb-book-publisher">${esc(book.meta.publisher)}</p>` : "",
-      ].join("\n");
+    case "half-title":
+      return titlePageHtml(s, ctx);
     case "copyright": {
       const blocks = s.blocks.length ? s.blocks : COPYRIGHT_PRESETS[0].blocks();
-      return `<div class="lb-copyright-text">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
+      return `${shownName(s)}<div class="lb-copyright-text">${renderBlocks(withoutEmptyFields(book, blocks), ctx)}</div>`;
     }
     case "toc":
-      return `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n${tocList(ctx, s)}`;
+      return `${s.hideHeading ? "" : `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n`}${tocList(ctx, s)}`;
     case "endnotes":
-      return `<header class="lb-chapter-head"><h1 class="lb-title">${esc(s.title || "Notes")}</h1></header>
+      return `<header class="lb-chapter-head">${s.hideHeading ? "" : `<h1 class="lb-title">${esc(s.title || "Notes")}</h1>`}</header>
 <div class="lb-body lb-endnotes">\n${endnoteGroups(book).map((g) => `<h2 class="lb-en-head">${esc(g.section.title || sectionTocTitle(g.section, theme) || "Notes")}</h2>\n${g.notes.map((n) => renderEndnote(n.id, ctx)).join("\n")}`).join("\n")}\n</div>`;
-    case "half-title":
-      return `<h1 class="lb-half-title">${esc(book.meta.title)}</h1>`;
     case "full-page-image": {
       const img = s.image && book.assets[s.image.assetId];
       if (!img || !s.image) return `<p class="lb-centered">[Full-page image: no picture chosen]</p>`;
@@ -159,12 +173,12 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
       if (s.hideHeading) return `<header class="lb-part-head"></header>\n${renderBlocks(s.blocks, ctx)}`;
       return `<header class="lb-part-head">
 ${s.hideLabel || !(theme.openingLabel ?? theme.formatLabel).call(theme, s) ? "" : `<p class="lb-label">${esc((theme.openingLabel ?? theme.formatLabel).call(theme, s))}</p>`}
-${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}
+${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
 </header>
 ${renderBlocks(s.blocks, ctx)}`;
     case "dedication":
     case "epigraph":
-      return `<div class="lb-${s.kind}-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, "")}</div>`;
+      return `${shownName(s)}<div class="lb-${s.kind}-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, "")}</div>`;
     case "chapter": {
       const label = s.hideLabel ? "" : (theme.openingLabel ?? theme.formatLabel).call(theme, s);
       const head = s.hideHeading ? "" : `<header class="lb-chapter-head">
@@ -175,7 +189,7 @@ ${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
       return `${head}\n<div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
     }
     default:
-      return `<header class="lb-chapter-head">${s.title && !s.hideHeading ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}</header>
+      return `<header class="lb-chapter-head">${s.title && !s.hideHeading ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle && !s.hideHeading ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}</header>
 <div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
   }
 }
@@ -184,7 +198,10 @@ ${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}
 function withOrnament(html: string, s: Section, ctx: RenderContext): string {
   if (lookOf(s).ornament !== "show") return html;
   const orn = `<div class="lb-lk-orn" aria-hidden="true">${ctx.theme.sceneBreak(ctx.target)}</div>`;
-  if (s.kind === "title-page") return html.replace(/(?=<p class="lb-book-author")/, `${orn}\n`);
+  if (s.kind === "title-page") {
+    const at = html.search(fieldStart("author"));
+    return at < 0 ? `${html}\n${orn}` : `${html.slice(0, at)}${orn}\n${html.slice(at)}`;
+  }
   if (s.kind === "part" || s.kind === "volume") return html.replace("</header>", `</header>\n${orn}`);
   return s.kind === "half-title" ? `${html}\n${orn}` : `${orn}\n${html}`;
 }

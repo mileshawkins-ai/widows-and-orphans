@@ -10,6 +10,7 @@ import puppeteer from "puppeteer-core";
 import type { Book } from "../model/types.js";
 import type { Theme } from "../themes/theme.js";
 import { buildPrintHtml, setPdfMetadata, TRIM_SIZES, type TrimSize } from "./print-html.js";
+import { editionOf } from "../model/editions.js";
 import { prepareBook } from "../render/sections.js";
 
 export { TRIM_SIZES, type TrimSize };
@@ -32,7 +33,7 @@ export async function exportPdf(input: Book, opts: PdfOptions): Promise<PdfResul
   const { theme, trim } = opts;
   const dir = opts.keepHtmlDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "widows-and-orphans-pdf-"));
   const htmlPath = await buildPrintHtml(input, { theme, trim, dir });
-  const book = prepareBook(input);
+  const book = prepareBook(editionOf(input, "print"));
 
   const browser = await puppeteer.launch({
     executablePath: opts.browserPath ?? findBrowser(),

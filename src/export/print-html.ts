@@ -15,6 +15,7 @@ import { PDFDocument } from "pdf-lib";
 import type { Book, Section } from "../model/types.js";
 import { esc, type RenderContext } from "../render/html.js";
 import { EYE, EYE_OFF } from "../render/eye-icons.js";
+import { editionOf } from "../model/editions.js";
 import { prepareBook, renderSectionContent, runningTitle, sectionClasses } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { packageDir } from "../util/pkg.js";
@@ -50,7 +51,7 @@ const noFolio = (s: Section) => {
 
 /** Write the paged HTML for `input` into opts.dir; returns the path of book.html. */
 export async function buildPrintHtml(input: Book, opts: PrintHtmlOptions): Promise<string> {
-  const book = prepareBook(input);
+  const book = prepareBook(editionOf(input, "print"));
   const { trim } = opts;
   const theme = withBookFonts(opts.theme, book);
   const dir = opts.dir;
@@ -184,7 +185,7 @@ const sha = (t: string) => createHash("sha1").update(t).digest("hex").slice(0, 1
  * sections it changed.
  */
 export async function buildPreviewParts(input: Book, opts: { theme: Theme; trim: TrimSize; dir: string; sharedDir: string }): Promise<PreviewParts> {
-  const book = prepareBook(input);
+  const book = prepareBook(editionOf(input, "print"));
   const { trim, dir, sharedDir } = opts;
   const theme = withBookFonts(opts.theme, book);
   fs.mkdirSync(path.join(dir, "images"), { recursive: true });

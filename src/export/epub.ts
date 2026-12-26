@@ -9,6 +9,7 @@ import JSZip from "jszip";
 import type { Book, Section } from "../model/types.js";
 import { esc, plainText, type RenderContext } from "../render/html.js";
 import { tocEntries, headingAnchor, type TocEntry } from "../model/toc.js";
+import { editionOf } from "../model/editions.js";
 import { prepareBook, renderSectionContent, sectionClasses, tocList } from "../render/sections.js";
 import { baseCss } from "../themes/base.js";
 import { withBookFonts } from "../themes/extra-fonts.js";
@@ -40,7 +41,7 @@ const EPUB_TYPE: Partial<Record<Section["kind"], { epub: string; role?: string }
 };
 
 export async function exportEpub(input: Book, opts: EpubOptions): Promise<Uint8Array> {
-  const book = prepareBook(input);
+  const book = prepareBook(editionOf(input, "ebook"));
   // An ebook must have an identifier, even when the ISBN box was emptied.
   if (!book.meta.identifier) book.meta = { ...book.meta, identifier: `urn:uuid:${randomUUID()}` };
   const theme = withBookFonts(opts.theme, book);
