@@ -79,7 +79,7 @@ try {
   // ---- redaction
   await page.evaluate(() => { const p = document.querySelectorAll(".manuscript > p")[1]; const t = p.firstChild; const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let first = null, last = null, n = 0, a = 0, b = 0, x; while ((x = w.nextNode())) { if (first === null) { first = x; a = 0; } if (n + x.length >= 30) { last = x; b = 30 - n; break; } n += x.length; } const r = document.createRange(); r.setStart(first, a); r.setEnd(last, b); const g = getSelection(); g.removeAllRanges(); g.addRange(r); document.querySelector(".manuscript").focus(); }); await sleep(300);
   const secret = await page.evaluate(() => getSelection().toString());
-  await page.click("#tb-text"); await sleep(350); await (await item("Redacted", 0)).click(); await sleep(300); await page.keyboard.press("Escape"); await sleep(200);
+  await page.click("#tb-text"); await sleep(200); await page.click("#tb-redact"); await sleep(300);
   check(await page.evaluate(() => [...document.querySelectorAll(".manuscript .redact")].map((e) => e.textContent).join("")) === secret, `text can be redacted (${secret})`);
   await settle(); await shot("5-marks-and-redaction");
   const pg = await (await live()).evaluate((sel) => { const p = document.querySelector(sel + '.lb-body [data-wb$=":0"]'), r = document.querySelector(sel + ".lb-redact"); return { first: p.textContent.replace(/\u00AD/g, ""), redacted: [...document.querySelectorAll(sel + ".lb-redact")].map((e) => e.textContent).join(""), all: document.querySelector(".pagedjs_pages").textContent, bg: r && getComputedStyle(r).backgroundColor, fam: getComputedStyle(p).fontFamily }; }, ON);

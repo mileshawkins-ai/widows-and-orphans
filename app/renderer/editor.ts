@@ -944,6 +944,7 @@ export function openSection(id: string, block?: number) {
   $("editor").hidden = !editable;
   lastBlock = -1;
   $("toolbar").classList.toggle("disabled", !editable);
+  $("toolbar-text").classList.toggle("disabled", !editable);
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
   fitTitles(editor);
@@ -1514,11 +1515,45 @@ function tableMenu() {
     : [{ label: "Insert a 3 \u00D7 3 table", lead: ICONS.table, run: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() }]), at);
 }
 
-/** The typefaces, at the top of the T menu: each "Ag" is drawn in its own face. */
-function fontItems(): Item[] {
-  const names = { serif: "Serif", sans: "Sans serif", mono: "Monospaced" } as const;
-  const on = { serif: () => !editor.isActive("fontSans") && !editor.isActive("fontMono"), sans: () => editor.isActive("fontSans"), mono: () => editor.isActive("fontMono") };
-  return (["serif", "sans", "mono"] as const).map((f) => ({ label: names[f], note: f === "serif" ? "the book's typeface" : "", lead: `<span class="tb-ff ${f}">Ag</span>`, checked: on[f](), run: () => setFont(f) }));
+const TEXT_ROW = "wao-text-row";
+const textRowShown = () => !$("toolbar-text").hidden;
+/** The T switches the second row, with everything about the text itself, on and off. */
+function showTextRow(on: boolean) {
+  $("toolbar-text").hidden = !on;
+  const b = document.getElementById("tb-text");
+  b?.classList.toggle("on", on);
+  b?.setAttribute("aria-pressed", String(on));
+  if (b) b.title = on ? "Hide the text style options" : "Show the text style options: style, typeface, bold, italic, small caps\u2026";
+  localStorage.setItem(TEXT_ROW, on ? "1" : "0");
+}
+
+type TextTool = { id: string; name: string; keys?: string; icon: string; active: () => boolean; run: () => void };
+const plainFace = () => !editor.isActive("fontSans") && !editor.isActive("fontMono");
+function textTools(): (TextTool | "|")[] {
+  const face = (f: "serif" | "sans" | "mono", name: string, active: () => boolean): TextTool => ({ id: f, name, icon: `<span class="tb-ff ${f}">Ag</span>`, active, run: () => setFont(f) });
+  const mark = (id: string, name: string, m: string, icon: string, keys?: string): TextTool => ({ id, name, keys, icon, active: () => editor.isActive(m), run: () => { textItems(editor).find((x) => x.label === name)?.run?.(); } });
+  const lead = (name: string) => textItems(editor).find((x) => x.label === name)?.lead ?? "";
+  return [
+    face("serif", "Serif (the book\u2019s typeface)", plainFace), face("sans", "Sans serif", () => editor.isActive("fontSans")), face("mono", "Monospaced", () => editor.isActive("fontMono")), "|",
+    mark("bold", "Bold", "bold", lead("Bold"), "Ctrl+B"), mark("italic", "Italic", "italic", lead("Italic"), "Ctrl+I"), mark("underline", "Underline", "underline", lead("Underline"), "Ctrl+U"), mark("strike", "Strikethrough", "strike", lead("Strikethrough")), "|",
+    mark("smallcaps", "Small caps", "smallCaps", lead("Small caps")), mark("super", "Superscript", "superscript", lead("Superscript")), mark("sub", "Subscript", "subscript", lead("Subscript")), "|",
+    mark("redact", "Redacted", "redact", lead("Redacted")),
+  ];
+}
+let textRow: { b: HTMLElement; t: TextTool }[] = [];
+function buildTextRow() {
+  const row = $("toolbar-text");
+  row.append(stylePicker(), h("span", { class: "tb-sep" }));
+  for (const t of textTools()) {
+    if (t === "|") { row.append(h("span", { class: "tb-sep" })); continue; }
+    const title = t.id === "redact" ? "Redacted: a black bar in the book. The words stay in your project but are never in the exported PDF or ebook." : t.name + (t.keys ? ` (${t.keys})` : "");
+    const b = h("button", { id: `tb-${t.id}`, class: "tb", type: "button", title, "aria-label": t.name, "aria-pressed": "false", html: `<span class="tb-i">${t.icon}</span>` });
+    b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
+    b.addEventListener("click", () => { t.run(); updateToolbar(); });
+    row.append(b);
+    textRow.push({ b, t });
+  }
+  showTextRow(localStorage.getItem(TEXT_ROW) === "1");
 }
 
 /**
@@ -1546,9 +1581,8 @@ function fitToolbar() {
 
 function buildToolbar() {
   const tb = $("toolbar");
-  // Three areas: character formatting on the left, the style menu in the centre,
-  // paragraph tools and inserts on the right.
-  const groups: (Tool | "style" | "textblock" | "|" | "right")[] = [
+  // Two areas: blocks, slices and the T (its row stands below) on the left, paragraph tools and inserts on the right.
+  const groups: (Tool | "textblock" | "|" | "right")[] = [
     "textblock",
     "|",
     { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
@@ -1556,10 +1590,8 @@ function buildToolbar() {
     { id: "slice", title: "Slice tool: click to turn it on, then click between paragraphs or blocks to slice there (click a slice again to remove it); Esc or click again to stop. Or drag it into a gap.", icon: ICON_SCALPEL,
       run: () => toggleSliceTool(editor, $("tb-slice")), active: () => isSlicing(), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
     "|",
-    { id: "text", title: "Text: typeface (serif, sans serif, monospaced), bold, italic, underline, strikethrough, small caps, superscript, subscript", icon: `<span class="tb-t">T</span><span class="tb-caret">\u25BE</span>`,
-      run: () => { const r = document.getElementById("tb-text")!.getBoundingClientRect(); popupMenu(() => [...fontItems(), { label: "", sep: true }, ...textItems(editor)], { x: r.left, y: r.bottom + 4 }, updateToolbar); },
-      active: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)) },
-    "style", "right",
+    { id: "text", title: "Text style options", icon: `<span class="tb-t">T</span>`, run: () => showTextRow(!textRowShown()) },
+    "right",
     { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
       drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
         options: () => ([["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Justified"]] as const).map(([a, label]) => ({ label, lead: alignIcon(a), checked: dragAlign === a,
@@ -1605,13 +1637,12 @@ function buildToolbar() {
   tbBtn.addEventListener("mouseenter", () => hint(true));
   tbBtn.addEventListener("mouseleave", () => hint(false));
   tbBtn.addEventListener("click", () => hint(false));
-  const centre = h("div", { class: "tb-area tb-centre" }, stylePicker());
+  const centre = h("div", { class: "tb-area tb-centre" });
   const right = h("div", { class: "tb-area tb-right" });
   tb.append(left, centre, right);
   let area = left;
   for (const g of groups) {
     if (g === "|") { area.append(h("span", { class: "tb-sep" })); continue; }
-    if (g === "style") continue;
     if (g === "textblock") { area.append(tbBtn); continue; }
     if (g === "right") { area = right; continue; }
     const b = h("button", { id: `tb-${g.id}`, class: "tb", title: g.title, "aria-label": g.title, html: `<span class="tb-i">${g.icon}</span>` });
@@ -1628,6 +1659,7 @@ function buildToolbar() {
     popupMenu(() => hiddenTools.map((b) => ({ label: (b.title.split(/[:;(]/)[0] || b.title).trim(), lead: b.querySelector(".tb-i")?.innerHTML ?? "", run: () => b.click() })), { x: r.right - 220, y: r.bottom + 4 });
   });
   right.append(more);
+  buildTextRow();
   new ResizeObserver(() => fitToolbar()).observe(tb);
   requestAnimationFrame(fitToolbar);
   setSpacerTip();
@@ -1639,12 +1671,13 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: () => ["bold", "italic", "underline", "strike", "smallCaps", "superscript", "subscript", "fontSans", "fontMono"].some((m) => editor.isActive(m)), textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
+      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
 subheading: () => editor.isActive("heading"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());
   });
+  for (const { b, t } of textRow) { const on = t.active(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   const ab = document.getElementById("tb-align");
   if (ab) {
     const a = curAlign();

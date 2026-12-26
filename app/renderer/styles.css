@@ -225,6 +225,12 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 0 8px; box-sizing: border-box; overflow: hidden; min-height: 0; border-bottom: 1px solid var(--line); background: var(--panel); }
 .toolbar .tb-area { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
 .toolbar .tb-left, .toolbar .tb-right { flex: none; }
+/* The second row: what the T switches on and off */
+.toolbar[hidden] { display: none; }
+.toolbar.tb-second { flex: none; flex-wrap: wrap; min-height: 38px; padding-block: 4px; gap: 2px; background: #f7f3ea; }
+.toolbar.tb-second .style-picker { flex: 0 1 190px; min-width: 100px; height: 26px; margin-right: 4px; }
+.toolbar.tb-second .tb { flex: none; } .toolbar.tb-second .tb .lead-txt { color: inherit; }
+.toolbar.tb-second .tb.on, #toolbar #tb-text.on { background: #e3eefc; color: #2f6fd6; box-shadow: inset 0 0 0 1px #9cc3f5; }
 .toolbar .tb-centre { flex: 1 1 auto; justify-content: center; }
 .toolbar .tb-t { font: 600 15px/1 Georgia, "WAO Garamond", serif; }
 .toolbar .tb[hidden], .toolbar .tb-sep[hidden] { display: none; }

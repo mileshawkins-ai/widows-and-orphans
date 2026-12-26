@@ -259,12 +259,13 @@ try {
   check(blocks.includes("\u201Cturning\u201D"), "typing gets typographic quotes");
   // Formatting: italic via toolbar on a selection.
   await page.keyboard.down("Shift"); for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft"); await page.keyboard.up("Shift");
-  await page.click("#tb-text"); await sleep(250);
-  await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => (e.querySelector(".smenu-label")?.textContent ?? e.textContent).trim().startsWith("Italic")).click());
-  await page.keyboard.press("Escape"); await sleep(100);
-  check(await page.$("#editor .manuscript em"), "toolbar italic applies");
-  const pickFont = async (name) => { await page.click("#tb-text"); await sleep(200); await page.evaluate((n) => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => (e.querySelector(".smenu-label")?.textContent ?? e.textContent).trim().startsWith(n)).click(), name); await page.keyboard.press("Escape"); await sleep(100); };
-  check(!(await page.$("#tb-sans")) && (await page.$eval("#tb-text", (e) => e.textContent)).includes("T"), "the typefaces are in the T menu, not on the bar");
+  const rowShown = () => page.$eval("#toolbar-text", (e) => e.getClientRects().length > 0);
+  const row0 = await rowShown(); await page.click("#tb-text"); await sleep(150); const row1 = await rowShown(); await page.click("#tb-text"); await sleep(150); const row2 = await rowShown(); await page.click("#tb-text"); await sleep(150);
+  check(!row0 && row1 && !row2 && await rowShown() && !(await page.$("#toolbar #tb-style")) && !(await page.$(".smenu")), "the T switches a second row on and off, and the style list is in that row");
+  await page.click("#tb-italic"); await sleep(100);
+  check(await page.$("#editor .manuscript em") && await page.$eval("#tb-italic", (e) => e.classList.contains("on")), "toolbar italic applies, and its button shows it");
+  const pickFont = async (name) => { await page.click(name === "Monospaced" ? "#tb-mono" : "#tb-sans"); await sleep(100); };
+  check(!(await page.$("#toolbar #tb-sans")) && await page.$("#toolbar-text #tb-sans"), "the typefaces are in the second row");
   await pickFont("Sans serif");
   check(await page.$("#editor .manuscript .ff-sans"), "toolbar sans serif applies");
   await pickFont("Monospaced");

@@ -370,7 +370,8 @@ export function styleDialog(base: TextStyleBase, existing?: TextStyle, preset: P
       h("button", { class: "small primary", id: "ts-save", onclick: save }, editing ? "Save" : "Create and apply")),
   );
   draw();
-  showPopover($("tb-style"), 360);
+  const picker = $("tb-style");
+  showPopover(picker.offsetParent ? picker : $("tb-text"), 360);
   name.focus();
   if (!editing) name.select();
 }

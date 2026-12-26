@@ -42,9 +42,8 @@ try {
   const esc = async () => { for (let i = 0; i < 2; i++) { await page.keyboard.press("Escape"); await sleep(80); } };
   const hover = async (label, level) => { await (await page.evaluateHandle((l, v) => [...document.querySelectorAll(`.smenu[data-level="${v}"] .smenu-item`)].find((e) => e.querySelector(".smenu-label").textContent.trim().startsWith(l)), label, level)).hover(); await sleep(350); };
 
-  await page.click("#tb-style"); await sleep(250); await hover("Subheading", 0); await standard("Style menu, Subheading"); await shot("1-style-menu");
+  await page.click("#tb-text"); await sleep(200); await page.click("#tb-style"); await sleep(250); await hover("Subheading", 0); await standard("Style menu, Subheading"); await shot("1-style-menu");
   await hover("Alignment", 0); await standard("Style menu, Alignment"); await hover("Indent", 0); await standard("Style menu, Indent"); await esc();
-  await page.click("#tb-text"); await sleep(250); await standard("Text menu"); await esc();
   await page.click("#tb-insert"); await sleep(250); await standard("Insert menu"); await esc();
   await page.click("#editor .manuscript > :nth-child(2)", { button: "right" }); await sleep(300); await standard("Right-click in the text"); await esc();
   await page.click("#editor .manuscript > :nth-child(2)"); await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(300);

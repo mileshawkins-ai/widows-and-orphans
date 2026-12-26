@@ -242,7 +242,7 @@ export function initFind() {
       replIn,
       h("button", { class: "small", id: "replace-one", onclick: replaceOne }, "Replace"),
       h("button", { class: "small", id: "replace-all", onclick: replaceAll }, "Replace all")));
-  $("toolbar").after(bar);
+  $("toolbar-text").after(bar);
   setScope(scope);
   findIn.addEventListener("input", () => { current = -1; highlight(); });
   findIn.addEventListener("keydown", (e) => {
