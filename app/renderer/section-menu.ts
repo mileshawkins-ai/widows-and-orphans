@@ -69,8 +69,50 @@ export function setEdition(id: string, edition: Edition | undefined) {
   const book = S.book!, i = book.sections.findIndex((x) => x.id === id);
   if (i < 0) return;
   const [a, b] = subtreeRange(book.sections, i);
-  for (const s of book.sections.slice(a, b)) s.edition = edition;
+  if (edition === "draft") hide(book.sections.slice(a, b));
+  else for (const s of book.sections.slice(a, b)) { s.edition = edition; s.shownIn = undefined; }
   done();
+}
+
+/** Make drafts of a section and those in it, keeping where each was: one that was a draft already stays its own. */
+function hide(secs: Section[]) {
+  const shown = secs.filter((s) => s.edition !== "draft");
+  if (!shown.length) return;
+  secs[0].shownIn = { ...secs[0].shownIn, ...Object.fromEntries(shown.map((s) => [s.id, s.edition ?? null])) };
+  for (const s of shown) s.edition = "draft";
+}
+/** Back in the book, each where it was. */
+function unhide(secs: Section[]) {
+  const top = secs[0], all = S.book!.sections;
+  const was = top.shownIn ?? all.find((x) => x.shownIn && top.id in x.shownIn)?.shownIn;
+  if (was) { for (const s of secs) if (s.edition === "draft" && s.id in was) s.edition = was[s.id] ?? undefined; }
+  if (top.edition === "draft") for (const s of was ? [top] : secs) s.edition = undefined;
+  top.shownIn = undefined;
+}
+
+/** What a click on an entry's number does next. Only chapters are numbered there; the others are shown or hidden. */
+export function nextState(s: Section): "numbered" | "unnumbered" | "hidden" | "shown" {
+  if (s.kind !== "chapter") return s.edition === "draft" ? "shown" : "hidden";
+  return s.edition === "draft" ? "numbered" : isNumbered(s) ? "unnumbered" : "hidden";
+}
+/** Numbered, unnumbered, hidden, and round again; each step can be undone. */
+export function cycleState(id: string) {
+  const book = S.book!, i = book.sections.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const [a, b] = subtreeRange(book.sections, i), secs = book.sections.slice(a, b), s = secs[0], to = nextState(s);
+  const before = new Map(secs.map((x) => [x.id, { edition: x.edition, shownIn: x.shownIn, numbered: x.numbered, label: x.label }]));
+  if (to === "hidden") hide(secs); else if (s.edition === "draft") unhide(secs);
+  if (to === "numbered") s.numbered = true;
+  if (to === "unnumbered") { s.numbered = false; s.label = undefined; }
+  done();
+  const inside = secs.length - 1, n = to === "numbered" && numberOf(s);
+  const now = { numbered: n ? `is now chapter ${esc(n)}` : "is numbered", unnumbered: "is now unnumbered", shown: "is back in the book", hidden: `${inside ? `and the ${count(inside, "item")} in it are` : "is"} now hidden: kept here, but left out of the book` }[to];
+  toast(`<strong>${esc(sectionName(s))}</strong> ${now}. <button class="link" id="toast-undo" type="button">Undo</button>`, 8000);
+  document.getElementById("toast-undo")!.onclick = () => {
+    document.getElementById("toast")!.hidden = true;
+    for (const x of S.book!.sections) if (before.has(x.id)) Object.assign(x, before.get(x.id));
+    done();
+  };
 }
 
 export function setNumbered(s: Section, on: boolean) {

@@ -168,6 +168,8 @@ export interface Section {
   image?: SectionImage;
   /** Which editions the section is in; missing = print and ebook. "draft": kept in the manuscript, in neither. */
   edition?: Edition;
+  /** Set while the section is a draft: what it and the sections in it were before (null = print and ebook), for when it is shown again. */
+  shownIn?: Record<string, Edition | null>;
   /** The saved custom style (its id in the library) that `look` was last kept under. */
   lookId?: string;
   /** Words that had a place of their own (a title, a picture) and went into the text when the section changed type, so that changing back can lift them out again. */

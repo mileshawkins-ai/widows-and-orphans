@@ -831,7 +831,8 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .row .num-slot { flex: none; width: var(--num-w, 18px); margin-right: -2px; display: flex; justify-content: flex-end; }
 .row .num-pill { flex: none; min-width: 14px; height: 16px; padding: 0 1px; border: 0; background: none; font: 400 11.5px/16px "Segoe UI", system-ui, sans-serif; text-align: right; color: #8a8171; font-variant-numeric: tabular-nums; cursor: pointer; }
 .row .num-pill:hover { color: var(--accent); }
-.row .num-pill.off { width: 14px; padding: 0; }
+.row .num-pill.off { color: #9d9585; }
+.row .num-pill.off:hover { color: var(--accent); }
 .row.active .num-pill:not(.off) { color: var(--accent); }
 
 /* Other blocks use the text block's brackets: the chapter heading (with an asterisk to its
@@ -1414,7 +1415,8 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .row .in-edition svg { width: 14px; height: 14px; }
 .row.draft .name { color: #aaa498; font-style: italic; }
 .row.draft .start-ico { opacity: 0.45; }
-.row .num-pill.is-draft { width: 18px; padding: 0; display: grid; place-items: center end; color: #8d8677; } .row .num-pill.is-draft svg { width: 12px; height: 12px; }
+.row .num-pill:is(.is-draft, .is-shown) { width: 14px; padding: 0; display: grid; place-items: center end; color: #8d8677; } .row .num-pill:is(.is-draft, .is-shown) svg { width: 12px; height: 12px; }
+.row .num-pill.is-shown { opacity: 0; } .row:hover .num-pill.is-shown, .row .num-pill.is-shown:focus-visible { opacity: 0.7; } .row .num-pill:is(.is-draft, .is-shown):hover { color: var(--accent); opacity: 1; }
 
 /* Menu rows with a choice of icons, and the closer asterisk menu */
 .smenu-icons { display: flex; align-items: center; gap: 2px; min-height: 28px; padding: 1px 6px 1px 8px; }

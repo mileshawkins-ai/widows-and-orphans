@@ -11,12 +11,12 @@ import { NOT_IN_TOC } from "../../src/model/change-kind.js";
 import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
 import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, indent, outdent, moveAcross, moveDown, moveUp, sectionDepths, subtreeRange, bookStart } from "../../src/model/outline.js";
 import { plain } from "./convert.js";
-import { EYE_OFF } from "../../src/render/eye-icons.js";
+import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { ICONS } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
 import { setDetail } from "./details.js";
 import { kindIcon, pageDetail } from "./page-icons.js";
-import { deleteSection, EDITIONS, entryMenu, setEdition, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
+import { cycleState, deleteSection, EDITIONS, entryMenu, nextState, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { $, KIND_NAMES, S, changed, emit, h, newSectionId, on, sectionName } from "./state.js";
 
@@ -274,11 +274,10 @@ function startAddDrag(e: PointerEvent, btn: HTMLElement) {
 
 /** The column of numbers, flush right against the page icons; every row has it, so the icons line up. */
 const numberSlot = (pill: HTMLElement | null = null) => h("span", { class: "num-slot" }, pill);
-/** As wide as the longest number in the book, and gone when nothing has one. */
+/** As wide as the longest number in the book. */
 function sizeNumbers(root: HTMLElement) {
   const secs = S.book!.sections, chars = Math.max(0, ...secs.filter((s) => s.kind === "chapter").map((s) => (numbers.get(s.id) ?? "").length));
-  const any = secs.some((s) => s.kind === "chapter" || s.edition === "draft");
-  root.style.setProperty("--num-w", any ? `${Math.max(16, Math.ceil(3 + chars * 6.8))}px` : "-4px");
+  root.style.setProperty("--num-w", `${Math.max(16, Math.ceil(3 + chars * 6.8))}px`);
 }
 
 function row(s: Section, index: number, depth: number, expandable: boolean, open: boolean, hasKids: boolean) {
@@ -286,18 +285,17 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   const kindName = KIND_NAMES[s.kind]?.toLowerCase() ?? "";
   const edition = s.edition && EDITIONS.find((x) => x.edition === s.edition);
   const draft = s.edition === "draft";
-  // Chapters carry their number in a pill (parts and volumes already show it in their name), drafts an eye.
-  const numberable = s.kind === "chapter";
-  const label = numbers.get(s.id);
-  const pill = draft ? h("button", {
-    class: "num-pill is-draft", type: "button", title: "Draft content (hidden): kept here, but left out of the book. Click to put it back.", "aria-label": "Draft: click to put it back in the book", html: EYE_OFF,
-    onclick: (e: MouseEvent) => { e.stopPropagation(); setEdition(s.id, undefined); },
-  }) : numberable ? h("button", {
-    class: "num-pill" + (label ? "" : " off"), type: "button",
-    title: label ? `Numbered ${KIND_NAMES[s.kind]?.toLowerCase() ?? ""} ${label}. Click to make it unnumbered; the ones after it renumber.` : "Unnumbered. Click to number it.",
-    "aria-label": label ? `Number ${label}: click to make unnumbered` : "Unnumbered: click to number",
-    onclick: (e: MouseEvent) => { e.stopPropagation(); s.numbered = !isNumbered(s); if (!s.numbered) s.label = undefined; emit("outline"); changed(); },
-  }, label ?? "") : null;
+  // Beside the page icon stands a chapter's number, a dash when it has none, or the eye of a draft; a click
+  // goes on to the next of the three. Other sections are only shown or hidden: their eye waits for the pointer.
+  const label = numbers.get(s.id), chapter = s.kind === "chapter";
+  const state = draft ? "Draft content (hidden): kept here, but left out of the book." : !chapter ? "In the book." : !isNumbered(s) ? "Unnumbered." : label ? `Numbered: chapter ${label}.` : "Numbered.";
+  const next = { numbered: "put it back, with a number", unnumbered: "leave it unnumbered; the ones after it renumber", hidden: "hide it: a draft, left out of the book", shown: "put it back" }[nextState(s)];
+  const pill = h("button", {
+    class: "num-pill" + (draft ? " is-draft" : !chapter ? " is-shown" : label ? "" : " off"), type: "button",
+    title: `${state} Click to ${next}.`, "aria-label": `${state} Click to ${next}.`,
+    ...(draft ? { html: EYE_OFF } : !chapter ? { html: EYE } : {}),
+    onclick: (e: MouseEvent) => { e.stopPropagation(); cycleState(s.id); },
+  }, ...(draft || !chapter ? [] : [label ?? "\u2013"]));
   const ico = startIcon(s, index);
   const openMenu = (at: { x: number; y: number }) => { emit("select", s.id); entryMenu(s.id, at, () => isFolded(s.id)); };
   const li = h("li", {

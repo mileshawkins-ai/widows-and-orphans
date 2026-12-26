@@ -372,7 +372,7 @@ try {
   const icons = await page.$$eval("#nav .row[data-id]", (rows) => rows.map((r) => r.querySelector(".start-ico").getAttribute("title")));
   check(icons.length > 5 && icons.some((t) => /no page before/.test(t)) && icons.some((t) => /blank page faces|previous text ends/.test(t)), "navigator page icons show what faces each opening page");
   {
-    const pills = () => page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els.map((e) => e.textContent || "-").join(","));
+    const pills = () => page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els.map((e) => (e.querySelector("svg") ? "eye" : e.textContent.replace("\u2013", "-"))).join(","));
     const before = await pills();
     check(before === "1,2,3,4" && !(await page.$("#nav .row .tag")), `chapter numbers sit in pills before the titles (${before})`);
     const second = (await page.$$("#nav .row.kind-chapter .num-pill"))[1];
@@ -381,7 +381,9 @@ try {
     check(after === "1,-,2,3", `unnumbering a chapter renumbers the ones after it (${after})`);
     await sleep(400);
     await page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els[1].click()); await sleep(400);
-    check(await pills() === "1,2,3,4", "clicking the pill again numbers it again");
+    check(await pills() === "1,eye,2,3" && await page.$$eval("#nav .row.kind-chapter", (r) => r[1].classList.contains("draft")), "a second click hides it");
+    await page.$$eval("#nav .row.kind-chapter .num-pill", (els) => els[1].click()); await sleep(400);
+    check(await pills() === "1,2,3,4", "a third click numbers it again");
   }
 
   // Navigator: hover shows the arrows; nest a chapter inside a part, then move it.
