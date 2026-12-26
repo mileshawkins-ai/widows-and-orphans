@@ -41,7 +41,7 @@ try {
   const tab = async (id) => { await page.click(`#tabs [data-tab="${id}"]`); await sleep(400); };
   const jump = async (name) => { await page.evaluate((n) => [...document.querySelectorAll(".so-el")].find((e) => e.textContent.startsWith(n)).click(), name); await sleep(900); };
   /** One setting of the type that is open: a button of its row, or a value of its list. */
-  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => x.textContent === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
+  const setting = async (label, value) => { await page.evaluate((l, v) => { const r = [...document.querySelectorAll("#style-designer .sd-set")].find((x) => x.querySelector(".set-name").textContent.startsWith(l)); const b = [...r.querySelectorAll(".seg button")].find((x) => (x.title || x.textContent) === v); if (b) return b.click(); const e = r.querySelector("select"); e.value = [...e.options].find((o) => o.textContent === v).value; e.dispatchEvent(new Event("change", { bubbles: true })); }, label, value); await sleep(400); };
   const choose = async (sec, label) => { await page.evaluate((s, t) => [...document.querySelectorAll(`#sd-${s} .sd-tile`)].find((e) => e.querySelector(".sd-tile-label").textContent.trim() === t).click(), sec, label); await sleep(400); };
   /** The part's title page: the second page of its two-page opening. */
   const openPart = async (n) => { await tab("contents-tab"); await openSec(n); await settle(); if (!(await css(ON + ".lb-part-head", "textAlign"))) { await page.click("#pg-next"); await sleep(700); } };
@@ -77,13 +77,13 @@ try {
   await insert(9, "Block", "Block quotation"); await page.keyboard.type("The sea gives nothing back."); await settle();
   await tab("styles-tab");
   const names = await page.$$eval("#styles-tab .so-el .name", (l) => l.map((e) => e.textContent));
-  check(names.length > 24 && names.indexOf("Font") < names.indexOf("Chapter headings") && names.indexOf("Chapter headings") < names.indexOf("Ornamental breaks"), `the sidebar goes from the whole book to single elements (${names.length})`);
+  check(names[0] === "Templates" && names.length === 28 && names.indexOf("Body text") < names.indexOf("Chapter headings") && names.indexOf("Chapter headings") < names.indexOf("Ornamental breaks"), `the sidebar goes from the whole book to single elements (${names.length})`);
 
   // ---- counts
   let r = await row("breaks"); const total = Number(r.count.match(/^\d+/)?.[0]);
   const inPages = async () => (await live()).evaluate(() => [...document.querySelectorAll(".pagedjs_pages .lb-scene-break:not(.lb-scene-plain)")].filter((x) => !x.closest("#wao-strip")).length);
   check(total >= 4 && total === await inPages(), `ornamental breaks are counted (${r.count}; ${await inPages()} in the pages)`);
-  check((await row("line")).count === "1 instance" && /^\d+ instances/.test((await row("headings")).count) && (await row("table")).count === "No instances" && !(await page.$("#style-designer .se-next")), "one, several, or none yet");
+  check((await row("line")).count === "1 instance" && /^\d+ instances/.test((await row("headings")).count) && (await row("table")).count === "" && !(await page.$("#style-designer .se-count, #style-designer .se-next")), "one or several; nothing at all when there is none");
   // ---- every type has its page: styles to choose from, one of them (or "As set now") marked, each drawn
   const poor = [];
   for (const id of await page.$$eval("#styles-tab .so-el", (l) => l.map((e) => e.dataset.el))) {
@@ -123,12 +123,12 @@ try {
   check((await row("quote")).chosen === "As set now", "settings that are none of the styles are shown as they are");
   await page.evaluate(() => [...document.querySelectorAll("#sd-quote .sd-tile")].find((e) => e.textContent.trim() === "Italic between rules").click()); await settle(); r = await row("quote");
   check(r.chosen === "Italic between rules" && await inBook("blockquote", "borderTopStyle") === "solid" && await inBook("blockquote", "fontStyle") === "italic", `choosing a style sets all of its settings (${r.chosen})`); await shot("4b-quotation-style");
-  await open("size"); await shot("5-size");
-  check((await page.$$("#sd-size input[type=range]")).length === 1 && (await marked()).n === 0, "text size has its slider, and nothing is marked");
+  await open("body"); await shot("5-body");
+  check((await page.$$("#sd-body input[type=range]")).length === 2 && (await marked()).n === 0, "the body text has sliders for its size and line spacing, and nothing is marked");
   const line = async (id) => page.$eval(el(id), (e) => ({ h: e.getBoundingClientRect().height, detail: e.querySelector(".so-detail")?.textContent ?? "" }));
-  const was2 = await line("size"); await page.evaluate(() => [...document.querySelectorAll("#sd-size .sd-tile")].find((e) => e.textContent.trim() === "12 pt").click()); await settle();
-  check(was2.detail === "11 pt" && (await line("size")).detail === "12 pt" && (await (await live()).evaluate(() => getComputedStyle(document.documentElement).fontSize)) === "16px", `the size is on its line in the sidebar, and in the book (${was2.detail}, ${(await line("size")).detail})`);
-  check((await line("font")).detail === "Garamond" && (await page.$$eval("#styles-tab .so-el", (l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().height))).size)) === 1, "every type takes one line");
+  const was2 = await line("body"); await page.evaluate(() => { const e = document.querySelector("#sd-body input[type=range]"); e.value = 12; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+  check(was2.detail === "Garamond, 11 pt" && (await line("body")).detail === "Garamond, 12 pt" && (await (await live()).evaluate(() => getComputedStyle(document.documentElement).fontSize)) === "16px", `the size is on its line in the sidebar, and in the book (${was2.detail}, ${(await line("body")).detail})`);
+  check((await page.$$eval("#styles-tab .row.so-el", (l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().height))).size)) === 1, "every type takes one line");
 
   // ---- one unlinked, one taken away: the count follows
   await tab("contents-tab"); await openSec("Aldwick"); check((await marked()).n === 0, "no mark outside the Styles tab");
