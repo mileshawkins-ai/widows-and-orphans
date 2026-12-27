@@ -126,7 +126,7 @@ try {
   // At rest the bar shows only the kind of section; pointing at it, or opening something from it, shows the rest.
   const seen = () => ev(() => [".sb-kind-ico", ".sb-templates", ".sb-end", ".sb-type-name"].map((q) => getComputedStyle(document.querySelector(`#ed-above ${q}`)).opacity).join());
   await page.mouse.move(700, 960); await sleep(300); check((await seen()) === "1,1,1,1", "open options keep the whole bar in sight");
-  await page.click("#sb-custom"); await sleep(200); await page.mouse.move(700, 960); await sleep(400); check((await seen()) === "0,0,0,1", `at rest only the kind of section shows (${await seen()})`); await shot("1g-bar-at-rest");
+  await page.click("#sb-custom"); await sleep(200); await page.mouse.move(700, 960); await sleep(400); check((await seen()) === "1,0,0,1", `at rest only the kind of section and its icon show (${await seen()})`); await shot("1g-bar-at-rest");
   await page.hover("#sb-templates"); await sleep(400); check((await seen()) === "1,1,1,1", "pointing at it brings the rest back");
 
   // Favourite templates come first, and marking one doesn't take it.
@@ -146,8 +146,11 @@ try {
 
   // ---- another type: moves to its place, keeps the words, and can be undone
   await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();
-  check(await page.$eval(".sb-type", (e) => !e.querySelector(".sb-down") && e.querySelector("button").title) === "Convert section to\u2026", "the icon of the label is the button that converts the section, without an arrow");
-  await page.click(".sb-type button"); await sleep(300); await shot("2-types"); await item("^Dedication$");
+  check(await page.$eval(".sb-type", (e) => !e.querySelector(".sb-down") && e.querySelector("button").title) === "Convert chapter to\u2026", "the icon of the label is the button that converts the section, without an arrow");
+  const face = () => ev(() => ["now", "turn"].map((x) => getComputedStyle(document.querySelector(`#ed-above .sb-kind-${x}`)).display).join()), nameAt = () => page.$eval("#ed-above .sb-type-name", (e) => e.getBoundingClientRect().left);
+  await page.mouse.move(700, 960); await sleep(200); const f0 = await face(), x0 = await nameAt(); await page.hover("#ed-above .sb-kind-ico"); await sleep(200);
+  check(f0 === "grid,none" && await face() === "none,grid" && await nameAt() === x0, "under the pointer it becomes the carousel of pages, and the name beside it stays put");
+  await page.click(".sb-type button"); await page.mouse.move(700, 960); await sleep(300); check(await face() === "none,grid" && await ev(() => [...document.querySelectorAll(".smenu-item")].every((e) => e.querySelector("svg"))), "it stays that while its menu is open, where every type has its icon"); await shot("2-types"); await item("^Dedication$");
   let now = await rows(); const at = now.findIndex((r) => r.id === ch);
   check(now[at].kind === "dedication" && at > now.findIndex((r) => r.kind === "copyright") && at < now.findIndex((r) => r.kind === "toc"), "a chapter made a dedication moves to the front, before the contents");
   check(await ev((w) => document.querySelector("#editor").textContent.includes(w) && document.querySelector("#editor").textContent.includes("A beginning"), words), "with all its words, title and subtitle");

@@ -9,6 +9,7 @@ import { isNumbered } from "../../src/model/outline.js";
 import { addField, BOOK_FIELD_NAMES, fieldOf, fieldsFor } from "../../src/model/title-blocks.js";
 import type { BookField, HeadPart, Section } from "../../src/model/types.js";
 import { EYE, EYE_CLOSED } from "../../src/render/eye-icons.js";
+import { asterisk } from "../../src/util/asterisk.js";
 import { copyrightBar, copyrightBuilder } from "./copyright-page.js";
 import { setDetail } from "./details.js";
 import { flushEditor, goToField } from "./editor.js";
@@ -56,14 +57,18 @@ let adding: Extra | "" = "";
 
 /** What kind of section follows, and only that: "Chapter", "Title". Its number stands in the sidebar and under the asterisk. */
 export const kindLabel = (s: Section) => (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
+/** Under the pointer: a carousel of pages in brackets, the asterisk on the front one. Drawn pixel for pixel. */
+const CAROUSEL = `<svg viewBox="0 0 31 20" width="31" height="20" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M3.5 0.5h-3v19h3M27.5 0.5h3v19h-3" stroke="#4c9bff"/><rect x="11.5" y="2.5" width="8" height="15"/><path d="M11.5 5.5h-4v9h4M7.5 7.5h-3v5h3M19.5 5.5h4v9h-4M23.5 7.5h3v5h-3"/>${asterisk(7).replace("<svg ", '<svg x="12" y="6.5" class="sb-kind-star" stroke="none" ')}</svg>`;
 /** The label above a page. Its icon opens the menu that changes what the section is. */
 export function kindButton(s: Section): HTMLElement {
   const icon = kindIcon(s.kind).replace('fill="#fff"', 'fill="none"');
   const words = h("span", { class: "sb-type-name" }, kindLabel(s));
   if (isAutomatic(s.kind)) return h("div", { class: "sb-type", title: "Made from the rest of the book, so it can\u2019t become another type" }, h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: icon }), words);
-  const b = h("button", { class: "sb-kind-ico", type: "button", "aria-haspopup": "menu", title: "Convert section to\u2026", "aria-label": `Convert section to\u2026 (now: ${kindLabel(s)})`, html: icon });
+  const tip = `Convert ${s.kind === "chapter" ? "chapter" : "section"} to\u2026`;
+  const b = h("button", { class: "sb-kind-ico", type: "button", "aria-haspopup": "menu", title: tip, "aria-label": `${tip} (now: ${kindLabel(s)})` },
+    h("span", { class: "sb-kind-now", html: icon }), h("span", { class: "sb-kind-turn", html: CAROUSEL }));
   b.addEventListener("mousedown", (e) => e.stopPropagation());
-  b.addEventListener("click", (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); popupMenu(() => kindItems(s.id), { x: r.left, y: r.bottom + 4 }); });
+  b.addEventListener("click", (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); b.classList.add("open"); popupMenu(() => kindItems(s.id), { x: r.left, y: r.bottom + 4 }, () => b.classList.remove("open")); });
   return h("div", { class: "sb-type" }, b, words);
 }
 
