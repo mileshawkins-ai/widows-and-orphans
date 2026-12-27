@@ -30,7 +30,7 @@ function button(editor: Editor, t: RowTool): HTMLElement {
   const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${menu ? " has-more" : ""}`, type: "button", title: t.on && menu ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": menu ? "menu" : null, html: `<span class="tb-i">${t.icon}</span>` });
   b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
   b.addEventListener("click", () => {
-    if (menu) { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => updateBlockBar(editor)); return; }
+    if (menu) { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => { b.classList.remove("open"); updateBlockBar(editor); }); b.classList.add("open"); return; }
     t.run();
     editor.view.focus();
     updateBlockBar(editor, true);
