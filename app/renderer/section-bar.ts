@@ -3,14 +3,16 @@
  * that), its templates, a plus for what can be added, and the asterisk for the options of this
  * section alone. The templates and the options open below, one at a time.
  */
-import { CHAPTER_ICONS, chapterIcon } from "../../src/model/chapter-icons.js";
+import { chapterIcon, iconNamed } from "../../src/model/chapter-icons.js";
 import { headingShown, isAutomatic, NAMELESS, showsSubtitle } from "../../src/model/change-kind.js";
 import { isNumbered } from "../../src/model/outline.js";
 import { addField, BOOK_FIELD_NAMES, fieldOf, fieldsFor } from "../../src/model/title-blocks.js";
 import type { BookField, Section } from "../../src/model/types.js";
+import { EYE, EYE_CLOSED } from "../../src/render/eye-icons.js";
 import { copyrightBar, copyrightBuilder } from "./copyright-page.js";
 import { setDetail } from "./details.js";
 import { flushEditor, goToField } from "./editor.js";
+import { openIconLibrary } from "./icon-picker.js";
 import { ICONS } from "./icons.js";
 import { STAR } from "./linked.js";
 import { kindIcon } from "./page-icons.js";
@@ -114,25 +116,43 @@ function remove(s: Section, x: Extra, name: string): HTMLElement {
   return tool(`sb-no-${x}`, CROSS, `Remove the ${name}`, () => { adding = ""; s[x] = undefined; emit("outline"); changed(); });
 }
 
+/** Draft on or off; off, the section is as it was before, with or without its number. */
+function draftChip(s: Section, on: boolean): HTMLElement {
+  const b = h("button", { class: `chip v-chip${on ? " on" : ""}`, type: "button", id: "sb-draft", "aria-pressed": String(on), title: on ? "Click to put it back in the book" : "Keep it here, but leave it out of the book and its numbering" }, "Draft");
+  b.addEventListener("click", () => cycleState(s.id, on ? "shown" : "hidden"));
+  return b;
+}
+
 /** The options of this section alone. How sections of its kind look is in the Styles tab. */
 function settingRows(s: Section): HTMLElement[] {
   const name = KIND_NAMES[s.kind], kind = name.toLowerCase(), rows: HTMLElement[] = [];
   const save = () => { emit("outline"); changed(); };
-  if (!NAMELESS.includes(s.kind)) {
-    const on = headingShown(s), show = (v: boolean) => () => { s.hideHeading = !v; save(); };
-    rows.push(line("heading", ICONS.heading, "Heading", picks("Heading", [
-      { value: "show", label: "Show", on, tip: "The heading is printed on the page", run: show(true) },
-      { value: "hide", label: "Hide", on: !on, tip: "The heading is left out of the pages; the contents still list it", run: show(false) }])));
-  }
-  const hidden = s.edition === "draft";
+  const hidden = s.edition === "draft", toc = tocItem(s);
+  // Two eyes on one line: the heading on the page, and the section in the contents.
+  const eye = (id: string, on: boolean, tip: string, flip: () => void) => tool(id, on ? EYE : EYE_CLOSED, tip, () => { flip(); save(); document.getElementById(id)?.focus(); }, on);
+  const heading = NAMELESS.includes(s.kind) ? null : eye("sb-heading", headingShown(s), headingShown(s) ? "The heading is printed on the page. Click to hide it." : "The heading is left out of the pages. Click to show it.", () => { s.hideHeading = headingShown(s); });
+  const listed = toc && eye("sb-toc", s.inToc, hidden ? "A draft is never in the table of contents" : s.inToc ? "Listed in the table of contents. Click to leave it out." : "Left out of the table of contents. Click to list it.", () => { s.inToc = !s.inToc; });
+  if (listed) listed.toggleAttribute("disabled", hidden);
+  if (heading) rows.push(line("heading", ICONS.heading, "Heading", heading, ...(listed ? [h("span", { class: "lk-ico sb-second", html: ICONS.list }), h("span", { class: "cr-label" }, "Contents"), listed] : [])));
+  else if (listed) rows.push(line("heading", ICONS.list, "Contents", listed));
   if (COUNTED.includes(s.kind)) {
     // The number follows from the order of the book, so it is plain text; only whether it has one is a choice.
-    const numbered = !hidden && isNumbered(s), number = numbered && numberOf(s);
-    rows.push(line("number", ICONS.numbers, "Number", picks("Number", [
-      { value: "numbered", label: "Numbered", on: numbered, tip: "Numbered automatically, in the order of the book", run: () => cycleState(s.id, "numbered") },
-      { value: "unnumbered", label: "Unnumbered", on: !hidden && !numbered, tip: `The ${kind} has no number; the ones after it renumber`, run: () => cycleState(s.id, "unnumbered") },
-      { value: "draft", label: "Draft", on: hidden, tip: "Hidden: kept here, but left out of the book and its numbering", run: () => cycleState(s.id, "hidden") }]),
-      number ? h("span", { class: "sb-number", id: "sb-number", title: `${name} ${number}, counted in the order of the book` }, `${name} ${number}`) : null));
+    // A draft is not in the book, so it has no number: the choice waits, greyed, until the draft is over.
+    const numbered = isNumbered(s), number = !hidden && numbered && numberOf(s);
+    const half = (v: "numbered" | "unnumbered", label: string, tip: string) => {
+      const on = !hidden && (v === "numbered") === numbered;
+      const b = h("button", { class: on ? "on" : "", type: "button", "data-value": v, "aria-pressed": String(on), title: hidden ? "A draft has no number" : tip, disabled: hidden }, label);
+      b.addEventListener("click", () => cycleState(s.id, numbered ? "unnumbered" : "numbered"));
+      return b;
+    };
+    const row = line("number", ICONS.numbers, number ? `${name} ${number}` : "",
+      h("span", { class: "sb-seg", role: "group", "aria-label": "Number" }, half("numbered", "Numbered", "Numbered automatically, in the order of the book"), half("unnumbered", "Unnumbered", `The ${kind} has no number; the ones after it renumber`)),
+      h("span", { class: "cr-chips" }, draftChip(s, hidden)));
+    const label = row.querySelector<HTMLElement>(".cr-label")!;
+    label.classList.add("sb-number");
+    label.id = "sb-number";
+    if (number) label.title = "Counted in the order of the book";
+    rows.push(row);
   }
   // A title page is named by the book itself.
   const own = fieldsFor(s.kind).length > 0;
@@ -157,13 +177,17 @@ function settingRows(s: Section): HTMLElement[] {
   words("subtitle", "Subtitle", "Subtitle");
   words("author", "Author", `${name} author`);
   if (extraShown(s, "icon")) {
-    const now = s.icon, own = now && "assetId" in now ? now.assetId : "";
-    const list: Pick[] = CHAPTER_ICONS.map((c) => ({ value: c.id, label: c.name, icon: c.svg, on: !!now && "name" in now && now.name === c.id, run: () => { s.icon = { name: c.id }; save(); } }));
-    if (own && S.book!.assets[own]) list.push({ value: "own", label: "Your picture", icon: `<img src="${S.book!.assets[own].url}" alt=""/>`, on: true, run: () => {} });
-    const choose = h("button", { class: "chip", type: "button", id: "sb-icon-picture", title: "Use a picture of your own: a small drawing prints best" }, own ? "Another picture\u2026" : "Picture\u2026");
-    choose.addEventListener("click", () => void chooseIcon(s));
-    const box = picks("Icon", list);
-    box.append(choose);
+    const now = s.icon, own = now && "assetId" in now, shown = iconOf(s);
+    const button = (id: string, icon: string, label: string, title: string, run: (b: HTMLElement) => void) => {
+      const b = h("button", { class: "chip v-chip", type: "button", id, title, html: icon });
+      b.append(label);
+      b.addEventListener("click", () => run(b));
+      return b;
+    };
+    const box = h("span", { class: "cr-chips" },
+      shown ? h("span", { class: "sb-icon-now", title: own ? "Your image" : iconNamed((now as { name: string }).name)?.name ?? "", html: shown }) : null,
+      button("sb-icon", LIBRARY, "Choose icon", "Pick a drawing from the icon library", (b) => openIconLibrary(b, now && "name" in now ? now.name : "", (name) => { s.icon = { name }; save(); })),
+      button("sb-icon-upload", UPLOAD, "Upload image", "Use an image of your own: PNG, JPEG, SVG, GIF or WebP. A small drawing prints best.", () => void uploadIcon(s)));
     rows.push(line("icon", ADD.icon, "Icon", box, remove(s, "icon", "icon")));
   }
   const more = showsSubtitle(s.kind) ? (["subtitle", "author", "icon"] as const).filter((x) => !extraShown(s, x)) : [];
@@ -173,10 +197,6 @@ function settingRows(s: Section): HTMLElement[] {
     return b;
   }))));
   if (!COUNTED.includes(s.kind)) rows.push(line("edition", EDITIONS[0].icon, "Included in", picks("Included in", EDITIONS.map((e) => ({ value: e.edition ?? "both", label: e.edition === "draft" ? "Draft" : e.name, tip: e.tip, on: s.edition === e.edition, run: () => setEdition(s.id, e.edition) })))));
-  const toc = tocItem(s);
-  if (toc) rows.push(line("toc", ICONS.list, "Contents", picks("Table of contents", [
-    { value: "yes", label: "Include", tip: "Listed in the table of contents", on: s.inToc, off: hidden, run: () => { s.inToc = true; save(); } },
-    { value: "no", label: "Leave out", tip: "Not listed in the table of contents", on: !s.inToc, off: hidden, run: () => { s.inToc = false; save(); } }])));
   return rows;
 }
 
@@ -196,10 +216,10 @@ function styleLink(s: Section): HTMLElement | null {
 }
 
 const ADD_TIP: Record<Extra, string> = { subtitle: "A line under the title", author: "Who wrote it, under the title: for a book by several people", icon: "A small picture above the heading" };
-const addName = (s: Section, x: Extra) => (x === "subtitle" ? "Subtitle" : `${s.kind === "chapter" ? "Chapter " : ""}${x}`.replace(/^./, (c) => c.toUpperCase()));
+const addName = (s: Section, x: Extra) => (x === "subtitle" ? "Subtitle" : `${COUNTED.includes(s.kind) ? `${s.kind} ` : ""}${x}`.replace(/^./, (c) => c.toUpperCase()));
 function addExtra(x: Extra) { adding = x; emit("outline"); }
 
-async function chooseIcon(s: Section) {
+async function uploadIcon(s: Section) {
   try {
     const a = unwrap(await wao.addImage());
     if (!a) return;
@@ -207,11 +227,13 @@ async function chooseIcon(s: Section) {
     s.icon = { assetId: a.id };
     emit("outline"); changed();
   } catch (e) {
-    toast(`<strong>Couldn't add the picture</strong><br/>${esc((e as Error).message)}`);
+    toast(`<strong>Couldn't add the image</strong><br/>${esc((e as Error).message)}`);
   }
 }
 
 const TITLE = (blue: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">${blue}</svg>`;
+const LIBRARY = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 2.2h4.6v4.6H2.2ZM2.2 9.2h4.6v4.6H2.2ZM9.2 9.2h4.6v4.6H9.2Z" opacity="0.7"/><circle cx="11.5" cy="4.5" r="2.5" stroke="#4c9bff"/></svg>`;
+const UPLOAD = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V10"/><path d="M8 10V2.8M5.2 5.4 8 2.6l2.8 2.8" stroke="#4c9bff"/></svg>`;
 const CROSS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M4.8 4.8l6.4 6.4M11.2 4.8l-6.4 6.4"/></svg>`;
 const ADD: Record<BookField | "icon", string> = {
   title: TITLE(`<path d="M3 4h10" stroke="#4c9bff" stroke-width="2"/><path d="M5 8h6M5.5 13h5" opacity="0.5"/>`),

@@ -28,6 +28,7 @@ if (fs.existsSync("app/grammar.ts")) {
   fs.copyFileSync("node_modules/harper.js/LICENSE", `${out}/language/harper-licence.txt`);
 }
 for (const f of ["index.html", "styles.css"]) fs.copyFileSync(`app/renderer/${f}`, `${out}/renderer/${f}`);
+fs.copyFileSync("assets/icons/lucide-licence.txt", `${out}/renderer/lucide-licence.txt`); // for the drawings in the icon library
 fs.mkdirSync(`${out}/renderer/fonts`, { recursive: true });
 // Fonts for the window (wordmark, editor, template samples): a few weights of each bundled family.
 const uiFonts = {

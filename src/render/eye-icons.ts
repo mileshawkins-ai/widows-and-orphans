@@ -1,3 +1,5 @@
 /** Shown and hidden: used on text blocks in the editor and on page numbers in the print preview. */
 export const EYE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/></svg>`;
 export const EYE_OFF = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/><path d="M2.5 13.5 13.5 2.5"/></svg>`;
+/** A closed eye, its lid down: the heading of a section that is itself in the book. */
+export const EYE_CLOSED = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 6.6s2.3 3.6 6.2 3.6 6.2-3.6 6.2-3.6M8 10.2v2.4M4.6 9.4l-1.1 2.1M11.4 9.4l1.1 2.1"/></svg>`;

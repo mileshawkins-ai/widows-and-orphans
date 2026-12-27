@@ -1465,7 +1465,6 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .sb-tool.on { color: #2f6fd6; }
 #sb-custom { width: 30px; color: #aaa396; } #sb-custom:hover, #sb-custom.on { background: none; color: #b5332a; } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
 .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
-.sb-number { flex: none; margin-left: 6px; font: 12.5px "Segoe UI", system-ui, sans-serif; color: #6f6758; cursor: default; }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }
 .sb-name:focus { outline: none; border-color: #4c9bff; }
 .sb-link { flex: none; padding: 3px 6px; border: 0; background: none; color: #2f6fd6; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
@@ -1523,10 +1522,20 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 /* The options of a section, one to a line; the last one says where its look is edited. */
 .sb-panel[data-panel="custom"] .cr-row { gap: 6px; } .sb-names .cr-row { flex-wrap: nowrap; min-height: 26px; } .sb-names .cr-label { width: 84px; }
 .sb-names .chip { min-height: 24px; } .sb-names .chip:disabled { opacity: 0.5; }
-.sb-names .icon-chip :is(svg, img) { width: 16px; height: 16px; object-fit: contain; }
+.sb-icon-now { display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin-right: 4px; color: #333; } .sb-icon-now :is(svg, img) { display: block; width: auto; height: 24px; max-width: 60px; object-fit: contain; }
+.icon-panel { width: 404px; }
+.icon-panel .ch-grid { grid-template-columns: repeat(8, 1fr); gap: 2px; } .icon-panel .ch { display: grid; place-items: center; height: 42px; color: #333; } .icon-panel .ch svg { width: 25px; height: 25px; }
+.icon-panel .ch:hover { color: #2f6fd6; } .icon-panel .ch.on { box-shadow: inset 0 0 0 1.5px #4c9bff; color: #2f6fd6; }
 .sb-names .sb-tool { flex: none; color: #aaa396; } .sb-names .sb-tool:hover { background: none; color: #b5332a; }
 .sb-panel .sb-style-line { margin-bottom: 0; font-size: 12.5px; color: #6f6758; } .sb-style-line .sb-link { padding: 0; font-size: inherit; }
 .sb-look-box { margin: 10px 0 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: #f7f3ea; }
 .sb-panel[data-panel="templates"] > .sb-look-box { padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .ed-icon { margin: 0 0 10px; text-align: center; color: #333; line-height: 1; } .ed-icon svg { width: 38px; height: 38px; } .ed-icon img { max-width: 150px; max-height: 66px; }
 .ed-author, .cont-sec .cont-author { font-style: normal; }
+.sb-names :is(#sb-heading, #sb-toc) { margin-left: -3px; color: #8d8677; } .sb-names :is(#sb-heading, #sb-toc).on { color: #2f6fd6; } .sb-names :is(#sb-heading, #sb-toc):hover:not(:disabled) { color: var(--accent); } :is(#sb-heading, #sb-toc) svg { width: 18px; height: 18px; } #sb-toc:disabled { opacity: 0.4; }
+.sb-names .sb-second { margin-left: 34px; } .sb-names .sb-second + .cr-label { width: 76px; }
+.icon-panel input { padding: 5px 8px; border: 1px solid #ddd5c5; border-radius: 6px; } .icon-panel input:focus { outline: none; border-color: #4c9bff; }
+.sb-names .sb-number { letter-spacing: 0; text-transform: none; font: 12.5px "Segoe UI", system-ui, sans-serif; color: #6f6758; cursor: default; }
+.sb-seg { flex: none; display: inline-flex; border: 1px solid #ddd5c5; border-radius: 13px; } .sb-seg button { min-height: 24px; padding: 2px 11px; border: 1px solid transparent; border-radius: 13px; margin: -1px; background: none; font-size: 12.5px; color: #8d8677; }
+.sb-seg button.on { border-color: var(--accent); color: var(--accent); } .sb-seg button:hover:not(:disabled) { color: var(--accent); } .sb-seg:has(:disabled) { opacity: 0.45; }
+.sb-names .sb-seg button:disabled { opacity: 1; }

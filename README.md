@@ -120,6 +120,13 @@ Bundled through `@fontsource` under the SIL Open Font License 1.1 (EB Garamond,
 Crimson Pro, Cormorant Garamond), which allows embedding in commercial books and
 software.
 
+## Chapter icons
+
+Most drawings in the icon library come from Lucide, under the ISC licence (some from
+Feather, MIT), which allow commercial use. Their notice is in
+`assets/icons/lucide-licence.txt` and goes into the app. To change the choice, edit and run
+`scripts/make-icon-library.mjs`.
+
 ## Licence
 
 Proprietary. All rights reserved.
