@@ -131,7 +131,14 @@ function land(nth: number, y: number) {
   const off = () => openPages(side)[nth].y - y;
   const want = sc.scrollTop + off(), most = sc.scrollHeight - sc.clientHeight;
   if (want < 0) setRoomAbove(roomAbove - want);
-  else if (want > most) { roomBelow += Math.ceil(want - most); sheet.style.minHeight = `${sheet.offsetHeight + Math.ceil(want - most)}px`; }
+  else if (want > most) {
+    // A short page may not fill the window yet: what is still empty below it is filled first.
+    const last = [...sc.children].filter((c) => (c as HTMLElement).offsetHeight).at(-1)!.getBoundingClientRect().bottom + sc.scrollTop;
+    const empty = Math.max(0, sc.getBoundingClientRect().top + sc.clientHeight - parseFloat(getComputedStyle(sc).paddingBottom) - last);
+    const more = Math.ceil(want - most + empty);
+    roomBelow += more;
+    sheet.style.minHeight = `${sheet.offsetHeight + more}px`;
+  }
   sc.scrollTop += off();
   settled = sc.scrollTop;
   placeTicks();
@@ -212,13 +219,12 @@ const FLICK = [-7, -15, -12, -6, 0];
 const STEP = 32;
 
 /**
- * The pointer: a hand (Lucide's "pointer") with a thin blue arrow the way the page goes. It turns on
+ * The pointer: a hand (Lucide's "pointer"). It turns on
  * its heel, so the finger sweeps the page over; the point that clicks stays where it is.
  */
 const HANDS = Object.fromEntries((["right", "left"] as const).map((s) => [s, new Map([0, ...FLICK].map((lean) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g${s === "left" ? ' transform="matrix(-1 0 0 1 32 0)"' : ""} stroke-linecap="round" stroke-linejoin="round">` +
-    `<g transform="rotate(${lean} 18 27) translate(9.5 10) rotate(-14) scale(.86) translate(-8 -2)" fill="#fff" stroke="#2b2a27" stroke-width="1.45"><path d="M10 9.5V4a2 2 0 0 0-4 0v10l-.6-.6a2 2 0 0 0-2.83 2.82l3.6 3.6C7.5 21.14 9.2 22 12 22h2a8 8 0 0 0 8-8v-3a2 2 0 1 0-4 0v-1a2 2 0 0 0-4 0V9a2 2 0 0 0-4 0Z"/><path d="M10 9v1.5M14 10v1M18 11v.5" fill="none"/></g>` +
-    `<path d="M14 5.5H27M23.5 2 27 5.5 23.5 9" fill="none" stroke="#4c9bff" stroke-width="1"/></g></svg>`;
+    `<g transform="rotate(${lean} 18 27) translate(9.5 10) rotate(-14) scale(.86) translate(-8 -2)" fill="#fff" stroke="#2b2a27" stroke-width="1.45"><path d="M10 9.5V4a2 2 0 0 0-4 0v10l-.6-.6a2 2 0 0 0-2.83 2.82l3.6 3.6C7.5 21.14 9.2 22 12 22h2a8 8 0 0 0 8-8v-3a2 2 0 1 0-4 0v-1a2 2 0 0 0-4 0V9a2 2 0 0 0-4 0Z"/><path d="M10 9v1.5M14 10v1M18 11v.5" fill="none"/></g></g></svg>`;
   return [lean, `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${s === "left" ? 23 : 9} 10, pointer`] as const;
 }))])) as Record<Side, Map<number, string>>;
 
@@ -245,7 +251,8 @@ function hold() {
   if (now && Math.abs(now.y - cornerY) > 0.6) land(at.nth, cornerY);
 }
 
-/** The corner of the sketch: the tip folded down along a slanting crease, its sides slightly curved, shade in the fold. Lines in the grey of the dashed page-break lines. */
+/** The corner of the sketch: the tip folded down along a slanting crease, its sides slightly curved, shade in the fold. Lines in the grey of the dashed page-break lines.
+ * In the triangle the fold opens stands a small blue arrow, the way the page goes (mirrored at the left). */
 const FOLD = `<svg viewBox="0 0 34 34" width="34" height="34" fill="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
   <defs>
     <linearGradient id="turn-shade" gradientUnits="userSpaceOnUse" x1="21" y1="11" x2="29" y2="1"><stop offset="0" stop-color="#cbc6be" stop-opacity=".6"/><stop offset="1" stop-color="#e6e2db" stop-opacity=".3"/></linearGradient>
@@ -253,6 +260,7 @@ const FOLD = `<svg viewBox="0 0 34 34" width="34" height="34" fill="none" stroke
   </defs>
   <path d="M7.5 .5H33.5V21.5Z" fill="#faf8f5"/><path d="M7.5 .5H33.5V21.5Z" fill="url(#turn-shade)" stroke="#d0cbc4"/>
   <path d="M7.5 .5Q13.5 13.5 10.5 28Q24 27.5 33.5 21.5Z" fill="url(#turn-flap)" stroke="#d0cbc4"/>
+  <path class="way" d="M23.5 6.5H30.5M28.5 4.5 30.5 6.5 28.5 8.5" stroke="#4c9bff"/>
 </svg>`;
 
 /**
