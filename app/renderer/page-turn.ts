@@ -19,6 +19,8 @@ const scroller = () => $("editor-scroll");
 const openSheet = () => document.querySelector<HTMLElement>("#editor-scroll > .sheet:not(.ed-peek)")!;
 
 let button: HTMLButtonElement;
+/** The shadow the corner casts on the page. */
+let shadow: HTMLElement;
 let at: Stop | null = null;
 let side: Side = "right";
 /** Where the bent corner stands on screen: it stays there from click to click. */
@@ -33,14 +35,14 @@ let roomAbove = 0, roomBelow = 0;
 // ------------------------------------------------------------------ where the pages begin
 
 /** The pages of the open section, in order: where each one's corner is on screen, and its page number. */
-function openPages(s: Side): { y: number; page?: number }[] {
+function openPages(s: Side): { y: number; page?: number; hand?: string }[] {
   const sheet = openSheet();
   const marks = [...sheet.querySelectorAll<HTMLElement>(".manuscript .pb-line, .manuscript .pb-tick")].map((m) => {
     const r = m.getBoundingClientRect();
     // Inside a paragraph the new page begins beside the old one's last line at the right, under it at the left.
-    return { y: s === "left" && m.classList.contains("pb-tick") ? r.bottom - 1 : r.top, page: Number(m.dataset.page) || undefined };
+    return { y: s === "left" && m.classList.contains("pb-tick") ? r.bottom - 1 : r.top, page: Number(m.dataset.page) || undefined, hand: m.dataset.side };
   });
-  return [{ y: sheet.getBoundingClientRect().top, page: S.sectionPages[S.current]?.page }, ...marks];
+  return [{ y: sheet.getBoundingClientRect().top, page: S.sectionPages[S.current]?.page, hand: S.sectionPages[S.current]?.side }, ...marks];
 }
 
 /** The page under a height on screen: the last one that begins above it. */
@@ -64,6 +66,13 @@ function canTurn(stop: Stop, s: Side): boolean {
 
 // ------------------------------------------------------------------ the bent corner
 
+/** The shadow of the corner now bent: a left-hand page has its gutter at the right, a right-hand page at the left. */
+function castShadow() {
+  if (!at) return;
+  const hand = at.id === S.current ? openPages(side)[Math.max(0, at.nth)]?.hand : undefined;
+  shadow.className = `ed-turn-shadow ${side}${hand && hand !== side ? " at-gutter" : ""}`;
+}
+
 /** The corner the pointer is near, if any. A page that begins above the window has its corner at the window's top. */
 function cornerNear(x: number, y: number): { stop: Stop; side: Side; x: number; y: number } | null {
   const view = scroller().getBoundingClientRect();
@@ -86,7 +95,7 @@ function cornerNear(x: number, y: number): { stop: Stop; side: Side; x: number; 
 function hide() {
   at = null;
   held = false;
-  button.hidden = true;
+  button.hidden = shadow.hidden = true;
 }
 
 function follow(e: MouseEvent) {
@@ -105,7 +114,10 @@ function follow(e: MouseEvent) {
   button.style.left = `${Math.round(side === "right" ? c.x - REACH : c.x - PAST)}px`;
   button.style.top = `${Math.round(c.y)}px`;
   if (button.hidden || !flicking) hand(0);
-  button.hidden = false;
+  button.hidden = shadow.hidden = false;
+  castShadow();
+  shadow.style.left = button.style.left;
+  shadow.style.top = button.style.top;
 }
 
 // ------------------------------------------------------------------ turning
@@ -178,10 +190,15 @@ function turn() {
   at = { id, nth };
   held = true;
   // At either end of the book the corner lies flat, and stray clicks do nothing.
-  button.classList.toggle("end", !canTurn(at, side));
+  castShadow();
+  for (const el of [button, shadow]) el.classList.toggle("end", !canTurn(at, side));
   // The corner bends anew, a sign that the page has turned.
-  const flap = button.querySelector("svg")!;
-  flap.getAnimations().forEach((a) => { a.cancel(); a.play(); });
+  for (const el of [button, shadow]) {
+    const svg = el.querySelector("svg")!;
+    svg.style.animation = "none";
+    void svg.getBoundingClientRect();
+    svg.style.animation = "";
+  }
   flick();
 }
 
@@ -232,13 +249,27 @@ const FOLD = `<svg viewBox="0 0 34 34" width="34" height="34" fill="none" stroke
     <linearGradient id="turn-flap" gradientUnits="userSpaceOnUse" x1="21" y1="11" x2="12" y2="27"><stop offset="0" stop-color="#f3f1ec"/><stop offset=".35" stop-color="#fefefd"/><stop offset="1" stop-color="#faf8f5"/></linearGradient>
   </defs>
   <path d="M7.5 .5H33.5V21.5Z" fill="#faf8f5"/><path d="M7.5 .5H33.5V21.5Z" fill="url(#turn-shade)" stroke="#d0cbc4"/>
-  <path class="under" d="M7.5 .5Q13 13 9.5 29.5Q24 29.5 33.5 21.5Z" fill="#5a4f3a" opacity=".05"/>
   <path d="M7.5 .5Q13.5 13.5 10.5 28Q24 27.5 33.5 21.5Z" fill="url(#turn-flap)" stroke="#d0cbc4"/>
+</svg>`;
+
+/**
+ * The blurred shadow of the flap, in the tint of the gutter's shading (.page-side in styles.css). At the
+ * gutter it gives way by as much as the gutter darkens, so together they never get darker than the
+ * gutter's own edge and run into each other as one shade. It ends at the page's edge.
+ */
+const SHADOW = `<svg viewBox="-16 0 50 52" width="50" height="52" aria-hidden="true">
+  <defs>
+    <filter id="turn-blur" filterUnits="userSpaceOnUse" x="-40" y="-30" width="110" height="110"><feGaussianBlur stdDeviation="4"/></filter>
+    <linearGradient id="turn-give" gradientUnits="userSpaceOnUse" x1="34" y1="0" x2="16" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff" stop-opacity=".71"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <mask id="turn-gutter" maskUnits="userSpaceOnUse" x="-16" y="0" width="50" height="52" style="mask-type:alpha"><rect x="-16" width="50" height="52" fill="url(#turn-give)"/></mask>
+  </defs>
+  <g class="shade"><path d="M7.5 3Q12.5 15 9.5 31Q24 31 40 24V3Z" fill="#3c2d14" opacity=".2" filter="url(#turn-blur)"/></g>
 </svg>`;
 
 export function initPageTurn() {
   button = h("button", { class: "ed-turn", type: "button", hidden: true, tabindex: "-1", html: FOLD }) as HTMLButtonElement;
-  document.body.append(button);
+  shadow = h("div", { class: "ed-turn-shadow", hidden: true, "aria-hidden": "true", html: SHADOW });
+  document.body.append(shadow, button);
   const sc = scroller();
   sc.addEventListener("mousemove", follow);
   button.addEventListener("mouseleave", hide);

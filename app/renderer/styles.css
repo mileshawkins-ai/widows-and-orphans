@@ -1596,14 +1596,18 @@ button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1
 /* ---------------- page corners: the tip bends under the pointer, a click turns one page (page-turn.ts) */
 .ed-turn { position: fixed; z-index: 38; width: 39px; height: 34px; padding: 0; border: 0; background: none; outline: none; }
 .ed-turn[hidden] { display: none; }
+/* The flap's shadow, which gives way to the gutter's shading so that the two run into one. */
+.ed-turn-shadow { position: fixed; z-index: 37; width: 39px; height: 34px; pointer-events: none; }
+.ed-turn-shadow.at-gutter .shade { mask: url(#turn-gutter); }
+.ed-turn-shadow[hidden] { display: none; }
 /* The left corner is the right one in a mirror. */
-.ed-turn.left { scale: -1 1; }
-.ed-turn svg { position: absolute; top: 0; right: 7px; display: block; transform-origin: 100% 0; animation: ed-turn 0.16s ease-out; }
+:is(.ed-turn, .ed-turn-shadow).left { scale: -1 1; }
+.ed-turn svg, .ed-turn-shadow svg { position: absolute; top: 0; right: 7px; display: block; transform-origin: 100% 0; animation: ed-turn 0.16s ease-out; }
 @keyframes ed-turn { from { transform: scale(0.2); opacity: 0.4; } }
 /* The first or last page of the book: nothing further to turn to. */
 .ed-turn.end { cursor: default !important; }
-.ed-turn.end svg { transform: scale(0); transition: transform 0.12s; }
-@media (prefers-reduced-motion: reduce) { .ed-turn svg { animation: none; } .ed-turn.end svg { transition: none; } }
+.ed-turn.end svg, .ed-turn-shadow.end svg { transform: scale(0); transition: transform 0.12s; }
+@media (prefers-reduced-motion: reduce) { :is(.ed-turn, .ed-turn-shadow) svg { animation: none; transition: none !important; } }
 /* Room above the page while a turned page has to land lower than it otherwise would: more of the page before shows. */
 .sheet.ed-peek-prev { height: calc(22px + var(--turn-room, 0px)); }
 .editor-scroll:not(:has(> .ed-peek-prev:not([hidden]))) { padding-top: calc(26px + var(--turn-room, 0px)); }

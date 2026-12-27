@@ -78,6 +78,9 @@ try {
       s = await state();
       check(s.shown && s.title === "Previous page", "chapter: the top left corner goes back");
       await shot("2-left-corner");
+      const cast = () => ev(() => { const x = document.querySelector(".ed-turn-shadow"), b = document.querySelector(".ed-turn"); return { on: !x.hidden && x.style.top === b.style.top && x.style.left === b.style.left, gutter: x.classList.contains("at-gutter"), want: !!document.querySelector(`.page-sides .page-side.${b.classList.contains("left") ? "right" : "left"}`) && document.querySelector(".page-sides .page-side").classList.contains(b.classList.contains("left") ? "right" : "left") }; });
+      const sh = await cast();
+      check(sh.on && sh.gutter === sh.want, `the flap casts a shadow, which gives way to the gutter where there is one (${JSON.stringify(sh)})`);
       await page.mouse.move(b.r - 10, b.t + 12); await sleep(250);
     } else await shot("5-continuous");
     // To the end of the book, back to the start, and on again.
