@@ -32,19 +32,19 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { Grammar, initGrammar } from "./grammar.js";
 import { Spelling, initSpelling } from "./spelling.js";
-import { ICONS } from "./icons.js";
+import { THIN, ICONS } from "./icons.js";
 import { fitTitles, headingCustomItems, kindAt, openHeadingStyles, STAR } from "./linked.js";
 import { ownFor, ownKey, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
 import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
 import { Figure, patchFigure } from "./figure.js";
-import { initSliceLines, OneEmptyLine, showSlices, Slices, slicesShown } from "./slices.js";
+import { initSliceLines, OneEmptyLine, Slices } from "./slices.js";
+import { initScalpel, setScalpel } from "./scalpel.js";
 import { updateBlockBar } from "./block-bar.js";
 import { makeDraggable, type DragSpec } from "./tool-drag.js";
-const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
+import { customItems, setTableLimits, LEAD, headingHere, headingMenu, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 import { setMarks } from "./marks.js";
 
@@ -765,6 +765,7 @@ export function initEditor() {
   });
   initEditorMenus(editor, { splitSection: splitSectionAtCaret, canSplit: splittable, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   initSliceLines(editor, (pos, at) => sliceMenu(editor, pos, at));
+  initScalpel(editor, () => updateBlockBar(editor, true));
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle", "ed-author"]) {
@@ -1566,18 +1567,24 @@ function fitToolbar() {
   if (vis.length && vis[vis.length - 1].classList.contains("tb-sep")) vis[vis.length - 1].hidden = true;
 }
 
+/** The T of body text: its regular serif (EB Garamond). */
+const T_ICON = `<svg class="tb-t" viewBox="0 0 22 22" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8.84 16.6Q8.63 16.6 8.5 16.56Q8.37 16.52 8.37 16.42Q8.37 16.31 8.5 16.24Q8.63 16.18 8.91 16.13Q9.52 16.02 9.84 15.74Q10.17 15.45 10.17 14.87V8.6Q10.17 7.85 10.14 7.46Q10.1 7.06 10.03 6.9Q9.96 6.74 9.83 6.72Q9.6 6.67 9.35 6.67Q9.1 6.66 8.68 6.66H7.92Q7.53 6.66 7.15 6.81Q6.77 6.97 6.59 7.29Q6.55 7.37 6.43 7.52Q6.32 7.68 6.19 7.79Q6.06 7.9 5.93 7.9Q5.87 7.9 5.84 7.84Q5.82 7.77 5.82 7.69Q5.82 7.53 5.9 7.37Q6.13 6.9 6.23 6.54Q6.34 6.17 6.4 5.67Q6.43 5.4 6.52 5.35Q6.61 5.3 6.68 5.3Q6.74 5.3 6.88 5.49Q7.02 5.69 7.08 5.82Q7.18 5.98 7.52 6.06Q7.87 6.14 8.21 6.14H13.9Q14.47 6.14 14.82 6.08Q15.18 6.01 15.44 5.9Q15.63 5.8 15.75 5.69Q15.87 5.57 16.07 5.57Q16.12 5.57 16.15 5.7Q16.18 5.82 16.18 5.95Q16.18 6.03 16.16 6.17Q16.13 6.32 16.12 6.4Q16.07 6.69 16.03 6.82Q15.99 6.95 15.97 7.05Q15.95 7.14 15.95 7.35V7.55Q15.95 7.69 15.89 7.88Q15.83 8.06 15.7 8.06Q15.58 8.06 15.52 7.89Q15.45 7.71 15.39 7.4Q15.32 7.06 15 6.86Q14.68 6.66 13.9 6.66H12.27Q11.91 6.66 11.74 6.75Q11.56 6.85 11.51 7.24Q11.46 7.63 11.46 8.52V14.87Q11.46 15.45 11.8 15.74Q12.14 16.02 12.74 16.13Q13.01 16.18 13.14 16.24Q13.27 16.31 13.27 16.42Q13.27 16.52 13.14 16.56Q13.01 16.6 12.8 16.6Q12.37 16.6 12.08 16.58Q11.8 16.55 11.54 16.54Q11.28 16.52 10.91 16.52Q10.51 16.52 10.21 16.54Q9.91 16.55 9.59 16.58Q9.28 16.6 8.84 16.6Z"/></svg>`;
+/** A bold H without serifs, as high as the T beside it and on its line; in a heading the brackets of the [ ] button stand around it, and a triangle says that a click opens the types. */
+const H_ICON = `<span class="tb-h"><svg viewBox="0 0 22 22" width="22" height="22" fill="none" aria-hidden="true"><path d="M5.8 5.5h3v4.1h4.4V5.5h3v11h-3v-4.4H8.8v4.4h-3Z" fill="currentColor"/><path class="tb-br" d="M4.5 4.5h-3v13h3M17.5 4.5h3v13h-3" stroke="#4c9bff" ${THIN}/></svg></span>`;
+
 function buildToolbar() {
   const tb = $("toolbar");
   // Two areas: blocks, slices and the T (its row stands below) on the left, paragraph tools and inserts on the right.
   const groups: (Tool | "textblock" | "|" | "right")[] = [
     "textblock",
     "|",
-    { id: "text", title: "Text style options", icon: `<span class="tb-t">T</span>`, run: () => showTextRow(!textRowShown()) },
-    { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
-      run: () => { leaveScene(editor); editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
-    "|",
-    { id: "slice", title: "Slices: show every place between paragraphs and blocks, or only the one under the pointer. Click a slice and press Enter for a gap, or right-click it for a break, line, ornament or scene header.", icon: ICON_SCALPEL,
-      run: () => { showSlices(!slicesShown()); updateToolbar(); }, active: slicesShown },
+    { id: "text", title: "Text style options", icon: T_ICON, run: () => showTextRow(!textRowShown()) },
+    { id: "subheading", title: "Heading: makes this paragraph, or the selected ones, a subheading. In a subheading or scene header: choose its type.", icon: H_ICON,
+      run: () => {
+        if (!headingHere(editor)) { editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); return; }
+        const r = $("tb-subheading").getBoundingClientRect();
+        popupMenu(() => headingMenu(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar);
+      }, active: () => !!headingHere(editor) },
     "right",
     { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
       drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
@@ -1602,7 +1609,7 @@ function buildToolbar() {
   const left = h("div", { class: "tb-area tb-left" });
   const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_BRACKETS}</span>` });
   tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
-  tbBtn.addEventListener("click", () => { blockHere(editor); updateBlockBar(editor, true); });
+  tbBtn.addEventListener("click", () => { setScalpel(editor, false); blockHere(editor); updateBlockBar(editor, true); });
   makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => blockHere(editor));
   // Blue when the caret is in a block; a click makes one, or takes it away again.
   tbBtn.title = "Block (Ctrl+T): makes this paragraph, or the selected text, a text block, or turns the block back into body text. On an empty line, a slice, a break or a line: makes it a gap. The row below then holds what it can be turned into. Or drag it onto a paragraph.";
@@ -1659,8 +1666,8 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: slicesShown,
-subheading: () => editor.isActive("heading"), bullets: () => editor.isActive("bulletList"),
+      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(),
+subheading: () => !!headingHere(editor), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());

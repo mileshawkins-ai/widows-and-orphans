@@ -133,11 +133,7 @@ try {
   check(/^p \{.+\} p/.test(await order()), "the subheading menu makes the paragraph a scene header");
   await page.click("#tb-style"); await sleep(250); await pick("Subheading", "Subheading 1");
   check(!(await page.$(`${M} .tb-look-scene`)) && (await page.$(`${M} > h2`)), "and a subheading again"); await undoAll();
-  await caret(1, true); await key("ArrowRight"); await page.keyboard.press("Escape"); check(!(await active()), "Escape leaves a slice");
-
-  // The scalpel shows them all.
-  await page.click("#tb-slice"); await sleep(250); n = await page.$$eval(".slice-all .slice-mark", (l) => l.length); check(n > 5, `the scalpel shows every slice (${n})`); await shot("7-all");
-  await page.click("#tb-slice"); await sleep(250); check(!(await page.$(".slice-all .slice-mark")), "and hides them again");
+  await caret(1, true); await key("ArrowRight"); await page.keyboard.press("Escape"); await sleep(250); check(!(await active()), "Escape leaves a slice");
 
   // The styles tab.
   await page.evaluate(() => [...document.querySelectorAll("[role=tab], .tab")].find((e) => e.textContent.trim() === "Styles").click()); await sleep(800);

@@ -145,11 +145,11 @@ try {
     check(await page.$eval("#ed-before", (e) => e.hidden) && !(await page.evaluate(() => document.body.classList.contains("show-marks"))), "Chapter mode and brackets off go back to one chapter");
     await page.evaluate((t) => { const r = [...document.querySelectorAll("#nav .row")].find((x) => x.textContent.includes(t)); r?.click(); }, startTitle); await sleep(600);
   }
-  // The editor toolbar starts with the text block toggle, then the T, then subheading, then the scalpel; no undo or redo.
+  // The editor toolbar starts with the text block toggle, then the T, then subheading; the scalpel is in the second row; no undo or redo.
   {
     const firstIds = await page.$$eval("#toolbar .tb-left > button.tb", (b) => b.map((x) => x.id));
-    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-text" && firstIds[2] === "tb-subheading" && firstIds[3] === "tb-slice" && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
-      `the toolbar starts with the [ ] button, then T, subheading and scalpel, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
+    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-text" && firstIds[2] === "tb-subheading" && firstIds.length === 3 && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
+      `the toolbar starts with the [ ] button, then T and subheading, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
     {
       const p3 = await page.$("#editor .manuscript > p:nth-of-type(3)");
       const b3 = await p3.boundingBox();
@@ -810,7 +810,9 @@ try {
       /** Right-click the slice under the second paragraph; then on through the menu, one name for each level. */
       const onSlice = async (...names) => {
         // Nothing selected: a selection's own bar would lie over the gap.
-        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); }); await sleep(350);
+        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); });
+        // The second toolbar row goes away a moment later; at the top of a page the text then moves up by its height.
+        await page.waitForFunction(() => document.getElementById("toolbar-block").hidden, { timeout: 5000 }); await sleep(350);
         const g = await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[1]; p.scrollIntoView({ block: "center" }); let n = p.nextElementSibling; while (n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; const a = p.getBoundingClientRect(), b = n.getBoundingClientRect(); return { x: a.x + 60, y: (a.bottom + b.top) / 2 }; });
         await sleep(200); await page.mouse.move(g.x, g.y - 20); await page.mouse.move(g.x, g.y); await sleep(150); await page.mouse.click(g.x, g.y, { button: "right" }); await sleep(250);
         await on(names, 0);
@@ -928,12 +930,6 @@ try {
         await page.mouse.up(); await sleep(250);
       };
       const gapBelow = (n) => page.evaluate((n) => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; const a = ps[n].getBoundingClientRect(), b = ps[n + 1].getBoundingClientRect(); return { x: a.x + a.width / 2, y: (a.bottom + b.top) / 2, okIdx: n }; }, n);
-      // The scalpel shows every slice at once, or only the one under the pointer.
-      await page.click("#tb-slice"); await sleep(250);
-      check(await page.$eval("#tb-slice", (e) => e.classList.contains("on") || e.getAttribute("aria-pressed") === "true") && await count(".slice-all .slice-mark") > 3, "the scalpel shows every slice");
-      await shot("10f-all-slices");
-      await page.click("#tb-slice"); await sleep(250);
-      check(!(await count(".slice-all .slice-mark")), "and hides them again");
       // Long press the spacer tool: the spinner fills, then its sizes open.
       const sbx = await page.$eval("#tb-spacer", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
       await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(250);

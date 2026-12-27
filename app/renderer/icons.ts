@@ -6,6 +6,8 @@ const A = "#4c9bff";
 
 /** For square brackets in an icon: one pixel thick with square corners, at every size. */
 export const THIN = `stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" shape-rendering="crispEdges"`;
+/** A subheading of the first, second or third level: an H and its number. */
+export const levelIcon = (n: number) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5v9M8 3.5v9M2.5 8H8"/><text x="9.8" y="12.8" font-family="Georgia,serif" font-size="8.5" stroke="none" style="fill:${A}">${n}</text></svg>`;
 export const ICONS = {
   search: svg(`<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.6 3.6"/>`),
   /** Book shapes for trim sizes: a thin paperback and a hardcover with heavier boards, each lettered (Pb, Hc) beside its spine. */

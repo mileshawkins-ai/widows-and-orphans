@@ -2,11 +2,13 @@
  * The second row of the toolbar for the [ ] button. With the caret in a text block, a quotation,
  * verse or a subheading it holds the types of block; with a slice, gap, break, line or ornament
  * selected, all that it can become. A click converts; a click on the one that is lit opens its
- * choices (levels, alignments, widths...), as the small corner on it says.
+ * choices (levels, alignments, widths...), as the small triangle at its foot says; an ornament or a line
+ * opens them at the first click.
  */
 import type { Editor } from "@tiptap/core";
 import { h } from "./state.js";
 import { popupMenu } from "./style-menu.js";
+import { scalpelLoad, scalpelOn, scalpelTip } from "./scalpel.js";
 import { rowTools, type RowTool } from "./text-block.js";
 
 let shown = "", timer = 0;
@@ -15,7 +17,9 @@ function draw(editor: Editor) {
   timer = 0;
   const row = document.getElementById("toolbar-block")!, scroll = document.getElementById("editor-scroll")!;
   const tools = editor.isEditable && !document.getElementById("editor")!.hidden ? rowTools(editor) : [];
-  const key = JSON.stringify(tools.map((t) => (t === "|" ? t : [t.id, t.icon, t.title, t.on, !!t.more])));
+  const key = JSON.stringify(tools.map((t) => (t === "|" ? t : [t.id, t.icon, t.title, t.on, !!t.off, !!t.more])));
+  const carried = scalpelOn() && scalpelLoad() ? tools.find((t): t is RowTool => t !== "|" && t.on && t.id !== "scalpel") : undefined;
+  scalpelTip(carried?.icon ?? "");
   if (key === shown) return;
   shown = key;
   const top = scroll.getBoundingClientRect().top;
@@ -26,14 +30,16 @@ function draw(editor: Editor) {
 }
 
 function button(editor: Editor, t: RowTool): HTMLElement {
-  const menu = t.more && (t.on || t.menu);
-  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${menu ? " has-more" : ""}`, type: "button", title: t.on && menu ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": menu ? "menu" : null, html: `<span class="tb-i">${t.icon}</span>` });
+  const menu = t.more && (t.on || t.menu), corner = menu || t.opens;
+  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}`, type: "button", title: t.on && menu ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>` });
   b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
   b.addEventListener("click", () => {
     if (menu) { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => { b.classList.remove("open"); updateBlockBar(editor); }); b.classList.add("open"); return; }
     t.run();
     editor.view.focus();
     updateBlockBar(editor, true);
+    // The row is drawn again by now, with the default lit; its choices are for that one.
+    if (t.opens) document.getElementById(b.id)?.click();
   });
   return b;
 }

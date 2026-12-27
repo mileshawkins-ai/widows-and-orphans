@@ -18,7 +18,7 @@ import { restAttrs, SPACER_SIZES } from "./text-block.js";
 
 /** Blocks that are a break themselves: the arrow keys stop on them, not on the slices beside them. */
 const STOPS = ["divider", "spacer", "sceneBreak", "pageBreak"];
-const isStop = (n: PMNode | null | undefined) => !!n && STOPS.includes(n.type.name);
+export const isStop = (n: PMNode | null | undefined) => !!n && STOPS.includes(n.type.name);
 
 // ------------------------------------------------------------------ an active slice
 
@@ -204,8 +204,10 @@ function measure(p: Place): Seen {
 const TIP = "Slice. Click it, then press Enter for a gap, and again for a larger one. Right-click for a gap, break, line, ornament or scene header.";
 let showAll = false;
 let redraw = () => {};
-export const slicesShown = () => showAll;
-/** The scalpel: every slice of the page in sight at once, or only the one under the pointer. */
+/** The scalpel's use of a click on a slice: true when it did something there. */
+let clicked: (pos: number) => boolean = () => false;
+export function onSliceClick(fn: (pos: number) => boolean) { clicked = fn; }
+/** While the scalpel is on: every slice of the page in sight at once, not only the one under the pointer. */
 export function showSlices(on: boolean) { showAll = on; redraw(); }
 
 /** The lines are drawn over the page, beside the text and never in it. */
@@ -233,7 +235,7 @@ export function initSliceLines(editor: Editor, menu: (pos: number, at: { x: numb
   const look = () => {
     looking = 0;
     const m = editor.view.dom.getBoundingClientRect();
-    if (!editor.isEditable || document.body.classList.contains("tool-dragging") || document.querySelector(".smenu") || !m.height || x < m.left || x > m.right) return off();
+    if (!editor.isEditable || document.body.classList.contains("tool-dragging") || (document.querySelector(".smenu") && !showAll) || !m.height || x < m.left || x > m.right) return off();
     // A button of a block's own that sits there comes first.
     if (document.elementsFromPoint(x, y).some((e) => e !== hot && e.closest("button, input") && !e.closest(".slice-hot"))) return off();
     // The slices go down the page, so halve the list until the pointer's place is found.
@@ -257,7 +259,7 @@ export function initSliceLines(editor: Editor, menu: (pos: number, at: { x: numb
   });
   scroll.addEventListener("mouseleave", off);
   scroll.addEventListener("scroll", off, { passive: true });
-  hot.addEventListener("mousedown", (e) => { e.preventDefault(); if (over) activate(editor, over.pos, e.clientX); });
+  hot.addEventListener("mousedown", (e) => { e.preventDefault(); if (over && !(e.button === 0 && clicked(over.pos))) activate(editor, over.pos, e.clientX); });
   hot.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); if (over) { const { pos } = over; activate(editor, pos, e.clientX); menu(pos, { x: e.clientX, y: e.clientY }); } });
   // The menu key, with a slice active.
   editor.view.dom.addEventListener("contextmenu", (e) => {
