@@ -40,10 +40,11 @@ const BOXED = {
 const NUMBERED_TITLE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.9 8.2 1v4.1"/><path d="M2.5 8h11" stroke="#4c9bff" stroke-width="2"/><path d="M4.5 11.3h7M5.5 14.2h5" opacity="0.5"/></svg>`;
 /**
  * The first page of a section, as tall as the brackets beside it and drawn pixel for pixel, all lines 1 px:
- * opening with its header, the drawing that stands beside the title, in brackets; or with the text at once.
+ * opening with its header, the drawing that stands beside the title but in grey, in brackets, which may be
+ * empty; or with the text at once.
  */
 const pageOf = (inner: string) => `<svg viewBox="0 0 40 58" width="40" height="58" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="0.5" y="0.5" width="39" height="57" rx="1"/>${inner}</svg>`;
-const pageWithHeader = (header: string) => pageOf(`<path d="M11.5 7.5h-3v19h3M28.5 7.5h3v19h-3" stroke="#4c9bff"/>${header.replace("<svg ", '<svg x="12" y="9" ').replace('stroke-width="1.2"', 'stroke-width="1"')}<path d="M8 32.5h24M8 35.5h24M8 38.5h24M8 41.5h10M8 46.5h24M8 49.5h9" opacity="0.6"/>`);
+const pageWithHeader = (header: string) => pageOf(`<path d="M11.5 7.5h-3v19h3M28.5 7.5h3v19h-3" stroke="#4c9bff"/>${header.replaceAll("#4c9bff", "currentColor").replace("<svg ", '<svg x="12" y="9" ').replace('stroke-width="1.2"', 'stroke-width="1"')}<path d="M8 32.5h24M8 35.5h24M8 38.5h24M8 41.5h10M8 46.5h24M8 49.5h9" opacity="0.6"/>`);
 const PAGE_OF_TEXT = pageOf(`<path d="M8 8.5h24M8 11.5h24M8 14.5h24M8 17.5h10M8 22.5h24M8 25.5h24M8 28.5h13M8 33.5h24M8 36.5h24M8 39.5h24M8 42.5h9M8 47.5h24M8 50.5h15" opacity="0.75"/>`);
 
 const open = () => S.book?.sections.find((x) => x.id === S.current);
@@ -149,23 +150,39 @@ function settingRows(s: Section): HTMLElement[] {
     return b;
   };
   const block = headingShown(s), parts = showsSubtitle(s.kind), what = COUNTED.includes(s.kind) ? `${kind} header` : "header";
+  // Every part closed one by one, and no number: then the header is as empty as when it is emptied as a whole.
+  const has = { title: s.title, subtitle: s.subtitle, author: s.author, icon: s.icon }, present = (Object.keys(has) as HeadPart[]).filter((x) => has[x]);
+  const allClosed = parts && !(COUNTED.includes(s.kind) && isNumbered(s) && !s.hideLabel) && present.length > 0 && present.every((x) => s.hide?.includes(x));
+  const state = !block ? "hidden" : s.emptyHeading || allClosed ? "empty" : "on", waiting = !block || !!s.emptyHeading;
   const titleIcon = COUNTED.includes(s.kind) ? NUMBERED_TITLE : ADD.title;
   if (!NAMELESS.includes(s.kind)) {
-    // The page, the words in the brackets and the eye on top of them are one switch, and say how it is now:
-    // blue brackets when the header shows, all grey when it does not.
-    const b = h("button", { class: `so-block${block ? " on" : ""}`, type: "button", id: "sb-heading", "aria-pressed": String(block), title: block ? `Click to hide the ${what} block: the text then starts at the top of the page` : `Click to show the ${what} block` },
-      h("span", { class: "so-page", "aria-hidden": "true", html: block ? pageWithHeader(titleIcon) : PAGE_OF_TEXT }), h("span", { class: "so-brackets" }, `${block ? "Show" : "Hide"} ${COUNTED.includes(s.kind) ? kind : "section"}`, h("br"), "header block"), h("span", { class: "so-block-eye", "aria-hidden": "true", html: block ? EYE : EYE_CLOSED }));
-    b.addEventListener("click", () => { s.hideHeading = block; save(); document.getElementById("sb-heading")?.focus(); });
-    rows.push(h("div", { class: "so-top", "data-option": "heading" }, b));
+    // Three states: on, on but empty, hidden. The page goes round all three; the box, with the eye on top of it, hides the
+    // header or shows it. The words name the state; the brackets are blue as long as the header has its place on the page.
+    const go = (id: string, to: typeof state) => {
+      s.hideHeading = to === "hidden";
+      s.emptyHeading = to === "empty" || undefined;
+      if (to === "on" && allClosed) s.hide = undefined; // on means that something shows
+      save();
+      document.getElementById(id)?.focus();
+    };
+    const next = ({ on: "empty", empty: "hidden", hidden: "on" } as const)[state];
+    const does = { on: `show the ${what} block`, empty: `keep its space on the page but show nothing in it`, hidden: `hide the ${what} block: the text then starts at the top of the page` };
+    const page = h("button", { class: "so-page", type: "button", id: "sb-page", "data-state": state, title: `Click to ${does[next]}`, "aria-label": `Header block: ${state}. Click to ${does[next]}`, html: state === "hidden" ? PAGE_OF_TEXT : pageWithHeader(state === "on" ? titleIcon : "") });
+    page.addEventListener("click", () => go("sb-page", next));
+    const flip = state === "on" ? "hidden" : "on";
+    const b = h("button", { class: "so-block", type: "button", id: "sb-heading", "aria-pressed": String(block), title: `Click to ${does[flip]}` },
+      h("span", { class: "so-brackets" }, `${COUNTED.includes(s.kind) ? name : "Section"} header`, h("br"), { on: "block on", empty: "block on, empty", hidden: "block hidden" }[state]), h("span", { class: "so-block-eye", "aria-hidden": "true", html: state === "on" ? EYE : EYE_CLOSED }));
+    b.addEventListener("click", () => go("sb-heading", flip));
+    rows.push(h("div", { class: `so-top is-${state}`, "data-option": "heading" }, page, b));
   }
-  /** The eye of one part. While the block is hidden it is closed, and what was chosen for it waits. */
+  /** The eye of one part. While the block is hidden or empty it is closed, and what was chosen for it waits. */
   const partEye = (x: HeadPart, label: string) => {
     if (!parts) return null;
     const on = block && !partHidden(s, x);
-    const b = eye(`sb-eye-${x}`, on, !block ? `Hidden with the ${what} block` : on ? `Hide the ${label}: its space on the page stays, empty` : `Show the ${label}`, () => {
+    const b = eye(`sb-eye-${x}`, on, !block ? `Hidden with the ${what} block` : waiting ? `The ${what} block is empty` : on ? `Hide the ${label}: its space on the page stays, empty` : `Show the ${label}`, () => {
       const rest = (s.hide ?? []).filter((y) => y !== x), next = on ? [...rest, x] : rest;
       s.hide = next.length ? next : undefined;
-    }, !block);
+    }, waiting);
     b.classList.add("sb-eye");
     return b;
   };

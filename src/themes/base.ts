@@ -137,7 +137,7 @@ figure.lb-fullpage img { max-width: 100%; ${print ? "" : "max-height: 95vh;"} }
 .lb-head-author { text-indent: 0; text-align: center; margin-top: 0.9em; }
 
 .lb-unseen { ${print ? "visibility: hidden;" : ""} }
-${print ? "" : ".lb-head-icon.lb-unseen { height: 2.4em; } .lb-head-icon.lb-unseen.lb-own { height: 4em; }"}
+${print ? "" : ".lb-head-icon.lb-unseen { height: 2.4em; } .lb-head-icon.lb-unseen.lb-own { height: 4em; } .lb-empty-head, .lb-empty-head *, .lb-section-title.lb-unseen { border-color: transparent !important; background: none !important; } .lb-empty-head::before, .lb-empty-head::after, .lb-empty-head *::before, .lb-empty-head *::after { visibility: hidden; }"}
 .lb-no-head { margin: 0 !important; padding: 0 !important; border: 0 !important; }
 
 /* --- part pages --- */
