@@ -62,21 +62,20 @@ try {
 
   // ---- number and name
   const ch = id("chapter"), ch2 = id("chapter", 1);
-  const number = () => page.$eval("#sb-number", (e) => e.tagName === "SPAN" ? e.textContent : "a field").catch(() => "");
-  const option = async (o, v) => { await star(); await page.click(`.sb-names [data-option="${o}"] [data-value="${v}"]`); await sleep(400); };
-  await open(ch2); await star(); check(await number() === "Chapter 2", "the number of a chapter is plain text, not a field");
-  await open(ch); await option("number", "unnumbered");
-  check(await number() === "" && await page.$(`#nav .row[data-id="${ch}"] .no-number`) && (await page.$eval(".sb-type", (e) => e.textContent)) === "Chapter", "the number can be switched off");
-  const draft = async () => { await star(); await page.click("#sb-draft"); await sleep(400); };
-  await draft(); check(await ev(() => [...document.querySelectorAll(".sb-seg button")].every((b) => b.disabled && !b.classList.contains("on"))), "in a draft neither numbered nor unnumbered can be chosen"); await shot("1a-draft");
-  await draft(); check(await ev(() => document.querySelector(".sb-seg .on")?.dataset.value) === "unnumbered", "out of it, the chapter is unnumbered as before"); await draft(); check(await page.$(`#nav .row[data-id="${ch}"] .num-pill.is-draft`), "a chapter can be a draft");
+  const number = () => page.$eval("#sb-number", (e) => e.tagName === "BUTTON" ? e.textContent : "a field").catch(() => "");
+  const count = async (v) => { await star(); await page.click("#sb-number"); await sleep(300); await item(`^${v}$`); };
+  await open(ch2); await star(); check(await number() === "Chapter 2", "the number of a chapter is chosen from a menu, not typed");
+  await page.click("#sb-number"); await sleep(300); check(await ev(() => [...document.querySelectorAll(".smenu-item")].map((e) => `${e.querySelector(".smenu-label").textContent.trim()}${e.querySelector("svg") ? "" : " without icon"}`).join()) === "Chapter #,Uncategorised,Draft", "with a number, without one, or a draft, each with its icon"); await shot("1a-number"); await esc();
+  await open(ch); await count("Uncategorised");
+  check(await number() === "Uncategorised" && await page.$(`#nav .row[data-id="${ch}"] .no-number`) && (await page.$eval(".sb-type", (e) => e.textContent)) === "Chapter", "the number can be switched off");
+  await count("Draft"); check(await number() === "Draft" && await page.$eval("#sb-toc", (e) => e.disabled), "a draft has no number and is not in the contents"); check(await page.$(`#nav .row[data-id="${ch}"] .num-pill.is-draft`), "a chapter can be a draft");
   await open(ch2); await star(); check(await number() === "Chapter 1", "the chapters after it are renumbered"); await open(ch);
-  await draft(); await option("number", "numbered"); await draft(); await draft(); check(await number() === "Chapter 1", "and it can be put back with its number");
+  await count("Uncategorised"); check(await number() === "Uncategorised" && !(await page.$(`#nav .row[data-id="${ch}"].draft`)), "a draft goes back without a number"); await count("Chapter #"); check(await number() === "Chapter 1", "or with one");
   const eye = async () => { await star(); await page.click("#sb-heading"); await sleep(400); };
-  await eye(); check(await ev(() => document.querySelector("#sb-heading").getAttribute("aria-pressed")) === "false" && await page.$eval("#ed-head", (e) => e.classList.contains("off")), "the eye closes, and the heading is left off the page"); await eye();
+  await eye(); check(await ev(() => document.querySelector("#sb-heading").getAttribute("aria-pressed")) === "false" && await page.$eval("#ed-head", (e) => e.classList.contains("off")) && await page.$eval(".so-brackets", (e) => e.innerText.replace(/\s+/g, " ").trim()) === "Hide chapter header block", "the brackets go grey, and the heading is left off the page"); await eye(); check(await page.$eval("#sb-heading", (e) => e.innerText.replace(/\s+/g, " ").trim()) === "Show chapter header block" && await page.$eval(".so-brackets", (e) => getComputedStyle(e, "::before").borderLeftColor) === "rgb(76, 155, 255)", "and blue when it shows");
   check(!(await page.$("#ed-above .sb-panel .lk-fields")), "no settings for the look of a chapter are among its options");
-  const inToc = () => ev(() => document.querySelector('[data-option="heading"] #sb-toc').getAttribute("aria-pressed")); await page.click("#sb-toc"); await sleep(400);
-  check(await inToc() === "false", "the second eye leaves a chapter out of the contents"); await page.click("#sb-toc"); await sleep(400); check(await inToc() === "true", "and lists it again");
+  const inToc = () => ev(() => document.querySelector('[data-option="title"] #sb-toc').getAttribute("aria-pressed")); await page.click("#sb-toc"); await sleep(400);
+  check(await inToc() === "false", "the list button leaves a chapter out of the contents"); check(await page.$eval("#sb-toc", (e) => e.title) === "Not included in Table of Contents", "and says so"); await page.click("#sb-toc"); await sleep(400); check(await inToc() === "true", "and lists it again"); check(await page.$eval("#sb-toc", (e) => e.title) === "Included in Table of Contents", "with its tooltip");
   await page.click('.sb-names [data-add="author"]'); await sleep(300); await page.keyboard.type("Ann Tide"); await sleep(400);
   check(await page.$eval("#ed-author", (e) => !e.hidden && e.value) === "Ann Tide", "an author can be added, and shows on the page");
   await page.click('.sb-names [data-add="icon"]'); await sleep(300); await page.click("#sb-icon"); await sleep(300);

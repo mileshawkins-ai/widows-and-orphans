@@ -18,7 +18,7 @@ import { STAR } from "./linked.js";
 import { kindIcon } from "./page-icons.js";
 import { drawThumbs, hasLooks, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
 import { cycleState, EDITIONS, kindItems, numberOf, setEdition, tocItem } from "./section-menu.js";
-import { popupMenu } from "./style-menu.js";
+import { popupMenu, type Item } from "./style-menu.js";
 import { openStyles } from "./styles-tab.js";
 import { showTocOptions } from "./toc-editor.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, on, sectionName, toast, unwrap, wao } from "./state.js";
@@ -26,6 +26,18 @@ import { $, KIND_NAMES, S, changed, emit, esc, h, info, on, sectionName, toast, 
 const COUNTED = ["chapter", "part", "volume"];
 const TEMPLATES = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1.5 4v8M14.5 4v8" opacity="0.6"/><rect x="4" y="2" width="8" height="12" rx="0.8" stroke="#4c9bff"/><path d="M6 5h4M6.8 7.2h2.4" stroke="#4c9bff"/></svg>`;
 const DOWN = `<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.8l3-3.3"/></svg>`;
+
+/** What a chapter without a number is called in the options. */
+const UNNUMBERED = "Uncategorised";
+const box = (inner: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="1.6" opacity="0.55"/>${inner}</svg>`;
+/** The three ways to count a chapter: with a number, without (the dotted circle of the sidebar), or not in the book. */
+const BOXED = {
+  number: box(`<path d="M6.9 4.4 6 11.6M10 4.4l-.9 7.2M4.6 6.7h7.1M4.3 9.3h7.1" stroke="#4c9bff"/>`),
+  none: box(`<circle cx="8" cy="8" r="3.7" stroke-dasharray="0 2.325"/>`),
+  draft: box(`<path d="M4 7s1.5 2.3 4 2.3S12 7 12 7M8 9.3v1.6M5.7 8.8l-.7 1.4M10.3 8.8l.7 1.4"/>`),
+};
+/** A chapter's number over its title. */
+const NUMBERED_TITLE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.9 8.2 1v4.1"/><path d="M2.5 8h11" stroke="#4c9bff" stroke-width="2"/><path d="M4.5 11.3h7M5.5 14.2h5" opacity="0.5"/></svg>`;
 
 const open = () => S.book?.sections.find((x) => x.id === S.current);
 type Panel = "templates" | "custom" | "";
@@ -99,27 +111,23 @@ function drawRows() {
   syncLook();
 }
 
-interface Pick { value: string; label: string; on: boolean; tip?: string; icon?: string; off?: boolean; run: () => void }
-/** One line of the options: an icon, what it is about, and the choices or the field. */
-function line(id: string, icon: string, label: string, ...rest: (HTMLElement | null)[]): HTMLElement {
-  return h("div", { class: "cr-row", "data-option": id }, h("span", { class: "lk-ico", html: icon }), h("span", { class: "cr-label" }, label), ...rest);
+/**
+ * One line of the options, in four columns that stand under each other: at the left what the section counts as
+ * or what the line is for, then the icon of a field, the field itself, and a button after it.
+ */
+function line(id: string, left: HTMLElement[], icon: string, what: string, field: HTMLElement, end?: HTMLElement | null): HTMLElement {
+  return h("div", { class: "so-row", "data-option": id }, h("span", { class: "so-left" }, ...left), h("span", { class: "lk-ico", title: what, html: icon }), field, end ?? h("span"));
 }
-const picks = (label: string, list: Pick[]) => h("span", { class: "cr-chips" }, ...list.map((p) => {
-  const b = h("button", { class: `chip v-chip${p.icon ? " icon-chip" : ""}${p.on ? " on" : ""}`, type: "button", "data-value": p.value, "aria-pressed": String(p.on), "aria-label": `${label}: ${p.label}`, title: p.tip ?? p.label, disabled: !!p.off, html: p.icon ?? "" });
-  if (!p.icon) b.textContent = p.label;
-  b.addEventListener("click", () => { if (!p.on) p.run(); });
+const ico = (html: string, title = "") => h("span", { class: "lk-ico", title, html });
+/** A box that opens a menu and shows what was chosen there. */
+function choice(id: string, now: string, label: string, tip: string, items: () => Item[]): HTMLElement {
+  const b = h("button", { class: "so-choice", type: "button", id, title: tip, "aria-haspopup": "menu", "aria-label": `${label}: ${now}` }, h("span", { class: "so-now" }, now), h("span", { class: "so-down", "aria-hidden": "true", html: DOWN }));
+  b.addEventListener("click", () => { const r = b.getBoundingClientRect(); popupMenu(items, { x: r.left, y: r.bottom + 4 }); });
   return b;
-}));
+}
 /** The cross at the end of a line that was added. */
 function remove(s: Section, x: Extra, name: string): HTMLElement {
   return tool(`sb-no-${x}`, CROSS, `Remove the ${name}`, () => { adding = ""; s[x] = undefined; s.hide = s.hide?.filter((y) => y !== x); emit("outline"); changed(); });
-}
-
-/** Draft on or off; off, the section is as it was before, with or without its number. */
-function draftChip(s: Section, on: boolean): HTMLElement {
-  const b = h("button", { class: `chip v-chip${on ? " on" : ""}`, type: "button", id: "sb-draft", "aria-pressed": String(on), title: on ? "Click to put it back in the book" : "Keep it here, but leave it out of the book and its numbering" }, "Draft");
-  b.addEventListener("click", () => cycleState(s.id, on ? "shown" : "hidden"));
-  return b;
 }
 
 /** The options of this section alone. How sections of its kind look is in the Styles tab. */
@@ -127,15 +135,20 @@ function settingRows(s: Section): HTMLElement[] {
   const name = KIND_NAMES[s.kind], kind = name.toLowerCase(), rows: HTMLElement[] = [];
   const save = () => { emit("outline"); changed(); };
   const hidden = s.edition === "draft", toc = tocItem(s);
-  // The first eye shows the heading as a whole. Where a heading has several parts, each has an eye of its own under it.
+  // The brackets show the heading as a whole. Where a heading has several parts, each has an eye of its own in its field.
   const eye = (id: string, on: boolean, tip: string, flip: () => void, off = false) => {
     const b = tool(id, on ? EYE : EYE_CLOSED, tip, () => { flip(); save(); document.getElementById(id)?.focus(); }, on);
     b.toggleAttribute("disabled", off);
     return b;
   };
   const block = headingShown(s), parts = showsSubtitle(s.kind), what = COUNTED.includes(s.kind) ? `${kind} header` : "header";
-  const heading = NAMELESS.includes(s.kind) ? null : eye("sb-heading", block, block ? `Hide the ${what} block: the text then starts at the top of the page` : `Show the ${what} block`, () => { s.hideHeading = block; });
-  heading?.classList.add("sb-eye");
+  if (!NAMELESS.includes(s.kind)) {
+    // The words in the brackets and the eye say how it is now: blue brackets when it shows, all grey when it does not.
+    const b = h("button", { class: `so-block${block ? " on" : ""}`, type: "button", id: "sb-heading", "aria-pressed": String(block), title: block ? `Click to hide the ${what} block: the text then starts at the top of the page` : `Click to show the ${what} block` },
+      h("span", { class: "so-brackets" }, `${block ? "Show" : "Hide"} ${COUNTED.includes(s.kind) ? kind : "section"}`, h("br"), "header block"), h("span", { class: "so-block-eye", "aria-hidden": "true", html: block ? EYE : EYE_CLOSED }));
+    b.addEventListener("click", () => { s.hideHeading = block; save(); document.getElementById("sb-heading")?.focus(); });
+    rows.push(h("div", { class: "so-top", "data-option": "heading" }, b));
+  }
   /** The eye of one part. While the block is hidden it is closed, and what was chosen for it waits. */
   const partEye = (x: HeadPart, label: string) => {
     if (!parts) return null;
@@ -147,29 +160,25 @@ function settingRows(s: Section): HTMLElement[] {
     b.classList.add("sb-eye");
     return b;
   };
-  const noEye = () => (parts ? h("span", { class: "sb-eye" }) : null);
-  const listed = toc && eye("sb-toc", s.inToc, hidden ? "A draft is never in the table of contents" : s.inToc ? "Listed in the table of contents. Click to leave it out." : "Left out of the table of contents. Click to list it.", () => { s.inToc = !s.inToc; }, hidden);
-  if (heading) rows.push(line("heading", ICONS.heading, "Header", heading, ...(listed ? [h("span", { class: "lk-ico sb-second", html: ICONS.list }), h("span", { class: "cr-label" }, "Contents"), listed] : [])));
-  else if (listed) rows.push(line("heading", ICONS.list, "Contents", listed));
+  const listed = toc ? tool("sb-toc", ICONS.list, hidden ? "A draft is never in the Table of Contents" : s.inToc ? "Included in Table of Contents" : "Not included in Table of Contents", () => { s.inToc = !s.inToc; save(); document.getElementById("sb-toc")?.focus(); }, s.inToc && !hidden) : null;
+  listed?.toggleAttribute("disabled", hidden);
+  let left: HTMLElement[];
   if (COUNTED.includes(s.kind)) {
-    // The number follows from the order of the book, so it is plain text; only whether it has one is a choice.
-    // A draft is not in the book, so it has no number: the choice waits, greyed, until the draft is over.
+    // The number follows from the order of the book; only whether there is one is a choice.
     const numbered = isNumbered(s), number = !hidden && numbered && numberOf(s);
-    const half = (v: "numbered" | "unnumbered", label: string, tip: string) => {
-      const on = !hidden && (v === "numbered") === numbered;
-      const b = h("button", { class: on ? "on" : "", type: "button", "data-value": v, "aria-pressed": String(on), title: hidden ? "A draft has no number" : tip, disabled: hidden }, label);
-      b.addEventListener("click", () => cycleState(s.id, numbered ? "unnumbered" : "numbered"));
-      return b;
-    };
-    const row = line("number", ICONS.numbers, number ? `${name} ${number}` : "", noEye(),
-      h("span", { class: "sb-seg", role: "group", "aria-label": "Number" }, half("numbered", "Numbered", "Numbered automatically, in the order of the book"), half("unnumbered", "Unnumbered", `The ${kind} has no number; the ones after it renumber`)),
-      h("span", { class: "cr-chips" }, draftChip(s, hidden)));
-    const label = row.querySelector<HTMLElement>(".cr-label")!;
-    label.classList.add("sb-number");
-    label.id = "sb-number";
-    if (number) label.title = "Counted in the order of the book";
-    rows.push(row);
+    const to = (v: "numbered" | "unnumbered" | "hidden", on: boolean, label: string, lead: string, tip: string, css?: string): Item => ({ label, lead, tip, css, checked: on, run: () => { if (!on) cycleState(s.id, v); } });
+    left = [ico(ICONS.numbers), choice("sb-number", hidden ? "Draft" : !numbered ? UNNUMBERED : number ? `${name} ${number}` : name, "Number", number ? "Numbered automatically, in the order of the book" : "", () => [
+      to("numbered", !hidden && numbered, `${name} #`, BOXED.number, "Numbered automatically, in the order of the book", "font-style:italic"),
+      to("unnumbered", !hidden && !numbered, UNNUMBERED, BOXED.none, `The ${kind} has no number; the ones after it renumber`),
+      to("hidden", hidden, "Draft", BOXED.draft, "Kept here, but left out of the book and its numbering"),
+    ])];
+  } else {
+    // Other sections have no number; in the same place stands which books they are in.
+    const now = EDITIONS.find((e) => e.edition === s.edition) ?? EDITIONS[0], label = (e: typeof now) => (e.edition === "draft" ? "Draft" : e.name);
+    left = [ico(now.edition === "draft" ? EYE_CLOSED : now.icon), choice("sb-edition", label(now), "Included in", now.tip, () => EDITIONS.map((e) => ({ label: label(e), lead: e.edition === "draft" ? BOXED.draft : e.icon, tip: e.tip, checked: e === now, run: () => setEdition(s.id, e.edition) })))];
   }
+  /** A field with the eye of its part inside it, at the left. */
+  const boxed = (eye: HTMLElement | null, el: HTMLElement) => h("span", { class: `so-field${eye ? "" : " plain"}` }, eye, el);
   // A title page is named by the book itself.
   const own = fieldsFor(s.kind).length > 0;
   const field = h("input", { class: "sb-name", id: "sb-name", type: "text", spellcheck: "true", value: own ? S.book!.meta.title : s.title ?? "", placeholder: own ? "Title of the book" : s.kind === "chapter" ? "Chapter name" : `${name} name`, "aria-label": own ? "Title of the book" : "Name of the section", title: own ? "The book\u2019s title, here and under Book details" : "" });
@@ -181,14 +190,15 @@ function settingRows(s: Section): HTMLElement[] {
     details = h("button", { class: "sb-link", type: "button", id: "sb-details", title: "Open the book\u2019s title, subtitle, author and publisher in the sidebar" }, "Book details");
     details.addEventListener("click", () => goToField("title"));
   }
-  rows.push(line("title", ADD.title, "Title", partEye("title", "title"), field, details));
+  rows.push(line("title", left, COUNTED.includes(s.kind) ? NUMBERED_TITLE : ADD.title, "Title", boxed(partEye("title", "title"), field), details ?? listed));
+  if (details && listed) rows[rows.length - 1].append(listed);
 
   const words = (x: "subtitle" | "author", label: string, placeholder: string) => {
     if (!extraShown(s, x)) return;
     const el = h("input", { class: `sb-name${x === "subtitle" ? " sb-subtitle" : ""}`, id: `sb-${x}`, type: "text", spellcheck: String(x === "subtitle"), value: s[x] ?? "", placeholder, "aria-label": placeholder });
     el.addEventListener("input", () => { adding = x; s[x] = el.value || undefined; save(); });
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") el.blur(); });
-    rows.push(line(x, ADD[x], label, partEye(x, label.toLowerCase()), el, remove(s, x, label.toLowerCase())));
+    rows.push(line(x, [], ADD[x], label, boxed(partEye(x, label.toLowerCase()), el), remove(s, x, label.toLowerCase())));
   };
   words("subtitle", "Subtitle", "Subtitle");
   words("author", "Author", `${name} author`);
@@ -200,11 +210,11 @@ function settingRows(s: Section): HTMLElement[] {
       b.addEventListener("click", () => run(b));
       return b;
     };
-    const box = h("span", { class: "cr-chips" },
+    const box = h("span", { class: "cr-chips" }, partEye("icon", "icon"),
       shown ? h("span", { class: "sb-icon-now", title: own ? "Your image" : iconNamed((now as { name: string }).name)?.name ?? "", html: shown }) : null,
       button("sb-icon", LIBRARY, "Choose icon", "Pick a drawing from the icon library", (b) => openIconLibrary(b, now ? ("name" in now ? now.name : now.assetId) : "", (icon) => { s.icon = icon; save(); })),
       button("sb-icon-upload", UPLOAD, "Upload image", "Use an image of your own: PNG, JPEG, SVG, GIF or WebP. A small drawing prints best.", () => void uploadIcon(s)));
-    rows.push(line("icon", ADD.icon, "Icon", partEye("icon", "icon"), box, remove(s, "icon", "icon")));
+    rows.push(line("icon", [], ADD.icon, "Icon", box, remove(s, "icon", "icon")));
   }
   const more = showsSubtitle(s.kind) ? (["subtitle", "author", "icon"] as const).filter((x) => !extraShown(s, x)) : [];
   const add = (id: string, label: string, tip: string, run: () => void) => {
@@ -226,8 +236,7 @@ function settingRows(s: Section): HTMLElement[] {
     emit("select", s.id, 0);
     save();
   }));
-  if (chips.length) rows.push(line("add", ICONS.plus, "Add", noEye(), h("span", { class: "cr-chips" }, ...chips)));
-  if (!COUNTED.includes(s.kind)) rows.push(line("edition", EDITIONS[0].icon, "Included in", noEye(), picks("Included in", EDITIONS.map((e) => ({ value: e.edition ?? "both", label: e.edition === "draft" ? "Draft" : e.name, tip: e.tip, on: s.edition === e.edition, run: () => setEdition(s.id, e.edition) })))));
+  if (chips.length) rows.push(line("add", [ico(ICONS.insert), h("span", { class: "so-add" }, "Add")], "", "", h("span", { class: "cr-chips" }, ...chips)));
   return rows;
 }
 

@@ -296,8 +296,8 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
   // goes on to the next of the three. Other sections are only shown or hidden: their eye waits for the pointer
   // (a plain section, which stands among the chapters, has the circle until then).
   const label = numbers.get(s.id), chapter = s.kind === "chapter", plainSection = s.kind === "uncategorized";
-  const state = draft ? "Draft content (hidden): kept here, but left out of the book." : !chapter ? "In the book." : !isNumbered(s) ? "Unnumbered." : label ? `Numbered: chapter ${label}.` : "Numbered.";
-  const next = { numbered: "put it back, with a number", unnumbered: "leave it unnumbered; the ones after it renumber", hidden: "hide it: a draft, left out of the book", shown: "put it back" }[nextState(s)];
+  const state = draft ? "Draft content (hidden): kept here, but left out of the book." : !chapter ? "In the book." : !isNumbered(s) ? "Uncategorised: no number." : label ? `Numbered: chapter ${label}.` : "Numbered.";
+  const next = { numbered: "put it back, with a number", unnumbered: "make it uncategorised, without a number; the ones after it renumber", hidden: "hide it: a draft, left out of the book", shown: "put it back" }[nextState(s)];
   const pill = h("button", {
     class: "num-pill" + (draft ? " is-draft" : !chapter ? ` is-shown${plainSection ? " circled" : ""}` : label ? "" : " off"), type: "button",
     title: `${state} Click to ${next}.`, "aria-label": `${state} Click to ${next}.`,
