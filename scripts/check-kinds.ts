@@ -18,7 +18,7 @@ const meta: BookMeta = { title: "The Salt Road", subtitle: "A Novel", author: "A
 const sec = (id: string, kind: SectionKind, matter: Section["matter"], more: Partial<Section> = {}): Section => ({ id, kind, matter, inToc: true, blocks: [], ...more });
 
 // Every type into every other: nothing typed is lost, and back again it is as it was.
-const kinds = KIND_GROUPS.flat();
+const kinds: SectionKind[] = [...KIND_GROUPS.flat(), "uncategorized"];
 let lost = "", changed = "";
 for (const from of [...kinds, "full-page-image" as const]) for (const to of kinds) {
   const words = ["My own title", "My own subtitle", "Body words", "My own author"];

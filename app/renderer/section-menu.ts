@@ -253,7 +253,7 @@ export function kindItems(id: string): Item[] {
     const run = (numbered?: boolean) => () => convertTo(id, k, numbered);
     if (k !== "chapter") return [{ label: KIND_NAMES[k], lead: kindIcon(k), checked: s.kind === k, run: run() }];
     const counted = s.kind === "chapter" && isNumbered(s);
-    return [{ label: "Chapter", lead: kindIcon(k), checked: counted, run: run(true) }, { label: "Uncategorised chapter", lead: kindIcon(k), checked: s.kind === k && !counted, run: run(false) }];
+    return [{ label: "Chapter", lead: kindIcon(k), checked: counted, run: run(true) }, { label: "Uncategorised", lead: kindIcon(k), checked: s.kind === k && !counted, run: run(false) }];
   };
   const items = KIND_GROUPS.flatMap((g, i) => [...(i ? [SEP] : []), ...g.flatMap(one)]);
   return s.kind === "full-page-image" ? [{ label: KIND_NAMES[s.kind], lead: kindIcon(s.kind), checked: true }, SEP, ...items] : items;
@@ -294,7 +294,7 @@ export function starMenu(id: string, at: { x: number; y: number }, folded: () =>
     const s = byId(id);
     if (!s) return [];
     return only([
-      { label: s.kind === "chapter" && !isNumbered(s) ? "Uncategorised chapter" : KIND_NAMES[s.kind], lead: kindIcon(s.kind), disabled: isAutomatic(s.kind), tip: isAutomatic(s.kind) ? AUTOMATIC : "Change what this is", sub: () => kindItems(id) },
+      { label: s.kind === "chapter" && !isNumbered(s) ? "Uncategorised" : KIND_NAMES[s.kind], lead: kindIcon(s.kind), disabled: isAutomatic(s.kind), tip: isAutomatic(s.kind) ? AUTOMATIC : "Change what this is", sub: () => kindItems(id) },
       { label: MATTERS.find((m) => m.matter === s.matter)!.name, icons: MATTERS.map((m) => ({ icon: m.icon, label: m.name, on: s.matter === m.matter, run: () => moveToMatter(id, m.matter) })) },
       { label: editionOfSection(s).name, css: s.edition === "draft" ? DRAFT_CSS : undefined, icons: EDITIONS.map((e) => ({ icon: e.icon, label: `${e.name}: ${e.tip.charAt(0).toLowerCase()}${e.tip.slice(1)}`, on: s.edition === e.edition, run: () => setEdition(id, e.edition) })) },
       tocItem(s), numberedItem(s), beginsItem(s), twoPageItem(s),
