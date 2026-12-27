@@ -1476,7 +1476,7 @@ button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1
 .sb-tool:hover { background: #ece6d9; color: var(--ink); }
 .sb-tool:hover:not(:disabled) { border-color: transparent; }
 .sb-tool.on { color: #2f6fd6; }
-#sb-custom { width: 30px; color: #aaa396; } #sb-custom:hover, #sb-custom.on { background: none; color: #b5332a; } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
+#sb-custom { width: 30px; } #sb-custom:hover, #sb-custom.on { background: none; filter: brightness(0.8); } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
 .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }
 .sb-name:focus { outline: none; border-color: #4c9bff; }

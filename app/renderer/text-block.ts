@@ -6,7 +6,7 @@
  * settings are in the editor's right-click menu, which also inserts breaks and splits a
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
-import { asterisk } from "../../src/util/asterisk.js";
+import { asterisk, ASTERISK_RED } from "../../src/util/asterisk.js";
 import { customFoot, customHead, fitTitle, fitTitles, kindAt, lookChoices, objectAround, STAR } from "./linked.js";
 import { blockStyles, ownFor, ownKey, ownKind } from "../../src/themes/block-styles.js";
 import { figureMenu, figureStyleItems } from "./figure.js";
@@ -76,7 +76,7 @@ export const ICON_TEXT_BLOCK = `<svg viewBox="0 0 16 16" width="16" height="16" 
 /** The toolbar's button: square blue brackets, for whatever the caret is in. */
 export const ICON_BRACKETS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="${ACTION}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2"/></svg>`;
 /** The type of a block: a text block's brackets with the asterisk inside. */
-export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5H2.2v11h2.3M11.5 2.5h2.3v11h-2.3" fill="none" stroke="${ACTION}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><svg x="3.5" y="3.5" width="9" height="9" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "").replace(/<path/g, '<path fill="currentColor"')}</svg></svg>`;
+export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5H2.2v11h2.3M11.5 2.5h2.3v11h-2.3" fill="none" stroke="${ACTION}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><svg x="3.5" y="3.5" width="9" height="9" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "").replace(/<path/g, `<path fill="${ASTERISK_RED}"`)}</svg></svg>`;
 
 const SC_NAME: Record<string, string> = { false: "None", true: "First line", line: "First line", clause: "First clause", words: "First words" };
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified", "justify-center": "justified, last line centred", "justify-right": "justified, last line right" };

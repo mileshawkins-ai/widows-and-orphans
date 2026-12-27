@@ -14,7 +14,7 @@ import { changeLook } from "../../src/themes/type-spec.js";
 import { pmToBlock } from "./convert.js";
 import { flushEditor } from "./editor.js";
 import { setHeading } from "./section-look.js";
-import { asterisk } from "../../src/util/asterisk.js";
+import { settingsAsterisk } from "../../src/util/asterisk.js";
 import { ICONS } from "./icons.js";
 import { valueIcon } from "./value-icons.js";
 import { S, changed, emit, sectionName, toast, wao } from "./state.js";
@@ -135,7 +135,7 @@ export function lookChoices(kind: "callout" | "note" | "chat", now: () => BlockS
 
 // ------------------------------------------------------------------ customisations
 
-export const STAR = asterisk(15);
+export const STAR = settingsAsterisk(15);
 const COPY_ICON = ico(`<rect x="2" y="5.5" width="8" height="8.5" rx="0.8"/><path d="M5 5.5V2.8a.8.8 0 0 1 .8-.8h7.4a.8.8 0 0 1 .8.8v7.4a.8.8 0 0 1-.8.8H10" stroke="#4c9bff"/>`);
 const PASTE_ICON = ico(`<rect x="2.5" y="2" width="9" height="4" rx="0.8" stroke="#4c9bff"/><path d="M11.5 4h2v4H7.5v2"/><path d="M6.7 10h1.6v4H6.7z"/>`);
 
