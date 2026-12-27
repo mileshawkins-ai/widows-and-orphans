@@ -610,7 +610,6 @@ const previewScript = (pageW: number, pageH: number) => `<script>
   function markStrip(vis) {
     st.thumbs.forEach((t, i) => {
       t.classList.toggle("wao-th-on", vis.includes(i));
-      t.classList.toggle("wao-th-current", i === st.index && st.view === "single");
     });
     const cur = st.thumbs[vis[0]];
     if (cur && st.strip > 0) {
@@ -957,9 +956,11 @@ const PREVIEW_CSS = `
   .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
   .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: var(--wao-paper, #fff); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
   .wao-th .pagedjs_page { transform: scale(var(--th-s)); transform-origin: 0 0; pointer-events: none; box-shadow: none; display: block !important; }
-  .wao-th.wao-th-on { outline: 2px solid #a4482f; outline-offset: 1px; z-index: 1; }
-  .wao-th.wao-th-current::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #a4482f; }
-  .wao-th-spread:has(.wao-th-on) .wao-th-label { color: #a4482f; font-weight: 600; }
+  /* What the preview shows: a thin blue line around the page, or one line around both pages of a spread. */
+  .wao-th.wao-th-on { outline: 1px solid #4c9bff; z-index: 1; }
+  .wao-th-spread:has(.wao-th-l.wao-th-on):has(.wao-th-r.wao-th-on)  .wao-th-on { outline: 0; }
+  .wao-th-spread:has(.wao-th-l.wao-th-on):has(.wao-th-r.wao-th-on)::before { content: ""; position: absolute; top: -1px; left: -1px; right: -1px; bottom: 17px; border: 1px solid #4c9bff; z-index: 2; pointer-events: none; }
+  .wao-th-spread:has(.wao-th-on) .wao-th-label { color: #1f5bbd; font-weight: 600; }
 }`;
 
 function cssString(s: string | undefined) {
