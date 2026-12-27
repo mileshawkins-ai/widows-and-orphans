@@ -752,7 +752,7 @@ function blockTools(editor: Editor, b: Found): RowTool[] {
   /** The looks or alignments within a type. */
   const within = (id: BlockType) => () => typeItems(editor, refSelection(editor))[index(id)].sub?.() ?? [];
   const type = (id: BlockType, title: string, core: string, sub = false): RowTool => ({ id, title, icon: boxed(core), on: cur === id, run: () => convertBlock(editor, id), more: sub ? within(id) : undefined });
-  const inHeading = name === "heading" || cur === "scene", kind = kindAt(editor, b.pos), own = !!(kind && kind !== "spacer" && ownFor(kind === "title" ? "callout" : kind, a.own));
+  const inHeading = name === "heading" || cur === "scene";
   const extra = (label: string, id: BlockType | "verse", lead: string, tip?: string): Item => ({ label, lead, tip, checked: cur === id, run: () => convertBlock(editor, id),
     sub: id === "callout" ? () => typeItems(editor, () => undefined)[index(id)].sub!().map((x, i) => (x.sep ? x : { ...x, checked: cur === id ? x.checked : undefined, keepOpen: false, run: () => convertBlock(editor, id, (t) => t.sub!()[i].run?.()) })) : undefined });
   return [
@@ -767,7 +767,7 @@ function blockTools(editor: Editor, b: Found): RowTool[] {
     type("chat", "Conversation", CORE.chat, true),
     type("note", "Handwritten note", CORE.note, true),
     { id: "custom", title: "Custom: callout, verse, and this block\u2019s own style", on: cur === "callout" || cur === "verse", menu: true, run: () => {},
-      icon: boxed(`<g${own ? ` color="#c0392b"` : ""}><svg x="6" y="2" width="14" height="14" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg></g>`),
+      icon: boxed(`<g style="color:var(--accent)"><svg x="6" y="2" width="14" height="14" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg></g>`),
       more: () => {
         const now = blockAt(editor);
         return [
