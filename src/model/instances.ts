@@ -20,7 +20,7 @@ export interface Instance {
 }
 
 const SELECTOR: Record<Exclude<ElementKind, "heading" | "subtitle" | "opening" | "part" | "matter">, string> = {
-  text: ".lb-tblock", inset: ".lb-tblock", aligned: ".lb-tblock", callout: ".lb-tblock", note: ".lb-tblock", chat: ".lb-tblock",
+  text: ".lb-tblock", inset: ".lb-tblock", aligned: ".lb-tblock", callout: ".lb-tblock", note: ".lb-tblock", chat: ".lb-tblock", scene: ".lb-tblock",
   sub1: "h2", sub2: "h3", sub3: "h4", quote: "blockquote", verse: ".lb-verse", table: "table", bullets: "ul", numbers: "ol",
   ornament: ".lb-scene-break:not(.lb-scene-plain)", line: "hr", number: ".lb-inum", picture: "figure",
 };

@@ -11,6 +11,7 @@
  * makes a text style (a component) that travels with the book and is offered in
  * the user's other books.
  */
+import { paragraphGap } from "../../src/themes/template-theme.js";
 import { ICONS } from "./icons.js";
 import type { Editor } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
@@ -113,6 +114,7 @@ function toggleVerse() {
 
 /** Make the selected blocks `kind`, optionally in a custom text style. Replaces the previous kind. */
 export function applyKind(kind: Kind, textStyle: string | null = null) {
+  leaveScene();
   if (kind !== "verse" && ancestor("verse")) toggleVerse();
   if (kind !== "quote" && ancestor("blockquote")) editor.chain().focus().unsetBlockquote().run();
   const schema = editor.state.schema;
@@ -195,6 +197,10 @@ function applyTextStyle(t: TextStyle) {
   changed();
 }
 
+let sceneItem: (() => Item) | null = null, leaveScene = () => {};
+/** The scene header is a text block (text-block.ts), offered with the subheadings too. */
+export function setSceneMenu(item: () => Item, leave: () => void) { sceneItem = item; leaveScene = leave; }
+
 /** The template the book uses: its own copy, one from the user's library, or a built-in one. */
 export function currentTemplate(): TemplateSpec | undefined {
   const st = S.book?.settings;
@@ -227,13 +233,19 @@ function allOwnCss(): string {
 }
 
 /** Show lists, tables, set-apart blocks and custom text styles in the editor as they will print (fonts aside). */
+/** Paragraphs set apart by space instead of an indent look so on the editor's page too. */
+function spacedCss(): string {
+  const t = currentTemplate(), gap = t ? paragraphGap(t) : 0;
+  return gap ? `.manuscript > p + p { text-indent: 0; margin-top: ${gap}em; }` : "";
+}
 export function refreshStyleCss() {
   let el = document.getElementById("ts-editor-css") as HTMLStyleElement | null;
   if (!el) { el = document.createElement("style"); el.id = "ts-editor-css"; document.head.append(el); }
   const fonts = { body: "inherit", heading: "inherit" };
   el.textContent = (S.book?.settings?.textStyles ?? []).map((t) =>
     `.manuscript [data-ts="${t.id}"] { ${textStyleDeclarations(t, fonts)}; }\n.manuscript [data-ts="${t.id}"] p { font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; }`).join("\n")
-    + "\n" + blockStyleCss(currentTemplate()?.blocks, "editor") + "\n" + (OWN_CSS ??= allOwnCss());
+    + "\n" + blockStyleCss(currentTemplate()?.blocks, "editor") + "\n" + (OWN_CSS ??= allOwnCss()) + "\n" + spacedCss();
+  document.dispatchEvent(new Event("wo-styles"));
 }
 
 /** Inline CSS for a menu preview of a text style (no margins; very large sizes capped). */
@@ -491,6 +503,7 @@ function menuItems(): Item[] {
         { label: "Subheading 3", css: BUILT_IN_PREVIEW.h4, lead: alignIcon("left"), checked: is("h4") && !cur.align, run: () => applyKind("h4") },
         { label: "Subheading 3, centred", css: BUILT_IN_PREVIEW.h4, lead: alignIcon("center"), checked: is("h4") && cur.align === "center", run: () => { applyKind("h4"); applyAlign("center", true); } },
         ...customItems("h4", cur),
+        ...(sceneItem ? [SEP, sceneItem()] : []),
         SEP, addItem(cur.kind.startsWith("h") ? baseOfCur : "h2", "New subheading style\u2026"),
       ],
     },

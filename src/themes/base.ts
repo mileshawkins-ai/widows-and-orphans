@@ -55,6 +55,7 @@ h4.lb-h4 { font-size: 1em; font-variant: small-caps; letter-spacing: 0.05em; mar
 .lb-scene-break svg { display: inline-block; vertical-align: middle; }
 .lb-scene-break.lb-scene-plain { height: 1.4em; margin: 0; }
 .lb-spacer { margin: 0; clear: both; }
+p.lb-blank { text-indent: 0; }
 .lb-divider { border: 0; border-top: 0.5pt solid currentColor; opacity: 0.55; margin: 0.9em 0; clear: both; }
 .lb-divider.lb-dotted { border-top: 1pt dotted currentColor; }
 .lb-divider.lb-dashed { border-top: 0.6pt dashed currentColor; }

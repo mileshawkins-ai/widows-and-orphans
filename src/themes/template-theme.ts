@@ -86,6 +86,9 @@ ${typeCss(h.type, HEADING_PARTS, scope)}
 }
 
 /** Build a Theme from a template; `components` adds the user's own components to the built-ins. */
+/** The space between two paragraphs of the running text, in lines of its size; 0 = none, as with indented ones. */
+export const paragraphGap = (spec: TemplateSpec | undefined): number => spec?.sections?.types?.body?.main?.gap ?? (spec?.paragraphs === "spaced" ? 0.55 : 0);
+
 export function themeFromTemplate(spec: TemplateSpec, components: Component[] = []): Theme {
   const base = BASES[spec.base];
   const def = baseDefaults(spec.base);
@@ -128,6 +131,8 @@ export function themeFromTemplate(spec: TemplateSpec, components: Component[] = 
     if (spec.paragraphs !== def.paragraphs && spec.paragraphs === "spaced") {
       parts.push(`.lb-body p { text-indent: 0; } .lb-body p + p { margin-top: 0.55em; }`);
     }
+    // A spacer's height comes on top of the space there is between paragraphs anyway.
+    if (paragraphGap(spec)) parts.push(`.lb-body .lb-spacer + p { margin-top: ${paragraphGap(spec)}em; }`);
     if (spec.images) {
       const im = spec.images;
       if (im.border === "hairline") parts.push(`figure.lb-figure img { border: 0.5pt solid #444; box-sizing: border-box; }`);

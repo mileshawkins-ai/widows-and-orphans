@@ -25,6 +25,8 @@ export interface ObjectStyles {
   ornament: { size: Size; space: Size; shade: "black" | "grey" };
   line: { weight: "fine" | "thin" | "medium" | "thick"; shade: "grey" | "black"; align: "left" | "center" | "right"; space: Size };
   number: Typed & { look: "rules" | "plain" | "dashes" | "box"; figures: "arabic" | "roman" | "words"; size: Size; align: "left" | "center" | "right" };
+  /** A scene header: a place, a time or a few words between two scenes of a chapter. */
+  scene: Typed & { look: "none" | "rules" | "below" | "short" | "box" | "shade" | "dashes"; letter: "book" | "italic" | "bold" | "small-caps" | "caps"; size: Size; align: "left" | "center" | "right"; space: Size; figures: "none" | "arabic" | "roman" | "words"; numberAt: "above" | "beside" };
   picture: Typed & { border: "none" | "hairline" | "frame"; corners: "square" | "round"; caption: "italic" | "small-caps" | "plain-left" };
 }
 export type ObjectKind = keyof ObjectStyles;
@@ -38,6 +40,7 @@ export const OBJECT_DEFAULTS: ObjectStyles = {
   ornament: { size: "normal", space: "normal", shade: "black" },
   line: { weight: "fine", shade: "grey", align: "center", space: "normal" },
   number: { look: "rules", figures: "arabic", size: "normal", align: "center" },
+  scene: { look: "rules", letter: "small-caps", size: "normal", align: "center", space: "normal", figures: "none", numberAt: "above" },
   picture: { border: "none", corners: "square", caption: "italic" },
 };
 export const OBJECT_KINDS = Object.keys(OBJECT_DEFAULTS) as ObjectKind[];
@@ -48,11 +51,11 @@ export const usesSans = (s: Partial<ObjectStyles> | undefined): boolean => OBJEC
 /** The element of each kind: in the book, and on the editor's page. */
 const BOOK: Record<ObjectKind, string> = {
   text: ".lb-tblock.lb-tb-text", inset: ".lb-tblock.lb-tb-inset", aligned: ".lb-tblock.lb-tb-aligned", sub1: "h2.lb-h2", sub2: "h3.lb-h3", sub3: "h4.lb-h4",
-  quote: "blockquote.lb-quote", verse: "div.lb-verse", ornament: "div.lb-scene-break", line: "hr.lb-divider.lb-divider", number: "div.lb-inum", picture: "figure.lb-figure",
+  quote: "blockquote.lb-quote", verse: "div.lb-verse", ornament: "div.lb-scene-break", line: "hr.lb-divider.lb-divider", number: "div.lb-inum", scene: ".lb-tblock.lb-tb-scene", picture: "figure.lb-figure",
 };
 const EDITOR: Record<ObjectKind, string> = {
   text: `.tblock[data-kind="text"]`, inset: `.tblock[data-kind="inset"]`, aligned: `.tblock[data-kind="aligned"]`, sub1: "h2", sub2: "h3", sub3: "h4",
-  quote: "blockquote", verse: ".verse", ornament: ".scene-break", line: ".ed-divider", number: ".ed-inum", picture: "figure.fig",
+  quote: "blockquote", verse: ".verse", ornament: ".scene-break", line: ".ed-divider", number: ".ed-inum", scene: `.tblock[data-kind="scene"]`, picture: "figure.fig",
 };
 const SANS = `"Source Sans 3", "Segoe UI", Arial, sans-serif`;
 const GREY = "#777";
@@ -63,7 +66,8 @@ export const objectEl = (kind: ObjectKind, editor: boolean, key?: string): strin
 
 /** The CSS of one kind's look; `key` is an unlinked block's, missing = the linked ones of the whole book. */
 export function objectCss(kind: ObjectKind, all: ObjectStyles, where: "print" | "epub" | "editor", scope = "", key?: string): string {
-  if (!key && JSON.stringify({ ...OBJECT_DEFAULTS[kind], ...all[kind], type: undefined }) === JSON.stringify(OBJECT_DEFAULTS[kind])) return "";
+  // A scene header has no other style sheet of its own, so its defaults are written out too.
+  if (!key && kind !== "scene" && JSON.stringify({ ...OBJECT_DEFAULTS[kind], ...all[kind], type: undefined }) === JSON.stringify(OBJECT_DEFAULTS[kind])) return "";
   const editor = where === "editor";
   const el = `${editor ? "" : scope}${objectEl(kind, editor, key)}`;
   const out: string[] = [];
@@ -136,6 +140,28 @@ export function objectCss(kind: ObjectKind, all: ObjectStyles, where: "print" | 
         rule(`content: ${v.look === "dashes" ? `"\\2013\\00a0"` : "none"};`, " span::before");
         rule(`content: ${v.look === "dashes" ? `"\\00a0\\2013"` : "none"};`, " span::after");
       }
+      break;
+    }
+    case "scene": {
+      const v = all.scene, box = editor ? " > .tb-body" : " > .lb-scene-in", line = `${box} > p`, no = editor ? `${box}::before` : `${box} > .lb-scene-no`;
+      const gap = size(v.space, 0.9, 1.7, 3), edge = "0.75pt solid currentColor", narrow = v.look === "short" || v.look === "box";
+      rule(`margin-top: ${em(gap)}; margin-bottom: ${em(gap * 0.55)}; line-height: 1.35; text-align: ${v.align}; ${where === "print" ? "break-after: avoid; page-break-after: avoid; break-inside: avoid; page-break-inside: avoid;" : ""}`);
+      const pad = { none: "border: 0; padding: 0; background: none;", rules: `border: 0; border-top: ${edge}; border-bottom: ${edge}; padding: 0.45em 0; background: none;`, below: `border: 0; border-bottom: ${edge}; padding: 0 0 0.3em; background: none;`, short: `border: 0; border-top: ${edge}; border-bottom: ${edge}; padding: 0.35em 0.9em; background: none;`, box: `border: ${edge}; padding: 0.4em 1.1em; background: none;`, shade: "border: 0; background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 0.4em 0.9em;", dashes: "border: 0; padding: 0; background: none;" }[v.look];
+      // As wide as its words, or as the text.
+      const side = (a: string) => `margin-left: ${a === "left" ? "0" : "auto"}; margin-right: ${a === "right" ? "0" : "auto"};`;
+      rule(`${pad} ${narrow ? `${where === "epub" ? "display: table;" : "width: fit-content;"} ${side(v.align)}` : `${where === "epub" ? "display: block;" : "width: auto;"} margin-left: 0; margin-right: 0;`}`, box);
+      if (narrow) for (const a of ["left", "center", "right"]) rule(side(a), (editor ? `[data-align="${a}"]` : `.lb-align-${a}`) + box);
+      const plain = "font-style: normal; font-weight: 400; font-variant: normal; text-transform: none; letter-spacing: 0;", n = size(v.size, 0.85, 1, 1.25);
+      const letters = `${plain} ${{ book: "", italic: "font-style: italic;", bold: "font-weight: 700;", "small-caps": "font-variant: small-caps; letter-spacing: 0.06em;", caps: "text-transform: uppercase; letter-spacing: 0.14em;" }[v.letter]} font-size: ${em(v.letter === "caps" ? n * 0.84 : n)};`;
+      rule(`margin: 0; text-indent: 0; text-align: inherit; hyphens: none; -webkit-hyphens: none; ${letters}`, line);
+      rule(`margin-top: 0.1em; ${plain} font-size: ${em(n * 0.9)}; ${v.letter === "italic" ? "" : "font-style: italic;"}`, `${line} + p`);
+      if (v.figures !== "none" && v.numberAt === "above") rule(`${editor ? "content: var(--scene-no); display: block;" : ""} text-indent: 0; margin: 0 0 0.15em; font-variant-numeric: lining-nums; ${letters}`, no);
+      // In the book the first line has a class: Paged.js loses characters drawn on a :first-of-type.
+      const first = editor ? `${line}:first-of-type` : `${line}.lb-scene-1`;
+      const dash = v.look === "dashes", beside = editor && v.figures !== "none" && v.numberAt === "beside";
+      // On the editor's page the number is drawn, not text; in the book it stands in the line.
+      if (dash || beside || !editor) rule(`content: ${dash ? `"\\2014\\00a0" ` : beside ? "" : "none"}${beside ? `var(--scene-no) ".\\00a0"` : ""};`, `${first}::before`);
+      if (dash || !editor) rule(`content: ${dash ? `"\\00a0\\2014"` : "none"};`, `${first}::after`);
       break;
     }
     case "picture": {

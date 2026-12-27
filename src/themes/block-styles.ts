@@ -73,6 +73,11 @@ export function upgradeLetters(blocks: Block[], all?: string) {
   }
 }
 
+/** Slices used to be kept in the text; now there is one between any two blocks anyway. They never printed, so older books lose nothing. */
+export function dropSlices(blocks: Block[]): Block[] {
+  return blocks.filter((b) => !(b.type === "divider" && b.look === "slice")).map((b) => (b.type === "blockquote" ? { ...b, blocks: dropSlices(b.blocks) } : b));
+}
+
 /** What an unlinked block can have a look of its own for. */
 export type OwnKind = keyof BlockStyles;
 export const OWN_NAME: Record<OwnKind, { one: string; all: string }> = {
@@ -81,10 +86,10 @@ export const OWN_NAME: Record<OwnKind, { one: string; all: string }> = {
   text: { one: "text block", all: "text blocks" }, inset: { one: "inset", all: "insets" }, aligned: { one: "alignment block", all: "alignment blocks" },
   sub1: { one: "subheading", all: "level 1 subheadings" }, sub2: { one: "subheading", all: "level 2 subheadings" }, sub3: { one: "subheading", all: "level 3 subheadings" },
   quote: { one: "quotation", all: "block quotations" }, verse: { one: "verse", all: "verse" }, ornament: { one: "ornament", all: "ornaments" }, line: { one: "line", all: "horizontal lines" },
-  number: { one: "number", all: "internal numbers" }, picture: { one: "picture", all: "pictures" },
+  number: { one: "number", all: "internal numbers" }, scene: { one: "scene header", all: "scene headers" }, picture: { one: "picture", all: "pictures" },
 };
 /** What a text block is, from its settings. */
-export const ownKind = (b: Pick<TextBlock, "callout" | "look" | "indent" | "indentRight" | "align">): "callout" | "note" | "chat" | "text" | "inset" | "aligned" =>
+export const ownKind = (b: Pick<TextBlock, "callout" | "look" | "indent" | "indentRight" | "align">): "callout" | "note" | "chat" | "scene" | "text" | "inset" | "aligned" =>
   b.look ?? (b.callout ? "callout" : b.indent && b.indentRight ? "inset" : b.align ? "aligned" : "text");
 /** The kind of any block that has a look; null for the others, such as paragraphs and page breaks. */
 export function kindOf(b: Block): OwnKind | null {
@@ -164,6 +169,10 @@ function typeParts(kind: OwnKind, n: Names, editor: boolean, key?: string): Reco
     case "quote": return { main: { sel: el, para: `${el} > ${text}` }, by: { sel: `${el} > ${by}` } };
     case "verse": return { main: { sel: el, para: editor ? `${el} .verse-line` : `${el} > p.lb-line` } };
     case "picture": return { caption: { sel: `${el} ${editor ? ".fig-caption" : "figcaption"}` } };
+    case "scene": {
+      const box = `${el} > ${editor ? ".tb-body" : ".lb-scene-in"}`;
+      return { main: { sel: `${box} > p` }, second: { sel: `${box} > p + p` }, count: { sel: editor ? `${box}::before` : `${box} .lb-scene-no` } };
+    }
     case "sub1": case "sub2": case "sub3": case "number": return { main: { sel: el } };
     default: return {};
   }

@@ -28,7 +28,7 @@ const make: Record<OwnKind, Block[]> = {
   callout: [tb({ callout: true }, p(LINES), p(LINES))], note: [tb({ look: "note" }, p(LINES), p("T.", { role: "signature" }))], chat: [tb({ look: "chat" }, p("Tomas", { role: "attribution" }), p("Where are you?"), p("On the road", { align: "right" }))],
   text: [tb({}, p(LINES), p(LINES))], inset: [tb({ indent: 1, indentRight: 1 }, p(LINES))], aligned: [tb({ align: "center" }, p(LINES))], sub1: [sub(2)], sub2: [sub(3)], sub3: [sub(4)],
   quote: [{ type: "blockquote", blocks: [p(LINES), p(LINES), p("A sailor", { role: "attribution" })] } as Block], verse: [{ type: "verse", lines: [[{ type: "text", text: "Lend the tide a lantern" }], [{ type: "text", text: "lend the tide a line" }]] } as Block],
-  ornament: [{ type: "scene-break" } as Block], line: [{ type: "divider" } as Block], number: [{ type: "internal-number" } as Block], picture: [{ type: "figure", assetId: "pic", alt: "A square", width: 30, caption: [{ type: "text", text: "A square" }] } as Block],
+  scene: [tb({ look: "scene" }, p("London"), p("1987"))], ornament: [{ type: "scene-break" } as Block], line: [{ type: "divider" } as Block], number: [{ type: "internal-number" } as Block], picture: [{ type: "figure", assetId: "pic", alt: "A square", width: 30, caption: [{ type: "text", text: "A square" }] } as Block],
 };
 const FONTS: TypeFont[] = ["lora", "crimson-pro", "cormorant-garamond", "libre-baskerville", "source-sans-3", "mono", "type", "hand", "flowing", "neat"];
 let turn = 0;

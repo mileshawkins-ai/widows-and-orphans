@@ -25,7 +25,7 @@ import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js"
 import type { Theme } from "../src/themes/theme.js";
 import type { AssetRef, BookDoc, ExportResult, IconImport, OpenResult, LanguageRequest, PreviewMode, RecentProject, UserLibrary } from "./shared.js";
 import { ICON_EXTENSIONS, IconStore } from "./icon-store.js";
-import { upgradeLetters } from "../src/themes/block-styles.js";
+import { dropSlices, upgradeLetters } from "../src/themes/block-styles.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "widows-and-orphans-"));
@@ -122,7 +122,7 @@ async function openProject(file?: string): Promise<OpenResult | null> {
   const assets: Record<string, Asset> = {};
   for (const a of Object.values(data.book.assets)) assets[a.id] = { ...a, data: new Uint8Array(Buffer.from(a.data, "base64")) };
   const letters = (data.book.settings?.template as { spec?: { blocks?: { letter?: string } } } | undefined)?.spec?.blocks?.letter;
-  for (const x of [...data.book.sections, ...Object.values(data.book.footnotes ?? {})]) upgradeLetters(x.blocks, letters);
+  for (const x of [...data.book.sections, ...Object.values(data.book.footnotes ?? {})]) { x.blocks = dropSlices(x.blocks); upgradeLetters(x.blocks, letters); }
   book = adopt({ ...data.book, assets });
   projectPath = file;
   sourcePath = "";

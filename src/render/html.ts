@@ -3,7 +3,7 @@
  * Styles (themes) only add CSS and a few layout choices; the markup is the same,
  * so what you see in print and in the ebook always comes from one rendering.
  */
-import type { Block, BlockFormat, Book, Inline, List, Section, Table, TextBlock } from "../model/types.js";
+import type { Block, BlockFormat, Book, Inline, List, Paragraph, Section, Table, TextBlock } from "../model/types.js";
 import { blockStyles, ownKind, ownLook } from "../themes/block-styles.js";
 import { roman as toRoman } from "../themes/templates.js";
 import { blackOut, plainText } from "../model/types.js";
@@ -153,10 +153,18 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
   const out: string[] = [];
   const push = (html: string, i: number) => html && out.push(trace ? html.replace(/^<(\w+)/, `<$1 data-wb="${trace}:${i}"`) : html);
   let inum = 0; // internal numbers count up within the section
+  let scenes = 0; // so do the scene headers that show a number
   let first = true; // first paragraph after a heading or scene break: no indent
   let broke = false; // straight after a scene break or an internal number
   let opening = true; // first paragraph of the section: drop cap / small-caps lead-in
+  const blank = (b?: Block) => b?.type === "paragraph" && !b.content.length;
+  const written = blocks.map((b, i) => (blank(b) ? -1 : i)).filter((i) => i >= 0);
   blocks.forEach((b, i) => {
+    // An empty line between two blocks is one blank line in the book, however many there are; before and after everything it is nothing.
+    if (blank(b)) {
+      if (!blank(blocks[i - 1]) && i > written[0] && i < written[written.length - 1]) push(`<p class="lb-blank"><br/></p>`, i);
+      return;
+    }
     if (b.type === "paragraph" && !b.role) {
       const cls = [first ? "lb-first" : "", broke ? "lb-after-break" : "", opening ? "lb-opening" : "", ...formatClasses(b)].filter(Boolean).join(" ");
       push(`<p${cls ? ` class="${cls}"` : ""}>${renderInlines(b.content, ctx)}</p>`, i);
@@ -166,6 +174,14 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
     }
     if (b.type === "text-block") {
       if (b.hidden || !b.blocks.length) return;
+      if (b.look === "scene") {
+        const { figures } = blockStyles({ ...ctx.theme.blocks, ...ownLook(b)?.own }).scene;
+        const html = renderSceneHeader(b, ctx, figures === "none" ? "" : FIGURES[figures](++scenes));
+        if (!html) return;
+        push(html, i);
+        first = broke = true;
+        return;
+      }
       broke = false;
       push(renderTextBlock(b, ctx, first, opening), i);
       const lead = b.blocks[0];
@@ -176,7 +192,7 @@ export function renderBlocks(blocks: Block[], ctx: RenderContext): string {
     }
     if (b.type === "internal-number") {
       const figures = blockStyles({ ...ctx.theme.blocks, ...ownLook(b)?.own }).number.figures;
-      push(`<div class="lb-inum${ownClass(b)}" role="heading" aria-level="3"><span>${{ arabic: String, roman: toRoman, words: numberToWords }[figures](++inum)}</span></div>`, i);
+      push(`<div class="lb-inum${ownClass(b)}" role="heading" aria-level="3"><span>${FIGURES[figures](++inum)}</span></div>`, i);
       first = broke = true;
       return;
     }
@@ -215,6 +231,22 @@ function renderFieldBlock(b: TextBlock, ctx: RenderContext): string {
   const style = [b.spaceAbove ? `padding-top:${b.spaceAbove}em` : "", b.spaceBelow ? `padding-bottom:${b.spaceBelow}em` : ""].filter(Boolean).join(";");
   if (!cls.length && !style) return el([mark]);
   return `<div class="${["lb-tblock", mark, ...cls].join(" ")}"${style ? ` style="${style}"` : ""}>${el([])}</div>`;
+}
+
+export const FIGURES: Record<"arabic" | "roman" | "words", (n: number) => string> = { arabic: (n) => String(n), roman: (n) => toRoman(n), words: (n) => numberToWords(n) };
+
+/** A scene header: its number, if its style has one, over or before its words. Without either there is nothing to print. */
+function renderSceneHeader(b: TextBlock, ctx: RenderContext, no: string): string {
+  const lines = b.blocks.filter((x): x is Paragraph => x.type === "paragraph" && (x.content.length > 1 || !!plainText(x.content).trim()));
+  if (!lines.length && !no) return "";
+  const mine = ownLook(b), { numberAt } = blockStyles({ ...ctx.theme.blocks, ...mine?.own }).scene;
+  const beside = !!no && numberAt === "beside" && lines.length > 0;
+  const cls = ["lb-tblock", "lb-tb-scene", mine ? `lb-own-${mine.key}` : "", ...formatClasses(b)].filter(Boolean).join(" ");
+  const inner = lines.map((x, i) => {
+    const c = [i ? "" : "lb-scene-1", ...formatClasses(x)].filter(Boolean).join(" ");
+    return `<p${c ? ` class="${c}"` : ""}>${beside && !i ? `<span class="lb-scene-no">${esc(no)}.</span>\u00A0` : ""}${renderInlines(x.content, ctx)}</p>`;
+  }).join("");
+  return `<div class="${cls}" role="heading" aria-level="3"><div class="lb-scene-in">${no && !beside ? `<div class="lb-scene-no">${esc(no)}</div>` : ""}${inner}</div></div>`;
 }
 
 /**
@@ -342,7 +374,7 @@ export function renderBlock(b: Block, ctx: RenderContext): string {
     case "page-break":
       return `<div class="lb-page-break"></div>`;
     case "text-block":
-      return b.hidden ? "" : renderTextBlock(b, ctx, false, false);
+      return b.hidden ? "" : b.look === "scene" ? renderSceneHeader(b, ctx, "") : renderTextBlock(b, ctx, false, false);
   }
 }
 

@@ -101,12 +101,12 @@ function look(kind: LookKind, id: string, group: string, name: string, note: str
   };
 }
 
-const PART_NAMES: Record<string, string> = { main: "Text", title: "Title", head: "Heading row", signature: "Signature", name: "Name", by: "Attribution", caption: "Caption", bullets: "Items", numbers: "Items" };
+const PART_NAMES: Record<string, string> = { main: "Text", title: "Title", head: "Heading row", signature: "Signature", name: "Name", by: "Attribution", caption: "Caption", bullets: "Items", numbers: "Items", second: "Second line", count: "Number" };
 const NO_BLOCK: (keyof TypeSpec)[] = ["left", "right", "before", "after", "gap"];
 /** What makes no sense for a part, or is another setting's. */
 const WITHOUT: Record<string, (keyof TypeSpec)[]> = {
   "table.main": [...NO_BLOCK, "first"], "table.head": [...NO_BLOCK, "first"], "list.bullets": ["first", "gap"], "list.numbers": ["first", "gap"], "chat.main": ["align", "shade", "first", "left", "right", "gap", "before"], "chat.name": ["align", "first", "gap"], "aligned.main": ["align"],
-  "callout.main": ["left", "right"], "callout.title": [...NO_BLOCK, "first"], "note.signature": ["first", "gap"], "quote.by": ["first", "gap"], "verse.main": ["align", "first", "gap", "hyphens"], "picture.caption": ["first", "gap"], "number.main": ["first", "gap", "hyphens", "left", "right"], "sub1.main": ["gap", "first"], "sub2.main": ["gap", "first"], "sub3.main": ["gap", "first"],
+  "callout.main": ["left", "right"], "callout.title": [...NO_BLOCK, "first"], "note.signature": ["first", "gap"], "quote.by": ["first", "gap"], "verse.main": ["align", "first", "gap", "hyphens"], "picture.caption": ["first", "gap"], "scene.main": [...NO_BLOCK, "first"], "scene.second": [...NO_BLOCK, "first"], "scene.count": [...NO_BLOCK, "first"], "number.main": ["first", "gap", "hyphens", "left", "right"], "sub1.main": ["gap", "first"], "sub2.main": ["gap", "first"], "sub3.main": ["gap", "first"],
 };
 const partsOf = (kind: OwnKind): Part[] => Object.entries(bookParts(kind)).map(([id, p]) => ({ id, name: /^sub|number/.test(kind) ? "Heading" : kind === "chat" && id === "main" ? "Messages" : kind === "table" && id === "main" ? "Cells" : PART_NAMES[id], ...p, without: WITHOUT[`${kind}.${id}`] }));
 const sectionPart = (k: SectionType, id: string, name: string, without: (keyof TypeSpec)[] = ["gap", "first"], pseudo?: string): Part => ({ id, name, ...SECTION_PARTS[k][id], without, pseudo, ...(pseudo ? { sel: SECTION_PARTS[k][id].sel.replace(pseudo, "") } : {}) });
@@ -221,6 +221,8 @@ export const TYPES: StyleType[] = [
     { kind: "numbers", parts: partsOf("list").filter((p) => p.id === "numbers"), galleries: () => [{ title: "Styles", presets: [["1, 2, 3", "decimal", "tight"], ["a, b, c", "alpha", "tight"], ["i, ii, iii", "roman", "tight"], ["1, 2, 3, spaced", "decimal", "open"], ["a, b, c, spaced", "alpha", "open"], ["i, ii, iii, spaced", "roman", "open"]].map(([n, number, spacing]) => face(n, { number, spacing })) }], settings: () => listSettings(true) as Choice[] }),
   look("table", "table", "tblocks", "Tables", "Lines, shading and width of every table.", [TABLE],
     [["Line under every row", {}], ["Rules above and below", { look: "rules" }], ["Grid", { look: "grid" }], ["Shaded rows", { look: "stripes" }], ["Rules, full width", { look: "rules", width: "full" }], ["Shaded, full width", { look: "stripes", width: "full" }]]),
+  look("scene", "scene", "tblocks", "Scene headers", "A place, a time or a few words that open a new scene within a chapter: London, 1987, Before, The next day. They can also be numbered.", [LEAD, tblock({ look: "scene" }, p("London, 1987")), p("By morning the lantern was gone, and so was the wall it had stood on.")],
+    [["Lines above and below", {}], ["Short lines", { look: "short" }], ["Box", { look: "box" }], ["Bold, line below", { look: "below", letter: "bold", align: "left" }], ["Bold", { look: "none", letter: "bold" }], ["Italic", { look: "none", letter: "italic" }], ["Italic, on the left", { look: "none", letter: "italic", align: "left" }], ["Small capitals", { look: "none" }], ["Between dashes", { look: "dashes", letter: "book" }], ["Shaded band", { look: "shade", letter: "caps", size: "small" }], ["Numbered", { look: "none", figures: "arabic" }], ["Numbered, in a line", { look: "short", figures: "arabic", numberAt: "beside" }]]),
 
   // ---- breaks and numbers
   look("ornament", "breaks", "breaks", "Ornamental breaks", "The ornament between scenes within a chapter.", [LEAD, { type: "scene-break" } as Block, p("By morning the lantern was gone.")], [],

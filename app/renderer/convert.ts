@@ -218,7 +218,7 @@ export function pmToBlock(n: JSONContent): Block | null {
       if (a.hidden) tb.hidden = true;
       if (a.field) tb.field = a.field;
       if (a.callout) tb.callout = true;
-      if (["note", "chat"].includes(a.look)) tb.look = a.look;
+      if (["note", "chat", "scene"].includes(a.look)) tb.look = a.look;
       if (a.own) tb.own = a.own;
       return tb;
     }

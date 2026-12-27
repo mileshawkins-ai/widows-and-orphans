@@ -98,7 +98,7 @@ try {
   // Subheadings and columns.
   await openNav(chapters[0].title);
   await page.evaluate(() => { const el = document.querySelector("#editor .manuscript > p:nth-of-type(3)"); const s = getSelection(); const g = document.createRange(); g.setStart(el.firstChild, 0); g.collapse(true); s.removeAllRanges(); s.addRange(g); el.closest(".manuscript").focus(); });
-  await sleep(200); await page.keyboard.type("Oilcloth"); await page.keyboard.press("Enter"); await page.keyboard.press("ArrowUp"); await sleep(100);
+  await sleep(200); await page.keyboard.type("Oilcloth"); await page.keyboard.press("Enter"); await page.keyboard.press("ArrowUp"); await page.keyboard.press("ArrowUp"); await sleep(100);
   await page.keyboard.down("Control"); await page.keyboard.down("Alt"); await page.keyboard.press("2"); await page.keyboard.up("Alt"); await page.keyboard.up("Control"); await sleep(500);
   check(await page.$$eval("#editor h2", (l) => l.some((x) => x.textContent === "Oilcloth")), "a subheading was made in the chapter");
   await openNav("Contents");

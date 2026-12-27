@@ -1073,19 +1073,10 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 /* The pager shows only the number box and the total. */
 #pg-word { display: none; }
 
-/* A slice: an invisible placeholder, shown in the editor as a faint dashed line */
-.manuscript .ed-divider[data-look="slice"] hr { border-top: 1px dashed #d6d0c4; }
-.manuscript .ed-divider[data-look="slice"]::before, .manuscript .ed-divider[data-look="slice"]::after { border-top-style: dashed; }
 .manuscript .ed-divider[data-look="dotted"] hr { border-top: 1.5px dotted #b9b2a4; }
 .manuscript .ed-divider.ProseMirror-selectednode[data-look] hr { border-top-color: #4c9bff; }
 
-/* The slice tool: a grey line snapped to the gap under the pointer; red-ish where a click removes a slice */
-body.slice-mode #editor .ProseMirror { cursor: crosshair; }
 .drop-line.spacer-line, .drop-line.spacer-line::before, .drop-line.spacer-line::after { background: #4c9bff; }
-.drop-line.slice-line { background: #b8bec7; }
-.drop-line.slice-line::before, .drop-line.slice-line::after { background: #b8bec7; }
-.drop-line.slice-line.remove { background: repeating-linear-gradient(90deg, #d08a7a 0 6px, transparent 6px 10px); }
-.drop-line.slice-line.remove::before, .drop-line.slice-line.remove::after { background: #d08a7a; }
 .toolbar .tb.tool-on { background: #e3eefc; color: #2f6fd6; box-shadow: inset 0 0 0 1px #9cc3f5; }
 
 /* Table size picker: grows outwards from 1 x 1 */
@@ -1194,12 +1185,11 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .view-seg button + button { border-left: 1px solid var(--line); }
 .view-seg button[aria-checked="true"] { background: #e8f1fe; color: #2f6fd6; }
 #view-marks[aria-pressed="true"] { background: #e8f1fe; color: #2f6fd6; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.2); }
-/* Brackets on: every block and slice shows, as if hovered */
+/* Brackets on: every block shows, as if hovered */
 body.show-marks .manuscript .tblock { --tb-line: #c9c4ba; }
 body.show-marks .manuscript .tblock.tb-active { --tb-line: #4c9bff; }
 body.show-marks .manuscript .tblock .tb-label { opacity: 1; }
 body.show-marks .manuscript .tblock:not(.tb-active) .tb-label { color: #a39b8b; }
-body.show-marks .manuscript .ed-divider[data-look="slice"] hr { border-top: 1px dashed #7fb2f5; }
 body.show-marks .manuscript .ed-spacer { outline: 1px dashed #d6d0c4; outline-offset: 0; }
 body.show-marks .sheet .ed-head.blk, body.show-marks .manuscript > blockquote, body.show-marks .manuscript > .verse { --tb-line: #c9c4ba; }
 /* Continuous mode: the other sections, read-only, above and below the one being edited */
@@ -1582,3 +1572,19 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 #ed-above .so-field .sb-name, #ed-above .so-field .sb-name:is(:hover, :focus) { flex: 1; min-width: 0; height: 100%; border: 0; background: none; padding: 0 6px 0 4px; outline: none; }
 .so-row > .sb-tool { width: 28px; } .so-row > #sb-toc { height: 28px; border: 1px solid #ddd5c5; border-radius: 6px; color: #b5ad9d; } .so-row > #sb-toc.on { color: #2f6fd6; border-color: #a9ccfb; } .so-row > #sb-toc:hover:not(:disabled) { color: var(--accent); border-color: #b3ab99; } .so-row > #sb-toc:disabled { opacity: 0.5; }
 .so-row .cr-chips { align-items: center; } .so-row .cr-chips > .sb-eye { margin-left: 4px; } .so-row .v-chip { display: inline-flex; align-items: center; gap: 6px; } .so-row[data-option="add"] { align-items: start; } .so-row[data-option="add"] .so-left { min-height: 26px; } .so-row[data-option="add"] > .cr-chips { grid-column: 3 / -1; }
+
+/* Slices: the places between blocks. Unseen, a light grey hairline under the pointer, blue when active. */
+.slice-hot { position: absolute; z-index: 4; padding: 0; border: 0; background: none; cursor: pointer; }
+.slice-hot::before { content: ""; position: absolute; left: 0; right: 0; top: var(--y, 50%); height: 1px; background: #c4c8ce; }
+.slice-mark { position: absolute; z-index: 3; height: 1px; background: #dcdfe3; pointer-events: none; }
+.slice-mark.active { z-index: 5; background: #4c9bff; }
+
+/* Scene headers: what to write in an empty one */
+.manuscript .tb-look-scene p[data-hint] { position: relative; }
+.manuscript .tblock.tb-look-scene > .tb-body > p[data-hint]::before { content: attr(data-hint); position: absolute; left: 0; right: 0; opacity: 0.4; pointer-events: none; white-space: nowrap; }
+.manuscript .tblock.tb-look-scene > .tb-body > p[data-hint]::after { content: none; }
+.manuscript .tb-look-scene > .tb-body:has(> p[data-hint]) { min-width: 13em; }
+.manuscript > .tb-look-scene + p { text-indent: 0; }
+/* A gap sized with the keys shows its height for a moment */
+.manuscript .ed-spacer.sized .sp-steps { visibility: visible; opacity: 1; }
+.manuscript .ed-spacer.sized .sp-step { visibility: hidden; }

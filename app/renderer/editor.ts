@@ -39,10 +39,11 @@ import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showF
 import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
 import { Figure, patchFigure } from "./figure.js";
-import { isSlicing, makeDraggable, toggleSliceTool, type DragSpec } from "./tool-drag.js";
+import { initSliceLines, OneEmptyLine, showSlices, Slices, slicesShown } from "./slices.js";
+import { makeDraggable, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, textItems, toggleTextBlock } from "./text-block.js";
+import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
@@ -507,55 +508,7 @@ const InternalNumber = Node.create({
   renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-inum", contenteditable: "false", title: "Internal number: numbered automatically within this chapter or part" }), ["span", {}]],
 });
 
-/**
- * A slice between blocks: at first an invisible placeholder (a faint dashed line in the editor,
- * nothing in print). Right-click turns it into a spacer, a break, a divider (line, dotted line,
- * ornament) or another element.
- */
-/**
- * Up and down arrows stop on a slice (or other break) between paragraphs: it is selected,
- * blue and ready for its shortcuts, and the next arrow goes on into the paragraph beyond,
- * keeping the caret's place across the line as if the slice were a waypoint.
- */
-const STOPS = ["divider", "spacer", "sceneBreak", "pageBreak"];
-let goalX: number | null = null;
-const ArrowWaypoints = Extension.create({
-  name: "arrowWaypoints",
-  addKeyboardShortcuts() {
-    const go = (dir: 1 | -1) => () => {
-      const ed = this.editor, view = ed.view, state = ed.state, sel = state.selection;
-      if (sel instanceof NodeSelection && STOPS.includes(sel.node.type.name)) {
-        // On a stop: into the next block with text, at the same place across.
-        const $at = state.doc.resolve(dir > 0 ? sel.to : sel.from);
-        const next = dir > 0 ? $at.nodeAfter : $at.nodeBefore;
-        if (!next || STOPS.includes(next.type.name)) { goalX = goalX ?? view.coordsAtPos(sel.from).left; return false; }
-        const el = (dir > 0 ? view.nodeDOM(sel.to) : view.nodeDOM(sel.from - next.nodeSize)) as HTMLElement | null;
-        const r = el?.getBoundingClientRect?.();
-        if (!r) return false;
-        const x = goalX ?? r.left + 2;
-        const hit = view.posAtCoords({ left: Math.min(Math.max(x, r.left + 1), r.right - 1), top: dir > 0 ? r.top + 6 : r.bottom - 6 });
-        if (!hit) return false;
-        view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(hit.pos), dir)).scrollIntoView());
-        goalX = null;
-        return true;
-      }
-      if (!(sel instanceof TextSelection) || !sel.empty) return false;
-      const $h = sel.$head;
-      if ($h.depth < 1 || !view.endOfTextblock(dir > 0 ? "down" : "up")) return false;
-      // Only at the very top or bottom of the top-level block (not between paragraphs inside a text block).
-      if (dir > 0 ? $h.after($h.depth) + ($h.depth - 1) !== $h.after(1) : $h.before($h.depth) - ($h.depth - 1) !== $h.before(1)) return false;
-      const edge = dir > 0 ? $h.after(1) : $h.before(1);
-      const $e = state.doc.resolve(edge);
-      const stop = dir > 0 ? $e.nodeAfter : $e.nodeBefore;
-      if (!stop || !STOPS.includes(stop.type.name)) return false;
-      goalX = view.coordsAtPos($h.pos).left;
-      view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, dir > 0 ? edge : edge - stop.nodeSize)).scrollIntoView());
-      return true;
-    };
-    return { ArrowDown: go(1), ArrowUp: go(-1) };
-  },
-});
-
+/** A line across the text: solid, dotted or dashed. */
 const Divider = Node.create({
   name: "divider",
   group: "block",
@@ -564,7 +517,7 @@ const Divider = Node.create({
   addAttributes: () => ({ look: { default: "line", parseHTML: (el) => (el as HTMLElement).dataset.look ?? "line", renderHTML: (a) => ({ "data-look": a.look }) },
     width: { default: "full", parseHTML: (el) => (el as HTMLElement).dataset.width ?? "full", renderHTML: (a) => ({ "data-width": a.width }) } }),
   parseHTML: () => [{ tag: "div.ed-divider" }],
-  renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-divider", contenteditable: "false", title: node.attrs.look === "slice" ? "Slice: an invisible placeholder; right-click to turn it into a spacer, break, divider or element" : "Divider: right-click to change it" }), ["hr"]],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "ed-divider", contenteditable: "false", title: "Line: right-click to change it" }), ["hr"]],
   addProseMirrorPlugins() {
     return [new Plugin({
       key: new PluginKey("dividerPaste"),
@@ -776,9 +729,9 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, ArrowWaypoints, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, Spelling, Grammar, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, Slices, OneEmptyLine, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, Spelling, Grammar, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
-      FieldKeys, SplitKeys, ChatKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+      FieldKeys, SplitKeys, ChatKeys, SceneKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
     editorProps: { attributes: { class: "manuscript", spellcheck: "false" } },
     onUpdate: () => {
@@ -806,6 +759,7 @@ export function initEditor() {
     return { cols: Math.max(2, Math.min(10, Math.floor(text / 0.6))), rows: Math.max(4, Math.min(30, Math.floor((t.heightIn - m.top - m.bottom) / 0.3))) };
   });
   initEditorMenus(editor, { splitSection: splitSectionAtCaret, canSplit: splittable, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
+  initSliceLines(editor, (pos, at) => sliceMenu(editor, pos, at));
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle", "ed-author"]) {
@@ -1613,10 +1567,10 @@ function buildToolbar() {
     "|",
     { id: "text", title: "Text style options", icon: `<span class="tb-t">T</span>`, run: () => showTextRow(!textRowShown()) },
     { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
-      run: () => { editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
+      run: () => { leaveScene(editor); editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
     "|",
-    { id: "slice", title: "Slice tool: click to turn it on, then click between paragraphs or blocks to slice there (click a slice again to remove it); Esc or click again to stop. Or drag it into a gap.", icon: ICON_SCALPEL,
-      run: () => toggleSliceTool(editor, $("tb-slice")), active: () => isSlicing(), drag: { kind: "insert", json: () => ({ type: "divider", attrs: { look: "slice" } }) } },
+    { id: "slice", title: "Slices: show every place between paragraphs and blocks, or only the one under the pointer. Click a slice and press Enter for a gap, or right-click it for a break, line, ornament or scene header.", icon: ICON_SCALPEL,
+      run: () => { showSlices(!slicesShown()); updateToolbar(); }, active: slicesShown },
     "right",
     { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
       drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
@@ -1697,7 +1651,7 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: () => isSlicing(),
+      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: slicesShown,
 subheading: () => editor.isActive("heading"), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };

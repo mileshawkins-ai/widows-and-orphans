@@ -339,7 +339,7 @@ export interface TextStyle {
 /** The book details that a title page shows as blocks. */
 export type BookField = "title" | "subtitle" | "author" | "publisher";
 
-export type TextBlockLook = "note" | "chat";
+export type TextBlockLook = "note" | "chat" | "scene";
 
 /**
  * A text block (Ctrl+T in the editor): one or more paragraphs held together as an object
@@ -364,7 +364,8 @@ export interface TextBlock extends BlockFormat {
    * What the block stands for in the story, when it is set apart as a thing of its own: a
    * written note (or letter), or a conversation by text message. In a conversation each
    * paragraph is a message; `align: "right"` marks the ones sent, and the role "attribution"
-   * a line with a name or a time.
+   * a line with a name or a time. A scene header divides a chapter into scenes: a place, a time or
+   * a few words, and in a second paragraph a second line. Its number, if it has one, is a matter of style.
    */
   look?: TextBlockLook;
   /** A draft: kept in the manuscript but left out of the preview, the PDF and the ebook. */

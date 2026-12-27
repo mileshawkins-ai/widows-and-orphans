@@ -165,6 +165,13 @@ export const SETTINGS: Record<Exclude<OwnKind, "callout" | "list" | "chat">, Set
   ornament: [SIZE, SPACE, { key: "shade", label: "Shade", icon: SHADE_ICON, values: [["black", "Black"], ["grey", "Grey"]] }],
   line: [{ key: "weight", label: "Thickness", icon: WEIGHT_ICON, tip: "A fine line can break up in print on demand: thin (0.75 pt) is the least that Amazon KDP advises.", values: [["fine", "Fine"], ["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"]] }, { key: "shade", label: "Shade", icon: SHADE_ICON, values: [["grey", "Grey"], ["black", "Black"]] }, { ...ALIGN, tip: "Where a line stands that is shorter than the text is wide" }, SPACE],
   number: [{ key: "look", label: "Look", icon: MARK_ICON, values: [["rules", "Between two rules"], ["plain", "The number alone"], ["dashes", "Between dashes"], ["box", "In a box"]] }, { key: "figures", label: "Numbers", icon: COUNT_ICON, values: [["arabic", "1, 2, 3"], ["roman", "I, II, III"], ["words", "One, Two, Three"]] }, SIZE, ALIGN],
+  scene: [
+    { key: "look", label: "Style", icon: LOOK_ICON, values: [["rules", "Lines above and below"], ["short", "Short lines above and below"], ["below", "Line below"], ["box", "In a box"], ["shade", "Shaded band"], ["dashes", "Between dashes"], ["none", "Words alone"]] },
+    { key: "letter", label: "Lettering", icon: TEXT_ICON, values: [["small-caps", "Small capitals"], ["caps", "Spaced capitals"], ["bold", "Bold"], ["italic", "Italic"], ["book", "As the text"]] },
+    SIZE, ALIGN, SPACE,
+    { key: "figures", label: "Number", icon: COUNT_ICON, tip: "Counted from the start of each chapter", values: [["none", "None"], ["arabic", "1, 2, 3"], ["roman", "I, II, III"], ["words", "One, Two, Three"]] },
+    { key: "numberAt", label: "Place of the number", icon: PLACE_ICON, values: [["above", "Above the words"], ["beside", "Before the words"]] },
+  ],
   picture: [{ key: "border", label: "Border", icon: CALLOUT_SETTINGS[1].icon, values: drawn("border", [["none", "None"], ["hairline", "Thin line"], ["frame", "Line with a gap"]]) }, { key: "corners", label: "Corners", icon: CALLOUT_SETTINGS[0].icon, values: CALLOUT_SETTINGS[0].values }, { key: "caption", label: "Caption style", icon: TEXT_ICON, values: [["italic", "Italic, centred"], ["small-caps", "Small capitals"], ["plain-left", "Upright, at the left"]] }],
   table: [{ key: "look", label: "Lines", icon: ICONS.table ?? LOOK_ICON, values: [["lines", "Line under every row"], ["rules", "Rules above and below"], ["grid", "Grid"], ["stripes", "Shaded rows"]] }, { key: "width", label: "Width", icon: PLACE_ICON, values: [["auto", "As wide as its text"], ["full", "Full width"]] }],
   note: [{ key: "look", label: "Shape", icon: LOOK_ICON, values: NOTE_LOOKS }, { key: "font", label: "Lettering", icon: TEXT_ICON, values: NOTE_LETTERING }],
@@ -181,7 +188,7 @@ const allOf = (k: Kind) => (k === "title" || k === "spacer" ? NAMES[k] : OWN_NAM
 /** The settings outside its look that belong to a kind's style, as they are when unset. */
 const TEXT_BLOCK = { align: null, indent: 0, indentRight: 0, firstIndent: null, dropCap: null, smallCaps: null };
 const FORMAT: Partial<Record<Kind, Record<string, unknown>>> = {
-  ...Object.fromEntries(["text", "inset", "aligned", "callout", "title", "note", "chat"].map((k) => [k, TEXT_BLOCK])),
+  ...Object.fromEntries(["text", "inset", "aligned", "callout", "title", "note", "chat", "scene"].map((k) => [k, TEXT_BLOCK])),
   ...Object.fromEntries(["sub1", "sub2", "sub3"].map((k) => [k, { align: null, indent: 0, indentRight: 0, textStyle: null }])),
   quote: { textStyle: null }, verse: { textStyle: null }, ornament: { ornament: null }, line: { look: "line", width: "full" },
   picture: { width: null, align: null, wrap: null, noCaption: false }, spacer: { size: 0.35, ebook: false },

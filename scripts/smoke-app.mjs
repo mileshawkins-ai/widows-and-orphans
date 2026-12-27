@@ -773,8 +773,8 @@ try {
     await page.mouse.click(tbx.x + 30, tbx.y + 6, { button: "right" }); await sleep(250);
     const ctx = await page.$$eval('.smenu[data-level="0"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
     await shot("10d0-block-right-click");
-    check(ctx[0] === "Unblock" && ctx[1] === "Block type" && ctx[2] === "Block style" && ctx.includes("Slice above") && ctx.includes("Slice below") && ctx.includes("Insert break") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
-      `the block's menu starts Unblock, Block type, Block style, and offers Slice above and below (${ctx.slice(0, 4).join(" | ")})`);
+    check(ctx[0] === "Unblock" && ctx[1] === "Block type" && ctx[2] === "Block style" && ctx.includes("Insert above") && ctx.includes("Insert below") && !ctx.some((t) => /Insert spacer|Insert slice/.test(t)),
+      `the block's menu starts Unblock, Block type, Block style, and offers Insert above and below (${ctx.slice(0, 4).join(" | ")})`);
     await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Space above").click()); await sleep(300);
     check(await count("#editor .manuscript > .ed-spacer") === sp0 + 1 && await page.$('#editor .manuscript > .ed-spacer[data-size="0.35"] + .tblock'), "clicking Space above adds a slight Spacer above the block");
     // Hovering the block shows the plus in a grey L at its bottom corner; it adds a Spacer below.
@@ -803,22 +803,21 @@ try {
     await page.keyboard.down("Control"); for (let i = 0; i < 8; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
     // A line divider between paragraphs, which right-click turns into an ornamental break.
     {
-      const p2 = await (await page.$$("#editor .manuscript > p"))[1].boundingBox();
-      await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Slice below").click()); await sleep(250);
-      check(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'), "right-click Slice below inserts a slice (an invisible placeholder) between paragraphs");
-      // Arrow keys stop on the slice (selected, in blue), then go on into the next paragraph at the same place across.
-      {
-        const before = await page.evaluate(() => { const d = document.querySelector('#editor .manuscript > .ed-divider[data-look="slice"]'); let p = d.previousElementSibling; while (p && p.tagName !== "P") p = p.previousElementSibling; const r = p.getBoundingClientRect(); return { x: r.x + r.width * 0.4, y: r.bottom - 6 }; });
-        await page.mouse.click(before.x, before.y); await sleep(150);
-        const x0 = await page.evaluate(() => window.getSelection().getRangeAt(0).getBoundingClientRect().x);
-        await page.keyboard.press("ArrowDown"); await sleep(150);
-        const onSlice = await page.$('#editor .manuscript > .ed-divider[data-look="slice"].ProseMirror-selectednode');
-        await shot("10d1-arrow-onto-slice");
-        await page.keyboard.press("ArrowDown"); await sleep(150);
-        const after = await page.evaluate(() => { const s = window.getSelection(); const r = s.getRangeAt(0).getBoundingClientRect(); const d = document.querySelector('#editor .manuscript > .ed-divider[data-look="slice"]'); let p = d.nextElementSibling; while (p && p.tagName !== "P") p = p.nextElementSibling; return { x: r.x, inNext: p.contains(s.anchorNode) }; });
-        check(onSlice && after.inNext && Math.abs(after.x - x0) < 30, `the down arrow stops on a slice, then goes into the next paragraph at the same place (${Math.round(x0)} -> ${Math.round(after.x)})`);
-      }
+      const undo = async (n = 1) => { for (let k = 0; k < n; k++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250); } };
+      /** Right-click the slice under the second paragraph; then on through the menu, one name for each level. */
+      const onSlice = async (...names) => {
+        const g = await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[1]; p.scrollIntoView({ block: "center" }); let n = p.nextElementSibling; while (n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; const a = p.getBoundingClientRect(), b = n.getBoundingClientRect(); return { x: a.x + 60, y: (a.bottom + b.top) / 2 }; });
+        // A selection's own bar would lie over the gap.
+        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); }); await sleep(250); await page.mouse.move(g.x, g.y - 20); await page.mouse.move(g.x, g.y); await sleep(150); await page.mouse.click(g.x, g.y, { button: "right" }); await sleep(250);
+        await on(names, 0);
+      };
+      const on = async (names, level) => { for (const [i, name] of names.entries()) { await page.evaluate(([lv, name]) => [...document.querySelectorAll(`.smenu[data-level="${lv}"] .smenu-item`)].find((e) => e.textContent.trim().startsWith(name)).dispatchEvent(new MouseEvent("mouseenter")), [level + i, name]); await sleep(400); } };
+      const choose = async (level, name) => { await page.evaluate(([lv, name]) => [...document.querySelectorAll(`.smenu[data-level="${lv}"] .smenu-item`)].find((e) => e.textContent.includes(name)).click(), [level, name]); await sleep(300); };
+      const names = (level) => page.$$eval(`.smenu[data-level="${level}"] .smenu-label`, (els) => els.map((e) => e.textContent.trim()));
+      const blocks0 = (await page.$$("#editor .manuscript > *")).length;
+      const clean = async () => (await page.$$("#editor .manuscript > *")).length === blocks0;
+      await onSlice("Convert to line or ornament"); await choose(0, "Convert to line");
+      check(await page.$('#editor .manuscript > .ed-divider[data-look="line"]'), "a click on Convert to line or ornament draws a line between the paragraphs");
       // A copied divider pasted at the end of a later paragraph goes below it.
       const pasted = await page.evaluate(() => {
         const p = document.querySelectorAll("#editor .manuscript > p")[4];
@@ -835,109 +834,60 @@ try {
       });
       check(pasted === true, `a divider pasted at the end of a paragraph goes below it (${pasted})`);
       await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
+      await undo(1);
+      check(await clean(), "undo takes the line away");
       const scenes = (await page.$$("#editor .manuscript > .scene-break")).length;
-      const dv = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
-      await page.mouse.click(dv.x + dv.width / 2, dv.y + dv.height / 2, { button: "right" }); await sleep(250);
-      const labels = await page.$$eval(".smenu .smenu-label", (els) => els.map((e) => e.textContent.trim()));
-      check(["Unslice", "Convert to spacer", "Convert to break", "Convert to divider", "Block"].every((l) => labels.includes(l)), "right-clicking a slice offers spacer, break, divider and insert element");
-      await page.evaluate(() => { const r = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Convert to break")); r.dispatchEvent(new MouseEvent("mouseenter")); });
-      await sleep(400);
-      const subLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
-      check(["Line break", "Paragraph break", "Scene break", "Page break", "Chapter break"].every((l) => subLabels.includes(l)), "Convert to break holds line, paragraph, scene, page and chapter breaks");
+      await onSlice("Convert to break");
+      check(["Convert to gap", "Convert to break", "Convert to line or ornament", "Convert to scene header", "Block"].join() === (await names(0)).join(), "right-clicking a slice offers gap, break, line or ornament, scene header and block");
+      check((await names(1)).join() === "Scene break,Page break,Chapter break", "Convert to break holds scene, page and chapter breaks");
       await shot("10e1-divider-menu");
-      await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to divider")); r.dispatchEvent(new MouseEvent("mouseenter")); });
-      await sleep(400);
-      const divLabels = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
-      check(["Ornament", "Horizontal line"].every((l) => divLabels.includes(l)) && !divLabels.includes("Ornamental line") && !divLabels.includes("Dotted line"), "Divider holds ornament and horizontal line (dotted and dashed are inside it)");
+      await on(["Convert to line or ornament"], 0);
+      const divLabels = await names(1);
+      check(["Solid line", "Dotted line", "Dashed line", "Dash-dot line", "The template's ornament"].every((l) => divLabels.some((x) => x.replace("\u2019", "'") === l)), "lines and ornaments are in one list");
       await shot("10e1b-slice-divider-menu");
-      await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Ornament")); r.dispatchEvent(new MouseEvent("mouseenter")); }); await sleep(400);
-      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("template")).click()); await sleep(250);
-      check(!(await page.$("#editor .manuscript > .ed-divider")) && (await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the slice becomes an ornamental break");
-      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      await choose(1, "The template");
+      check((await page.$$("#editor .manuscript > .scene-break")).length === scenes + 1, "the slice becomes an ornamental break");
+      await undo();
+      await onSlice("Convert to line or ornament", "Dashed line"); await shot("10e1e-dashed-line-widths"); await choose(2, "Half width");
+      check(await page.$('#editor .manuscript > .ed-divider[data-look="dashed"][data-width="half"]'), "Dashed line \u203A Half width makes a half-width dashed line");
+      await undo();
       {
-        // Divider › Dashed line › Half width.
-        const s0b = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
-        await page.mouse.click(s0b.x + s0b.width / 2, s0b.y + s0b.height / 2, { button: "right" }); await sleep(250);
-        const hover = async (lvl, text) => { await page.evaluate(([lvl, text]) => { const r = [...document.querySelectorAll(`.smenu[data-level="${lvl}"] .smenu-item`)].find((e) => e.textContent.includes(text)); r.dispatchEvent(new MouseEvent("mouseenter")); }, [lvl, text]); await sleep(400); };
-        await hover(0, "Convert to divider"); await hover(1, "Horizontal line");
-        const hl = await page.$$eval('.smenu[data-level="2"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
-        check(["Solid line", "Dotted line", "Dashed line", "Dash-dot line"].every((l) => hl.includes(l)), "Horizontal line holds solid, dotted, dashed and dash-dot lines");
-        await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("Dashed line")); r.dispatchEvent(new MouseEvent("mouseenter")); }); await sleep(400);
-        await shot("10e1e-dashed-line-widths");
-        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="3"] .smenu-item')].find((e) => e.textContent.includes("Half width")).click()); await sleep(250);
-        check(await page.$('#editor .manuscript > .ed-divider[data-look="dashed"][data-width="half"]'), "Divider › Dashed line › Half width makes a half-width dashed line");
-        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
-      }
-      {
-        const sl = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
-        await page.mouse.click(sl.x + sl.width / 2, sl.y + sl.height / 2, { button: "right" }); await sleep(250);
-        await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
-        await sleep(400);
-        await shot("10e1c-slice-insert-element");
-        const ib = await page.$$eval('.smenu[data-level="1"] .smenu-label', (els) => els.map((e) => e.textContent.trim()));
-        check(["Text block", "Subheading", "Quote block", "Verse block", "Table block"].every((l) => ib.includes(l)) && !ib.includes("Paragraph") && !ib.includes("Page break"), "Insert block offers text, subheading, quote, verse and table blocks (no paragraph or page break)");
+        await onSlice("Block"); await shot("10e1c-slice-insert-element");
+        const ib = await names(1);
+        check(["Text block", "Subheading", "Quote block", "Verse block", "Table block", "Internal number"].every((l) => ib.includes(l)) && !ib.includes("Paragraph") && !ib.includes("Page break"), "Block offers text, subheading, quote, verse and table blocks and an internal number (no paragraph or page break)");
+        check(/Callout/.test(ib[1] ?? ""), `Callout is the second Block option (${ib.slice(0, 3).join(" | ")})`);
         // Table block: a grid that grows from 1 x 1; pick 2 x 3.
-        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Table block")).click()); await sleep(250);
-        const c11 = await page.$('.table-grid .tg-cell[data-r="1"][data-c="1"]');
-        const b11 = await c11.boundingBox(); await page.mouse.move(b11.x + 8, b11.y + 8); await sleep(80);
-        const b22 = await (await page.$('.table-grid .tg-cell[data-r="2"][data-c="2"]')).boundingBox(); await page.mouse.move(b22.x + 8, b22.y + 8); await sleep(80);
-        const b23 = await (await page.$('.table-grid .tg-cell[data-r="2"][data-c="3"]')).boundingBox(); await page.mouse.move(b23.x + 8, b23.y + 8); await sleep(120);
+        await choose(1, "Table block");
+        for (const [r, c] of [[1, 1], [2, 2], [2, 3]]) { const b = await (await page.$(`.table-grid .tg-cell[data-r="${r}"][data-c="${c}"]`)).boundingBox(); await page.mouse.move(b.x + 8, b.y + 8); await sleep(100); }
         await shot("10e1d-table-grid");
         const tables0 = (await page.$$("#editor .manuscript table")).length;
+        const b23 = await (await page.$('.table-grid .tg-cell[data-r="2"][data-c="3"]')).boundingBox();
         await page.mouse.click(b23.x + 8, b23.y + 8); await sleep(300);
-        const dims = await page.evaluate(() => { const t = [...document.querySelectorAll("#editor .manuscript table")].pop(); return t ? `${t.rows.length}x${t.rows[0].cells.length}` : ""; });
+        const dims = await page.evaluate(() => { const t = document.querySelector("#editor .manuscript table"); return t ? `${t.rows.length}x${t.rows[0].cells.length}` : ""; });
         check((await page.$$("#editor .manuscript table")).length === tables0 + 1 && dims === "2x3", `the table grid inserts a 2 x 3 table in place of the slice (${dims})`);
-        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
-        if (!(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'))) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300); }
-        {
-          const sl2 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
-          await page.mouse.click(sl2.x + sl2.width / 2, sl2.y + sl2.height / 2, { button: "right" }); await sleep(250);
-          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
-          await sleep(400);
-        }
-        check(ib.includes("Internal number"), "Insert block offers an internal number");
-        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Internal number")).click()); await sleep(250);
+        for (let k = 0; k < 3 && !(await clean()); k++) await undo();
+        await onSlice("Block"); await choose(1, "Internal number");
         const inum = await page.$eval("#editor .manuscript > .ed-inum span", (e) => getComputedStyle(e, "::before").content).catch(() => "");
-        await page.$eval("#editor .manuscript > .ed-inum", (e) => e.scrollIntoView({ block: "center" })); await sleep(150);
         await shot("10e1f-internal-number");
         check(inum === "counter(inum)" || /1/.test(inum), `the internal number shows its count (${inum})`);
-        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
-        {
-          const sl3 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
-          await page.mouse.click(sl3.x + sl3.width / 2, sl3.y + sl3.height / 2, { button: "right" }); await sleep(250);
-          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
-          await sleep(400);
-        }
-        {
-          const ib2 = await page.$$eval('.smenu[data-level="1"] .smenu-item', (e) => e.map((x) => x.textContent.trim()));
-          check(/Callout/.test(ib2[1] ?? ""), `Callout is the second Block option (${ib2.slice(0, 3).join(" | ")})`);
-          await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Callout")).click()); await sleep(250);
-          await page.keyboard.type("Pop-out: the tide turns twice a day."); await sleep(300);
-          const co = await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => ({ bg: getComputedStyle(e).backgroundColor, mt: parseFloat(getComputedStyle(e).marginTop) })).catch(() => null);
-          await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => e.scrollIntoView({ block: "center" })).catch(() => {}); await sleep(1500);
-          await shot("10e1g-callout-block");
-          check(co && co.bg !== "rgba(0, 0, 0, 0)" && co.mt > 0, `a callout block is grey with space above (${JSON.stringify(co)})`);
-          for (let k = 0; k < 8 && (await page.$("#editor .manuscript > .tblock.tb-callout") || !(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]'))); k++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250); }
-          const sl4 = await (await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')).boundingBox();
-          await page.mouse.click(sl4.x + sl4.width / 2, sl4.y + sl4.height / 2, { button: "right" }); await sleep(250);
-          await page.evaluate(() => { const r = [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => /^\s*Block/.test(e.textContent)); r.dispatchEvent(new MouseEvent("mouseenter")); });
-          await sleep(400);
-        }
+        await undo();
+        await onSlice("Block"); await choose(1, "Callout");
+        await page.keyboard.type("Pop-out: the tide turns twice a day."); await sleep(300);
+        const co = await page.$eval("#editor .manuscript > .tblock.tb-callout", (e) => ({ bg: getComputedStyle(e).backgroundColor, mt: parseFloat(getComputedStyle(e).marginTop), t: e.textContent })).catch(() => null);
+        await shot("10e1g-callout-block");
+        check(co && co.bg !== "rgba(0, 0, 0, 0)" && co.mt > 0 && co.t.includes("Pop-out"), `a callout block is grey with space above, and the caret is in it (${JSON.stringify(co)})`);
+        for (let k = 0; k < 8 && !(await clean()); k++) await undo();
         const h0 = (await page.$$("#editor .manuscript > h2")).length;
-        await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Subheading")).click()); await sleep(250);
-        check((await page.$$("#editor .manuscript > h2")).length === h0 + 1 && !(await page.$('#editor .manuscript > .ed-divider[data-look="slice"]')), "Insert element turns the slice into a subheading");
-        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+        await onSlice("Block"); await choose(1, "Subheading");
+        check((await page.$$("#editor .manuscript > h2")).length === h0 + 1, "Block turns the slice into a subheading");
+        await undo();
+        check(await clean(), "and undo leaves the text as it was");
       }
-      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       // A divider converted to a spacer: a block with size icons inside.
-      await page.mouse.click(p2.x + 40, p2.y + 6, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.querySelector(".smenu-label").textContent.trim() === "Slice below").click()); await sleep(250);
-      const dv2 = await (await page.$("#editor .manuscript > .ed-divider")).boundingBox();
-      await page.mouse.click(dv2.x + dv2.width / 2, dv2.y + dv2.height / 2, { button: "right" }); await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.includes("Convert to spacer")).click()); await sleep(250);
-      check(await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "0.35"), "a divider converts to a spacer block, a slight space by default");
+      await onSlice("Convert to gap"); await choose(1, "Slight space");
+      check(await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "0.35"), "a slice converts to a gap of a chosen size");
       await page.click("#editor .manuscript > .ed-spacer .sp-size:nth-child(2)"); await sleep(250);
-      check(await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "1" && e.querySelectorAll(".sp-size").length === 5), "the spacer's icons switch sizes (slight, line, paragraph, scene, exact)");
+      check(await page.$eval("#editor .manuscript > .ed-spacer", (e) => e.dataset.size === "1" && e.querySelectorAll(".sp-size").length === 6), "the spacer's icons switch sizes (slight, line, paragraph, scene, large, exact)");
       await page.hover("#editor .manuscript > .ed-spacer"); await sleep(150);
       await shot("10e2-spacer-block");
       // Paste with the spacer selected stacks a second one under it; select both and merge them.
@@ -974,51 +924,12 @@ try {
         await page.mouse.up(); await sleep(250);
       };
       const gapBelow = (n) => page.evaluate((n) => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; const a = ps[n].getBoundingClientRect(), b = ps[n + 1].getBoundingClientRect(); return { x: a.x + a.width / 2, y: (a.bottom + b.top) / 2, okIdx: n }; }, n);
-      const d0 = await count("#editor .manuscript > .ed-divider");
-      await dragTo("#tb-slice", await gapBelow(1), "10f-drag-divider");
-      const dAfter = await page.evaluate(() => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; let n = ps[1].nextElementSibling; while (n && n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; return n && n.classList.contains("ed-divider"); });
-      check((await count("#editor .manuscript > .ed-divider")) === d0 + 1 && dAfter, "a slice dragged from the toolbar drops into the gap under the line");
-      // The slice tool stays on: each click in a gap slices there; a second click in the same gap removes it.
-      await page.click("#tb-slice"); await sleep(150);
-      check(await page.$eval("#tb-slice", (e) => e.classList.contains("tool-on")), "clicking the scalpel turns the slice tool on");
-      const s0 = await count('#editor .manuscript > .ed-divider[data-look="slice"]');
-      const g1 = await gapBelow(2), g2 = await gapBelow(4);
-      await page.mouse.move(g1.x, g1.y); await sleep(120);
-      await shot("10f2-slice-tool-hover");
-      await page.mouse.click(g1.x, g1.y); await sleep(200);
-      await page.mouse.click(g2.x, g2.y + 2); await sleep(200);
-      check((await count('#editor .manuscript > .ed-divider[data-look="slice"]')) === s0 + 2, "with the slice tool on, two clicks make two slices");
-      const sl1 = await page.evaluate(() => { const r = document.querySelectorAll('#editor .manuscript > .ed-divider[data-look="slice"]')[0].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y - 1 }; });
-      await page.mouse.move(sl1.x, sl1.y); await sleep(120);
-      await shot("10f3-slice-tool-remove");
-      await page.mouse.click(sl1.x, sl1.y); await sleep(200);
-      check((await count('#editor .manuscript > .ed-divider[data-look="slice"]')) === s0 + 1, "slicing the same gap again removes the slice");
-      // Slicing between two paragraphs of a text block cuts it into two blocks.
-      await page.keyboard.press("Escape"); await sleep(100);
-      await page.evaluate(() => {
-        const ps = document.querySelectorAll("#editor .manuscript > p");
-        const a = ps[6], b = ps[7];
-        const txt = (el) => document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
-        const r = document.createRange(); r.setStart(txt(a), 2); r.setEnd(txt(b), 2);
-        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      });
-      await sleep(150);
-      await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250);
-      const tb0 = await count("#editor .manuscript > .tblock");
-      const inner = await page.evaluate(() => { const blocks = [...document.querySelectorAll("#editor .manuscript > .tblock")].filter((b) => b.querySelectorAll(".tb-body > p").length >= 2); if (!blocks.length) return null; const ps = blocks[0].querySelectorAll(".tb-body > p"); const r1 = ps[0].getBoundingClientRect(), r2 = ps[1].getBoundingClientRect(); return { x: r1.x + r1.width / 2, y: (r1.bottom + r2.top) / 2 }; });
-      if (inner) {
-        await page.click("#tb-slice"); await sleep(150);
-        await page.mouse.move(inner.x, inner.y); await sleep(120);
-        await shot("10f4-slice-inside-text-block");
-        await page.mouse.click(inner.x, inner.y); await sleep(250);
-        const split = await page.evaluate(() => { const sl = [...document.querySelectorAll('#editor .manuscript > .ed-divider[data-look="slice"]')]; return sl.some((d) => { let p = d.previousElementSibling, n = d.nextElementSibling; while (p && p.classList.contains("ProseMirror-widget")) p = p.previousElementSibling; while (n && n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; return p?.classList.contains("tblock") && n?.classList.contains("tblock"); }); });
-        check(split && (await count("#editor .manuscript > .tblock")) === tb0 + 1, "a slice between two paragraphs of a text block cuts it into two text blocks");
-        await page.keyboard.press("Escape"); await sleep(100);
-        await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
-      } else check(false, "a text block holding two paragraphs was made for the slice test");
-      await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
-      check(!(await page.$eval("#tb-slice", (e) => e.classList.contains("tool-on"))), "Esc turns the slice tool off");
-      await page.keyboard.down("Control"); for (let i = 0; i < 3; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250);
+      // The scalpel shows every slice at once, or only the one under the pointer.
+      await page.click("#tb-slice"); await sleep(250);
+      check(await page.$eval("#tb-slice", (e) => e.classList.contains("on") || e.getAttribute("aria-pressed") === "true") && await count(".slice-all .slice-mark") > 3, "the scalpel shows every slice");
+      await shot("10f-all-slices");
+      await page.click("#tb-slice"); await sleep(250);
+      check(!(await count(".slice-all .slice-mark")), "and hides them again");
       // Long press the spacer tool: the spinner fills, then its sizes open.
       const sbx = await page.$eval("#tb-spacer", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
       await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(250);
@@ -1075,7 +986,7 @@ try {
     // Selecting a few words and Ctrl+T splits them into their own paragraph.
     const before = await page.$$eval("#editor .manuscript > *", (els) => els.length);
     await page.evaluate(() => {
-      const p = document.querySelectorAll("#editor .manuscript > p")[4];
+      const p = [...document.querySelectorAll("#editor .manuscript > p")].slice(2).find((x) => x.firstChild?.length > 60);
       const t = p.firstChild; const r = document.createRange(); r.setStart(t, 10); r.setEnd(t, 30);
       const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
     });

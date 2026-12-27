@@ -7,22 +7,24 @@
  * chapter. A small toolbar floats above any text selection, text block toggle first.
  */
 import { asterisk } from "../../src/util/asterisk.js";
-import { customFoot, customHead, fitTitle, fitTitles, kindAt, lookChoices, objectAround, STAR } from "./linked.js";
-import { blockStyles, ownFor, ownKey, ownKind } from "../../src/themes/block-styles.js";
+import { customFoot, customHead, fitTitle, fitTitles, kindAt, lookChoices, objectAround, SETTINGS, STAR } from "./linked.js";
+import { blockStyles, ownFor, ownKey, ownKind, type BlockStyles } from "../../src/themes/block-styles.js";
 import { figureMenu, figureStyleItems } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { ICONS } from "./icons.js";
 import { Editor, Extension, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { BOOK_FIELD_NAMES } from "../../src/model/title-blocks.js";
 import type { BookField } from "../../src/model/types.js";
 import { S, changed, h, toast } from "./state.js";
 import { grammarItems } from "./grammar.js";
 import { spellingItems } from "./spelling.js";
-import { ACTION, alignIcon, bodyStyleItems, currentTemplate, DRAFT, DRAFT_CSS, indentIcon, popupMenu, SEP, showOwnCss, type Item } from "./style-menu.js";
+import { ACTION, alignIcon, bodyStyleItems, currentTemplate, DRAFT, DRAFT_CSS, indentIcon, popupMenu, SEP, setSceneMenu, showOwnCss, type Item } from "./style-menu.js";
+import { activate, cutAt, firstGap, SliceSelection } from "./slices.js";
+import { FIGURES } from "../../src/render/html.js";
 
 const ico = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const LEAD = {
@@ -37,6 +39,8 @@ export const LEAD = {
   paste: ico(`<rect x="3" y="3" width="10" height="11.5" rx="1.2"/><path d="M6 3V2h4v1"/><path d="M5.5 7.5h5M5.5 10h3.5"/>`),
   pageBreak: ico(`<path d="M4 1.5v3.5h8V1.5M4 14.5V11h8v3.5"/><path d="M1.5 8h2M5.5 8h2M9.5 8h2M13.5 8h1" stroke="${ACTION}"/>`),
   scene: ico(`<path d="M2 8h3.5M10.5 8H14"/><path d="M8 5.5 10.5 8 8 10.5 5.5 8Z"/>`),
+  /** A scene header: a line of words between two rules, over the text. */
+  sceneHeader: ico(`<path d="M2.5 2.5h11M2.5 8h11" stroke="${ACTION}"/><path d="M5 5.3h6" stroke-width="1.7"/><path d="M2.5 11h11M2.5 13.7h7" opacity="0.6"/>`),
   split: ico(`<path d="M3.5 1.5h9v4.5h-9zM3.5 10h9v4.5h-9z"/><path d="M1 8h14" stroke-dasharray="1.6 1.4" stroke="${ACTION}"/>`),
   begins: ico(`<path d="M2.5 3h4.5v5H2.5z"/><path d="M9 4h4.5M9 7h4.5M2.5 10.5h11M2.5 13.5h8"/>`),
   /** Space above / below: the block in its brackets, and the gap over or under it. */
@@ -82,11 +86,11 @@ const SC_NAME: Record<string, string> = { false: "None", true: "First line", lin
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified", "justify-center": "justified, last line centred", "justify-right": "justified, last line right" };
 export const SPACES: { v: number; label: string }[] = [
   { v: 0, label: "None" }, { v: 0.35, label: "Slight break" }, { v: 1, label: "Line break" },
-  { v: 1.5, label: "Paragraph break" }, { v: 2.5, label: "Scene break" },
+  { v: 1.5, label: "Paragraph break" }, { v: 2.5, label: "Scene break" }, { v: 4, label: "Large break" },
 ];
 
 /** What a text block is for: each type is a starting set of the block's own settings. */
-export type BlockType = "body" | "callout" | "inset" | "aligned" | "note" | "chat";
+export type BlockType = "body" | "callout" | "inset" | "aligned" | "note" | "chat" | "scene";
 /** Blocks that stand apart from the text, with space above and below. */
 const SET_APART: BlockType[] = ["callout", "note", "chat"];
 export const BLOCK_TYPES: { id: BlockType; name: string; tip: string; icon: string }[] = [
@@ -96,6 +100,7 @@ export const BLOCK_TYPES: { id: BlockType; name: string; tip: string; icon: stri
   { id: "aligned", name: "Alignment block", tip: "Lines set left, centred, right or justified; a click centres them", icon: ico(`<path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5 6h6M6.2 8.5h3.6M5.6 11h4.8" stroke-width="1" opacity="0.7"/>`) },
   { id: "note", name: "Written note", tip: "A note, letter or email, in handwriting or another lettering", icon: LEAD.note },
   { id: "chat", name: "Text conversation", tip: "Messages in bubbles, received on the left and sent on the right", icon: LEAD.chat },
+  { id: "scene", name: "Scene header", tip: "A place, a time or a few words that open a new scene within the chapter", icon: LEAD.sceneHeader },
 ];
 export function blockTypeOf(a: Record<string, any>): BlockType {
   if (a.look) return a.look;
@@ -111,6 +116,7 @@ function typeAttrs(a: Record<string, any>, t: BlockType): Record<string, unknown
   if (blockTypeOf(a) === "aligned") base.align = null;
   if (t === "callout") return { ...base, callout: true, firstIndent: false };
   if (t === "note" || t === "chat") return { ...base, look: t, firstIndent: false, dropCap: null };
+  if (t === "scene") return { ...base, look: t, align: null, indent: 0, indentRight: 0, firstIndent: false, dropCap: null, smallCaps: null };
   if (t === "inset") return { ...base, indent: 1, indentRight: 1 };
   if (t === "aligned") return { ...base, align: a.align ?? "center", firstIndent: false };
   return base;
@@ -334,7 +340,7 @@ export const TextBlockNode = Node.create({
         if (a.field) dom.dataset.field = a.field; else delete dom.dataset.field;
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-callout", !!a.callout);
-        for (const l of ["note", "chat"]) dom.classList.toggle(`tb-look-${l}`, a.look === l);
+        for (const l of ["note", "chat", "scene"]) dom.classList.toggle(`tb-look-${l}`, a.look === l);
         const kind = textKind(a), own = ownFor(kind, a.own);
         dom.dataset.kind = kind;
         if (own) { dom.dataset.own = ownKey(kind, own); showOwnCss(kind, own); } else delete dom.dataset.own;
@@ -386,7 +392,8 @@ const SIZE_ICON = (gap: number) => { const t = 8 - gap / 2 - 1, u = 8 + gap / 2 
 const SIZE_NONE = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h10M3 9.5h10" opacity="0.55"/></svg>`;
 export const SPACER_SIZES: { v: number; label: string; icon: string }[] = [
   { v: 0.35, label: "Slight space", icon: SIZE_ICON(1) }, { v: 1, label: "Line space", icon: SIZE_ICON(4) },
-  { v: 1.5, label: "Paragraph space", icon: SIZE_ICON(7) }, { v: 2.5, label: "Scene space", icon: SIZE_ICON(10) },
+  { v: 1.5, label: "Paragraph space", icon: SIZE_ICON(7) }, { v: 2.5, label: "Scene space", icon: SIZE_ICON(9) },
+  { v: 4, label: "Large space", icon: SIZE_ICON(12) },
 ];
 const GEAR = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M6.9 1.5h2.2l.35 1.75a5 5 0 0 1 1.3.75l1.7-.57 1.1 1.9-1.35 1.18a5 5 0 0 1 0 1.5l1.35 1.18-1.1 1.9-1.7-.57a5 5 0 0 1-1.3.75l-.35 1.75H6.9l-.35-1.75a5 5 0 0 1-1.3-.75l-1.7.57-1.1-1.9 1.35-1.18a5 5 0 0 1 0-1.5L2.45 5.33l1.1-1.9 1.7.57a5 5 0 0 1 1.3-.75Z"/><circle cx="8" cy="8" r="2"/></svg>`;
 
@@ -604,7 +611,7 @@ function emptyLine(editor: Editor): { parent: PMNode; at: number; before: PMNode
 }
 
 /** A block's settings for what is split off its end: what belongs to a beginning stays with the first part. */
-function restAttrs(a: Record<string, any>): Record<string, unknown> {
+export function restAttrs(a: Record<string, any>): Record<string, unknown> {
   const own = a.own?.callout ? { ...a.own, callout: { ...blockStyles(a.own).callout, title: "none" } } : a.own;
   return { ...a, own, spaceAbove: 0, firstIndent: null, dropCap: a.dropCap === true ? null : a.dropCap, smallCaps: a.smallCaps ? null : a.smallCaps };
 }
@@ -752,15 +759,19 @@ export function textItems(editor: Editor): Item[] {
 /** The block types for the toolbar's [*] button: they make the selection a block of that type. */
 /** Insert > Text block: a new, empty block of each type after the caret's block. */
 function insertAfter(editor: Editor, json: Record<string, unknown>) {
-  const { $from } = editor.state.selection;
-  const at = $from.depth >= 1 ? $from.after(1) : editor.state.doc.content.size;
+  const at = placeAfter(editor);
   editor.chain().focus().insertContentAt(at, json).setTextSelection(at + 2).run();
+}
+/** Where a new block goes: after the caret's block, or at the active slice. */
+function placeAfter(editor: Editor): number {
+  const { $from, to } = editor.state.selection;
+  return $from.depth >= 1 ? $from.after(1) : editor.state.selection instanceof SliceSelection || editor.state.selection instanceof NodeSelection ? to : editor.state.doc.content.size;
 }
 export function insertBlockItems(editor: Editor): Item[] {
   /** A new text block after the caret's, then what was chosen for it. */
   const make = (then?: (types: Item[]) => void) => {
     const { $from } = editor.state.selection;
-    const at = $from.depth >= 1 ? $from.after(1) : editor.state.doc.content.size;
+    const at = placeAfter(editor);
     editor.chain().focus().insertContentAt(at, { type: "paragraph" }).setTextSelection(at + 1).run();
     toggleTextBlock(editor);
     then?.(typeItems(editor, refSelection(editor)));
@@ -785,6 +796,12 @@ function typeItems(editor: Editor, ref: BlockRef): Item[] {
     const n = p === undefined ? null : editor.state.doc.nodeAt(p);
     if (p === undefined || !n || n.type.name !== TB) return;
     setBlockAttrs(editor, p, { ...(blockTypeOf(n.attrs) === id ? n.attrs : typeAttrs(n.attrs, id)), ...more });
+    if (id === "scene") {
+      // Its lines are plain ones: the style draws them, also where they were a subheading.
+      const tr = editor.state.tr;
+      n.forEach((c, o) => { if (c.type.name === "heading" || c.attrs.role || c.attrs.textStyle) tr.setNodeMarkup(p + 1 + o, editor.state.schema.nodes.paragraph, {}); });
+      if (tr.docChanged) editor.view.dispatch(tr);
+    }
     if (SET_APART.includes(id)) {
       if (!spaceBeside(editor, p, "below")) setSpaceBeside(editor, p, "below", 1);
       if (!spaceBeside(editor, p, "above")) setSpaceBeside(editor, p, "above", 1);
@@ -795,6 +812,10 @@ function typeItems(editor: Editor, ref: BlockRef): Item[] {
   /** What there is to choose within a type. */
   const within = (id: BlockType): (() => Item[]) | undefined => {
     if (id === "aligned") return () => ALIGNMENTS.map(([v, label]) => ({ label, lead: alignIcon(v as never), checked: cur === "aligned" && attrs().align === v, run: () => make("aligned", { align: v }) }));
+    if (id === "scene") {
+      const now = () => blockStyles({ ...currentTemplate()?.blocks, ...(cur === "scene" ? attrs().own : null) }).scene;
+      return () => SETTINGS.scene[0].values.map(([v, label]) => ({ label, checked: now().look === v, keepOpen: true, run: () => make("scene", { own: { scene: { ...now(), look: v } } }) }));
+    }
     if (id !== "callout" && id !== "note" && id !== "chat") return undefined;
     const now = () => {
       const a = attrs(), own = textKind(a) === id ? a.own : null;
@@ -875,7 +896,7 @@ function blockItems(editor: Editor, pos: number): Item[] {
     { label: "Block type", lead: ICON_BLOCK_TYPE, note: BLOCK_TYPES.find((t) => t.id === blockTypeOf(a))!.name, sub: () => typeItems(editor, refAt(pos)) }]),
     { label: DRAFT, css: DRAFT_CSS, lead: LEAD.hide, checked: !!a.hidden, tip: "Kept here, but left out of the printed book and the ebook", run: () => g.set({ hidden: !a.hidden }) },
     SEP,
-    ...formatItems(g, a),
+    ...formatItems(g, a, a.look !== "scene"),
   ];
 }
 
@@ -892,29 +913,18 @@ function formatItems(g: ReturnType<typeof groups>, a: Record<string, any>, block
   ];
 }
 
-/** Slice above or below the block (or paragraph) at the caret; and a break there: scene, page, line or chapter. */
+/** Above or below the block (or paragraph) at the caret: all that a slice there can become. */
 function sliceItems(editor: Editor, hooks: EditorMenuHooks): Item[] {
   const { $from } = editor.state.selection;
   if ($from.depth < 1) return [];
-  const top = $from.before(1), index = $from.index(0);
-  const after = () => { const n = editor.state.doc.nodeAt(top); return top + (n?.nodeSize ?? 0); };
-  const put = (side: "above" | "below", json: Record<string, unknown>) => editor.chain().focus().insertContentAt(side === "above" ? top : after(), json).run();
-  const slice = (side: "above" | "below"): Item => ({
-    label: side === "above" ? "Slice above" : "Slice below", lead: side === "above" ? LEAD.sliceAbove : LEAD.sliceBelow,
-    hover: () => showSplit(editor, side),
-    run: () => put(side, { type: "divider", attrs: { look: "slice" } }),
-  });
-  const breaks = (side: "above" | "below"): Item => {
+  const top = $from.before(1), end = $from.after(1);
+  return (["above", "below"] as const).map((side): Item => {
     const hover = () => showSplit(editor, side);
-    const scene = () => put(side, { type: "sceneBreak" });
-    return { label: side === "above" ? "Above" : "Below", lead: side === "above" ? LEAD.sliceAbove : LEAD.sliceBelow, hover, run: scene, sub: () => [
-      { label: "Scene break", lead: LEAD.scene, hover, run: scene },
-      { label: "Blank space", lead: ICONS.spacer, hover, run: () => put(side, { type: "sceneBreak", attrs: { plain: true } }) },
-      { label: "Page break", lead: LEAD.pageBreak, hover, run: () => put(side, { type: "pageBreak" }) },
-      ...(hooks.canSplit() ? [{ label: "Chapter break", lead: LEAD.chapter, hover, run: () => hooks.splitSection(side === "above" ? index : index + 1) }] : []),
-    ] };
-  };
-  return [slice("above"), slice("below"), { label: "Insert break", lead: LEAD.scene, sub: () => [breaks("above"), breaks("below")] }];
+    return {
+      label: side === "above" ? "Insert above" : "Insert below", lead: side === "above" ? LEAD.sliceAbove : LEAD.sliceBelow, hover,
+      sub: () => sliceChoices(editor, side === "above" ? top : end, hooks, "Insert").map((x) => (x.sep ? x : { ...x, hover })),
+    };
+  });
 }
 
 /** A small box for a space of any size, in lines (0 to 10, in steps of 0.05). */
@@ -1019,6 +1029,7 @@ function emptyLineItems(editor: Editor): Item[] {
 
 export function initEditorMenus(editor: Editor, hooks: EditorMenuHooks) {
   menuHooks = hooks;
+  setSceneMenu(() => sceneItem(editor), () => leaveScene(editor));
   editor.view.dom.addEventListener("contextmenu", async (e) => {
     e.preventDefault();
     // A right-click outside the selection moves the caret there first.
@@ -1190,12 +1201,95 @@ function multiItems(editor: Editor): Item[] {
   return items;
 }
 
-/** A slice goes between paragraphs: after the block that holds the caret. */
-function insertDivider(editor: Editor, json: Record<string, unknown> = { type: "divider", attrs: { look: "slice" } }) {
-  const { $from } = editor.state.selection;
-  const at = $from.depth >= 1 ? $from.after(1) : $from.pos;
-  editor.chain().focus().insertContentAt(at, json).run();
+type Json = Record<string, unknown>;
+/** Put blocks where others stand, or between two: a break is then selected, and the caret goes into anything with text. */
+function putBlocks(editor: Editor, from: number, to: number, json: Json | Json[], into = 0) {
+  const { schema, tr } = editor.state, nodes = [json].flat().map((j) => schema.nodeFromJSON(j));
+  tr.replaceWith(from, to, nodes);
+  const at = nodes.slice(0, into).reduce((p, n) => p + n.nodeSize, from);
+  tr.setSelection(nodes[into].isAtom ? NodeSelection.create(tr.doc, at) : Selection.near(tr.doc.resolve(at + 1), 1));
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
 }
+
+// ------------------------------------------------------------------ scene headers
+
+const sceneJson = (lines: string[] = [""], own?: Partial<BlockStyles>): Json => ({ type: TB, attrs: { look: "scene", firstIndent: false, ...(own ? { own } : {}) }, content: lines.map((text) => ({ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) })) });
+const SCENE_WORDS = ["Before", "After", "Earlier", "Later", "The next day", "Ten years later"];
+/** What a new scene header starts with. */
+function sceneItems(put: (json: Json) => void): Item[] {
+  const words = (text: string): Item => ({ label: text, lead: LEAD.sceneHeader, run: () => put(sceneJson([text])) });
+  return [
+    { label: "Place, time or words", tip: "London \u00B7 1987 \u00B7 London, 1987", lead: LEAD.sceneHeader, run: () => put(sceneJson()) },
+    { label: "Place over time", tip: "Two lines, such as London over 1987", lead: ico(`<path d="M4.5 5h7" stroke-width="1.7"/><path d="M5.5 8.5h5" stroke="${ACTION}"/><path d="M2.5 12.5h11" opacity="0.6"/>`), run: () => put(sceneJson(["", ""])) },
+    { label: "Number", tip: "Counted within the chapter; words can be added to it", lead: LEAD.inum, run: () => put(sceneJson([""], { scene: { ...blockStyles(currentTemplate()?.blocks).scene, figures: "arabic" } })) },
+    SEP, ...SCENE_WORDS.map(words),
+  ];
+}
+const inScene = (editor: Editor): number => { const { $from } = editor.state.selection, d = tbDepth($from); return d && $from.node(d).attrs.look === "scene" ? d : 0; };
+/** Scene header among the subheadings: the caret's paragraph becomes one, or is plain text again. */
+function sceneItem(editor: Editor): Item {
+  return { label: "Scene header", lead: LEAD.sceneHeader, tip: BLOCK_TYPES.find((t) => t.id === "scene")!.tip, checked: !!inScene(editor), run: () => {
+    if (inScene(editor)) { leaveScene(editor); return; }
+    if (fieldHere(editor)) { toast("This block is one of the book\u2019s details."); return; }
+    const { $from } = editor.state.selection, d = tbDepth($from);
+    // Out of a longer block, only the caret's own paragraph.
+    if (d && $from.node(d).childCount > 1 && $from.parent.content.size) { editor.commands.setTextSelection({ from: $from.start(), to: $from.end() }); blockHere(editor); }
+    typeItems(editor, refSelection(editor)).find((x) => x.label === "Scene header")!.run!();
+  } };
+}
+/** A scene header is plain text again, before it becomes something else. */
+export function leaveScene(editor: Editor) { if (inScene(editor)) toggleTextBlock(editor); }
+
+/** The number each scene header shows, and what to write in an empty one: drawn on the page, not part of the text. */
+function sceneMarks(doc: PMNode): DecorationSet {
+  const all: Decoration[] = [];
+  let no = 0;
+  doc.forEach((n, pos) => {
+    if (n.type.name !== TB || n.attrs.look !== "scene") return;
+    const { figures } = blockStyles({ ...currentTemplate()?.blocks, ...n.attrs.own }).scene;
+    if (figures !== "none" && !n.attrs.hidden) all.push(Decoration.node(pos, pos + n.nodeSize, { style: `--scene-no: "${FIGURES[figures](++no)}"` }));
+    n.forEach((c, o, i) => { if (!c.content.size) all.push(Decoration.node(pos + 1 + o, pos + 1 + o + c.nodeSize, { "data-hint": i ? "Second line" : figures !== "none" ? "Words, if any" : n.childCount > 1 ? "Place" : "Place, time or words" })); });
+  });
+  return DecorationSet.create(doc, all);
+}
+export const SceneKeys = Extension.create({
+  name: "sceneKeys",
+  priority: 1050,
+  addKeyboardShortcuts() {
+    const ed = this.editor;
+    return {
+      // From the end of the header Enter goes on to the text of the scene; Shift+Enter adds a line.
+      Enter: () => {
+        const d = inScene(ed), { $from, empty } = ed.state.selection;
+        if (!d || !empty || $from.parentOffset !== $from.parent.content.size || $from.index(d) !== $from.node(d).childCount - 1) return false;
+        const at = $from.after(d), next = ed.state.doc.nodeAt(at), tr = ed.state.tr;
+        if (!next?.isTextblock) tr.insert(at, ed.state.schema.nodes.paragraph.create());
+        ed.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView());
+        return true;
+      },
+      "Shift-Enter": () => !!inScene(ed) && ed.commands.splitBlock(),
+      // An empty header goes, and leaves the slice it stood on.
+      Backspace: () => {
+        const d = inScene(ed), { $from } = ed.state.selection;
+        if (!d || $from.node(d).textContent || $from.node(d).childCount > 1 || ed.state.doc.childCount < 2) return false;
+        const at = $from.before(d);
+        ed.view.dispatch(ed.state.tr.delete(at, $from.after(d)));
+        activate(ed, at);
+        return true;
+      },
+    };
+  },
+  addProseMirrorPlugins: () => [new Plugin({
+    props: { decorations: (state) => sceneMarks(state.doc) },
+    // A change of style can change the numbers.
+    view: (view) => {
+      const again = () => view.updateState(view.state);
+      document.addEventListener("wo-styles", again);
+      return { destroy: () => document.removeEventListener("wo-styles", again) };
+    },
+  })],
+});
 
 /** A short rule in a box, as long as the line it stands for. */
 const DASH: Record<string, string> = { line: "", dotted: ` stroke-dasharray="0.1 2.2" stroke-width="1.6"`, dashed: ` stroke-dasharray="2.4 1.6"`, dashdot: ` stroke-dasharray="2.6 1.4 0.1 1.4"` };
@@ -1208,11 +1302,8 @@ const LINE_LOOKS: [string, string, string][] = [
 ];
 
 /** What a slice (or break) can be replaced by: a paragraph, subheading, block or picture. */
-function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMenuHooks): Item[] {
-  const put = (json: Record<string, unknown>) => {
-    editor.chain().focus().insertContentAt({ from: pos, to: pos + size }, json).run();
-    editor.commands.setTextSelection(Math.min(pos + 2, editor.state.doc.content.size));
-  };
+function elementItems(editor: Editor, at: () => number, size: number, hooks: EditorMenuHooks): Item[] {
+  const put = (json: Record<string, unknown>) => { const pos = at(); putBlocks(editor, pos, pos + size, json); };
   /** An empty paragraph in the slice's place, with the caret in it, for tools that insert at the caret. */
   const atCaret = (fn: () => void) => { put({ type: "paragraph" }); fn(); };
   const para = (text?: string, role?: string) => ({ type: "paragraph", ...(role ? { attrs: { role } } : {}), ...(text ? { content: [{ type: "text", text }] } : {}) });
@@ -1226,14 +1317,14 @@ function elementItems(editor: Editor, pos: number, size: number, hooks: EditorMe
       const i = BLOCK_TYPES.findIndex((t) => t.id === id), type = BLOCK_TYPES[i];
       const make = () => {
         const attrs = { ...(id === "callout" ? { callout: true } : { look: id }), firstIndent: false };
-        editor.chain().focus().insertContentAt({ from: pos, to: pos + size }, [{ type: "spacer", attrs: { size: 1 } }, { type: TB, attrs, content: [para()] }, { type: "spacer", attrs: { size: 1 } }]).run();
-        editor.commands.setTextSelection(Math.min(pos + 4, editor.state.doc.content.size));
+        const pos = at();
+        putBlocks(editor, pos, pos + size, [{ type: "spacer", attrs: { size: 1 } }, { type: TB, attrs, content: [para()] }, { type: "spacer", attrs: { size: 1 } }], 1);
         if (id === "callout") fitTitles(editor);
       };
       const looks = typeItems(editor, () => undefined)[i].sub!;
       return { label: type.name, tip: type.tip, lead: type.icon, run: make, sub: () => looks().map((x, j) => (x.sep ? x : { ...x, checked: undefined, keepOpen: false, run: () => { make(); typeItems(editor, refSelection(editor))[i].sub!()[j].run?.(); } })) };
     }),
-    { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [2, 3, 4].map((lv, i) => ({ label: `Subheading ${i + 1}`, run: () => put({ type: "heading", attrs: { level: lv } }) })) },
+    { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [...[2, 3, 4].map((lv, i): Item => ({ label: `Subheading ${i + 1}`, lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: lv } }) })), SEP, { label: "Scene header", lead: LEAD.sceneHeader, run: () => put(sceneJson()) }] },
     { label: "Quote block", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [para()] }), sub: () => [
       { label: "Quotation", run: () => put({ type: "blockquote", content: [para()] }) },
       { label: "Quotation with attribution", tip: "With a last line for the name", run: () => put({ type: "blockquote", content: [para(), para("\u2014 ", "attribution")] }) },
@@ -1296,51 +1387,69 @@ const ORNAMENT_LEAD = `<span style="font-size:13px;line-height:1">\u2767</span>`
 const LINE_WIDTHS = [["full", "Full width"], ["two-thirds", "Two thirds"], ["half", "Half width"]] as const;
 const EBOOK_SPACE = { label: "Also in the ebook", lead: LEAD.ebook, tip: "Off: this space is in the printed book only. Readers choose their own type size, so exact space rarely suits a screen." };
 
-/** Turn a divider or break at pos into another kind of break, or into space on a neighbour. */
+/** A right-click on a slice, asleep or active. */
+export function sliceMenu(editor: Editor, pos: number, at: { x: number; y: number }) {
+  popupMenu(() => sliceChoices(editor, pos, menuHooks), at);
+}
+/** All that the place between two blocks can become. Inside a text block, the block is cut in two around it. */
+function sliceChoices(editor: Editor, pos: number, hooks: EditorMenuHooks, verb = "Convert to"): Item[] {
+  return convertItems(editor, null, () => {
+    const tr = editor.state.tr, at = cutAt(tr, pos);
+    if (tr.docChanged) editor.view.dispatch(tr);
+    return at;
+  }, hooks, verb);
+}
+
+/** What the break `n` (or, without one, a slice) can become: a gap, a break, a line or ornament, a scene header or a block. */
+function convertItems(editor: Editor, n: PMNode | null, at: () => number, hooks: EditorMenuHooks, verb = "Convert to"): Item[] {
+  const a = n?.attrs ?? {}, look = a.look ?? "line", size = n?.nodeSize ?? 0;
+  const kind = !n ? "slice" : n.type.name === "divider" ? "divider" : n.type.name === "spacer" ? "spacer" : n.type.name === "pageBreak" ? "page" : a.plain ? "plain" : "ornament";
+  const replace = (json: Json) => { const pos = at(); putBlocks(editor, pos, pos + size, json); };
+  const space = (v: number) => replace({ type: "spacer", attrs: { ...(kind === "spacer" ? a : {}), size: v } });
+  const name = (x: string) => (verb === "Insert" ? x[0].toUpperCase() + x.slice(1) : `${verb} ${x}`);
+  const line = (lk: string, width: string) => replace({ type: "divider", attrs: { look: lk, width } });
+  return [
+    // Each does its default on click; its arrow holds the other choices.
+    { label: name("gap"), lead: ICONS.spacer, checked: n ? kind === "spacer" : undefined, run: () => space(firstGap()), sub: () => [
+      ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, checked: n ? kind === "spacer" && Math.abs(Number(a.size) - sp.v) < 1e-6 : undefined, run: () => space(sp.v) })),
+      SEP,
+      { label: "Custom\u2026", lead: GEAR, run: () => { if (kind !== "spacer") space(firstGap()); (editor.view.nodeDOM(editor.state.selection.from) as HTMLElement | null)?.querySelector<HTMLElement>(".sp-size.gear")?.click(); } },
+    ] },
+    ...(n && kind === "spacer" ? [{ ...EBOOK_SPACE, checked: !!a.ebook, run: () => { const pos = at(); editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...a, ebook: !a.ebook })); } }] : []),
+    { label: name("break"), lead: LEAD.scene, checked: n ? kind === "plain" || kind === "page" : undefined, run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
+      { label: "Scene break", note: "blank space", lead: LEAD.scene, checked: n ? kind === "plain" : undefined, run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
+      { label: "Page break", lead: LEAD.pageBreak, checked: n ? kind === "page" : undefined, run: () => replace({ type: "pageBreak" }) },
+      ...(hooks.canSplit() ? [{ label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => {
+        const pos = at(), index = editor.state.doc.resolve(pos).index(0);
+        if (n) editor.view.dispatch(editor.state.tr.delete(pos, pos + size));
+        hooks.splitSection(index);
+      } }] : []),
+    ] },
+    { label: name("line or ornament"), lead: LEAD.divider, checked: n ? kind === "divider" || kind === "ornament" : undefined, run: () => line("line", "full"), sub: () => [
+      // A line is solid, dotted, dashed or dash-dot, each in three widths.
+      ...LINE_LOOKS.map(([lk, label, icon]): Item => ({ label: label.replace("Horizontal line", "Solid line"), lead: icon, checked: n ? kind === "divider" && look === lk : undefined, run: () => line(lk, a.width ?? "full"), sub: () =>
+        LINE_WIDTHS.map(([w, wl]) => ({ label: wl, lead: lineIcon(w, lk), checked: n ? kind === "divider" && look === lk && (a.width ?? "full") === w : undefined, run: () => line(lk, w) })) })),
+      SEP,
+      ...ORNAMENTS.map(([id, label]): Item => ({ label, lead: id ? `<span style="font-size:11px;line-height:1">\u2042</span>` : ORNAMENT_LEAD, checked: n ? kind === "ornament" && (a.ornament ?? "") === id : undefined, run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })),
+    ] },
+    { label: name("scene header"), lead: LEAD.sceneHeader, tip: BLOCK_TYPES.find((t) => t.id === "scene")!.tip, run: () => replace(sceneJson()), sub: () => sceneItems(replace) },
+    SEP,
+    { label: "Block", lead: LEAD.element, sub: () => elementItems(editor, at, size, hooks) },
+  ];
+}
+
+/** The menu of a break, line, ornament or gap. */
 function breakItems(editor: Editor, pos: number, hooks: EditorMenuHooks): Item[] {
   const n = editor.state.doc.nodeAt(pos)!;
-  const look = n.type.name === "divider" ? (n.attrs.look ?? "line") : "";
-  const kind = n.type.name === "divider" ? (look === "slice" ? "slice" : "divider") : n.type.name === "spacer" ? "spacer" : n.type.name === "pageBreak" ? "page" : n.attrs.plain ? "plain" : "ornament";
-  const replace = (json: Record<string, unknown>) => editor.chain().focus().insertContentAt({ from: pos, to: pos + n.nodeSize }, json).run();
-  const index = editor.state.doc.resolve(pos).index(0);
-  /** Space in the break's place: always a Spacer, one block of its own. */
-  const toSpace = (size: number, _where?: "next" | "prev") => replace({ type: "spacer", attrs: { size } });
-  const del = () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run();
-  const sizes = SPACES.slice(1);
+  const del = () => { editor.view.dispatch(editor.state.tr.delete(pos, pos + n.nodeSize)); };
   return [
-    // On a slice the first choice takes it away; on anything else it turns it back into a slice.
-    kind === "slice"
-      ? { label: "Unslice", lead: LEAD.slice, note: "Del", run: () => editor.chain().focus().deleteRange({ from: pos, to: pos + n.nodeSize }).run() }
-      : { label: "Convert to slice", lead: LEAD.slice, run: () => replace({ type: "divider", attrs: { look: "slice" } }) },
+    // Without the break there is the slice again, as between any two blocks.
+    { label: "Convert to slice", lead: LEAD.slice, note: "Del", tip: "Takes this away; the slice between the two blocks stays", run: () => { del(); activate(editor, pos); } },
     SEP,
-    // Each conversion does its default on click; its arrow holds the other choices.
-    { label: "Convert to spacer", note: "gap",  lead: ICONS.spacer, checked: kind === "spacer", run: () => replace({ type: "spacer", attrs: { size: 0.35 } }), sub: () => [
-      ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: kind === "spacer" && Math.abs(Number(n.attrs.size) - sp.v) < 1e-6, run: () => replace({ type: "spacer", attrs: { ...(kind === "spacer" ? n.attrs : {}), size: sp.v } }) })),
-    ] },
-    ...(kind === "spacer" ? [{ ...EBOOK_SPACE, checked: !!n.attrs.ebook,
-      run: () => editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, ebook: !n.attrs.ebook })) }] : []),
-    { label: "Convert to break", note: "scene", lead: LEAD.scene, checked: kind === "plain", run: () => replace({ type: "sceneBreak", attrs: { plain: true } }), sub: () => [
-      { label: "Line break", note: "one blank line", lead: LEAD.lineBreak, run: () => toSpace(1, "next") },
-      { label: "Paragraph break", note: "1\u00BD lines", lead: LEAD.paraBreak, run: () => toSpace(1.5, "next") },
-      { label: "Scene break", note: "blank space", lead: LEAD.scene, checked: kind === "plain", run: () => replace({ type: "sceneBreak", attrs: { plain: true } }) },
-      { label: "Page break", lead: LEAD.pageBreak, checked: kind === "page", run: () => replace({ type: "pageBreak" }) },
-      { label: "Chapter break", note: "starts a new chapter", lead: LEAD.chapter, run: () => { del(); hooks.splitSection(index); } },
-    ] },
-    { label: "Convert to divider", lead: LEAD.divider, checked: kind === "divider" || kind === "ornament", run: () => replace({ type: "divider", attrs: { look: "line" } }), sub: () => [
-      { label: "Ornament", lead: `<span style="font-size:13px;line-height:1">\u2767</span>`, checked: kind === "ornament", sub: () =>
-        ORNAMENTS.map(([id, label]) => ({ label, lead: `<span style="font-size:11px;line-height:1">\u2042</span>`, checked: kind === "ornament" && (n.attrs.ornament ?? "") === id, run: () => replace({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } }) })) },
-      // Horizontal line: solid, dotted, dashed or dash-dot, each in three widths.
-      { label: "Horizontal line", lead: LEAD.divider, checked: kind === "divider", run: () => replace({ type: "divider", attrs: { look: "line", width: "full" } }), sub: () =>
-        LINE_LOOKS.map(([lk, label, icon]) => ({ label: label.replace("Horizontal line", "Solid line"), lead: icon, checked: kind === "divider" && look === lk,
-          run: () => replace({ type: "divider", attrs: { look: lk, width: n.attrs.width ?? "full" } }), sub: () =>
-            LINE_WIDTHS.map(([w, wl]) => ({ label: wl, lead: lineIcon(w, lk), checked: kind === "divider" && look === lk && (n.attrs.width ?? "full") === w, run: () => replace({ type: "divider", attrs: { look: lk, width: w } }) })) })) },
-    ] },
-    SEP,
-    { label: "Block", lead: LEAD.element, sub: () => elementItems(editor, pos, n.nodeSize, hooks) },
+    ...convertItems(editor, n, () => pos, hooks),
     SEP,
     ...customEntry(editor, pos),
     { label: "Copy", lead: LEAD.copy, note: "Ctrl+C", run: () => document.execCommand("copy") },
-    ...(kind === "slice" ? [] : [{ label: "Delete", lead: LEAD.trash, note: "Del", run: del }]),
   ];
 }
 
@@ -1381,7 +1490,7 @@ function initBubble(editor: Editor) {
   const curAlign = () => (inTextBlock(editor) ? (g.attrs().align as string | null) : null);
   const tools = [
     tool("Toggle text block on/off (Ctrl+T)", ICON_BRACKETS, () => blockHere(editor), () => inTextBlock(editor)),
-    tool("Subheading (click); hover for the subheading levels", LEAD.heading, () => editor.chain().focus().toggleHeading({ level: 2 }).run(), () => editor.isActive("heading")),
+    tool("Subheading (click); hover for the subheading levels", LEAD.heading, () => { leaveScene(editor); editor.chain().focus().toggleHeading({ level: 2 }).run(); }, () => editor.isActive("heading")),
     tool("Bold (Ctrl+B)", `<span class="bb-b">B</span>`, () => editor.chain().focus().toggleBold().run(), () => editor.isActive("bold")),
     tool("Italic (Ctrl+I)", `<span class="bb-i">I</span>`, () => editor.chain().focus().toggleItalic().run(), () => editor.isActive("italic")),
     tool("Alignment (click for the next); hover for all six", alignIcon("left"), () => {
@@ -1395,8 +1504,9 @@ function initBubble(editor: Editor) {
     withFly(tools[0], () => BLOCK_TYPES.map((t) => ({ label: t.name, icon: t.icon, on: curType() === t.id, run: () => { if (!inTextBlock(editor)) toggleTextBlock(editor); setType(t.id); } }))),
     h("span", { class: "bb-sep" }),
     withFly(tools[1], () => [
-      { label: "Body text", icon: LEAD.para, on: !level(), run: () => editor.chain().focus().setParagraph().run() },
-      ...[2, 3, 4].map((lv) => ({ label: `Subheading ${lv - 1}`, icon: LEAD.heading, on: level() === lv, run: () => editor.chain().focus().setHeading({ level: lv as 2 | 3 | 4 }).run() })),
+      { label: "Body text", icon: LEAD.para, on: !level() && curType() !== "scene", run: () => { leaveScene(editor); editor.chain().focus().setParagraph().run(); } },
+      ...[2, 3, 4].map((lv) => ({ label: `Subheading ${lv - 1}`, icon: LEAD.heading, on: level() === lv, run: () => { leaveScene(editor); editor.chain().focus().setHeading({ level: lv as 2 | 3 | 4 }).run(); } })),
+      { label: "Scene header", icon: LEAD.sceneHeader, on: curType() === "scene", run: () => sceneItem(editor).run!() },
     ]),
     tools[2].b, tools[3].b,
     h("span", { class: "bb-sep" }),

@@ -77,13 +77,13 @@ try {
   await (await item("Split chapter")).hover(); await sleep(250);
   check((await page.$$(".split-line")).length === 3, "pointing at Split chapter here draws the line through the paragraph at the caret");
   await shot("4-split-line");
-  await (await item("Slice above")).hover(); await sleep(250);
-  check((await page.$$(".split-line")).length === 1, "Slice above draws it between the paragraphs");
-  await (await item("Insert break")).hover(); await sleep(400); await (await item("Above", 1)).hover(); await sleep(400);
+  await (await item("Insert above")).hover(); await sleep(250);
+  check((await page.$$(".split-line")).length === 1, "Insert above draws it between the paragraphs");
+  await sleep(200); await (await item("Break", 1)).hover(); await sleep(400);
   await shot("5-insert-break");
   const n0 = await page.$$eval("#editor .manuscript > *", (l) => l.length);
   await (await item("Page break", 2)).click(); await sleep(400);
-  check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0 + 1 && !!(await page.$("#editor .manuscript > p + .page-break + p")), "Insert break, Above, Page break puts it before the paragraph");
+  check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0 + 1 && !!(await page.$("#editor .manuscript > p + .page-break + p")), "Insert above, Break, Page break puts it before the paragraph");
   check(!(await page.$(".split-line")), "the line goes with the menu");
   await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
   check(await page.$$eval("#editor .manuscript > *", (l) => l.length) === n0, "one undo takes it away");

@@ -119,7 +119,7 @@ export function typeKey(specs: TypeSpecs | undefined): string {
 /** The details that a style's own setting stands for: choosing that setting puts them back. */
 const STANDS_FOR: Record<string, (keyof TypeSpec)[]> = {
   face: ["font", "italic", "weight"], font: ["font", "size", "leading", "italic"], size: ["size"], margins: ["left", "right"], place: ["left", "right"], space: ["before", "after"], align: ["align"],
-  style: ["italic", "caps", "tracking"], caption: ["italic", "caps", "tracking", "align"], lettering: ["weight", "italic", "caps", "tracking"], paragraphs: ["first", "gap"],
+  letter: ["weight", "italic", "caps", "tracking"], style: ["italic", "caps", "tracking"], caption: ["italic", "caps", "tracking", "align"], lettering: ["weight", "italic", "caps", "tracking"], paragraphs: ["first", "gap"],
 };
 /** One setting of a look changed, with the details that would hide the change taken out. */
 export function changeLook<T extends object>(look: T, key: string, value: unknown): T {

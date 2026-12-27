@@ -78,7 +78,7 @@ try {
   await insert(9, "Block", "Block quotation"); await page.keyboard.type("The sea gives nothing back."); await settle();
   await tab("styles-tab");
   const names = await page.$$eval("#styles-tab .so-el .name", (l) => l.map((e) => e.textContent));
-  check(names[0] === "Templates" && names.length === 21 && names.indexOf("Body text") < names.indexOf("Chapter headings") && names.indexOf("Chapter headings") < names.indexOf("Ornamental breaks"), `the sidebar goes from the whole book to single elements (${names.length})`);
+  check(names[0] === "Templates" && names.length === 22 && names.indexOf("Body text") < names.indexOf("Chapter headings") && names.indexOf("Chapter headings") < names.indexOf("Ornamental breaks"), `the sidebar goes from the whole book to single elements (${names.length})`);
 
   // ---- counts
   let r = await row("breaks"); const total = Number(r.count.match(/^\d+/)?.[0]);

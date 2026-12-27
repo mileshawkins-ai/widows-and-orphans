@@ -84,11 +84,11 @@ try {
 
   // ---- an empty line inside a block
   await setDoc(1); for (let i = 0; i < 3; i++) await page.keyboard.press("Enter"); await page.keyboard.type("Second part."); await sleep(150);
-  await page.evaluate(() => { const p = document.querySelectorAll(".manuscript > p"); const r = document.createRange(); r.setStart(p[1], 0); r.setEnd(p[4], p[4].childNodes.length); const g = getSelection(); g.removeAllRanges(); g.addRange(r); }); await sleep(250); await press();
-  check((await outline())[1].split("/").length === 4, `selected paragraphs with empty lines between them become one block (${(await outline())[1]})`);
+  await page.evaluate(() => { const p = document.querySelectorAll(".manuscript > p"); const r = document.createRange(); r.setStart(p[1], 0); r.setEnd(p[3], p[3].childNodes.length); const g = getSelection(); g.removeAllRanges(); g.addRange(r); }); await sleep(250); await press();
+  check((await outline())[1].split("/").length === 3, `selected paragraphs with empty lines between them become one block (${(await outline())[1]})`);
   await page.click(".tblock p:nth-child(2)"); await sleep(200); await shot("4-before-split");
   await press(); o = await outline(); await shot("5-after-split");
-  check(o[1] === `[${start[1]}]` && /^gap 2\b/.test(o[2]) && o[3] === "[Second part.]", `the lines become one spacer as high, between two text blocks (${o.slice(1, 4).join(" | ")})`);
+  check(o[1] === `[${start[1]}]` && /^gap 1\b/.test(o[2]) && o[3] === "[Second part.]", `the lines become one spacer as high, between two text blocks (${o.slice(1, 4).join(" | ")})`);
   await settle(); check((await live()).evaluate && await (await live()).evaluate(() => { const b = [...document.querySelectorAll(".pagedjs_pages .lb-tblock")]; return b.length === 2 && !!document.querySelector(".pagedjs_pages .lb-spacer"); }), "and print so");
 
   // ---- selected text inside a block, and Shift+Enter

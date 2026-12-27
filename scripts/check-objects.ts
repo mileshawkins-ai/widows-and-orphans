@@ -23,6 +23,7 @@ const make: Record<ObjectKind, () => Block> = {
   sub1: () => ({ type: "heading", level: 2, content: [{ type: "text", text: "Of tides" }] }), sub2: () => ({ type: "heading", level: 3, content: [{ type: "text", text: "Of tides" }] }), sub3: () => ({ type: "heading", level: 4, content: [{ type: "text", text: "Of tides" }] }),
   quote: () => ({ type: "blockquote", blocks: [p(LINES)] }), verse: () => ({ type: "verse", lines: ["The salt road runs by night", "and only the bells", "know where it ends"].map((text) => [{ type: "text", text }]) }),
   ornament: () => ({ type: "scene-break" }), line: () => ({ type: "divider", look: "line", width: "half" }), number: () => ({ type: "internal-number" }),
+  scene: () => ({ type: "text-block", look: "scene", blocks: [p("London"), p("1987")] }),
   picture: () => ({ type: "figure", assetId: "pic", alt: "A square", width: 30, caption: [{ type: "text", text: "A square" }] }),
 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGOoqKgAIgYIBQAfFgSB8PLzOwAAAABJRU5ErkJggg==", "base64");
@@ -32,7 +33,7 @@ const kinds = Object.keys(OBJECT_DEFAULTS) as ObjectKind[];
 const section = (kind: ObjectKind, blocks: Block[]) => ({ id: kind, kind: "chapter" as const, matter: "body" as const, title: kind, label: "1", inToc: true, blocks });
 const sections = kinds.map((kind) => {
   const d = OBJECT_DEFAULTS[kind] as unknown as Record<string, string>;
-  const values = Object.keys(d).flatMap((k) => (kind === "number" && k === "look" ? ["plain", "dashes", "box"] : kind.startsWith("sub") && k === "size" ? ["small", "medium", "large"] : VALUES[k]).filter((v) => v !== d[k]).map((v) => [k, v]));
+  const values = Object.keys(d).flatMap((k) => (kind === "number" && k === "look" ? ["plain", "dashes", "box"] : kind === "scene" && k === "look" ? ["none", "below", "short", "box", "shade", "dashes"] : kind === "scene" && k === "figures" ? ["arabic", "roman", "words"] : kind === "scene" && k === "numberAt" ? [] : k === "letter" ? ["book", "italic", "bold", "caps"] : kind.startsWith("sub") && k === "size" ? ["small", "medium", "large"] : VALUES[k]).filter((v) => v !== d[k]).map((v) => [k, v]));
   return section(kind, [make[kind](), p("As the book has it."), ...values.flatMap(([k, v]): Block[] => [{ ...make[kind](), own: { [kind]: { ...d, [k]: v } } } as Block, p(`${k}: ${v}.`)])]);
 });
 const book: Book = { meta: { title: "Objects", author: "Check", language: "en-GB", identifier: "urn:uuid:11111111-2222-4333-8444-555555555557" }, footnotes: {}, assets: { pic: { id: "pic", fileName: "pic.png", mediaType: "image/png", data: png } } as unknown as Book["assets"], sections };
