@@ -14,6 +14,7 @@ import { inlineRuns, showInText } from "./find.js";
 import { grammarSetting } from "./grammar.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
 import { S, changed, emit, h, info, on, section, sectionName, settings, wao } from "./state.js";
+import { setMarks } from "./marks.js";
 
 const svg = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const BLUE = `stroke="#4c9bff"`;
@@ -149,7 +150,7 @@ export const Spelling = Extension.create({
           }
           const old = key.getState(v.state);
           if (!decos.length && old === DecorationSet.empty) return;
-          v.dispatch(v.state.tr.setMeta(key, decos.length ? DecorationSet.create(v.state.doc, decos) : DecorationSet.empty).setMeta("addToHistory", false));
+          setMarks(v, key, decos.length ? DecorationSet.create(v.state.doc, decos) : DecorationSet.empty);
         };
         redraw = () => later(0);
         later(50);
