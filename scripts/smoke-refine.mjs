@@ -55,8 +55,8 @@ try {
   check(await page.$eval('#editor [data-field="title"] .tb-body', (e) => e.querySelectorAll("p").length === 1 && !!e.querySelector("p br")) && await val("#sb-name") === "The Salt Road North", "Enter breaks the title's line and leaves its words alone");
   await page.click("#sb-name", { count: 3 }); await page.keyboard.type("Salt Roads"); await press("Enter"); await sleep(400);
   check(await page.$eval('#editor [data-field="title"] .tb-body', (e) => e.innerText.trim()) === "Salt Roads", "a title changed in the bar shows on the page");
-  await page.click("#sb-add"); await sleep(300); await item("^Publisher"); await page.keyboard.type("Gull Press"); await sleep(700);
-  check(await val('#book-tab [data-key="publisher"]') === "Gull Press", "the plus adds the publisher, ready to type in");
+  await page.click('[data-add="publisher"]'); await sleep(300); await page.keyboard.type("Gull Press"); await sleep(700);
+  check(await val('#book-tab [data-key="publisher"]') === "Gull Press", "the Add line puts the publisher on the page, ready to type in");
   await ctrl("Enter"); check(/can.t be divided/.test(await toast()), "a title page can't be split");
   await settle(); check(await printed("Salt Roads.*Gull Press"), "the printed title page has the new words"); await shot("1-title-page");
 
@@ -127,8 +127,8 @@ try {
   await page.click("#sb-style"); await sleep(600); check(await page.$eval("#style-designer", (e) => !e.hidden) && /Chapter headings/.test(await page.$eval("#style-designer", (e) => e.innerText)), "the last line opens the chapter headings in the Styles tab");
   await page.click('#tabs [data-tab="contents-tab"]').catch(() => ev(() => [...document.querySelectorAll("#tabs [data-tab]")][1].click())); await sleep(400); await open(ch); await star();
   await page.click("#sb-no-icon"); await sleep(300); check(!(await page.$("#ed-icon:not([hidden])")), "and taken off again");
-  await page.click("#sb-add"); await sleep(300); await item("^Subtitle"); await page.keyboard.type("A beginning"); await sleep(400);
-  check(await page.$eval("#ed-subtitle", (e) => !e.hidden && e.value) === "A beginning", "the plus adds a subtitle, on the page too");
+  await page.click('[data-add="subtitle"]'); await sleep(300); await page.keyboard.type("A beginning"); await sleep(400);
+  check(await page.$eval("#ed-subtitle", (e) => !e.hidden && e.value) === "A beginning", "the Add line adds a subtitle, on the page too");
   await open(id("copyright")); check(await page.$eval("#ed-head", (e) => e.hidden), "a copyright page shows no name"); await eye(); check(await page.$eval("#ed-head", (e) => !e.hidden), "until it is shown");
 
   // ---- another type: moves to its place, keeps the words, and can be undone
@@ -190,11 +190,45 @@ try {
   const kids = async () => (await rows()).map((r) => (r.draft ? 1 : 0)).join(""), k0 = await kids(); await hit(part); const k1 = await kids(); await hit(part);
   check(k1 !== k0 && await kids() === k0, `a part takes what is in it along, and a draft in it stays a draft (${k0}, ${k1})`);
 
+  // ---- a new chapter from the gap above a page: in the sidebar, while the editor stays where it is
+  const names = async () => (await rows()).map((r) => r.name), below = (await rows()).filter((r) => r.kind === "chapter")[1].id;
+  await open(below); await page.click("#editor p"); await sleep(200); await ev(() => { document.querySelector("#editor-scroll").scrollTop = 12; }); await sleep(200);
+  const still = () => ev(() => [document.querySelector("#nav .row.active").dataset.id, document.querySelector("#editor").getBoundingClientRect().top, document.activeElement.closest("#editor") ? "caret" : "no caret", getSelection().anchorOffset]);
+  // A page scrolls by whole pixels, so up to one is no move.
+  const same = (a, b) => a.every((x, i) => (typeof x === "number" ? Math.abs(x - b[i]) <= 1 : x === b[i]));
+  const seenGap = () => page.$eval("#ed-gap .ed-gap-in", (e) => Number(getComputedStyle(e).opacity));
+  await page.mouse.move(900, 900); await sleep(300); const gapRest = await seenGap(); await page.hover("#ed-gap"); await sleep(300);
+  const gapWide = await ev(() => Math.abs(document.querySelector("#ed-gap .ed-gap-in").getBoundingClientRect().width - document.querySelector("#editor-scroll > .sheet:not(.ed-peek)").getBoundingClientRect().width));
+  check(gapRest === 0 && await seenGap() === 1 && gapWide < 3 && await page.$eval("#ed-gap", (e) => e.innerText.trim()) === "Insert new chapter" && !(await page.$("#sb-add")), "the gap above the bar shows a dotted bar as wide as the page, only under the pointer");
+  const gapN0 = await rows(), gapS0 = await still(); await page.click("#ed-gap"); await sleep(250);
+  const gapN1 = await rows(), gapAt = gapN0.findIndex((r) => r.id === below), gapLit = await ev(() => document.querySelector("#nav .row.fresh")?.dataset.id);
+  check(gapN1.length === gapN0.length + 1 && gapN1[gapAt].name === "Unnamed chapter" && gapN1[gapAt + 1].id === below && gapLit === gapN1[gapAt].id, `a new chapter stands above it in the sidebar, lit up (${gapN1[gapAt].name})`);
+  await settle(); check(same(await still(), gapS0), `the editor has not moved (${gapS0} / ${await still()})`);
+  check(!(await page.$("#nav .row.fresh")) || await ev(() => getComputedStyle(document.querySelector("#nav .row.fresh")).backgroundColor !== "rgb(207, 227, 255)"), "the light goes out again");
+  check(/Unnamed chapter/.test(await page.$eval("#ed-peek-prev", (e) => e.title)), "the page above is now the new chapter");
+  await page.click("#toast-undo"); await sleep(500); check((await names()).join() === gapN0.map((r) => r.name).join() && same(await still(), gapS0), "undo takes it out and the editor stays put");
+  await page.click("#ed-gap"); await sleep(500); await ev(() => { document.querySelector("#editor-scroll").scrollTop = 0; }); await page.click("#ed-peek-prev"); await sleep(600);
+  check(await ev(() => document.querySelector("#nav .row.active .name").textContent) === "Unnamed chapter", "a click on the page above opens it");
+  await page.click("#editor"); await page.keyboard.type("Words."); await page.click("#toast-undo").catch(() => {}); await sleep(600);
+  check((await rows()).length === gapN0.length && await page.$("#nav .row.active"), "undo while it is open goes to its neighbour");
+  const where = async (at) => { const l = await rows(), i = l.findIndex(at); await open(l[i].id); await page.click("#ed-gap"); await sleep(400); const m = await rows(), k = m.findIndex((r) => !l.some((x) => x.id === r.id)); const out = [m[k - 1].kind, m[k + 1].kind, m.length - l.length, m[k + 1].name]; const words = await toast(); await page.click("#toast-undo"); await sleep(400); return [...out, words]; };
+  const gapFr = await where((r) => r.kind === "copyright"), gapBk = await where((r, i, l) => i > l.findLastIndex((x) => x.kind === "chapter" || x.kind === "part") + 1), gapPt = await where((r) => r.kind === "part");
+  check(/^(part|volume|chapter)$/.test(gapFr[1]) && /before the first chapter/.test(gapFr[4]) && gapFr[2] === 1, `above front matter it goes before the first chapter (${gapFr})`);
+  check(gapBk[0] === "chapter" && gapBk[3] === (await ev(() => { const g = [...document.querySelectorAll("#nav .tree")].at(-1); return g.querySelector(".row[data-id] .name").textContent.trim(); })) && /after the last chapter/.test(gapBk[4]) && gapBk[2] === 1, `above back matter it goes after the last chapter (${gapBk})`);
+  check(gapPt[1] === "part" && gapPt[2] === 1, `above a part it goes before the part (${gapPt})`);
+
   // ---- continuous mode: labels everywhere, settings only on the open one
   await page.click("#view-continuous"); await sleep(700);
   const c = await ev(() => [document.querySelectorAll(".cont-item").length, document.querySelectorAll(".cont-item .sb-type").length, document.querySelectorAll(".sb-rows").length, document.querySelectorAll(".cont-item :is(.sb-templates, .sb-name)").length]);
   check(c[0] > 5 && c[0] === c[1] && c[2] === 1 && c[3] === 0, `every page has its label, only the open one its settings (${c})`);
   await ev(() => [...document.querySelectorAll(".cont-item .sb-type button")].find((b) => b.getClientRects().length).click()); await sleep(300); check((await page.$$(".smenu-item")).length > 5, "a label in the continuous book opens the same menu"); await esc();
+  await open(below); await page.click("#editor p"); await sleep(300); const c0 = await still(), l0 = (await rows()).length;
+  await page.hover("#ed-gap"); await page.click("#ed-gap"); await sleep(600); const l1 = await rows();
+  check(l1.length === l0 + 1 && same(await still(), c0) && await ev((x) => document.querySelector(`.cont-item[data-id="${x}"]`)?.nextElementSibling === null, l1[l1.findIndex((r) => r.id === below) - 1].id), `in the continuous book the chapter appears above the open one, which stays put (${c0} / ${await still()})`);
+  await settle(); check(same(await still(), c0), "also once the preview is ready"); await page.click("#toast-undo"); await sleep(500); check((await rows()).length === l0 && same(await still(), c0), "and undo leaves it there");
+  const other = await ev(() => { const v = document.querySelector("#editor-scroll"), g = document.querySelector("#ed-after .cont-item:nth-child(2) .ed-gap"); v.scrollTop += g.getBoundingClientRect().top - v.getBoundingClientRect().top - 200; return g.dataset.above; }); await sleep(300);
+  const topOf = () => ev((x) => Math.round(document.querySelector(`.cont-item[data-id="${x}"]`).getBoundingClientRect().top), other), t0 = await topOf(); await page.click(`.ed-gap[data-above="${other}"]`); await sleep(500); const l2 = await rows();
+  check(l2[l2.findIndex((r) => r.id === other) - 1].name === "Unnamed chapter" && await page.$eval("#nav .row.active", (e) => e.dataset.id) === below, `every gap in the continuous book has it (${t0}, ${await topOf()})`); await page.click("#toast-undo"); await sleep(400);
   await open(id("acknowledgements")); const far = await ev(() => { const v = document.querySelector("#editor-scroll"), d = document.querySelector("#ed-above").getBoundingClientRect().top - v.getBoundingClientRect().top; return [Math.round(d), Math.round(v.scrollHeight - v.clientHeight - v.scrollTop)]; });
   check(far[0] > -5 && (far[0] < 80 || far[1] < 3), `choosing an entry in the sidebar scrolls to it (${far})`); await shot("5-continuous");
 } finally {

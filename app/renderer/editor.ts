@@ -22,6 +22,7 @@ import { tocEntries } from "../../src/model/toc.js";
 import { COPYRIGHT_PRESETS, FIELD_NAMES, fieldValue } from "../../src/model/copyright.js";
 import { initSectionLook, syncLook } from "./section-look.js";
 import { initSectionBar, kindButton, openPanel, pictureView, showSectionBar, stopAdding, extraShown, iconOf } from "./section-bar.js";
+import { gapButton } from "./insert-chapter.js";
 import { initCopyrightPage, syncCopyrightBuilder } from "./copyright-page.js";
 import { readTitlePage } from "./details.js";
 import { headingShown, partHidden, showsSubtitle, NAMELESS } from "../../src/model/change-kind.js";
@@ -833,6 +834,7 @@ export function initEditor() {
   });
   on("style", () => fitTitles(editor));
   on("outline", () => renderHead());
+  on("chapter-inserted", () => redrawAround());
   on("layout", () => { drawPageMarkers(); renderPeeks(); });
   on("flags", () => { drawLayoutFlags(); drawHyphens(); });
   editor.view.dom.addEventListener("contextmenu", flagMenu, true);
@@ -970,9 +972,10 @@ export function openSection(id: string, block?: number) {
   drawPageMarkers();
   drawLayoutFlags();
   drawHyphens();
+  $("ed-gap").replaceWith(gapButton(s, "ed-gap"));
   renderContinuous();
   // In the one long scroll, the section chosen comes to the top, its bar in view.
-  if (continuous && block === undefined) $("editor-scroll").scrollTop += $("ed-above").getBoundingClientRect().top - $("editor-scroll").getBoundingClientRect().top - 24;
+  if (continuous && block === undefined) $("editor-scroll").scrollTop += $("ed-above").getBoundingClientRect().top - $("editor-scroll").getBoundingClientRect().top - 38;
 }
 
 /** Continuous mode: the whole book in one scroll. The section being edited is live; the others are drawn read-only around it. */
@@ -986,6 +989,18 @@ export function setContinuous(on: boolean) {
   renderContinuous();
   // Keep the chapter being edited where it was on screen.
   sc.scrollTop += $("editor").getBoundingClientRect().top - keep;
+}
+/** Draw the pages around the open section again, with what is on screen staying where it is. */
+function redrawAround() {
+  const sc = $("editor-scroll"), view = sc.getBoundingClientRect(), focus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".cont-item .ed-gap")?.dataset.above;
+  // The section being written stays put; when it is out of sight, the first one in sight does.
+  const spot = () => [document.querySelector<HTMLElement>("#editor-scroll > .sheet:not(.ed-peek)")!, ...document.querySelectorAll<HTMLElement>(".cont-item")];
+  const seen = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.bottom > view.top && r.top < view.bottom; };
+  const kept = spot().find(seen) ?? spot()[0], id = kept.dataset.id, top = kept.getBoundingClientRect().top;
+  renderContinuous();
+  const now = id ? document.querySelector<HTMLElement>(`.cont-item[data-id="${CSS.escape(id)}"]`) : kept;
+  if (now) sc.scrollTop += now.getBoundingClientRect().top - top;
+  if (focus) document.querySelector<HTMLElement>(`.cont-item .ed-gap[data-above="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 /** Chapter mode: a sliver of the previous and next sections' pages, as buttons that go there. */
 function renderPeeks() {
@@ -1026,13 +1041,13 @@ function renderContinuous() {
       body.append(ser.serializeFragment(doc.content));
     } catch { /* a section the editor cannot draw stays as its title only */ }
     if (sec.kind === "full-page-image") { const a = S.book.assets[sec.image?.assetId ?? ""]; body.replaceChildren(a ? h("img", { class: "cont-pic", src: a.url, alt: "" }) : ""); }
-    if (sec.kind === "toc") body.replaceChildren(...tocEntries(S.book).map((e) => h("p", { class: "cont-toc", style: `padding-left:${e.depth * 1.4}em` }, e.heading ? plainText(e.heading.content) : sectionName(e.section))));
+    if (sec.kind === "toc") body.replaceChildren(...tocEntries(S.book).map((e) => h("p", { class: "cont-toc", style: `padding-left:${e.depth * 1.4}em` }, e.heading ? plainText(e.heading.content) : !e.section.title && e.section.label && e.section.kind === "chapter" ? `Chapter ${e.section.label}` : sectionName(e.section))));
     if (GENERATED_NOTE[sec.kind]) body.replaceChildren(h("p", { class: "ed-note" }, GENERATED_NOTE[sec.kind]));
     const unseen = (x: HeadPart) => (partHidden(sec, x) ? " unseen" : "");
     const part = h("div", { class: "cont-sec", title: "Click to edit this part" },
       headingShown(sec) && iconOf(sec) ? h("div", { class: `ed-icon${unseen("icon")}`, html: iconOf(sec) }) : "",
       sec.title && headingShown(sec) ? h("h2", { class: `cont-title${unseen("title")}` }, sec.title) : "", sec.subtitle && headingShown(sec) ? h("p", { class: `cont-subtitle${unseen("subtitle")}` }, sec.subtitle) : "", sec.author && showsSubtitle(sec.kind) && headingShown(sec) ? h("p", { class: `cont-subtitle cont-author${unseen("author")}` }, sec.author) : "", body);
-    const whole = h("div", { class: `cont-item${sec.edition === "draft" ? " draft" : ""}`, "data-id": sec.id, "data-kind": sec.kind }, h("div", { class: "sb-label" }, kindButton(sec)), part);
+    const whole = h("div", { class: `cont-item${sec.edition === "draft" ? " draft" : ""}`, "data-id": sec.id, "data-kind": sec.kind }, gapButton(sec), h("div", { class: "sb-label" }, kindButton(sec)), part);
     part.addEventListener("mousedown", (e) => {
       e.preventDefault();
       let el = e.target as HTMLElement | null;

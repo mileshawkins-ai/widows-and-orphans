@@ -62,7 +62,7 @@ try {
   await shot("3-part-opening");
 
   // ---- subtitle, after a break, front and back matter
-  await openSec("Aldwick"); await page.click("#sb-add"); await sleep(300); await (await item("Subtitle")).click(); await sleep(300); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
+  await openSec("Aldwick"); await page.click("#sb-custom"); await sleep(300); await page.click('[data-add="subtitle"]'); await sleep(300); await page.keyboard.type("In which the tide turns"); await page.keyboard.press("Tab"); await settle();
   await tab("styles-tab"); await jump("Chapter headings"); for (let i = 0; i < 12 && !(await page.$eval(".hc-name strong", (e) => e.textContent.startsWith("Spaced capitals"))); i++) { await page.click(".hc-next"); await sleep(200); } await settle();
   await choose("subtitles", "Small capitals"); await settle();
   await tab("contents-tab"); await openSec("Aldwick"); await settle();

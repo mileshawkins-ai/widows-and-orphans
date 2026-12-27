@@ -1,6 +1,6 @@
 /**
  * The bar above the page of the open section. What kind of section it is (its icon changes
- * that), its templates, a plus for what can be added, and the asterisk for the options of this
+ * that), its templates, and the asterisk for the options of this
  * section alone. The templates and the options open below, one at a time.
  */
 import { chapterIcon, iconNamed } from "../../src/model/chapter-icons.js";
@@ -18,7 +18,7 @@ import { STAR } from "./linked.js";
 import { kindIcon } from "./page-icons.js";
 import { drawThumbs, hasLooks, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
 import { cycleState, EDITIONS, kindItems, numberOf, setEdition, tocItem } from "./section-menu.js";
-import { popupMenu, type Item } from "./style-menu.js";
+import { popupMenu } from "./style-menu.js";
 import { openStyles } from "./styles-tab.js";
 import { showTocOptions } from "./toc-editor.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, on, sectionName, toast, unwrap, wao } from "./state.js";
@@ -95,8 +95,7 @@ function drawRows() {
     h("span", { "aria-hidden": "true", html: TEMPLATES }), h("span", { class: "sb-look", id: "sb-look" }), h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN })) : h("span");
   templates.addEventListener("click", () => openPanel(panel === "templates" ? "" : "templates"));
   const custom = tool("sb-custom", STAR, "Options for this section", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom");
-  const plus = addItems(s).length ? tool("sb-add", ICONS.plus, "Add to this section", () => { const r = plus!.getBoundingClientRect(); popupMenu(() => addItems(s), { x: r.left, y: r.bottom + 4 }); }) : null;
-  rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, h("span", { class: "sb-end" }, plus, custom)));
+  rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, h("span", { class: "sb-end" }, custom)));
   syncLook();
 }
 
@@ -208,11 +207,26 @@ function settingRows(s: Section): HTMLElement[] {
     rows.push(line("icon", ADD.icon, "Icon", partEye("icon", "icon"), box, remove(s, "icon", "icon")));
   }
   const more = showsSubtitle(s.kind) ? (["subtitle", "author", "icon"] as const).filter((x) => !extraShown(s, x)) : [];
-  if (more.length) rows.push(line("add", ICONS.plus, "Add", noEye(), h("span", { class: "cr-chips" }, ...more.map((x) => {
-    const b = h("button", { class: "chip", type: "button", "data-add": x, title: ADD_TIP[x] }, addName(s, x));
-    b.addEventListener("click", () => { addExtra(x); document.getElementById(`sb-${x}`)?.focus(); });
+  const add = (id: string, label: string, tip: string, run: () => void) => {
+    const b = h("button", { class: "chip", type: "button", "data-add": id, title: tip }, label);
+    b.addEventListener("click", run);
     return b;
-  }))));
+  };
+  const chips = more.map((x) => add(x, addName(s, x), ADD_TIP[x], () => { addExtra(x); document.getElementById(`sb-${x}`)?.focus(); }));
+  // A title page: the details of the book it does not show yet.
+  for (const f of fieldsFor(s.kind)) if (!s.blocks.some((b) => fieldOf(b) === f)) chips.push(add(f, BOOK_FIELD_NAMES[f], S.book!.meta[f] || "Put it on the page, ready to type in", () => {
+    flushEditor();
+    s.blocks = addField(s.blocks, f, S.book!.meta[f] ?? "");
+    save();
+    emit("select", s.id, s.blocks.findIndex((b) => fieldOf(b) === f));
+  }));
+  if (parts && s.blocks[0]?.type !== "blockquote") chips.push(add("quotation", "Opening quotation", "A quotation before the text begins, ready to type in", () => {
+    flushEditor();
+    s.blocks = [{ type: "blockquote", blocks: [{ type: "paragraph", content: [] }] }, ...s.blocks];
+    emit("select", s.id, 0);
+    save();
+  }));
+  if (chips.length) rows.push(line("add", ICONS.plus, "Add", noEye(), h("span", { class: "cr-chips" }, ...chips)));
   if (!COUNTED.includes(s.kind)) rows.push(line("edition", EDITIONS[0].icon, "Included in", noEye(), picks("Included in", EDITIONS.map((e) => ({ value: e.edition ?? "both", label: e.edition === "draft" ? "Draft" : e.name, tip: e.tip, on: s.edition === e.edition, run: () => setEdition(s.id, e.edition) })))));
   return rows;
 }
@@ -259,27 +273,6 @@ const ADD: Record<BookField | "icon", string> = {
   icon: TITLE(`<path d="m8 1.8 1.1 2.4 2.6.3-1.9 1.8.5 2.6L8 7.6 5.7 8.9l.5-2.6L4.3 4.5l2.6-.3Z" stroke="#4c9bff"/><path d="M3 12.8h10" stroke-width="2" opacity="0.5"/>`),
   publisher: TITLE(`<path d="M3 3.5h10M5 7h6" opacity="0.5"/><path d="M5 12.5h6" stroke="#4c9bff" stroke-width="1.8"/>`),
 };
-const QUOTE = TITLE(`<path d="M3 9.5h10M3 12.5h10" opacity="0.5"/><path d="M5 6.2C3.6 6.2 3.6 3 5.6 2.6M9.4 6.2C8 6.2 8 3 10 2.6" stroke="#4c9bff"/>`);
-
-/** What the plus offers: only what the section can have and has not got yet. */
-function addItems(s: Section): Item[] {
-  const items: Item[] = fieldsFor(s.kind).filter((f) => !s.blocks.some((b) => fieldOf(b) === f)).map((f) => ({ label: BOOK_FIELD_NAMES[f], lead: ADD[f], note: S.book!.meta[f] ?? "", run: () => {
-    flushEditor();
-    s.blocks = addField(s.blocks, f, S.book!.meta[f] ?? "");
-    emit("outline"); changed();
-    emit("select", s.id, s.blocks.findIndex((b) => fieldOf(b) === f)); // ready to type in
-  } }));
-  if (showsSubtitle(s.kind)) for (const x of ["subtitle", "author", "icon"] as const) if (!extraShown(s, x)) items.push({ label: addName(s, x), lead: ADD[x], tip: ADD_TIP[x], run: () => {
-    addExtra(x);
-    if (x === "icon") openPanel("custom"); else setTimeout(() => document.getElementById(`ed-${x}`)?.focus());
-  } });
-  if (showsSubtitle(s.kind) && s.blocks[0]?.type !== "blockquote") items.push({ label: "Opening quotation", lead: QUOTE, run: () => {
-    flushEditor();
-    s.blocks = [{ type: "blockquote", blocks: [{ type: "paragraph", content: [] }] }, ...s.blocks];
-    emit("select", s.id, 0); emit("outline"); changed();
-  } });
-  return items;
-}
 
 // ------------------------------------------------------------------ below the rows
 

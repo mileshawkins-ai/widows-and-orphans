@@ -41,6 +41,8 @@ type Events = {
   "book-opened": [];
   /** Sections added, removed, moved, renamed... */
   outline: [];
+  /** A chapter was put in, or taken out again, while another section stays open. */
+  "chapter-inserted": [];
   /** Book details or print settings changed. */
   settings: [];
   /** The template library or the book's template changed. */
@@ -142,7 +144,11 @@ export function sectionName(s: Section): string {
   // A title page goes by what it is, not by the book's title.
   if (s.kind === "title-page") return "Title Page";
   if (s.kind === "half-title") return "Half Title";
-  if (s.kind === "chapter") return s.title || (s.label ? `Chapter ${s.label}` : "Untitled chapter");
+  if (s.kind === "chapter") {
+    // A chapter with neither a name nor any text yet says so; with text, its number names it.
+    const empty = !s.blocks.some((b) => b.type !== "page-break" && !(b.type === "paragraph" && !b.content.length));
+    return s.title || (s.label && !empty ? `Chapter ${s.label}` : "Unnamed chapter");
+  }
   if (s.kind === "part" || s.kind === "volume") {
     const base = `${KIND_NAMES[s.kind]}${s.label ? " " + s.label : ""}`;
     return s.title ? `${base}: ${s.title}` : base;

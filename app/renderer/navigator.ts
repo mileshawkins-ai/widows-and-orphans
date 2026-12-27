@@ -42,6 +42,16 @@ let numbers = new Map<string, string>();
 const groupCollapsed: Record<string, boolean> = JSON.parse(localStorage.getItem("nav-groups") ?? "{}");
 /** Entries whose children are folded away. */
 const folded = new Set<string>();
+/** A chapter just added from the editor: its row lights up for a moment. The list is drawn anew meanwhile, so the time counts. */
+let fresh = { id: "", at: 0 };
+const FRESH_MS = 2200;
+export function showFresh(id: string) {
+  fresh = { id, at: Date.now() };
+  // What it stands in opens, or it could not be seen.
+  const secs = fixDepths(S.book!.sections), i = secs.findIndex((x) => x.id === id);
+  for (let d = secs[i].depth!, n = i - 1; n >= 0 && d > 0; n--) if (secs[n].depth! < d) { folded.delete(secs[n].id); d = secs[n].depth!; }
+  requestAnimationFrame(() => document.querySelector(`#nav .row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
+}
 /** Chapters whose subheadings are shown. */
 const showSubs = new Set<string>();
 
@@ -294,10 +304,11 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
     ...(draft ? { html: EYE_OFF } : !chapter ? { html: (plainSection ? NO_NUMBER : "") + EYE } : label ? {} : { html: NO_NUMBER }),
     onclick: (e: MouseEvent) => { e.stopPropagation(); cycleState(s.id); },
   }, ...(!draft && chapter && label ? [label] : []));
+  const isFresh = fresh.id === s.id && Date.now() - fresh.at < FRESH_MS;
   const ico = startIcon(s, index);
   const openMenu = (at: { x: number; y: number }) => { emit("select", s.id); entryMenu(s.id, at, () => isFolded(s.id)); };
   const li = h("li", {
-    class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc") + (s.edition === "draft" ? " draft" : ""), "data-id": s.id, "data-depth": depth, style: `--d:${depth}`, role: "treeitem", tabindex: 0,
+    class: `row kind-${s.kind}` + (s.inToc ? "" : " not-in-toc") + (s.edition === "draft" ? " draft" : "") + (isFresh ? " fresh" : ""), "data-id": s.id, "data-depth": depth, style: `--d:${depth}${isFresh ? `;--since:-${Date.now() - fresh.at}ms` : ""}`, role: "treeitem", tabindex: 0,
     onclick: () => { if (justDragged) return; emit("select", s.id); },
     // Drag by any part of the entry: a move of a few pixels with the button held starts it.
     onpointerdown: (e: PointerEvent) => {

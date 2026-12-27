@@ -1224,7 +1224,7 @@ body.show-marks .sheet .ed-head.blk, body.show-marks .manuscript > blockquote, b
 
 /* Chapter mode: slivers of the previous and next pages, which go there when clicked */
 .sheet.ed-peek { display: block; width: 100%; min-height: 0; height: 22px; padding: 0; margin: 0 auto; cursor: pointer; position: relative; }
-.sheet.ed-peek-prev { margin-top: -18px; margin-bottom: 12px; border-top: 0; border-radius: 0 0 4px 4px; box-shadow: 0 2px 3px rgba(0,0,0,0.05); }
+.sheet.ed-peek-prev { margin-top: -18px; margin-bottom: 0; border-top: 0; border-radius: 0 0 4px 4px; box-shadow: 0 2px 3px rgba(0,0,0,0.05); }
 .sheet.ed-peek:hover { border-color: var(--line-soft); background: #fff; }
 /* The next page runs off the bottom of the window, as the previous one does at the top. */
 .editor-scroll:has(> .ed-peek-next:not([hidden])) { padding-bottom: 0; }
@@ -1489,7 +1489,19 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .sb-alt { flex: 1; min-width: 120px; }
 
 /* A label above every page in Continuous mode; the bar takes its place on the one being written. */
-.cont-item { margin: 0 0 22px; } #ed-after .cont-item:first-child { margin-top: 22px; }
+.cont-item { margin: 0; }
+/* The gap above a page: empty until the pointer or the keyboard is on it, then a dotted bar that puts a chapter there. */
+.ed-gap { display: block; width: 100%; max-width: 680px; margin: 0 auto; padding: 4px 0; border: 0; background: none; font: 12.5px "Segoe UI", system-ui, sans-serif; color: #6f6758; cursor: pointer; }
+.ed-gap-in { display: flex; align-items: center; justify-content: center; gap: 7px; height: 26px; box-sizing: border-box; border: 1.5px dotted #a89f8c; border-radius: 6px; opacity: 0; transition: opacity 0.12s; }
+.ed-gap-in svg { display: block; width: 13px; height: 13px; }
+.ed-gap:is(:hover, :focus-visible) .ed-gap-in { opacity: 1; }
+.ed-gap:focus-visible { outline: none; } .ed-gap:focus-visible .ed-gap-in { border-color: #4c9bff; }
+.ed-gap:has(+ .ed-above[hidden]) { display: none; }
+@media (hover: none) { .ed-gap-in { opacity: 0.6; } }
+/* A chapter just put in lights up in the sidebar. */
+@keyframes row-fresh { 0% { background-color: transparent; } 12%, 45% { background-color: #cfe3ff; } 100% { background-color: transparent; } }
+#nav .row.fresh { animation: row-fresh 2.2s ease-out var(--since, 0ms) backwards; }
+@media (prefers-reduced-motion: reduce) { #nav .row.fresh { animation-timing-function: step-end; } }
 .sb-label { display: flex; align-items: center; min-height: 24px; margin-bottom: 1px; }
 .cont-sec .cont-subtitle { margin: -8px 0 12px; text-align: center; font: italic 15px "WAO Garamond", Georgia, serif; color: #555; }
 .cont-pic { display: block; max-width: 60%; margin: 0 auto; }

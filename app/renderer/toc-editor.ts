@@ -154,7 +154,7 @@ function row(e: TocEntry, cols: TocColumn[], label: string | undefined): HTMLEle
   const part = !e.heading && (s.kind === "part" || s.kind === "volume");
   const input = h("input", {
     class: "toc-title", spellcheck: "true", value: e.heading ? plainText(e.heading.content) : s.title ?? "",
-    placeholder: part ? "Title" : s.kind === "chapter" ? (label ? `Chapter ${label}` : "Untitled chapter") : KIND_NAMES[s.kind] ?? "Title",
+    placeholder: part ? "Title" : s.kind === "chapter" ? (label ? `Chapter ${label}` : "Unnamed chapter") : KIND_NAMES[s.kind] ?? "Title",
     "aria-label": e.heading ? "Subheading" : `${KIND_NAMES[s.kind] ?? "Section"} title`,
   }) as HTMLInputElement;
   input.addEventListener("input", () => {
