@@ -232,7 +232,7 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .toolbar.tb-second .tb { flex: none; } .toolbar.tb-second .tb .lead-txt { color: inherit; }
 .toolbar.tb-second .tb.on, #toolbar #tb-text.on { background: #e3eefc; color: #2f6fd6; box-shadow: inset 0 0 0 1px #9cc3f5; }
 .toolbar .tb-centre { flex: 1 1 auto; justify-content: center; }
-.toolbar .tb-t { display: block; position: relative; top: -1px; font: 600 15px/1 Georgia, "WAO Garamond", serif; }
+.toolbar .tb-t { display: block; }
 .toolbar .tb[hidden], .toolbar .tb-sep[hidden] { display: none; }
 .toolbar .tb-right { justify-content: flex-end; }
 .style-picker { display: inline-flex; align-items: baseline; gap: 6px; min-width: 150px; max-width: 260px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; font: 15px/1 "WAO Garamond", Georgia, serif; color: #262626; cursor: pointer; }
@@ -1603,10 +1603,10 @@ button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1
 #toolbar-block .tb:is(:hover, :focus-visible, .on, .open) .bk-br, #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom):is(:hover, :focus-visible, .on) path { stroke: #4c9bff; }
 #toolbar-block .tb:is(:hover, :focus-visible, .on, .open) .bk-star { color: var(--accent); }
 #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom) svg { width: 16px; height: 16px; }
-/* The H of the toolbar: the same letter as the T; its brackets and triangle take no room, so nothing moves when they appear. */
+/* The H of the toolbar: its brackets and triangle take no room, so nothing moves when they appear. */
 #toolbar #tb-subheading { width: 28px; padding: 0; }
 #toolbar #tb-subheading.on { background: #e8f1fe; color: #3a3f47; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.25), inset 0 0 0 1px rgba(76, 155, 255, 0.35); }
-.toolbar .tb-h > svg { position: absolute; left: 50%; top: 50%; margin: -10px 0 0 -11px; display: none; } #tb-subheading.on .tb-h > svg { display: block; }
+.toolbar .tb-h, .toolbar .tb-h > svg { display: block; } .tb-h .tb-br { display: none; } #tb-subheading.on .tb-br { display: inline; }
 /* The drawing inside keeps its colour when selected. */
 #toolbar-block .tb.on { color: #3a3f47; }
 #toolbar-block .tb-sep { margin: 4px 3px; }
