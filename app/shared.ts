@@ -57,6 +57,11 @@ export interface UserLibrary {
   favourites?: string[];
 }
 
+/** One of the author's own icons, as the icon library shows it. */
+export interface OwnIcon { id: string; name: string; /** The folder it came from. */ group: string; url: string }
+/** What an import did: which are new, how many were there already, could not be used (by name) or were too many. */
+export interface IconImport { added: string[]; had: number; skipped: string[]; over: number }
+
 /** British (with -ise, or with -ize allowed too) or American spelling. */
 export type SpellingLanguage = "en-GB" | "en-GB-ize" | "en-US";
 export interface GrammarHint { from: number; to: number; rule: string; message: string; suggestions: string[] }
@@ -94,6 +99,14 @@ export interface WaoApi {
   styleClip(put?: string): string;
   setBook(book: BookDoc): Promise<Result<void>>;
   addImage(): Promise<Result<AssetRef | null>>;
+  /** The author's own icons, kept for every book. */
+  ownIcons(): Promise<Result<OwnIcon[]>>;
+  /** Ask for pictures or a folder of them and add them to those icons; null when nothing was chosen. */
+  importIcons(what: "files" | "folder"): Promise<Result<IconImport | null>>;
+  /** Take icons out of the library, or put them back. Books that use them keep them. */
+  removeIcons(ids: string[], gone: boolean): Promise<Result<void>>;
+  /** Copy one into the open book. */
+  useIcon(id: string): Promise<Result<AssetRef>>;
   preview(mode: PreviewMode): Promise<Result<string>>;
   /** The print preview in parts: one small document per section, and a shell that assembles them. */
   /** The section's text in each of its layouts, for the template library. */

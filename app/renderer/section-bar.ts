@@ -202,7 +202,7 @@ function settingRows(s: Section): HTMLElement[] {
     };
     const box = h("span", { class: "cr-chips" },
       shown ? h("span", { class: "sb-icon-now", title: own ? "Your image" : iconNamed((now as { name: string }).name)?.name ?? "", html: shown }) : null,
-      button("sb-icon", LIBRARY, "Choose icon", "Pick a drawing from the icon library", (b) => openIconLibrary(b, now && "name" in now ? now.name : "", (name) => { s.icon = { name }; save(); })),
+      button("sb-icon", LIBRARY, "Choose icon", "Pick a drawing from the icon library", (b) => openIconLibrary(b, now ? ("name" in now ? now.name : now.assetId) : "", (icon) => { s.icon = icon; save(); })),
       button("sb-icon-upload", UPLOAD, "Upload image", "Use an image of your own: PNG, JPEG, SVG, GIF or WebP. A small drawing prints best.", () => void uploadIcon(s)));
     rows.push(line("icon", ADD.icon, "Icon", partEye("icon", "icon"), box, remove(s, "icon", "icon")));
   }

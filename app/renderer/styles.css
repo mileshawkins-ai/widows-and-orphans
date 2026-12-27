@@ -1548,9 +1548,15 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .sb-icon-now { display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin-right: 4px; color: #333; } .sb-icon-now :is(svg, img) { display: block; width: auto; height: 24px; max-width: 60px; object-fit: contain; }
 .icon-panel { width: 404px; height: min(540px, calc(100vh - 24px)); }
 .icon-panel .ch-grid { grid-template-columns: repeat(8, 1fr); gap: 2px; } .icon-panel .ch { display: grid; place-items: center; height: 42px; color: #333; } .icon-panel .ch svg { width: 25px; height: 25px; }
-.icon-panel .ch-classic .ch-grid { grid-template-columns: repeat(5, 1fr); gap: 4px; } .icon-panel .ch-classic .ch { height: 66px; color: #1f1f1f; } .icon-panel .ch-classic .ch svg { width: 62px; height: 56px; } .icon-panel .ch-classic { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.icon-panel .ch-classic .ch-grid { grid-template-columns: repeat(5, 1fr); gap: 4px; } .icon-panel .ch-classic .ch { height: 66px; color: #1f1f1f; } .icon-panel .ch-classic .ch svg { width: 62px; height: 56px; }
 .icon-panel .ch-classic[data-group*="ornaments"] .ch svg { width: 48px; height: 36px; }
 .ch-icontabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line-soft); } .ch-icontabs button { border: 0; background: none; padding: 2px 1px 6px; margin-bottom: -1px; font: inherit; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; } .ch-icontabs button:hover { color: #2f6fd6; } .ch-icontabs button[aria-selected="true"] { color: #1f1f1f; border-bottom-color: #4c9bff; }
+.icon-panel .ch-custom .ch-grid { grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.icon-panel .ch-custom .ch { width: 100%; height: 56px; } .icon-panel .ch-custom .ch img { display: block; width: 46px; height: 44px; object-fit: contain; }
+.ch-own { position: relative; display: block; } .ch-out { border: 0; background: none; padding: 0; width: 18px; height: 18px; font-size: 15px; line-height: 16px; color: #8a8375; cursor: pointer; opacity: 0; } .ch-out:hover { color: #b5332a; }
+.ch-own .ch-out { position: absolute; top: 0; right: 0; } h4 .ch-out { float: right; } :is(.ch-own, h4):hover .ch-out, .ch-out:focus-visible { opacity: 1; } @media (hover: none) { .ch-out { opacity: 1; } }
+.ch-import { display: flex; gap: 8px; padding: 10px 0 4px; } .ch-import .chip { display: inline-flex; align-items: center; gap: 6px; }
+.ch-icontabs .ch-plus { display: inline-block; vertical-align: -1px; margin-right: 5px; } .ch-plus svg { display: block; width: 11px; height: 11px; }
 .ch-from { float: right; font-weight: 400; font-style: italic; }
 .icon-panel .ch:hover { color: #2f6fd6; } .icon-panel .ch.on { box-shadow: inset 0 0 0 1.5px #4c9bff; color: #2f6fd6; }
 .sb-names .sb-tool { flex: none; color: #aaa396; } .sb-names .sb-tool:hover { background: none; color: #b5332a; }

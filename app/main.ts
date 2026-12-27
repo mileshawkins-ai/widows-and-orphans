@@ -23,7 +23,8 @@ import { lookThumbs, type SavedLook } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
-import type { AssetRef, BookDoc, ExportResult, OpenResult, LanguageRequest, PreviewMode, RecentProject, UserLibrary } from "./shared.js";
+import type { AssetRef, BookDoc, ExportResult, IconImport, OpenResult, LanguageRequest, PreviewMode, RecentProject, UserLibrary } from "./shared.js";
+import { ICON_EXTENSIONS, IconStore } from "./icon-store.js";
 import { upgradeLetters } from "../src/themes/block-styles.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -335,6 +336,19 @@ async function addImage(): Promise<AssetRef | null> {
   return assetRef(asset);
 }
 
+/** The author's own icons, beside the style library. */
+let iconStore: IconStore | null = null;
+const icons = () => (iconStore ??= new IconStore(path.join(app.getPath("userData"), "icons")));
+
+async function importIcons(what: "files" | "folder"): Promise<IconImport | null> {
+  const test = process.env.WAO_TEST_ICONS;
+  if (test) return icons().add(what === "folder" ? [test] : fs.readdirSync(test).map((f) => path.join(test, f)).filter((f) => fs.statSync(f).isFile()));
+  const res = await dialog.showOpenDialog(win!, what === "folder"
+    ? { title: "Choose a folder of icons", buttonLabel: "Import folder", properties: ["openDirectory"] }
+    : { title: "Choose icons", buttonLabel: "Import", filters: [{ name: "Pictures", extensions: ICON_EXTENSIONS }], properties: ["openFile", "multiSelections"] });
+  return res.canceled || !res.filePaths.length ? null : icons().add(res.filePaths);
+}
+
 // ------------------------------------------------------------------ IPC
 
 function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Promise<R> | R) {
@@ -407,6 +421,13 @@ handle("set-book", (doc: BookDoc) => {
 });
 handle("set-dirty", (d: boolean) => { dirty = d; updateTitle(); });
 handle("add-image", () => addImage());
+handle("icons-get", () => icons().all());
+handle("icons-import", (what: "files" | "folder") => importIcons(what));
+handle("icons-remove", (ids: string[], gone: boolean) => icons().remove(ids, gone));
+handle("icons-use", (id: string) => {
+  if (!book) throw new Error("No book open.");
+  return assetRef((book.assets[id] ??= icons().asset(id)));
+});
 handle("preview", (mode: PreviewMode) => preview(mode));
 handle("preview-parts", () => {
   if (!book) throw new Error("No manuscript open.");
