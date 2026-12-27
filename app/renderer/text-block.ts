@@ -12,7 +12,7 @@ import { blockStyles, ownFor, ownKey, ownKind, type BlockStyles } from "../../sr
 import { figureMenu, figureStyleItems } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
-import { ICONS } from "./icons.js";
+import { THIN, ICONS } from "./icons.js";
 import { Editor, Extension, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
@@ -40,7 +40,7 @@ const CORE = {
 };
 const small = (core: string) => ico(`<g transform="translate(-5 -1)">${core}</g>`);
 /** Square, as wide as high; grey until the icon is selected or under the pointer (.bk-br). */
-const BRACKETS = `<path class="bk-br" d="M4 1H1v18h3M16 1h3v18h-3"/>`;
+const BRACKETS = `<path class="bk-br" d="M4 .5H.5v19H4M16 .5h3.5v19H16" ${THIN}/>`;
 const boxed = (core: string) => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRACKETS}<g transform="translate(10 10) scale(0.88) translate(-13 -9)">${core}</g></svg>`;
 export const LEAD = {
   callout: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.2" fill="currentColor" fill-opacity="0.18"/><path d="M4.5 6.5h7M4.5 9.5h5" stroke-width="1" opacity="0.7"/></svg>`,
@@ -59,8 +59,8 @@ export const LEAD = {
   split: ico(`<path d="M3.5 1.5h9v4.5h-9zM3.5 10h9v4.5h-9z"/><path d="M1 8h14" stroke-dasharray="1.6 1.4" stroke="${ACTION}"/>`),
   begins: ico(`<path d="M2.5 3h4.5v5H2.5z"/><path d="M9 4h4.5M9 7h4.5M2.5 10.5h11M2.5 13.5h8"/>`),
   /** Space above / below: the block in its brackets, and the gap over or under it. */
-  above: ico(`<path d="M3 1.5h10M8 3.2v3.4M6.4 4.7 8 3.2l1.6 1.5"/><path d="M4.8 8.3H2v6.2h2.8M11.2 8.3H14v6.2h-2.8" stroke="${ACTION}"/><path d="M5.5 10.3h5M5.5 12.5h3" stroke-width="1" opacity="0.6"/>`),
-  below: ico(`<path d="M3 14.5h10M8 12.8V9.4M6.4 11.3 8 12.8l1.6-1.5"/><path d="M4.8 1.5H2v6.2h2.8M11.2 1.5H14v6.2h-2.8" stroke="${ACTION}"/><path d="M5.5 3.5h5M5.5 5.7h3" stroke-width="1" opacity="0.6"/>`),
+  above: ico(`<path d="M3 1.5h10M8 3.2v3.4M6.4 4.7 8 3.2l1.6 1.5"/><path d="M4.5 8.5h-3v6h3M11.5 8.5h3v6h-3" stroke="${ACTION}" ${THIN}/><path d="M5.5 10.3h5M5.5 12.5h3" stroke-width="1" opacity="0.6"/>`),
+  below: ico(`<path d="M3 14.5h10M8 12.8V9.4M6.4 11.3 8 12.8l1.6-1.5"/><path d="M4.5 1.5h-3v6h3M11.5 1.5h3v6h-3" stroke="${ACTION}" ${THIN}/><path d="M5.5 3.5h5M5.5 5.7h3" stroke-width="1" opacity="0.6"/>`),
   ebook: ico(`<rect x="3" y="1.2" width="10" height="13.6" rx="1.5"/><path d="M5.5 5h5M5.5 10h5" opacity="0.55"/><path d="M8 6.2v2.6" stroke="${ACTION}"/>`),
   divider: ico(`<path d="M2 8h12"/><path d="M4 4.5h8M4 11.5h5" opacity="0.45"/>`),
   slice: ico(`<path d="M1.5 8h13" stroke-dasharray="1.6 1.6" stroke="${ACTION}"/><path d="M1.5 5.5v5M14.5 5.5v5" opacity="0.5"/>`),
@@ -91,11 +91,11 @@ export const LEAD = {
 const TB = "textBlock";
 const HOLDS = ["paragraph", "heading"];
 
-export const ICON_TEXT_BLOCK = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.6"/></svg>`;
+export const ICON_TEXT_BLOCK = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h-2v11h2M11.5 2.5h2v11h-2" stroke="${ACTION}" ${THIN}/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.6"/></svg>`;
 /** The toolbar's button: square blue brackets, for whatever the caret is in. */
-export const ICON_BRACKETS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="${ACTION}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2"/></svg>`;
+export const ICON_BRACKETS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="${ACTION}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 1.5h-3v13h3M11.5 1.5h3v13h-3" ${THIN}/></svg>`;
 /** The type of a block: a text block's brackets with the asterisk inside. */
-export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5H2.2v11h2.3M11.5 2.5h2.3v11h-2.3" fill="none" stroke="${ACTION}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><svg x="3.5" y="3.5" width="9" height="9" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "").replace(/<path/g, '<path fill="currentColor"')}</svg></svg>`;
+export const ICON_BLOCK_TYPE = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5h-2v11h2M11.5 2.5h2v11h-2" fill="none" stroke="${ACTION}" ${THIN}/><svg x="3.5" y="3.5" width="9" height="9" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "").replace(/<path/g, '<path fill="currentColor"')}</svg></svg>`;
 
 const SC_NAME: Record<string, string> = { false: "None", true: "First line", line: "First line", clause: "First clause", words: "First words" };
 const ALIGN_NAME: Record<string, string> = { left: "left", center: "centred", right: "right", justify: "justified", "justify-center": "justified, last line centred", "justify-right": "justified, last line right" };
@@ -109,10 +109,10 @@ export type BlockType = "body" | "callout" | "inset" | "aligned" | "note" | "cha
 /** Blocks that stand apart from the text, with space above and below. */
 const SET_APART: BlockType[] = ["callout", "note", "chat"];
 export const BLOCK_TYPES: { id: BlockType; name: string; tip: string; icon: string }[] = [
-  { id: "body", name: "Text block", tip: "Set like the text around it, and held together as one block", icon: ico(`<path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.7"/>`) },
+  { id: "body", name: "Text block", tip: "Set like the text around it, and held together as one block", icon: ico(`<path d="M4.5 2.5h-2v11h2M11.5 2.5h2v11h-2" stroke="${ACTION}" ${THIN}/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke-width="1" opacity="0.7"/>`) },
   { id: "callout", name: "Callout", tip: "Set apart from the text, in a grey box unless you choose another look", icon: LEAD.callout },
   { id: "inset", name: "Inset", tip: "Indented on both sides", icon: small(CORE.inset) },
-  { id: "aligned", name: "Alignment block", tip: "Lines set left, centred, right or justified; a click centres them", icon: ico(`<path d="M5 2.5H2.5v11H5M11 2.5h2.5v11H11" stroke="${ACTION}"/><path d="M5 6h6M6.2 8.5h3.6M5.6 11h4.8" stroke-width="1" opacity="0.7"/>`) },
+  { id: "aligned", name: "Alignment block", tip: "Lines set left, centred, right or justified; a click centres them", icon: ico(`<path d="M4.5 2.5h-2v11h2M11.5 2.5h2v11h-2" stroke="${ACTION}" ${THIN}/><path d="M5 6h6M6.2 8.5h3.6M5.6 11h4.8" stroke-width="1" opacity="0.7"/>`) },
   { id: "note", name: "Written note", tip: "A note, letter or email, in handwriting or another lettering", icon: LEAD.note },
   { id: "chat", name: "Text conversation", tip: "Messages in bubbles, received on the left and sent on the right", icon: LEAD.chat },
   { id: "scene", name: "Scene header", tip: "A place, a time or a few words that open a new scene within the chapter", icon: LEAD.sceneHeader },
@@ -402,7 +402,7 @@ export const TextBlockNode = Node.create({
 
 /** Depth of the text block around a position, or 0. */
 /** Icons for the spacer sizes: a long square bracket, taller each time. */
-const SIZE_ICON = (gap: number) => { const t = 8 - gap / 2 - 1, u = 8 + gap / 2 + 1; return `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="${ACTION}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 ${t}H3V${u}H13"/></svg>`; };
+const SIZE_ICON = (gap: number) => { const t = Math.floor(8 - gap / 2 - 1) + 0.5, u = 16 - t; return `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="${ACTION}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 ${t}h-9V${u}h9" ${THIN}/></svg>`; };
 /** No space: the two lines touch. */
 const SIZE_NONE = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h10M3 9.5h10" opacity="0.55"/></svg>`;
 export const SPACER_SIZES: { v: number; label: string; icon: string }[] = [

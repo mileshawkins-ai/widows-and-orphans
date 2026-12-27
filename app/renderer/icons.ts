@@ -4,6 +4,8 @@ const svg = (d: string, extra = "") => `<svg viewBox="0 0 16 16" width="16" heig
 /** Light blue: the part of an icon that shows what the tool does. */
 const A = "#4c9bff";
 
+/** For square brackets in an icon: one pixel thick with square corners, at every size. */
+export const THIN = `stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" shape-rendering="crispEdges"`;
 export const ICONS = {
   search: svg(`<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.6 3.6"/>`),
   /** Book shapes for trim sizes: a thin paperback and a hardcover with heavier boards, each lettered (Pb, Hc) beside its spine. */
@@ -18,8 +20,8 @@ export const ICONS = {
   alignCenter: svg(`<path d="M3 4h10M5 7h6M3 10h10M5 13h6"/>`),
   alignRight: svg(`<path d="M3 4h10M7 7h6M3 10h10M7 13h6"/>`),
   // Indent and outdent: one light blue bracket; its upright is the new margin, its arms the nudge from the old one.
-  indent: svg(`<path d="M7 4h7M7 8h7M7 12h7"/><path d="M1.5 2H5.5V14H1.5" stroke="${A}" stroke-width="1.1"/>`),
-  outdent: svg(`<path d="M3.5 4h10.5M3.5 8h10.5M3.5 12h10.5"/><path d="M6 2H2V14H6" stroke="${A}" stroke-width="1.1"/>`),
+  indent: svg(`<path d="M7 4h7M7 8h7M7 12h7"/><path d="M1.5 1.5h4v13h-4" stroke="${A}" ${THIN}/>`),
+  outdent: svg(`<path d="M3.5 4h10.5M3.5 8h10.5M3.5 12h10.5"/><path d="M6.5 1.5h-4v13h4" stroke="${A}" ${THIN}/>`),
   bullets: svg(`<g stroke="${A}" fill="${A}"><circle cx="3.5" cy="4.5" r=".9"/><circle cx="3.5" cy="8" r=".9"/><circle cx="3.5" cy="11.5" r=".9"/></g><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
   numbers: svg(`<path d="M2.6 3.5h1v3M2.4 6.5h1.6M2.4 9.6c.3-.5 1.6-.6 1.6.3 0 .8-1.6 1.4-1.6 2.1h1.7" stroke="${A}"/><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/>`),
   scene: svg(`<path d="M2 8h3.5M10.5 8H14"/><path d="M8 5.5 10.5 8 8 10.5 5.5 8Z" fill="currentColor"/>`),
@@ -49,10 +51,10 @@ export const ICONS = {
   front: svg(`<path d="M4 2h8v12H4Z"/><path d="M6.5 6h3"/>`),
   image: svg(`<rect x="3" y="2" width="10" height="12" rx="1"/><path d="m3.5 11 3-2.8 2.2 2 1.6-1.3 2.2 2.1"/>`),
   /** The Insert button: a plain plus in a block's brackets. */
-  insert: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M8 5.2v5.6M5.2 8h5.6"/>`),
+  insert: svg(`<path d="M4.5 1.5h-3v13h3M11.5 1.5h3v13h-3" stroke="${A}" ${THIN}/><path d="M8 5.2v5.6M5.2 8h5.6"/>`),
   /** A spacer: the gap, in brackets, between the paragraphs above and below. */
-  spacer: svg(`<path d="M2 1.8h12M2 14.2h12" opacity="0.5"/><path d="M5.4 4.6H2.8v6.8h2.6M10.6 4.6h2.6v6.8h-2.6" stroke="${A}"/>`),
-  heading: svg(`<path d="M4.8 2.4H1.6v11.2h3.2M11.2 2.4h3.2v11.2h-3.2" stroke="${A}"/><path d="M4.7 4.6h3v.7l-.8.2v2h2.2v-2l-.8-.2v-.7h3v.7l-.8.2v5l.8.2v.7h-3v-.7l.8-.2V8.4H6.9v2.1l.8.2v.7h-3v-.7l.8-.2v-5l-.8-.2z" fill="currentColor" stroke="none"/>`),
+  spacer: svg(`<path d="M2 1.8h12M2 14.2h12" opacity="0.5"/><path d="M5.5 4.5h-3v7h3M10.5 4.5h3v7h-3" stroke="${A}" ${THIN}/>`),
+  heading: svg(`<path d="M4.5 1.5h-3v13h3M11.5 1.5h3v13h-3" stroke="${A}" ${THIN}/><path d="M4.7 4.6h3v.7l-.8.2v2h2.2v-2l-.8-.2v-.7h3v.7l-.8.2v5l.8.2v.7h-3v-.7l.8-.2V8.4H6.9v2.1l.8.2v.7h-3v-.7l.8-.2v-5l-.8-.2z" fill="currentColor" stroke="none"/>`),
   trash: svg(`<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/>`),
 };
 
