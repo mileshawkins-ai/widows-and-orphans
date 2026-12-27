@@ -32,19 +32,19 @@ import { blocksToDoc, docToBlocks } from "./convert.js";
 import { $, KIND_NAMES, S, changed, emit, esc, h, info, newSectionId, on, section, sectionName, wao, toast, unwrap } from "./state.js";
 import { Grammar, initGrammar } from "./grammar.js";
 import { Spelling, initSpelling } from "./spelling.js";
-import { ICONS } from "./icons.js";
+import { THIN, ICONS } from "./icons.js";
 import { fitTitles, headingCustomItems, kindAt, openHeadingStyles, STAR } from "./linked.js";
 import { ownFor, ownKey, type BlockStyles, type OwnKind } from "../../src/themes/block-styles.js";
 import { FormattingMarks, hiddenItems, marksShown, openCharacters, Redact, showFormatting } from "./characters.js";
 import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
 import { Figure, patchFigure } from "./figure.js";
-import { initSliceLines, OneEmptyLine, showSlices, Slices, slicesShown } from "./slices.js";
+import { initSliceLines, OneEmptyLine, Slices } from "./slices.js";
+import { initScalpel, setScalpel } from "./scalpel.js";
 import { updateBlockBar } from "./block-bar.js";
 import { makeDraggable, type DragSpec } from "./tool-drag.js";
-const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
-import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
+import { customItems, setTableLimits, LEAD, headingHere, headingMenu, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 import { setMarks } from "./marks.js";
 
@@ -762,6 +762,7 @@ export function initEditor() {
   });
   initEditorMenus(editor, { splitSection: splitSectionAtCaret, canSplit: splittable, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   initSliceLines(editor, (pos, at) => sliceMenu(editor, pos, at));
+  initScalpel(editor, () => updateBlockBar(editor, true));
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle", "ed-author"]) {
@@ -1562,6 +1563,9 @@ function fitToolbar() {
   if (vis.length && vis[vis.length - 1].classList.contains("tb-sep")) vis[vis.length - 1].hidden = true;
 }
 
+/** An H like the T beside it; in a heading the brackets of the [ ] button stand around it, and a triangle says that a click opens the types. */
+const H_ICON = `<span class="tb-t tb-h">H<svg viewBox="0 0 22 22" width="22" height="22" fill="none" aria-hidden="true"><path d="M4.5 4.5h-3v13h3M17.5 4.5h3v13h-3" stroke="#4c9bff" ${THIN}/></svg></span>`;
+
 function buildToolbar() {
   const tb = $("toolbar");
   // Two areas: blocks, slices and the T (its row stands below) on the left, paragraph tools and inserts on the right.
@@ -1569,11 +1573,12 @@ function buildToolbar() {
     "textblock",
     "|",
     { id: "text", title: "Text style options", icon: `<span class="tb-t">T</span>`, run: () => showTextRow(!textRowShown()) },
-    { id: "subheading", title: "Subheading: click to make this paragraph a subheading (Subheading 1), click again for body text", icon: ICONS.heading,
-      run: () => { leaveScene(editor); editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); }, active: () => editor.isActive("heading") },
-    "|",
-    { id: "slice", title: "Slices: show every place between paragraphs and blocks, or only the one under the pointer. Click a slice and press Enter for a gap, or right-click it for a break, line, ornament or scene header.", icon: ICON_SCALPEL,
-      run: () => { showSlices(!slicesShown()); updateToolbar(); }, active: slicesShown },
+    { id: "subheading", title: "Heading: makes this paragraph, or the selected ones, a subheading. In a subheading or scene header: choose its type.", icon: H_ICON,
+      run: () => {
+        if (!headingHere(editor)) { editor.chain().focus().toggleHeading({ level: 2 }).run(); updateToolbar(); return; }
+        const r = $("tb-subheading").getBoundingClientRect();
+        popupMenu(() => headingMenu(editor), { x: r.left, y: r.bottom + 4 }, updateToolbar);
+      }, active: () => !!headingHere(editor) },
     "right",
     { id: "align", title: "Alignment: click to step through left, centred, right, justified and the style's own; hold to pick one, drag onto a paragraph", icon: alignIcon("left"), run: cycleAlign, active: () => !!curAlign(),
       drag: { kind: "apply", apply: () => { if (dragAlign) { if (!alignIs(dragAlign)) applyAlign(dragAlign as never); } else cycleAlign(); updateToolbar(); },
@@ -1598,7 +1603,7 @@ function buildToolbar() {
   const left = h("div", { class: "tb-area tb-left" });
   const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_BRACKETS}</span>` });
   tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
-  tbBtn.addEventListener("click", () => { blockHere(editor); updateBlockBar(editor, true); });
+  tbBtn.addEventListener("click", () => { setScalpel(editor, false); blockHere(editor); updateBlockBar(editor, true); });
   makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => blockHere(editor));
   // Blue when the caret is in a block; a click makes one, or takes it away again.
   tbBtn.title = "Block (Ctrl+T): makes this paragraph, or the selected text, a text block, or turns the block back into body text. On an empty line, a slice, a break or a line: makes it a gap. The row below then holds what it can be turned into. Or drag it onto a paragraph.";
@@ -1655,8 +1660,8 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(), slice: slicesShown,
-subheading: () => editor.isActive("heading"), bullets: () => editor.isActive("bulletList"),
+      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(),
+subheading: () => !!headingHere(editor), bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
     b.classList.toggle("on", !!active[id]?.());

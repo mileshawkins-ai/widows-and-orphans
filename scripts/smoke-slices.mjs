@@ -135,10 +135,6 @@ try {
   check(!(await page.$(`${M} .tb-look-scene`)) && (await page.$(`${M} > h2`)), "and a subheading again"); await undoAll();
   await caret(1, true); await key("ArrowRight"); await page.keyboard.press("Escape"); check(!(await active()), "Escape leaves a slice");
 
-  // The scalpel shows them all.
-  await page.click("#tb-slice"); await sleep(250); n = await page.$$eval(".slice-all .slice-mark", (l) => l.length); check(n > 5, `the scalpel shows every slice (${n})`); await shot("7-all");
-  await page.click("#tb-slice"); await sleep(250); check(!(await page.$(".slice-all .slice-mark")), "and hides them again");
-
   // The styles tab.
   await page.evaluate(() => [...document.querySelectorAll("[role=tab], .tab")].find((e) => e.textContent.trim() === "Styles").click()); await sleep(800);
   const found = await page.evaluate(() => { const e = [...document.querySelectorAll("button, .row, a")].filter((x) => x.textContent.trim().startsWith("Scene headers")).pop(); e?.click(); return !!e; });
