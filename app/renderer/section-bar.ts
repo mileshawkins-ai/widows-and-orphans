@@ -15,7 +15,6 @@ import { setDetail } from "./details.js";
 import { flushEditor, goToField } from "./editor.js";
 import { openIconLibrary } from "./icon-picker.js";
 import { ICONS } from "./icons.js";
-import { STAR } from "./linked.js";
 import { drawThumbs, hasLooks, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
 import { cycleState, EDITIONS, kindItems, numberOf, setEdition, tocItem } from "./section-menu.js";
 import { popupMenu, type Item } from "./style-menu.js";
@@ -135,7 +134,7 @@ function drawRows() {
   const templates = hasLooks(s) ? h("button", { class: "sb-templates", type: "button", id: "sb-templates", title: "Templates", "aria-label": "Templates", "aria-expanded": String(panel === "templates") },
     h("span", { "aria-hidden": "true", html: TEMPLATES }), h("span", { class: "sb-look", id: "sb-look" }), h("span", { class: "sb-down", "aria-hidden": "true", html: DOWN })) : h("span");
   templates.addEventListener("click", () => openPanel(panel === "templates" ? "" : "templates"));
-  const custom = tool("sb-custom", STAR, "Options for this section", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom");
+  const custom = tool("sb-custom", asterisk(8.2), "Options for this section", () => openPanel(panel === "custom" ? "" : "custom"), panel === "custom");
   rows.replaceChildren(h("div", { class: "sb-row sb-first" }, kindButton(s), templates, h("span", { class: "sb-end" }, custom)));
   syncLook();
 }
