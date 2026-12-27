@@ -517,10 +517,16 @@ try {
   await done; await idle();
   await shot("5-ebook-view");
   check(await page.evaluate(() => getComputedStyle(document.getElementById("view-pages")).visibility === "hidden" && document.getElementById("view-book").getAttribute("aria-selected") === "false"), "with the ebook there is no choice of one page or two");
+  const at = () => page.evaluate(() => [...document.querySelectorAll("#view .at")].map((b) => b.dataset.view).join() + (getComputedStyle(document.getElementById("view-pages")).visibility === "visible" ? " open" : ""));
+  const steps = [await at()];
+  for (const q of ["#view-book", '#view [data-view="spread"]', "#view-book"]) { await page.hover(q); steps.push(await at()); }
+  await page.mouse.move(700, 600); steps.push(await at());
+  check(steps.join(" / ") === "ebook / single open / spread open / single open / ebook", `pointing at the book opens one page and two pages and moves the brackets there (${steps.join(" / ")})`);
+  check(await page.$('#view [data-view="ebook"][aria-selected="true"]'), "pointing alone leaves the ebook in view");
   done = nextLayout();
   await page.click("#view-book");
   await done; await idle();
-  check(await page.$('#view-book[aria-selected="true"]') && await page.$('#view [data-view="spread"][aria-selected="true"]'), "the book icon goes back to the book, with two pages as before");
+  check(await page.$('#view-book[aria-selected="true"]:not(.at)') && await page.$('#view [data-view="single"].at[aria-selected="true"]'), "a click on the book icon shows the book with one page");
   await page.click('#view [data-view="single"]'); await sleep(500);
   check(await page.$('#view [data-view="single"][aria-selected="true"]'), "and its one-page icon shows one page");
   await shot("4b-page-button-single");

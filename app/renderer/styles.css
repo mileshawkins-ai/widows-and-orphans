@@ -1377,11 +1377,13 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 @counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
 .tb-star svg, .sp-star svg, .blk-star svg, .ed-star svg { display: block; margin: auto; }
 
-/* Above the preview: ebook or book, the chosen one in blue brackets; beside the book, while it is chosen, one page or two. */
-.view-modes, .v-pages { display: inline-flex; align-items: center; } .view-modes { gap: 6px; flex: none; } .v-pages { gap: 3px; margin-left: 2px; }
+/* Above the preview: ebook or book. Pointing at the book opens one page and two pages beside it. The blue brackets stand
+   around the ebook, one page or two pages, never around the book itself; the ebook is greyed out while the book is shown. */
+.view-modes, .v-print, .v-pages { display: inline-flex; align-items: center; } .view-modes { gap: 6px; flex: none; } .v-pages { gap: 3px; margin-left: 5px; }
 .view-modes button { display: grid; padding: 0; border: 0; background: none; color: #aaa394; cursor: pointer; } .view-modes svg { display: block; }
 .view-modes .vb { stroke: none; } .view-modes button:hover { color: #6f6758; } .view-modes .pg { fill: var(--paper, #fff); }
-.v-format[aria-selected="true"] { color: #6f6758; & .vb { stroke: #4c9bff; } } .v-pages button[aria-selected="true"] { color: #8d8677; & .pg { stroke: #4c9bff; } }
+.view-modes button:is([aria-selected="true"], .at) { color: #6f6758; } .view-modes .at .vb { stroke: #4c9bff; }
+.view-modes:has(#view-book[aria-selected="true"]) [data-view="ebook"]:not(:hover) { color: #c4beb0; }
 /* Out of sight with the ebook, but its room is kept, so nothing in the bar moves. */
 .v-pages.off { visibility: hidden; }
 /* Icons that show a mode: grey, with light blue on the part that says which one is chosen */
