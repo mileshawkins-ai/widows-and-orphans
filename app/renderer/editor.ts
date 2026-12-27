@@ -308,6 +308,7 @@ function markerDom(page: number, side: string, inline: boolean) {
   el.dataset.prev = page > 1 ? `p. ${page - 1}` : "";
   el.dataset.next = `p. ${page}`;
   el.dataset.side = side;
+  el.dataset.page = String(page);
   // Inside a paragraph the marker is a Z: along the foot of the old page's last line
   // from the left edge, up at the break, then along the top of the new page to the right edge.
   if (inline) el.append(h("span", { class: "pb-z-bottom", "data-label": el.dataset.prev }), h("span", { class: "pb-z-top", "data-label": el.dataset.next }));

@@ -14,6 +14,7 @@ import { ICONS } from "./icons.js";
 import { initSelectMenus, popupMenu } from "./style-menu.js";
 import { initStylesTab } from "./styles-tab.js";
 import { initPreview, refresh, reveal, setView } from "./preview.js";
+import { initPageTurn } from "./page-turn.js";
 import { initFind, openFind } from "./find.js";
 import { initCover } from "./cover.js";
 import { initTocEditor } from "./toc-editor.js";
@@ -224,6 +225,7 @@ async function init() {
   S.library = unwrap(await wao.getLibrary());
   initTabs();
   initSplitters();
+  initPageTurn();
   initEditor();
   initNavigator();
   initTocEditor();

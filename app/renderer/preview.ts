@@ -488,6 +488,11 @@ export function reveal(id: string, block: number, force = false, flash = false) 
   post({ type: "wao-reveal", id, block, force, flash });
 }
 
+/** Bring one page of the print layout up. */
+export function showPage(page: number) {
+  if (mode() === "print") turnTo({ page });
+}
+
 /**
  * Status bar, in three parts: under the sidebar the whole book (words, pages); under the
  * editor the open section (words, pages, reading time); under the preview the trim size,

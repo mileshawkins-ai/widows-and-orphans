@@ -1590,3 +1590,18 @@ button.sb-kind-ico { cursor: pointer; } .sb-kind-now { display: grid; } .sb-kind
 /* A gap sized with the keys shows its height for a moment */
 .manuscript .ed-spacer.sized .sp-steps { visibility: visible; opacity: 1; }
 .manuscript .ed-spacer.sized .sp-step { visibility: hidden; }
+
+/* ---------------- page corners: the tip bends under the pointer, a click turns one page (page-turn.ts) */
+.ed-turn { position: fixed; z-index: 38; width: 39px; height: 34px; padding: 0; border: 0; background: none; outline: none; cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cg  stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg transform=%22translate(9.5 10) rotate(-14) scale(.86) translate(-8 -2)%22 fill=%22%23fff%22 stroke=%22%232b2a27%22 stroke-width=%221.45%22%3E%3Cpath d=%22M10 9.5V4a2 2 0 0 0-4 0v10l-.6-.6a2 2 0 0 0-2.83 2.82l3.6 3.6C7.5 21.14 9.2 22 12 22h2a8 8 0 0 0 8-8v-3a2 2 0 1 0-4 0v-1a2 2 0 0 0-4 0V9a2 2 0 0 0-4 0Z%22/%3E%3Cpath d=%22M10 9v1.5M14 10v1M18 11v.5%22 fill=%22none%22/%3E%3C/g%3E%3Cpath d=%22M25.5 9.5C24 3.6 17 .9 10.6 4.2M14.6 1.7L10.4 4.3L13 8.3%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223.4%22/%3E%3Cpath d=%22M25.5 9.5C24 3.6 17 .9 10.6 4.2M14.6 1.7L10.4 4.3L13 8.3%22 fill=%22none%22 stroke=%22%234c9bff%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E") 9 10, pointer; }
+.ed-turn[hidden] { display: none; }
+/* The left corner is the right one in a mirror. */
+.ed-turn.left { scale: -1 1; cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cg transform=%22matrix(-1 0 0 1 32 0)%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg transform=%22translate(9.5 10) rotate(-14) scale(.86) translate(-8 -2)%22 fill=%22%23fff%22 stroke=%22%232b2a27%22 stroke-width=%221.45%22%3E%3Cpath d=%22M10 9.5V4a2 2 0 0 0-4 0v10l-.6-.6a2 2 0 0 0-2.83 2.82l3.6 3.6C7.5 21.14 9.2 22 12 22h2a8 8 0 0 0 8-8v-3a2 2 0 1 0-4 0v-1a2 2 0 0 0-4 0V9a2 2 0 0 0-4 0Z%22/%3E%3Cpath d=%22M10 9v1.5M14 10v1M18 11v.5%22 fill=%22none%22/%3E%3C/g%3E%3Cpath d=%22M25.5 9.5C24 3.6 17 .9 10.6 4.2M14.6 1.7L10.4 4.3L13 8.3%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223.4%22/%3E%3Cpath d=%22M25.5 9.5C24 3.6 17 .9 10.6 4.2M14.6 1.7L10.4 4.3L13 8.3%22 fill=%22none%22 stroke=%22%234c9bff%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E") 23 10, pointer; }
+.ed-turn svg { position: absolute; top: 0; right: 7px; display: block; transform-origin: 100% 0; animation: ed-turn 0.16s ease-out; }
+@keyframes ed-turn { from { transform: scale(0.2); opacity: 0.4; } }
+/* The first or last page of the book: nothing further to turn to. */
+.ed-turn.end { cursor: default; }
+.ed-turn.end svg { transform: scale(0); transition: transform 0.12s; }
+@media (prefers-reduced-motion: reduce) { .ed-turn svg { animation: none; } .ed-turn.end svg { transition: none; } }
+/* Room above the page while a turned page has to land lower than it otherwise would: more of the page before shows. */
+.sheet.ed-peek-prev { height: calc(22px + var(--turn-room, 0px)); }
+.editor-scroll:not(:has(> .ed-peek-prev:not([hidden]))) { padding-top: calc(26px + var(--turn-room, 0px)); }
