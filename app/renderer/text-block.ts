@@ -24,6 +24,7 @@ import { grammarItems } from "./grammar.js";
 import { spellingItems } from "./spelling.js";
 import { ACTION, alignIcon, bodyStyleItems, currentTemplate, DRAFT, DRAFT_CSS, indentIcon, popupMenu, SEP, setSceneMenu, showOwnCss, type Item } from "./style-menu.js";
 import { activate, cutAt, firstGap, SliceSelection } from "./slices.js";
+import { numberField } from "./number-field.js";
 import { ICON_SCALPEL, loadScalpel, scalpelLoad, scalpelOn, setScalpel } from "./scalpel.js";
 import { FIGURES } from "../../src/render/html.js";
 
@@ -412,6 +413,8 @@ export const SPACER_SIZES: { v: number; label: string; icon: string }[] = [
   { v: 1.5, label: "Paragraph space", icon: SIZE_ICON(7) }, { v: 2.5, label: "Scene space", icon: SIZE_ICON(9) },
   { v: 4, label: "Large space", icon: SIZE_ICON(12) },
 ];
+/** A gap of one's own height: the spacer's icon with an arrow up and down. */
+const GAP_CUSTOM = ico(`<path d="M2 1.8h12M2 14.2h12" opacity="0.5"/><path class="bk-br" d="M5.5 4.5h-3v7h3M10.5 4.5h3v7h-3" stroke="${ACTION}" ${THIN}/><path d="M8 4.7v6.6M6.4 6.2 8 4.6l1.6 1.6M6.4 9.8 8 11.4l1.6-1.6" stroke-width="1.1"/>`);
 const GEAR = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M6.9 1.5h2.2l.35 1.75a5 5 0 0 1 1.3.75l1.7-.57 1.1 1.9-1.35 1.18a5 5 0 0 1 0 1.5l1.35 1.18-1.1 1.9-1.7-.57a5 5 0 0 1-1.3.75l-.35 1.75H6.9l-.35-1.75a5 5 0 0 1-1.3-.75l-1.7.57-1.1-1.9 1.35-1.18a5 5 0 0 1 0-1.5L2.45 5.33l1.1-1.9 1.7.57a5 5 0 0 1 1.3-.75Z"/><circle cx="8" cy="8" r="2"/></svg>`;
 
 /** A spacer: a block of empty space. Like a text block it has brackets and an asterisk;
@@ -435,7 +438,7 @@ export const SpacerNode = Node.create({
       });
       const custom = h("input", { class: "sp-custom", type: "number", min: "0", max: "12", step: "0.05", title: "Exact height in lines; Enter to apply" }) as HTMLInputElement;
       custom.hidden = true;
-      const gear = h("button", { class: "sp-size gear", type: "button", title: "Exact height\u2026", "aria-label": "Exact height", html: GEAR });
+      const gear = h("button", { class: "sp-size gear", type: "button", title: "Exact height\u2026", "aria-label": "Exact height", html: GAP_CUSTOM });
       gear.addEventListener("click", (e) => { e.stopPropagation(); custom.hidden = !custom.hidden; if (!custom.hidden) { custom.value = String(node.attrs.size); custom.focus(); custom.select(); } });
       custom.addEventListener("keydown", (e) => {
         e.stopPropagation();
@@ -698,6 +701,8 @@ export function blockHere(editor: Editor) {
 /** A tool of the second row (block-bar.ts). Lit, or always with `menu`, a click opens its choices. */
 export interface RowTool { id: string; title: string; icon: string; on: boolean; run: () => void; more?: () => Item[]; menu?: boolean;
   /** A click does its default and opens the other choices. */ opens?: boolean;
+  /** What it opens is not a menu, but stands below it in the same way. */ below?: boolean;
+  /** Lit, a click switches it off, and only its triangle opens the choices. */ split?: boolean;
   /** Not possible here. */ off?: boolean }
 
 interface Found { node: PMNode; pos: number }
@@ -770,7 +775,11 @@ export function headingHere(editor: Editor): Found | null {
   for (let d = $from.depth; d > 0; d--) { const n = $from.node(d); if (n.type.name === "heading" || (n.type.name === TB && n.attrs.look === "scene")) return { node: n, pos: $from.before(d) }; }
   return null;
 }
-/** The menu under the H of the toolbar and of the block row: the kinds of heading within a chapter, as they look in this book. */
+/** The lit H switched off: the subheading or scene header is body text again. */
+export function headingOff(editor: Editor) {
+  if (headingHere(editor)?.node.type.name === TB) leaveScene(editor); else editor.chain().focus().setParagraph().run();
+}
+/** The menu under the triangle of the H, of the toolbar and of the block row: the kinds of heading within a chapter, as they look in this book. */
 export function headingMenu(editor: Editor): Item[] {
   const here = headingHere(editor), scene = here?.node.type.name === TB, css = headingLooks(editor), whole = !here || editor.state.doc.resolve(here.pos).depth === 0;
   const level = (lv: 2 | 3 | 4) => () => { if (whole && blockAt(editor)) convertBlock(editor, lv); else editor.chain().focus().setHeading({ level: lv }).run(); };
@@ -778,7 +787,6 @@ export function headingMenu(editor: Editor): Item[] {
     ...([2, 3, 4] as const).map((lv, i): Item => ({ label: `Subheading ${lv - 1}`, css: css[i], lead: levelIcon(lv - 1), checked: !!here && !scene && here.node.attrs.level === lv, run: level(lv) })),
     { label: "Scene header", css: css[3], lead: LEAD.sceneHeader, checked: scene, run: () => { if (!scene) { if (whole && blockAt(editor)) convertBlock(editor, "scene"); else sceneItem(editor).run!(); } } },
     ...(here ? [
-      { label: "Back to body text", lead: alignIcon("left"), run: () => { if (scene) leaveScene(editor); else editor.chain().focus().setParagraph().run(); } },
       SEP,
       { label: "Custom", lead: STAR, tip: "This heading\u2019s own style", sub: () => { const now = headingHere(editor); return now ? [...customItems(editor, now.pos, true), SEP, ...customFoot(editor, now.pos)] : []; } },
     ] : []),
@@ -801,7 +809,7 @@ function blockTools(editor: Editor, b: Found): RowTool[] {
     type("aligned", "Alignment block", CORE.align, true),
     { id: "quote", title: "Quote block", icon: boxed(CORE.quote), on: cur === "quote", run: () => convertBlock(editor, "quote") },
     type("inset", "Inset block", CORE.inset),
-    { id: "heading", title: "Subheading or scene header", icon: boxed(CORE.heading), on: inHeading, run: () => convertBlock(editor, 2), more: () => headingMenu(editor) },
+    { id: "heading", title: "Subheading or scene header", icon: boxed(CORE.heading), on: inHeading, split: true, run: () => (inHeading ? headingOff(editor) : convertBlock(editor, 2)), more: () => headingMenu(editor) },
     type("chat", "Conversation", CORE.chat, true),
     type("note", "Handwritten note", CORE.note, true),
     { id: "custom", title: "Custom: callout, verse, and this block\u2019s own style", on: cur === "callout" || cur === "verse", menu: true, run: () => {},
@@ -816,9 +824,36 @@ function blockTools(editor: Editor, b: Found): RowTool[] {
   ];
 }
 
+/** A gap switched off: an empty line of the text, or the one that stands beside it already. */
+function gapToLine(editor: Editor, pos: number, size: number) {
+  const { state } = editor, $p = state.doc.resolve(pos), after = state.doc.resolve(pos + size).nodeAfter, blank = (n: PMNode | null) => n?.type.name === "paragraph" && !n.content.size;
+  const tr = blank($p.nodeBefore) || blank(after) ? state.tr.delete(pos, pos + size) : state.tr.replaceWith(pos, pos + size, state.schema.nodes.paragraph.create());
+  tr.setSelection(TextSelection.create(tr.doc, blank($p.nodeBefore) ? pos - 1 : pos + 1));
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
+}
+
+/** The exact height of a gap, in a field under its icon in the row; the gap follows as it changes. */
+function heightField(editor: Editor, size: number, write: (v: number) => void) {
+  // After the click has given the page its focus back and the row is drawn again.
+  setTimeout(() => {
+    document.querySelector(".tb-custom-size")?.remove();
+    const r = document.getElementById("bk-gap-custom")?.getBoundingClientRect();
+    if (!r) return;
+    const field = numberField({ key: "gap-height", label: "Height of the gap, in lines", icon: GAP_CUSTOM, value: size, unit: "lines", step: 0.05, min: 0.05, max: 40, write });
+    const box = h("div", { class: "tb-custom-size bk-height", role: "dialog", "aria-label": "Height of the gap", style: `left:${r.left - 4}px;top:${r.bottom + 4}px` }, field);
+    const close = () => { box.remove(); document.removeEventListener("mousedown", outside, true); };
+    const outside = (e: MouseEvent) => { if (!box.contains(e.target as HTMLElement)) close(); };
+    box.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); const el = field.querySelector("input")!; if (e.key === "Enter") el.dispatchEvent(new Event("change")); close(); editor.view.focus(); });
+    document.addEventListener("mousedown", outside, true);
+    document.body.append(box);
+    field.querySelector("input")!.focus(); field.querySelector("input")!.select();
+  });
+}
+
 /**
- * The scalpel, then all that a slice, gap, break, line or ornament can become, in groups. Each choice
- * also loads the scalpel (scalpel.ts). While that is on the row shows what it carries, and with the
+ * All that a slice, gap, break, line or ornament can become, in groups: first the gap, a switch, and
+ * its sizes. Then the scalpel, which each choice also loads (scalpel.ts). While that is on the row shows what it carries, and with the
  * caret in the text a choice only loads it.
  */
 function breakTools(editor: Editor, here: { node: PMNode | null; at: () => number } | null): (RowTool | "|")[] {
@@ -829,10 +864,18 @@ function breakTools(editor: Editor, here: { node: PMNode | null; at: () => numbe
   const line = (look: string, width: string) => put({ type: "divider", attrs: { look, width } }), ornament = (id: string) => put({ type: "sceneBreak", attrs: { plain: false, ornament: id || null } });
   const standard = SPACER_SIZES.some((s) => Math.abs(s.v - size) < 1e-6), look = LINE_LOOKS.find(([l]) => kind === "divider" && l === a.look) ?? LINE_LOOKS[0], orn = ORNAMENTS.find(([id]) => kind === "ornament" && id === (a.ornament ?? "")) ?? ORNAMENTS[0];
   return [
-    { id: "scalpel", icon: ICON_SCALPEL, on: scalpelOn(), run: () => setScalpel(editor, !scalpelOn()), title: scalpelOn() ? "Scalpel: each click between two paragraphs or blocks applies the lit choice. Click here or press Escape to stop." : "Scalpel: apply the last choice again and again, with a click between any two paragraphs or blocks" },
-    "|",
+    { id: "spacer", title: target && kindOf(target) === "spacer" ? "Gap: on. Click to make it an empty line of the text again." : "Gap: turns this into a gap", icon: ICONS.spacer.replace('<path d="M5.5', '<path class="bk-br" d="M5.5'), on: kind === "spacer",
+      run: () => (here && kindOf(target) === "spacer" ? gapToLine(editor, here.at(), target!.nodeSize) : space(firstGap())) },
     ...SPACER_SIZES.map((s, i): RowTool => ({ id: `gap${i + 1}`, title: `${s.label} (${s.v} line${s.v === 1 ? "" : "s"})`, icon: s.icon, on: kind === "spacer" && Math.abs(size - s.v) < 1e-6, run: () => space(s.v) })),
-    { id: "gap-custom", title: "Gap of an exact height\u2026", icon: GEAR, on: kind === "spacer" && !standard, off: !here, run: c.custom },
+    { id: "gap-custom", title: kind === "spacer" && !standard ? `Gap of ${size} lines: click to change its height` : "Gap of an exact height\u2026", icon: GAP_CUSTOM, on: kind === "spacer" && !standard, below: true, run: () => {
+      if (here && kindOf(target) !== "spacer") c.space(firstGap());
+      const now = editor.state.selection, first = now instanceof NodeSelection && now.node.type.name === "spacer" ? Number(now.node.attrs.size) : kind === "spacer" ? size : firstGap();
+      heightField(editor, first, (v) => {
+        const sel = editor.state.selection;
+        if (sel instanceof NodeSelection && sel.node.type.name === "spacer") { const tr = editor.state.tr.setNodeMarkup(sel.from, undefined, { ...sel.node.attrs, size: v }); editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, sel.from))); }
+        else loadScalpel({ type: "spacer", attrs: { size: v } });
+      });
+    } },
     "|",
     { id: "scene-break", title: "Scene break (blank space)", icon: LEAD.scene, on: kind === "plain", run: () => put({ type: "sceneBreak", attrs: { plain: true } }) },
     { id: "page-break", title: "Page break", icon: LEAD.pageBreak, on: kind === "page", run: () => put({ type: "pageBreak" }) },
@@ -846,6 +889,8 @@ function breakTools(editor: Editor, here: { node: PMNode | null; at: () => numbe
     "|",
     { id: "scene-header", title: "Scene header", icon: LEAD.sceneHeader, on: kind === "header", run: () => put(sceneJson()) },
     { id: "element", title: "Block: text, callout, subheading, quote, table, picture\u2026", icon: LEAD.element, on: false, off: !here, menu: true, run: () => {}, more: () => (here ? elementItems(editor, here.at, target?.nodeSize ?? 0, menuHooks) : []) },
+    "|",
+    { id: "scalpel", icon: ICON_SCALPEL, on: scalpelOn(), run: () => setScalpel(editor, !scalpelOn()), title: scalpelOn() ? "Scalpel: each click between two paragraphs or blocks applies the lit choice. Click here or press Escape to stop." : "Scalpel: apply the last choice again and again, with a click between any two paragraphs or blocks" },
   ];
 }
 /** What the second row holds for the selection; nothing in plain text. */
@@ -912,7 +957,7 @@ function groups(editor: Editor, ref: BlockRef) {
     { label: "None", lead: SIZE_NONE, checked: now(k) === 0, run: () => put(k, 0), keepOpen: true },
     ...SPACER_SIZES.map((sp) => ({ label: sp.label, lead: sp.icon, checked: Math.abs(now(k) - sp.v) < 1e-6, run: () => put(k, sp.v), keepOpen: true })),
     SEP,
-    { label: "Custom\u2026", lead: GEAR, checked: !!now(k) && !SPACER_SIZES.some((sp) => Math.abs(sp.v - now(k)) < 1e-6), note: !now(k) || SPACER_SIZES.some((sp) => Math.abs(sp.v - now(k)) < 1e-6) ? "" : `${now(k)} lines`, run: () => { const p = ref(); if (p !== undefined) customSpace(editor, p, k); } },
+    { label: "Custom\u2026", lead: GAP_CUSTOM, checked: !!now(k) && !SPACER_SIZES.some((sp) => Math.abs(sp.v - now(k)) < 1e-6), note: !now(k) || SPACER_SIZES.some((sp) => Math.abs(sp.v - now(k)) < 1e-6) ? "" : `${now(k)} lines`, run: () => { const p = ref(); if (p !== undefined) customSpace(editor, p, k); } },
   ];
   /** A click on Space above or below: none becomes a slight space, and any space becomes none. */
   const cycle = (k: "spaceAbove" | "spaceBelow") => put(k, now(k) ? 0 : SPACER_SIZES[0].v);
@@ -1209,7 +1254,7 @@ function emptyLineItems(editor: Editor): Item[] {
   return [{ label: "Space here", note: "one empty line", lead: ICONS.spacer, tip: "Set how much space this empty line leaves in the printed book", sub: () => [
     ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, run: () => put(sp.v) })),
     SEP,
-    { label: "Custom\u2026", lead: GEAR, run: () => { put(1); (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(".sp-size.gear")?.click(); } },
+    { label: "Custom\u2026", lead: GAP_CUSTOM, run: () => { put(1); (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(".sp-size.gear")?.click(); } },
   ] }, SEP];
 }
 
@@ -1569,7 +1614,7 @@ function tableGrid(editor: Editor, insert: (rows: number, cols: number) => void)
 }
 
 /** The first is the one a click makes. */
-const ORNAMENTS: [string, string][] = [["asterisks", "Asterisks * * *"], ["three-dots", "Three dots"], ["diamond-rule", "Diamond on a rule"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["", "The template's ornament"]];
+const ORNAMENTS: [string, string][] = [["asterisks", "Asterisks"], ["three-dots", "Three dots"], ["diamond-rule", "Diamond on a rule"], ["sprig", "Sprig"], ["short-rule", "Short rule"], ["", "The template's ornament"]];
 /** Each ornament as it looks on the page; the template's own is three stars in outline. */
 const ornamentIcon = (id: string) => {
   const three = (star: string) => [0, 1, 2].map((i) => star.replace("<svg ", `<svg x="${0.5 + i * 5.2}" y="5.7" `)).join("");
@@ -1627,7 +1672,7 @@ function convertItems(editor: Editor, n: PMNode | null, at: () => number, hooks:
     { label: name("gap"), lead: ICONS.spacer, checked: n ? kind === "spacer" : undefined, run: () => space(firstGap()), sub: () => [
       ...SPACER_SIZES.map((sp) => ({ label: sp.label, note: `${sp.v} line${sp.v === 1 ? "" : "s"}`, lead: sp.icon, checked: n ? kind === "spacer" && Math.abs(Number(a.size) - sp.v) < 1e-6 : undefined, run: () => space(sp.v) })),
       SEP,
-      { label: "Custom\u2026", lead: GEAR, run: c.custom },
+      { label: "Custom\u2026", lead: GAP_CUSTOM, run: c.custom },
     ] },
     ...(n && kind === "spacer" ? [{ ...EBOOK_SPACE, checked: !!a.ebook, run: () => { const pos = at(); editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...a, ebook: !a.ebook })); } }] : []),
     { label: name("break"), lead: LEAD.scene, checked: n ? kind === "plain" || kind === "page" : undefined, run: c.scene, sub: () => [

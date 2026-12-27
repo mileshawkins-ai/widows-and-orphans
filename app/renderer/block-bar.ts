@@ -2,8 +2,8 @@
  * The second row of the toolbar for the [ ] button. With the caret in a text block, a quotation,
  * verse or a subheading it holds the types of block; with a slice, gap, break, line or ornament
  * selected, all that it can become. A click converts; a click on the one that is lit opens its
- * choices (levels, alignments, widths...), as the small triangle at its foot says; an ornament or a line
- * opens them at the first click.
+ * choices (alignments, widths...), as the small triangle at its foot says; an ornament or a line
+ * opens them at the first click. The lit H is a switch: only its triangle opens the types.
  */
 import type { Editor } from "@tiptap/core";
 import { h } from "./state.js";
@@ -29,12 +29,21 @@ function draw(editor: Editor) {
   scroll.scrollTop += scroll.getBoundingClientRect().top - top;
 }
 
+/** The part of a button around the triangle at its foot, larger than it looks: opens the choices, while the rest of the button is a switch. */
+export function triangle(title: string, open: (b: HTMLElement) => void): HTMLElement {
+  const z = h("span", { class: "tb-tri", title });
+  z.addEventListener("click", (e) => { e.stopPropagation(); open(z.parentElement!); });
+  return z;
+}
+
 function button(editor: Editor, t: RowTool): HTMLElement {
-  const menu = t.more && (t.on || t.menu), corner = menu || t.opens;
-  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}`, type: "button", title: t.on && menu ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>` });
+  const menu = t.more && (t.on || t.menu), corner = menu || t.opens || t.below;
+  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}`, type: "button", title: t.split && menu ? "Heading: on. Click for body text; the triangle opens the types." : t.on && menu ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": t.below ? "dialog" : corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>` });
   b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
+  if (t.split && menu) b.append(triangle(`${t.title}: types`, () => open()));
+  const open = () => { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => { b.classList.remove("open"); updateBlockBar(editor); }); b.classList.add("open"); };
   b.addEventListener("click", () => {
-    if (menu) { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => { b.classList.remove("open"); updateBlockBar(editor); }); b.classList.add("open"); return; }
+    if (menu && !t.split) { open(); return; }
     t.run();
     editor.view.focus();
     updateBlockBar(editor, true);

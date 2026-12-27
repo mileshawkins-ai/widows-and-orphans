@@ -1,5 +1,5 @@
 /**
- * The scalpel, first in the toolbar's row for slices and gaps. It carries the last gap, break, line,
+ * The scalpel, last in the toolbar's row for slices and gaps. It carries the last gap, break, line,
  * ornament or scene header that was chosen, with its size and style, and while it is on each click
  * between two blocks puts the same there. A click on a gap, break or line replaces it. While it is
  * on every slice of the page is in sight. Escape or another click on the scalpel puts it down.
@@ -62,7 +62,7 @@ export function initScalpel(editor: Editor, onChange: () => void) {
     put(editor, at, size);
   }, true);
   document.addEventListener("keydown", (e) => {
-    if (!on || e.key !== "Escape" || document.querySelector(".smenu")) return;
+    if (!on || e.key !== "Escape" || document.querySelector(".smenu, .tb-custom-size")) return;
     e.preventDefault(); e.stopPropagation();
     setScalpel(editor, false);
   }, true);

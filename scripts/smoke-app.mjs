@@ -927,30 +927,11 @@ try {
         await page.mouse.up(); await sleep(250);
       };
       const gapBelow = (n) => page.evaluate((n) => { const ps = [...document.querySelectorAll("#editor .manuscript > p")]; const a = ps[n].getBoundingClientRect(), b = ps[n + 1].getBoundingClientRect(); return { x: a.x + a.width / 2, y: (a.bottom + b.top) / 2, okIdx: n }; }, n);
-      // Long press the spacer tool: the spinner fills, then its sizes open.
-      const sbx = await page.$eval("#tb-spacer", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-      await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(250);
-      check(await page.$eval("#tb-spacer", (e) => e.classList.contains("holding")), "holding the spacer tool shows the spinning ring");
-      await shot("10g-hold-spinner");
-      await sleep(500); await page.mouse.up(); await sleep(150);
-      await shot("10h-hold-spacer-sizes");
-      const picked = await page.evaluate(() => { const it = [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Paragraph break")); if (!it) return false; it.click(); return true; });
-      await sleep(150);
-      check(picked && (await page.$eval("#tb-spacer", (e) => e.title)).includes("paragraph break") && !(await page.$("#tb-spacer .tb-badge")), "a long press on the spacer tool picks its size");
-      await dragTo("#tb-spacer", await gapBelow(3), "10i-drag-spacer");
-      // Custom size from the same menu: type a height in lines.
-      await page.mouse.move(sbx.x, sbx.y); await page.mouse.down(); await sleep(750); await page.mouse.up(); await sleep(150);
-      await page.evaluate(() => [...document.querySelectorAll(".smenu .smenu-item")].find((e) => e.textContent.includes("Custom"))?.click());
-      await sleep(150);
-      await shot("10i2-custom-spacer");
-      await page.keyboard.type("3.25"); await page.keyboard.press("Enter"); await sleep(150);
-      check((await page.$eval("#tb-spacer", (e) => e.title)).includes("3.25 lines"), "Custom… in the spacer tool's menu sets an exact height");
-      check((await count('#editor .manuscript > .ed-spacer[data-size="1.5"]')) === 1, "the spacer dragged in has the size picked");
       const t0 = await count("#editor .manuscript > .tblock");
       const p5 = await page.evaluate(() => { const r = document.querySelectorAll("#editor .manuscript > p")[5].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
       await dragTo("#tb-textblock", p5, "10j-drag-text-block");
       check((await count("#editor .manuscript > .tblock")) === t0 + 1, "the text block tool dropped on a paragraph makes it a text block");
-      await page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
+      await page.keyboard.down("Control"); for (let i = 0; i < 1; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; });
       // Widows, orphans and runts get a thin grey underline; a click shows them in the preview; right-click ignores one.
       let nf = 0;

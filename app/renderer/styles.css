@@ -1610,9 +1610,8 @@ button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1
 /* The drawing inside keeps its colour when selected. */
 #toolbar-block .tb.on { color: #3a3f47; }
 #toolbar-block .tb-sep { margin: 4px 3px; }
-/* A submenu: a small triangle in the gap at the foot of the brackets, its top edge on their lower line, in their colour. */
-#toolbar-block .tb.has-more::after, #tb-subheading.on::after { content: ""; position: absolute; left: 50%; top: 23px; margin-left: -3.5px; border: 3.5px solid transparent; border-top: 4px solid #a3a7ae; border-bottom: 0; }
-#toolbar-block .tb.has-more:is(:hover, :focus-visible, .on, .open)::after, #tb-subheading.on::after { border-top-color: #4c9bff; }
+/* A submenu: a small black triangle, its sides equal, in the gap at the foot of the brackets; its top edge is on their lower line. */
+#toolbar-block .tb.has-more::after, #tb-subheading.on::after { content: ""; position: absolute; left: 50%; top: 23px; margin-left: -2.5px; border: 2.5px solid transparent; border-top: 4.33px solid #1d2733; border-bottom: 0; pointer-events: none; }
 #toolbar #tb-subheading.on::after { top: 20px; }
 #toolbar-block .tb:disabled { opacity: 0.35; pointer-events: none; }
 /* The scalpel while it is on: its pointer, and what it carries beside it. */
@@ -1620,3 +1619,7 @@ body.scalpel #editor .ProseMirror :is(.ed-spacer, .ed-divider, .scene-break, .pa
 body.scalpel .slice-hot::before { background: #4c9bff; }
 .scalpel-tip { position: fixed; z-index: 60; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #9cc3f5; border-radius: 5px; background: #fff; color: #3a3f47; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); pointer-events: none; }
 .scalpel-tip[hidden] { display: none; }
+.bk-height { padding: 4px; } .bk-height .ds-num input { width: 52px; }
+.bk-height .ds-num input, .bk-height .ds-num input:focus { border: 0; }
+/* The triangle of a button that is a switch as well. */
+.tb-tri { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; border-radius: 0 0 5px 5px; } #tb-subheading:not(.on) .tb-tri { display: none; } .tb-tri:hover { background: rgba(76, 155, 255, 0.28); }

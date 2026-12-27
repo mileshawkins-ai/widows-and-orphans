@@ -38,8 +38,8 @@ try {
   const line = () => page.evaluate(() => { const l = document.querySelector(".drop-line"); return l ? Math.round(l.getBoundingClientRect().top) : null; });
   // A spacer above the third paragraph.
   await page.evaluate(() => { const p = document.querySelector("#editor .manuscript > :nth-child(3)"); const g = document.createRange(); g.selectNodeContents(p); g.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(g); p.closest(".manuscript").focus(); }); await sleep(200);
-  await page.click("#tb-spacer"); await sleep(250); await page.hover('.smenu[data-level="0"] .smenu-item:nth-child(1)'); await sleep(250);
-  await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="1"] .smenu-item')].find((e) => e.textContent.includes("Line space")).click()); await sleep(400);
+  await page.click("#tb-insert"); await sleep(250); await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="0"] .smenu-item')].find((e) => e.textContent.trim().startsWith("Spacer")).dispatchEvent(new MouseEvent("mouseenter"))); await sleep(350); await page.hover('.smenu[data-level="1"] .smenu-item:nth-child(1)'); await sleep(250);
+  await page.evaluate(() => [...document.querySelectorAll('.smenu[data-level="2"] .smenu-item')].find((e) => e.textContent.includes("Line space")).click()); await sleep(400);
   const words = async () => (await order()).filter((t) => t[0] !== "[").join("|");
   const text = await words();
   check(await spots() === "[1]2", `a spacer stands above the third paragraph (${await spots()})`);
