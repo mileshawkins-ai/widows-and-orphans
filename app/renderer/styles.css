@@ -1444,7 +1444,8 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 }
 .sb-first > :last-child { justify-self: end; }
 .sb-end { display: inline-flex; align-items: center; gap: 2px; }
-.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 7px; margin-left: -6px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.48em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
+/* The name begins at the left edge of the page, its icon stands out in the corner beside it; the asterisk ends at the right edge. */
+.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 7px; margin-left: -34.4px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.48em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
 button.sb-kind-ico { cursor: pointer; } .sb-kind-brackets { stroke: #d6cfc1; } .sb-kind-behind { stroke: #cfc8ba; } .sb-kind-star { color: var(--accent); } .sb-kind-behind, .sb-kind-star { visibility: hidden; }
 button.sb-kind-ico:is(:hover, :focus-visible, .open) { & .sb-kind-brackets { stroke: #4c9bff; } & :is(.sb-kind-behind, .sb-kind-star) { visibility: visible; } & .sb-kind-lines { visibility: hidden; } }
 button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
@@ -1461,7 +1462,7 @@ button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1
 .sb-tool:hover:not(:disabled) { border-color: transparent; }
 .sb-tool.on { color: #2f6fd6; }
 /* The asterisk at the end of the bar: as tall as the capitals of the section's name, on their line and in their grey. */
-#sb-custom { width: 30px; color: #9a9384; } #sb-custom:is(:hover, .on) { background: none; color: var(--accent); } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
+#sb-custom { width: 30px; margin-right: -11px; color: #9a9384; } #sb-custom:is(:hover, .on) { background: none; color: var(--accent); } #sb-custom:focus-visible { outline: 2px solid #4c9bff; outline-offset: -1px; }
 .sb-name { height: 26px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 5px; background: #fff; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
 .sb-name { flex: 2; min-width: 0; } .sb-subtitle { flex: 1.5; font-style: italic; }
 .sb-name:focus { outline: none; border-color: #4c9bff; }
