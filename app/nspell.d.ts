@@ -1,0 +1,4 @@
+declare module "nspell" {
+  interface Speller { correct(word: string): boolean; suggest(word: string): string[] }
+  export default function nspell(aff: Uint8Array, dic: Uint8Array): Speller;
+}

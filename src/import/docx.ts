@@ -1,22 +1,23 @@
 /**
  * DOCX -> Book importer.
  *
- * Step 1: mammoth turns the DOCX into clean semantic HTML. A style map plus a
- *         small document transform keep the signals we need (titles, quotes,
- *         verse, centred lines, page breaks, small caps).
- * Step 2: we walk that HTML and build the Book model, detecting chapters,
- *         parts, scene breaks and front/back matter. Detection works both for
- *         well-styled manuscripts (Heading 1 etc.) and for "manual" ones where
- *         the author typed "Chapter One" in bold, centred Normal text.
+ * Step 1: paragraphs.ts reads every paragraph's look, breaks and numbering from the DOCX,
+ *         and recognise.ts works out the structure from them: chapters, parts, front and
+ *         back matter, subheadings, scene breaks.
+ * Step 2: mammoth turns the DOCX into clean semantic HTML. A style map plus a small document
+ *         transform keep the signals we need (quotes, verse, centred lines, small caps).
+ * Step 3: we walk that HTML and pour it into the sections that were found.
  */
 import mammoth from "mammoth";
 import JSZip from "jszip";
 import { parseHTML } from "linkedom";
 import { randomUUID } from "node:crypto";
 import type {
-  Asset, Block, Book, BookMeta, Footnote, Inline, Mark, Section, SectionKind, Matter, Text,
+  Asset, Block, Book, BookMeta, Footnote, Inline, Mark, Section, Text,
 } from "../model/types.js";
 import { plainText } from "../model/types.js";
+import { MARK, readParagraphs, type Para } from "./paragraphs.js";
+import { recognise, type Plan } from "./recognise.js";
 import { smartQuotes, smartenText } from "./typography.js";
 
 export interface ImportOptions {
@@ -32,43 +33,26 @@ export interface ImportReport {
 }
 
 const STYLE_MAP = [
-  "p[style-name='Title'] => p.lb-title:fresh",
-  "p[style-name='Subtitle'] => p.lb-subtitle:fresh",
-  "p[style-name='Author'] => p.lb-author:fresh",
-  "p[style-name='Quote'] => blockquote > p:fresh",
-  "p[style-name='Intense Quote'] => blockquote > p:fresh",
-  "p[style-name='Block Text'] => blockquote > p:fresh",
-  "p[style-name='Verse'] => p.lb-verse:fresh",
-  "p[style-name='Poem'] => p.lb-verse:fresh",
-  "p[style-name='Epigraph'] => p.lb-epigraph:fresh",
-  "p[style-name='Dedication'] => p.lb-dedication:fresh",
+  "p[style-name='LB Quote'] => blockquote > p:fresh",
+  "p[style-name='LB Attribution'] => blockquote > p.lb-attribution:fresh",
+  "p[style-name='LB Verse'] => p.lb-verse:fresh",
   "p[style-name='LB Center'] => p.lb-center:fresh",
-  "p[style-name='Image Caption'] => p.lb-caption:fresh",
-  "p[style-name='Caption'] => p.lb-caption:fresh",
   "p[style-name='LB Right'] => p.lb-right:fresh",
+  "p[style-name='LB Caption'] => p.lb-caption:fresh",
+  "r[style-name='Vellum Small Caps'] => span.lb-sc",
   "small-caps => span.lb-sc",
   "u => span.lb-u",
   "strike => s",
 ];
 
-const CHAPTER_RE = /^(chapter|ch\.)\s+([0-9ivxlcdm]+|[a-z-]+(?:[\s-][a-z]+)?)\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
-const PART_RE = /^(part|book|volume|vol\.)\s+([0-9ivxlcdm]+|[a-z-]+)\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
-const STANDALONE_RE = /^(prologue|epilogue|interlude|introduction|preface|foreword|afterword|postscript)\b\s*(?:[:.\u2013\u2014-]\s*(.*))?$/i;
-const SCENE_BREAK_RE = /^[\s*#~•·⁂§◆◇❦❧✦+=_-]+$/u;
-const NUMBER_WORDS = /^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)([\s-](one|two|three|four|five|six|seven|eight|nine))?$/i;
-
-const FRONT_TITLES: Record<string, SectionKind> = {
-  dedication: "dedication", epigraph: "epigraph", copyright: "copyright",
-  contents: "toc", "table of contents": "toc",
-};
-const BACK_TITLES: Array<[RegExp, SectionKind]> = [
-  [/^acknowledge?ments?$/i, "acknowledgements"],
-  [/^about the author$/i, "about-author"],
-  [/^(also by|books by|other books by)\b/i, "also-by"],
-  [/^index$/i, "index"],
+/** Word, publisher and Vellum style names for the kinds of text we keep apart. */
+const TEXT_STYLES: [RegExp, string][] = [
+  [/attribution|^quote source$/, "LB Attribution"],
+  [/verse|^poem|^poetry|^lyrics?$/, "LB Verse"],
+  [/quote|quotation|^block text$|^extract$|^epigraph/, "LB Quote"],
+  [/caption/, "LB Caption"],
+  [/centered text|centred text/, "LB Center"],
 ];
-const TESTIMONIALS_RE = /^(praise( for\b.*)?|advance praise( for\b.*)?|testimonials|reviews|what (readers|people) are saying.*)$/i;
-const BODY_STANDALONE = /^(prologue|epilogue|interlude)$/i;
 
 export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): Promise<{ book: Book; report: ImportReport }> {
   const smart = opts.smartTypography !== false;
@@ -76,13 +60,18 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
   const assets: Record<string, Asset> = {};
   let imageCount = 0;
 
-  const buffer = Buffer.from(input);
+  const { marked, paras } = await readParagraphs(input);
+  const meta = await readCoreProps(Buffer.from(input));
+  const plan = recognise(paras, meta);
+  warnings.push(...plan.warnings);
+
+  const buffer = Buffer.from(marked);
   const result = await mammoth.convertToHtml(
     { buffer },
     {
       styleMap: STYLE_MAP,
       includeDefaultStyleMap: true,
-      transformDocument: (doc: any) => paragraphTransform(markPageBreaks(doc)),
+      transformDocument: (doc: any) => paragraphTransform(doc, paras, plan),
       convertImage: mammoth.images.imgElement(async (image: any) => {
         const data = await image.read();
         imageCount++;
@@ -98,7 +87,6 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
     if (m.type === "warning" && !/Unrecognised (paragraph|run) style/.test(m.message)) warnings.push(m.message);
   }
 
-  const meta = await readCoreProps(buffer);
   const { document } = parseHTML(`<!doctype html><html><body>${result.value}</body></html>`);
   const body = document.body;
 
@@ -113,171 +101,67 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
     if (ol && ol.children.length === 0) ol.remove();
   }
 
-  // ---- flatten top-level nodes into a stream of "items" we can classify
-  const stream: Item[] = [];
-  for (const node of Array.from(body.childNodes) as any[]) {
-    if (node.nodeType !== 1) continue;
-    const tag = node.tagName.toLowerCase();
-    const raw: string = node.textContent || "";
-    if (raw.includes(PAGE_BREAK)) {
-      // Break before or after the paragraph's text?
-      const before = raw.slice(0, raw.indexOf(PAGE_BREAK)).trim();
-      const breakFirst = before === "";
-      stripPageBreaks(node);
-      if (breakFirst) stream.push({ kind: "pagebreak" });
-      if ((node.textContent || "").trim() || node.querySelector("img")) stream.push({ kind: "node", node, tag });
-      if (!breakFirst) stream.push({ kind: "pagebreak" });
-      continue;
-    }
-    stream.push({ kind: "node", node, tag });
-  }
-
-  // ---- walk the stream, building sections
-  const sections: Section[] = [];
-  let current: Section | null = null;
-  let pendingTitleFor: Section | null = null; // "Chapter 3" heading waiting for an optional title line
-  let afterPageBreak = true;
-  let prevWasTitle = false;
-  const implicitSections = new Set<Section>(); // front-matter sections started without a heading
+  // ---- pour the text into the sections
+  const sections: Section[] = plan.sections.map((p, i) => ({
+    id: `s${i + 1}`, kind: p.kind, matter: p.matter,
+    title: p.title === undefined ? undefined : tidy(p.title, smart),
+    label: p.label,
+    ...(p.subtitle ? { subtitle: tidy(p.subtitle, smart) } : {}),
+    ...(p.numbered === undefined ? {} : { numbered: p.numbered }),
+    inToc: p.inToc ?? true,
+    blocks: [],
+  }));
+  const sectionAt = (index: number) => { let k = -1; while (k + 1 < plan.sections.length && plan.sections[k + 1].start <= index) k++; return k; };
   let sceneBreaks = 0;
   let tables = 0;
-  let sectionCounter = 0;
-  const newId = () => `s${++sectionCounter}`;
-
-  const startSection = (kind: SectionKind, matter: Matter, title?: string, label?: string): Section => {
-    const s: Section = { id: newId(), kind, matter, title, label, inToc: kind !== "toc" && kind !== "copyright", blocks: [] };
-    sections.push(s);
-    current = s;
-    return s;
+  let last = 0; // paragraph reached so far, for nodes without a mark
+  const sceneBreak = (s: Section, plain?: boolean) => {
+    if (!s.blocks.length || s.blocks[s.blocks.length - 1].type === "scene-break") return;
+    s.blocks.push(plain ? { type: "scene-break", plain } : { type: "scene-break" });
+    sceneBreaks++;
   };
 
-  for (const item of stream) {
-    if (item.kind === "pagebreak") { afterPageBreak = true; continue; }
-    const { node, tag } = item;
-    const cls = node.getAttribute("class") || "";
-    const text = normalizeSpace(node.textContent || "");
-    const wasAfterBreak = afterPageBreak;
-    afterPageBreak = false;
-
-    // Document title block
-    if (cls.includes("lb-title")) { meta.title = smart ? smartQuotes(text) : text; continue; }
-    if (cls.includes("lb-subtitle")) { meta.subtitle = smart ? smartQuotes(text) : text; continue; }
-    if (cls.includes("lb-author")) { meta.author = text.replace(/^by\s+/i, ""); continue; }
-
-    const isHeading = /^h[1-6]$/.test(tag);
-    const level = isHeading ? Number(tag[1]) : 0;
-    const shortLine = text.length > 0 && text.length <= 70 && tag === "p";
-    const looksEmphasised = shortLine && (cls.includes("lb-center") || isAllStrong(node) || wasAfterBreak);
-
-    // ----- section-level headings (styled H1, or manual "Chapter One" lines)
-    const lowerText = text.toLowerCase().replace(/[:.]$/, "");
-    const candidate = level === 1 || (looksEmphasised && (CHAPTER_RE.test(text) || PART_RE.test(text) || STANDALONE_RE.test(text)
-      || BODY_STANDALONE.test(text) || (!sections.some((x) => x.matter === "body") && TESTIMONIALS_RE.test(text)) || BACK_TITLES.some(([re]) => re.test(text)) || (!current && FRONT_TITLES[lowerText] !== undefined)));
-    if (candidate) {
-      const lower = text.toLowerCase().replace(/[:.]$/, "");
-      const back = BACK_TITLES.find(([re]) => re.test(text));
-      const bodyStarted = sections.some((s) => s.matter === "body");
-      let m: RegExpMatchArray | null;
-      if (!bodyStarted && TESTIMONIALS_RE.test(text)) {
-        startSection("testimonials", "front", text).inToc = false;
-        pendingTitleFor = null;
-      } else if (!bodyStarted && FRONT_TITLES[lower]) {
-        const kind = FRONT_TITLES[lower];
-        startSection(kind, "front", kind === "toc" ? "Contents" : titleCase(text));
-        pendingTitleFor = null;
-      } else if (back && bodyStarted) {
-        startSection(back[1], "back", text);
-        pendingTitleFor = null;
-      } else if ((m = text.match(PART_RE))) {
-        const s = startSection(/^vol/i.test(m[1]) ? "volume" : "part", "body", m[3] ? tidy(m[3], smart) : undefined, normalizeLabel(m[2]));
-        pendingTitleFor = m[3] ? null : s;
-      } else if ((m = text.match(CHAPTER_RE))) {
-        const s = startSection("chapter", "body", m[3] ? tidy(m[3], smart) : undefined, normalizeLabel(m[2]));
-        pendingTitleFor = m[3] ? null : s;
-      } else if ((m = text.match(STANDALONE_RE))) {
-        const isBody = BODY_STANDALONE.test(m[1]);
-        const kind: SectionKind = isBody ? "chapter" : "uncategorized";
-        startSection(kind, isBody || bodyStarted ? "body" : "front", titleCase(m[1]), undefined);
-        if (m[2]) current!.subtitle = tidy(m[2], smart);
-        pendingTitleFor = null;
-      } else if (level === 1) {
-        // A styled Heading 1 with a plain title ("The Long Road") or a bare number ("7").
-        if (/^\d+$/.test(text) || NUMBER_WORDS.test(text)) {
-          const s = startSection("chapter", "body", undefined, normalizeLabel(text));
-          pendingTitleFor = s;
-        } else {
-          startSection(bodyStarted || !back ? "chapter" : back[1], back && bodyStarted ? "back" : "body", tidy(text, smart));
-          pendingTitleFor = null;
-        }
-      }
+  for (const { node, index } of units(body)) {
+    last = index ?? last;
+    const role = index === undefined ? undefined : plan.roles.get(index);
+    let k = sectionAt(last);
+    const picture = plan.sections[k]?.picture;
+    const img = node.querySelector("img");
+    if (index !== undefined && index === plan.cover && img) { meta.cover = assetOf(img); continue; }
+    if (picture !== undefined && picture === index && img) {
+      sections[k].image = { assetId: assetOf(img), alt: img.getAttribute("alt") || "", bleed: false, spread: false };
       continue;
     }
-
-    // A chapter heading like "Chapter 3" may be followed by its title on the next line (H2 or short centred line).
-    if (pendingTitleFor && text && (level === 2 || (shortLine && (cls.includes("lb-center") || isAllStrong(node))))) {
-      pendingTitleFor.title = tidy(text, smart);
-      pendingTitleFor = null;
-      continue;
-    }
-    pendingTitleFor = null;
-
-    // ----- content before any heading: implicit front matter
-    // Implicit (un-headed) front matter: a change of kind (e.g. dedication line, then a quote) starts a new section.
-    const implicit = current && implicitSections.has(current as Section) && !sections.some((s) => s.matter === "body");
-    if (implicit && text && wasAfterBreak) current = null; // a page break separates dedication / epigraph / copyright
-    if (implicit && text && current) {
-      const cur = current as unknown as Section;
-      const wantsEpigraph = tag === "blockquote" || cls.includes("lb-epigraph");
-      const wantsCopyright = /©|copyright|all rights reserved/i.test(text);
-      if ((wantsEpigraph && cur.kind !== "epigraph") || (wantsCopyright && cur.kind !== "copyright")) current = null;
-    }
-    if (!current) {
-      if (!text && !node.querySelector("img")) continue;
-      // Manually typed title page (no Title style): title, optional subtitle, "by Author".
-      if (sections.length === 0 && shortLine && (cls.includes("lb-center") || isAllStrong(node))) {
-        const t = text.toLowerCase();
-        if (/^by\s+\S/i.test(text)) { meta.author ||= text.replace(/^by\s+/i, ""); prevWasTitle = false; continue; }
-        if (!meta.title || meta.title.toLowerCase() === t) { meta.title ||= titleCase(text); prevWasTitle = true; continue; }
-        if (prevWasTitle && !meta.subtitle) { meta.subtitle = tidy(text, smart); continue; }
-        if (meta.subtitle?.toLowerCase() === t || meta.author?.toLowerCase() === t) continue;
+    if (role?.as === "skip") continue;
+    if (k < 0) {
+      // Text before the first section found.
+      if (!normalizeSpace(node.textContent || "") && !img) continue;
+      if (sections[0]?.id !== "s0") {
+        sections.unshift({ id: "s0", kind: "uncategorized", matter: "front", inToc: false, blocks: [] });
+        plan.sections.unshift({ start: last, kind: "uncategorized", matter: "front" });
       }
-      prevWasTitle = false;
-      const implicitSoFar = implicitSections.size;
-      // Copyright-looking text, otherwise dedication (short) or epigraph (quote).
-      if (/©|copyright|all rights reserved/i.test(text)) startSection("copyright", "front", "Copyright");
-      else if (tag === "blockquote" || cls.includes("lb-epigraph")) startSection("epigraph", "front", "Epigraph");
-      else if (cls.includes("lb-dedication") || (text.length < 120 && implicitSoFar === 0)) startSection("dedication", "front", "Dedication");
-      else if (text.length < 300 && implicitSoFar >= 1 && !sections.some((s) => s.kind === "epigraph")) startSection("epigraph", "front", "Epigraph");
-      else startSection("uncategorized", "front");
-      current!.inToc = false;
-      implicitSections.add(current!);
+      k = 0;
     }
-    const sec = current!;
-    if (sec.kind === "toc") continue; // we generate our own table of contents
-
-    // ----- scene breaks
-    if (tag === "p" && text && SCENE_BREAK_RE.test(text) && text.replace(/\s/g, "").length <= 12) {
-      if (sec.blocks.length && sec.blocks[sec.blocks.length - 1].type !== "scene-break") {
-        sec.blocks.push({ type: "scene-break" });
-        sceneBreaks++;
-      }
-      continue;
+    const sec = sections[k];
+    if (role?.as === "internal-number") { sec.blocks.push({ type: "internal-number" }); continue; }
+    if (role?.as === "scene-break") {
+      sceneBreak(sec, role.plain);
+      if (!role.plain) continue;
     }
-    if (tag === "hr") { sec.blocks.push({ type: "scene-break" }); sceneBreaks++; continue; }
+    if (node.tagName.toLowerCase() === "hr") { sceneBreak(sec); continue; }
 
     // Captions (Word "Caption" style) attach to the picture just before them.
     const lastBlock = sec.blocks[sec.blocks.length - 1];
-    if (cls.includes("lb-caption") && lastBlock?.type === "figure") {
+    if ((node.getAttribute("class") || "").includes("lb-caption") && lastBlock?.type === "figure") {
       lastBlock.caption = inlinesFrom(Array.from(node.childNodes), smart);
       continue;
     }
-    if (tag === "table") tables++;
-    const blocks = blocksFrom([node], smart);
-    sec.blocks.push(...blocks);
+    if (node.tagName.toLowerCase() === "table") tables++;
+    sec.blocks.push(...blocksFrom([node], smart));
   }
 
   // Group consecutive verse paragraphs into a Verse block happened in blocksFrom per node; merge neighbours here.
-  for (const s of sections) s.blocks = mergeVerse(s.blocks);
+  for (const s of sections) s.blocks = mergeQuotes(mergeVerse(s.blocks));
 
   // Drop trailing scene breaks
   for (const s of sections) {
@@ -285,18 +169,19 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
   }
 
   const finalMeta: BookMeta = {
-    title: meta.title || "Untitled",
-    subtitle: meta.subtitle,
-    author: meta.author || "Unknown Author",
+    title: plan.title ? tidy(plan.title, smart) : "Untitled",
+    subtitle: plan.subtitle ? tidy(plan.subtitle, smart) : undefined,
+    author: plan.author || "Unknown Author",
     language: meta.language || "en",
     identifier: meta.identifier || `urn:uuid:${randomUUID()}`,
     description: meta.description,
     date: meta.date,
+    ...(meta.cover ? { cover: meta.cover } : {}),
     ...opts.meta,
   };
 
   const chapters = sections.filter((s) => s.kind === "chapter").length;
-  if (chapters === 0) warnings.push("No chapters detected: use Heading 1 for chapter titles, or lines like \"Chapter One\".");
+  if (chapters === 0) warnings.push("No chapters were found. Give chapter titles the Heading 1 style in Word, or type them as \"Chapter One\", then import again.");
 
   return {
     book: { meta: finalMeta, sections, footnotes, assets },
@@ -316,34 +201,53 @@ export async function importDocx(input: Uint8Array, opts: ImportOptions = {}): P
 
 // ======================================================================= helpers
 
-/** Private-use character standing in for a Word page break while text passes through mammoth. */
-const PAGE_BREAK = "\uE000";
-
-function markPageBreaks(el: any): any {
-  if (el && Array.isArray(el.children)) {
-    el.children = el.children.map((c: any) =>
-      c.type === "break" && c.breakType === "page" ? { type: "text", value: PAGE_BREAK, children: [] } : markPageBreaks(c));
-  }
-  return el;
+/** The paragraph number in a node's first bookmark (see paragraphs.ts). */
+function markOf(node: any): number | undefined {
+  const a = node.querySelector(`a[id^="${MARK}"]`);
+  return a ? Number(a.getAttribute("id").slice(MARK.length)) : undefined;
 }
 
-const paragraphTransform = (mammoth as any).transforms.paragraph((p: any) => {
-  if (!p.styleName || /^(normal|body text|first paragraph|default)/i.test(p.styleName)) {
-    if (p.alignment === "center") return { ...p, styleName: "LB Center", styleId: "LBCenter" };
-    if (p.alignment === "right") return { ...p, styleName: "LB Right", styleId: "LBRight" };
+/** Top-level nodes with their paragraph numbers; quotes and lists are cut up so each piece belongs to one paragraph. */
+function units(body: any): { node: any; index?: number }[] {
+  const out: { node: any; index?: number }[] = [];
+  for (const node of Array.from(body.children) as any[]) {
+    if (/^blockquote$/i.test(node.tagName) && node.children.length > 1) {
+      for (const child of Array.from(node.children) as any[]) {
+        const shell = node.cloneNode(false);
+        const index = markOf(child);
+        shell.appendChild(child);
+        out.push({ node: shell, index });
+      }
+    } else out.push({ node, index: markOf(node) });
   }
-  return p;
-});
-
-function stripPageBreaks(node: any) {
-  const walker = (n: any) => {
-    if (n.nodeType === 3) { if (n.textContent.includes(PAGE_BREAK)) n.textContent = n.textContent.split(PAGE_BREAK).join(""); return; }
-    for (const c of Array.from(n.childNodes)) walker(c);
-  };
-  walker(node);
+  for (const a of Array.from(body.querySelectorAll(`a[id^="${MARK}"]`)) as any[]) a.remove();
+  for (const { node } of out) for (const a of Array.from(node.querySelectorAll(`a[id^="${MARK}"]`)) as any[]) a.remove();
+  return out;
 }
 
-type Item = { kind: "pagebreak" } | { kind: "node"; node: any; tag: string };
+const assetOf = (img: any): string => (img.getAttribute("src") || "").replace(/^asset:/, "");
+
+/** Give each paragraph the style our style map knows, following the plan. */
+function paragraphTransform(doc: any, paras: Para[], plan: Plan): any {
+  const info = new Map(paras.map((p) => [p.index, p]));
+  return (mammoth as any).transforms.paragraph((p: any) => {
+    const name: string | undefined = p.children.find((c: any) => c.type === "bookmarkStart" && c.name?.startsWith(MARK))?.name;
+    const para = name ? info.get(Number(name.slice(MARK.length))) : undefined;
+    if (!para) return p; // footnotes
+    const as = (styleName: string | null, extra: object = {}) => ({ ...p, styleName, styleId: styleName && styleName.replace(/ /g, ""), ...extra });
+    const role = plan.roles.get(para.index);
+    if (role?.as === "subheading") {
+      const plain = (c: any): any => (c.type === "run" ? { ...c, isBold: false } : c.children ? { ...c, children: c.children.map(plain) } : c);
+      return as(`Heading ${role.level}`, { numbering: null, children: p.children.map(plain) });
+    }
+    if (role?.as === "quote") return as("LB Quote", { numbering: null });
+    if (role && !(role.as === "scene-break" && role.plain)) return as(null, { numbering: null });
+    if (p.numbering) return as(null);
+    const style = TEXT_STYLES.find(([re]) => re.test(para.style))?.[1];
+    if (style) return as(style);
+    return as(para.align === "center" ? "LB Center" : para.align === "right" ? "LB Right" : null);
+  })(doc);
+}
 
 function normalizeSpace(s: string) {
   return s.replace(/[\s\u00a0]+/g, " ").trim();
@@ -352,21 +256,6 @@ function normalizeSpace(s: string) {
 function tidy(s: string, smart: boolean) {
   const t = normalizeSpace(s);
   return smart ? smartQuotes(smartenText(t)) : t;
-}
-
-function titleCase(s: string) {
-  return s.replace(/[:.]$/, "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function normalizeLabel(l: string) {
-  return /^\d+$/.test(l) ? l : /^[ivxlcdm]+$/i.test(l) ? l.toUpperCase() : titleCase(l);
-}
-
-function isAllStrong(node: any): boolean {
-  const text = normalizeSpace(node.textContent || "");
-  if (!text) return false;
-  const strong = Array.from(node.querySelectorAll("strong") as any[]).map((n: any) => n.textContent).join("");
-  return normalizeSpace(strong) === text;
 }
 
 /** Convert a list of HTML nodes to model blocks. */
@@ -392,7 +281,7 @@ function blocksFrom(nodes: any[], smart: boolean): Block[] {
         }
         if (!text && !content.some((i) => i.type === "footnote-ref")) break;
         if (cls.includes("lb-verse")) { out.push({ type: "verse", lines: splitLines(content) }); break; }
-        const role = cls.includes("lb-center") ? "centered" : cls.includes("lb-right") ? "right" : undefined;
+        const role = cls.includes("lb-attribution") ? "attribution" : cls.includes("lb-center") ? "centered" : cls.includes("lb-right") ? "right" : undefined;
         out.push(role ? { type: "paragraph", content, role } : { type: "paragraph", content });
         break;
       }
@@ -456,6 +345,17 @@ function mergeVerse(blocks: Block[]): Block[] {
   for (const b of blocks) {
     const prev = out[out.length - 1];
     if (b.type === "verse" && prev?.type === "verse") prev.lines.push([], ...b.lines); // empty line = stanza break
+    else out.push(b);
+  }
+  return out;
+}
+
+/** Quoted paragraphs that follow each other are one quotation. */
+function mergeQuotes(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  for (const b of blocks) {
+    const prev = out[out.length - 1];
+    if (b.type === "blockquote" && prev?.type === "blockquote") prev.blocks.push(...b.blocks);
     else out.push(b);
   }
   return out;

@@ -66,3 +66,13 @@ export function kdpMinGutter(pages: number): number {
 
 /** KDP's minimum outside, top and bottom margin without bleed, in inches. */
 export const KDP_MIN_OUTSIDE = 0.25;
+/** The same for a book with bleed. */
+export const KDP_MIN_OUTSIDE_BLEED = 0.375;
+
+/** How far a picture may hang into the outside and inside margins, in inches. */
+export function hangRoom(m: { outside: number; inside: number }, pages: number, bleed: boolean): { outside: number; inside: number } {
+  return {
+    outside: Math.max(0, m.outside - (bleed ? KDP_MIN_OUTSIDE_BLEED : KDP_MIN_OUTSIDE)),
+    inside: Math.max(0, m.inside - kdpMinGutter(pages)),
+  };
+}

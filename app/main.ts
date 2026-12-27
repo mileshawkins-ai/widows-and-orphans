@@ -4,7 +4,7 @@
  * live previews, and exports PDF (with Electron's own Chromium, so users need no
  * separate browser) and EPUB. The window edits the book and sends it back here.
  */
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, shell, Menu, utilityProcess, type UtilityProcess } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,16 +12,20 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Asset, Book } from "../src/model/types.js";
 import { fixDepths } from "../src/model/outline.js";
+import { fieldsFor, titleBlocks } from "../src/model/title-blocks.js";
 import { importDocx } from "../src/import/docx.js";
-import { buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
+import { buildPreviewParts, buildPrintHtml, setPdfMetadata } from "../src/export/print-html.js";
 import { TRIM_LIST, TRIM_SIZES, trimLabel } from "../src/export/trims.js";
 import { buildEbookPreviewHtml } from "../src/export/ebook-preview.js";
 import { exportEpub } from "../src/export/epub.js";
 import { prepareBook } from "../src/render/sections.js";
+import { lookThumbs, type SavedLook } from "../src/render/look-thumbs.js";
 import { themeForSettings } from "../src/themes/index.js";
 import { BUILT_IN_COMPONENTS, FONTS, LIBRARY } from "../src/themes/templates.js";
 import type { Theme } from "../src/themes/theme.js";
-import type { AssetRef, BookDoc, ExportResult, OpenResult, PreviewMode, UserLibrary } from "./shared.js";
+import type { AssetRef, BookDoc, ExportResult, IconImport, OpenResult, LanguageRequest, PreviewMode, RecentProject, UserLibrary } from "./shared.js";
+import { ICON_EXTENSIONS, IconStore } from "./icon-store.js";
+import { upgradeLetters } from "../src/themes/block-styles.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "widows-and-orphans-"));
@@ -52,7 +56,7 @@ function displayName() {
 
 function updateTitle() {
   if (!win) return;
-  win.setTitle(book ? `${dirty ? "\u2022 " : ""}${book.meta.title} \u2014 Widows and Orphans` : "Widows and Orphans");
+  win.setTitle(book ? `${book.meta.title} \u2022 Widows and Orphans` : "Widows and Orphans");
   win.setDocumentEdited(dirty);
 }
 
@@ -66,13 +70,15 @@ function adopt(b: Book): Book {
     autoNumber: true,
   };
   if (!TRIM_SIZES[settings.trim]) settings.trim = "5.5x8.5";
-  return { ...prepared, sections: fixDepths(prepared.sections), settings };
+  // Title pages are edited as blocks, one for each of the book's details.
+  const sections = fixDepths(prepared.sections).map((s) => (fieldsFor(s.kind).length && !s.blocks.length ? { ...s, blocks: titleBlocks(s.kind, prepared.meta) } : s));
+  return { ...prepared, sections, settings };
 }
 
 async function openDocx(file?: string): Promise<OpenResult | null> {
   if (!file) {
     const res = await dialog.showOpenDialog(win!, {
-      title: "Open manuscript",
+      title: "Import manuscript",
       filters: [{ name: "Word documents", extensions: ["docx"] }],
       properties: ["openFile"],
     });
@@ -115,11 +121,14 @@ async function openProject(file?: string): Promise<OpenResult | null> {
   if (data.format !== "widows-and-orphans") throw new Error("This file is not a Widows and Orphans project.");
   const assets: Record<string, Asset> = {};
   for (const a of Object.values(data.book.assets)) assets[a.id] = { ...a, data: new Uint8Array(Buffer.from(a.data, "base64")) };
+  const letters = (data.book.settings?.template as { spec?: { blocks?: { letter?: string } } } | undefined)?.spec?.blocks?.letter;
+  for (const x of [...data.book.sections, ...Object.values(data.book.footnotes ?? {})]) upgradeLetters(x.blocks, letters);
   book = adopt({ ...data.book, assets });
   projectPath = file;
   sourcePath = "";
   dirty = false;
   app.addRecentDocument(file);
+  rememberProject();
   updateTitle();
   return { book: toDoc(book), fileName: displayName(), projectPath, warnings: [] };
 }
@@ -146,8 +155,42 @@ async function saveProject(saveAs: boolean): Promise<ExportResult> {
   fs.writeFileSync(file, JSON.stringify(data));
   projectPath = file;
   dirty = false;
+  rememberProject();
   updateTitle();
   return { saved: true, path: file };
+}
+
+// ------------------------------------------------------------------ recent projects
+
+const recentFile = () => path.join(app.getPath("userData"), "recent.json");
+
+function readRecent(): RecentProject[] {
+  try { return (JSON.parse(fs.readFileSync(recentFile(), "utf8")) as RecentProject[]).filter((r) => typeof r.path === "string"); } catch { return []; }
+}
+function writeRecent(list: RecentProject[]) {
+  let others = 0;
+  list = list.filter((r) => r.favourite || ++others <= 12);
+  try {
+    fs.mkdirSync(path.dirname(recentFile()), { recursive: true });
+    fs.writeFileSync(recentFile(), JSON.stringify(list));
+  } catch (err) { console.error("[recent]", err); } // a list that can't be kept never stops a save
+}
+
+/** A small picture of the ebook cover for the opening screen. */
+function coverThumb(b: Book): string | undefined {
+  const a = b.meta.cover ? b.assets[b.meta.cover] : undefined;
+  if (!a) return undefined;
+  const img = nativeImage.createFromBuffer(Buffer.from(a.data));
+  if (!img.isEmpty()) return `data:image/jpeg;base64,${img.resize({ height: 300, quality: "good" }).toJPEG(82).toString("base64")}`;
+  return a.data.length < 400_000 ? assetRef(a).url : undefined; // kinds Electron can't scale (SVG, WebP)
+}
+
+/** Put the open project first in the list, after the favourites unless it is one of them. */
+function rememberProject() {
+  if (!book || !projectPath) return;
+  const before = readRecent(), favourite = before.find((r) => r.path === projectPath)?.favourite;
+  const entry: RecentProject = { path: projectPath, title: book.meta.title, author: book.meta.author, at: Date.now(), cover: coverThumb(book), ...(favourite ? { favourite } : {}) };
+  writeRecent([entry, ...before.filter((r) => r.path !== projectPath)]);
 }
 
 /** Before replacing an edited book: Save / Don't save / Cancel. */
@@ -171,7 +214,7 @@ async function confirmDiscard(): Promise<boolean> {
 function readLibrary(): UserLibrary {
   try {
     const lib = JSON.parse(fs.readFileSync(libraryFile(), "utf8")) as UserLibrary;
-    return { templates: lib.templates ?? [], components: lib.components ?? [], textStyles: lib.textStyles ?? [] };
+    return { ...lib, templates: lib.templates ?? [], components: lib.components ?? [], textStyles: lib.textStyles ?? [] };
   } catch {
     return { templates: [], components: [], textStyles: [] };
   }
@@ -189,7 +232,7 @@ async function preview(mode: PreviewMode): Promise<string> {
   const theme = currentTheme();
   const file = mode === "ebook"
     ? await buildEbookPreviewHtml(book, theme, dir)
-    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true });
+    : await buildPrintHtml(book, { theme, trim: TRIM_SIZES[book.settings!.trim], dir, preview: true, sharedDir: path.join(workDir, "shared") });
   // Clean up older previews (keep the last three in case one is still loading).
   for (const d of fs.readdirSync(workDir)) {
     const n = Number(d.replace("preview-", ""));
@@ -220,7 +263,7 @@ async function exportPdfFile(target?: string): Promise<ExportResult> {
   const trim = TRIM_SIZES[book.settings!.trim];
   const filePath = target ?? await askSavePath({
     title: "Export print PDF",
-    defaultPath: path.join(outputDir(), `${safeName(book.meta.title)} (${trim.id} ${theme.name}).pdf`),
+    defaultPath: path.join(outputDir(), `${safeName(book.meta.title)} (${trim.id} ${safeName(theme.name.replace(/[*]\s?/g, ""))}).pdf`),
     filters: [{ name: "PDF", extensions: ["pdf"] }],
   });
   if (!filePath) return { saved: false };
@@ -293,6 +336,19 @@ async function addImage(): Promise<AssetRef | null> {
   return assetRef(asset);
 }
 
+/** The author's own icons, beside the style library. */
+let iconStore: IconStore | null = null;
+const icons = () => (iconStore ??= new IconStore(path.join(app.getPath("userData"), "icons")));
+
+async function importIcons(what: "files" | "folder"): Promise<IconImport | null> {
+  const test = process.env.WAO_TEST_ICONS;
+  if (test) return icons().add(what === "folder" ? [test] : fs.readdirSync(test).map((f) => path.join(test, f)).filter((f) => fs.statSync(f).isFile()));
+  const res = await dialog.showOpenDialog(win!, what === "folder"
+    ? { title: "Choose a folder of icons", buttonLabel: "Import folder", properties: ["openDirectory"] }
+    : { title: "Choose icons", buttonLabel: "Import", filters: [{ name: "Pictures", extensions: ICON_EXTENSIONS }], properties: ["openFile", "multiSelections"] });
+  return res.canceled || !res.filePaths.length ? null : icons().add(res.filePaths);
+}
+
 // ------------------------------------------------------------------ IPC
 
 function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Promise<R> | R) {
@@ -300,11 +356,34 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => Pro
     try {
       return { ok: true, value: await fn(...(args as T)) };
     } catch (err) {
+      console.error(`[${channel}]`, err);
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
 }
 
+/** Spelling and grammar answer from a process of their own (app/language.ts), started when first needed. */
+let language: UtilityProcess | null = null;
+let asked = 0;
+const waiting = new Map<number, { ok: (v: unknown) => void; no: (e: Error) => void }>();
+function askLanguage(request: LanguageRequest) {
+  if (!language) {
+    const p = (language = utilityProcess.fork(path.join(here, "language.mjs"), [], { serviceName: "Spelling" }));
+    p.on("message", (m: { id: number; value?: unknown; error?: string }) => {
+      const w = waiting.get(m.id);
+      waiting.delete(m.id);
+      if (m.error !== undefined) w?.no(new Error(m.error)); else w?.ok(m.value);
+    });
+    p.on("exit", () => {
+      if (language === p) language = null;
+      for (const w of waiting.values()) w.no(new Error("The spelling checker stopped."));
+      waiting.clear();
+    });
+  }
+  const id = ++asked;
+  return new Promise<unknown>((ok, no) => { waiting.set(id, { ok, no }); language!.postMessage({ id, request }); });
+}
+handle("language", (r: LanguageRequest) => askLanguage(r));
 handle("options", () => ({
   trims: TRIM_LIST.map((t) => ({ ...t, label: trimLabel(t) })),
   library: LIBRARY,
@@ -319,7 +398,19 @@ handle("library-save", (lib: UserLibrary) => {
 });
 handle("open-docx", (file?: string) => openDocx(file));
 handle("open-project", (file?: string) => openProject(file));
+handle("recent", () => readRecent().filter((r) => fs.existsSync(r.path)));
+handle("recent-favourite", (p: string, on: boolean) => writeRecent(readRecent().map(({ favourite: _, ...r }) => ({ ...r, ...((r.path === p ? on : _) ? { favourite: true } : {}) }))));
+handle("recent-remove", (p: string) => writeRecent(readRecent().filter((r) => r.path !== p)));
 handle("save-project", (saveAs: boolean) => saveProject(saveAs));
+const STYLE_FORMAT = 'electron application/osclipboard;format="application/x-widows-orphans-style"';
+ipcMain.on("style-clip", async (e, put?: string) => {
+  let mark = "";
+  try {
+    if (put) await clipboard.write([new ClipboardItem({ [STYLE_FORMAT]: new Blob([put]) })]);
+    if (await clipboard.has(STYLE_FORMAT)) for (const it of await clipboard.read()) if (it.types.includes(STYLE_FORMAT)) mark = await (await it.getType(STYLE_FORMAT) as Blob).text();
+  } catch (err) { console.error("[style-clip]", err); } // e.g. another program is holding the clipboard
+  e.returnValue = mark;
+});
 handle("set-book", (doc: BookDoc) => {
   if (!book) throw new Error("No book open.");
   // Keep the bytes of every image the window still refers to.
@@ -330,7 +421,23 @@ handle("set-book", (doc: BookDoc) => {
 });
 handle("set-dirty", (d: boolean) => { dirty = d; updateTitle(); });
 handle("add-image", () => addImage());
+handle("icons-get", () => icons().all());
+handle("icons-import", (what: "files" | "folder") => importIcons(what));
+handle("icons-remove", (ids: string[], gone: boolean) => icons().remove(ids, gone));
+handle("icons-use", (id: string) => {
+  if (!book) throw new Error("No book open.");
+  return assetRef((book.assets[id] ??= icons().asset(id)));
+});
 handle("preview", (mode: PreviewMode) => preview(mode));
+handle("preview-parts", () => {
+  if (!book) throw new Error("No manuscript open.");
+  // One folder for the whole session: each section's document is written once per version.
+  return buildPreviewParts(book, { theme: currentTheme(), trim: TRIM_SIZES[book.settings!.trim], dir: path.join(workDir, "parts"), sharedDir: path.join(workDir, "shared") });
+});
+handle("look-thumbs", (id: string, saved?: SavedLook[]) => {
+  if (!book) throw new Error("No manuscript open.");
+  return lookThumbs(book, id, currentTheme(), TRIM_SIZES[book.settings!.trim], saved);
+});
 handle("export-pdf", () => exportPdfFile());
 handle("export-epub", () => exportEpubFile());
 handle("export-all", () => exportAll());
@@ -342,6 +449,9 @@ handle("style-defaults", () => {
 });
 handle("ready", () => { const f = pendingFile; pendingFile = undefined; return f ?? null; });
 handle("show-file", (p: string) => shell.showItemInFolder(p));
+// Only the cover template tools are opened in the browser.
+const EXTERNAL = [/^https:\/\/kdp\.amazon\.com\//, /^https:\/\/(myaccount\.|www\.)?ingramspark\.com\//, /^https:\/\/help\.ingramspark\.com\//];
+handle("open-external", (url: string) => { if (!EXTERNAL.some((r) => r.test(url))) throw new Error("That address isn't allowed."); return shell.openExternal(url); });
 
 // ------------------------------------------------------------------ window and menu
 
@@ -358,6 +468,7 @@ function createWindow() {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
+      spellcheck: false, // Chromium's own checker downloads its lists; ours is in app/language.ts
     },
   });
   win.loadFile(path.join(here, "renderer", "index.html"));
@@ -375,8 +486,8 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
   {
     label: "File",
     submenu: [
-      { label: "Open Manuscript (Word)\u2026", accelerator: "CmdOrCtrl+O", click: send("open") },
-      { label: "Open Project\u2026", accelerator: "CmdOrCtrl+Shift+O", click: send("open-project") },
+      { label: "Import Manuscript (.docx)\u2026", accelerator: "CmdOrCtrl+O", click: send("open") },
+      { label: "Open Book Project\u2026", accelerator: "CmdOrCtrl+Shift+O", click: send("open-project") },
       { type: "separator" },
       { label: "Save", accelerator: "CmdOrCtrl+S", click: send("save") },
       { label: "Save As\u2026", accelerator: "CmdOrCtrl+Shift+S", click: send("save-as") },
@@ -388,13 +499,26 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: process.platform === "darwin" ? "close" : "quit" },
     ],
   },
-  { role: "editMenu" },
+  {
+    label: "Edit",
+    submenu: [
+      { role: "undo" }, { role: "redo" }, { type: "separator" },
+      { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }, { type: "separator" },
+      { label: "Find\u2026", accelerator: "CmdOrCtrl+F", click: send("find") },
+      { label: "Find and Replace\u2026", accelerator: "CmdOrCtrl+H", click: send("replace") },
+      { type: "separator" },
+      { label: "Special Character\u2026", click: send("characters") },
+    ],
+  },
   {
     label: "View",
     submenu: [
       { label: "Single Page", accelerator: "CmdOrCtrl+1", click: send("view-single") },
       { label: "Two-Page Spread", accelerator: "CmdOrCtrl+2", click: send("view-spread") },
       { label: "Ebook", accelerator: "CmdOrCtrl+3", click: send("view-ebook") },
+      { type: "separator" },
+      { label: "Formatting Marks", accelerator: "CmdOrCtrl+Shift+8", registerAccelerator: false, click: send("formatting") },
+      { label: "Zen Mode", accelerator: "F9", click: send("zen") },
       { type: "separator" },
       { role: "reload" },
       { role: "toggleDevTools" },

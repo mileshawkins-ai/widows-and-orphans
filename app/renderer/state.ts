@@ -23,8 +23,15 @@ export const S = {
   pages: 0,
   /** From the last print layout: each section's first page, its side and how many pages it fills. */
   /** From the last print layout: where each page begins in the manuscript. */
+  layoutFlags: [] as { id: string; block: number; offset: number; length: number; kind: "widow" | "orphan" | "short"; page: number; folio?: string; text: string }[],
+  /** The words of the open section that break at the end of a line in print. */
+  hyphens: { id: "", words: [] as { id: string; block: number; offset: number; word: string; at: number; page: number }[] },
+  /** The page that each full-page image in the text prints on. */
+  imagePages: [] as { id: string; block: number; page: number; side: "left" | "right" }[],
   pageBreaks: [] as { page: number; side: "left" | "right"; id: string; block: number; offset: number }[],
-  sectionPages: {} as Record<string, { page: number; side: "left" | "right"; pages: number }>,
+  sectionPages: {} as Record<string, { page: number; side: "left" | "right"; pages: number; blankBefore?: boolean; last?: boolean }>,
+  /** Pages in the print layout last shown. */
+  pageTotal: 0,
 };
 
 // ------------------------------------------------------------------ events
@@ -34,18 +41,36 @@ type Events = {
   "book-opened": [];
   /** Sections added, removed, moved, renamed... */
   outline: [];
+  /** A chapter was put in, or taken out again, while another section stays open. */
+  "chapter-inserted": [];
   /** Book details or print settings changed. */
   settings: [];
   /** The template library or the book's template changed. */
   styles: [];
+  /** The book's design changed, and the editor shows it already. */
+  style: [];
+  /** The cover page was opened or closed. */
+  cover: [];
   /** The editor switched to another section. */
   select: [id: string, block?: number];
+  /** The open section's text was changed from outside the editor: show it again. */
+  "section-text": [];
+  /** A saved section style was added, renamed or deleted. */
+  look: [];
+  /** Show a section's settings above its page. */
+  "section-settings": [id: string];
   /** Text in the open section changed (after the editor has written it to S.book). */
   content: [];
+  /** Show a widow, orphan or short last line in the preview. */
+  "show-flag": [flag: { id: string; block: number; kind: "widow" | "orphan" | "short" | "hyphen"; page: number; text: string; at?: number }];
+  /** The print layout found widows, orphans or short last lines (S.layoutFlags). */
+  flags: [];
   /** A print layout finished (S.pages is up to date). */
   pages: [];
   /** A print layout reported where each section falls. */
   layout: [];
+  /** Another spelling was chosen. */
+  spelling: [];
   /** A sidebar tab was opened (its panel id). */
   tab: [id: string];
 };
@@ -111,25 +136,39 @@ export const KIND_NAMES: Record<string, string> = {
   "half-title": "Half title", "title-page": "Title page", copyright: "Copyright", dedication: "Dedication", epigraph: "Epigraph",
   testimonials: "Testimonials", toc: "Contents", volume: "Volume", part: "Part", chapter: "Chapter", uncategorized: "Section",
   "full-page-image": "Full-page image", acknowledgements: "Acknowledgements", "about-author": "About the author",
-  "also-by": "Also by", index: "Index", generic: "Section",
+  "also-by": "Also by", endnotes: "Notes", index: "Index", generic: "Section",
 };
 
 /** The name a section goes by in the navigator. */
 export function sectionName(s: Section): string {
-  if (s.kind === "chapter") return s.title || (s.label ? `Chapter ${s.label}` : "Untitled chapter");
+  // A title page goes by what it is, not by the book's title.
+  if (s.kind === "title-page") return "Title Page";
+  if (s.kind === "half-title") return "Half Title";
+  if (s.kind === "chapter") {
+    // A chapter with neither a name nor any text yet says so; with text, its number names it.
+    const empty = !s.blocks.some((b) => b.type !== "page-break" && !(b.type === "paragraph" && !b.content.length));
+    return s.title || (s.label && !empty ? `Chapter ${s.label}` : "Unnamed chapter");
+  }
   if (s.kind === "part" || s.kind === "volume") {
     const base = `${KIND_NAMES[s.kind]}${s.label ? " " + s.label : ""}`;
     return s.title ? `${base}: ${s.title}` : base;
   }
+  if (!s.title && s.kind === "uncategorized" && !s.blocks.some((b) => b.type !== "page-break")) return s.blocks.length ? "Double blank page" : "Blank page";
   return s.title || KIND_NAMES[s.kind] || s.kind;
+}
+
+/** The Save button shows whether there is anything to save. */
+export function showSaved() {
+  $("save").classList.toggle("unsaved", S.dirty);
+  $("save").title = S.dirty ? "Save your changes (Ctrl+S)" : "Everything is saved";
 }
 
 /** Record a change: marks the book as edited and (after a pause) syncs it to the main process and refreshes the preview. */
 let syncTimer = 0;
 let syncListeners: (() => void)[] = [];
-export function changed(delay = 700) {
+export function changed(delay = 300) {
   if (!S.book) return;
-  if (!S.dirty) { S.dirty = true; wao.setDirty(true); }
+  if (!S.dirty) { S.dirty = true; showSaved(); wao.setDirty(true); }
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(async () => {
     await wao.setBook(S.book!);

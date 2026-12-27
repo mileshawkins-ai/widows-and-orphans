@@ -11,6 +11,10 @@
  * main process (turning a template into a Theme, see template-theme.ts).
  */
 
+import type { BlockStyles } from "./block-styles.js";
+import type { SectionStyles } from "./section-styles.js";
+import type { TypeSpecs } from "./type-spec.js";
+
 export type FontId = "eb-garamond" | "crimson-pro" | "cormorant-garamond" | "lora" | "libre-baskerville" | "source-sans-3";
 
 export const FONTS: { id: FontId; family: string; fallback: string; note: string }[] = [
@@ -40,6 +44,8 @@ export interface HeadingComponent {
   rule: "none" | "short" | "long";
   /** Space above the heading on the opening page, as % of the text block width. */
   sink: number;
+  /** Type details of the number ("label") and the title. */
+  type?: TypeSpecs;
 }
 
 export interface SceneBreakComponent {
@@ -52,6 +58,8 @@ export interface SceneBreakComponent {
   /** Size relative to the text. */
   size: number;
   svg?: string;
+  /** Type details of a text ornament ("main"). */
+  type?: TypeSpecs;
 }
 
 export type Component = HeadingComponent | SceneBreakComponent;
@@ -72,6 +80,19 @@ export interface TemplateSpec {
   /** Indented paragraphs (fiction) or spaced block paragraphs (non-fiction). */
   paragraphs: "indented" | "spaced";
   runningHeads: { verso: RunningHeadContent; recto: RunningHeadContent; folio: "bottom-center" | "top-outside" };
+  /**
+   * Page economy: bigger or smaller type, looser or tighter lines and margins. Applied when
+   * the template is chosen (margins and chapter openings go into the book's settings, where
+   * they can still be changed).
+   */
+  layout?: {
+    /** Body type size relative to the base style's size for the trim. */
+    typeScale: number;
+    lineHeight: number;
+    /** Margins relative to the trim size's recommended margins. */
+    marginScale: number;
+    chapterStart?: "right" | "either" | "first-right" | "left" | "alternate";
+  };
   /** Pictures in the text; missing = the base style's look (no border, italic centred caption, full width). */
   images?: {
     border: "none" | "hairline" | "frame";
@@ -79,6 +100,10 @@ export interface TemplateSpec {
     /** Largest width, as a percentage of the text block. */
     width: 100 | 75 | 50;
   };
+  /** Lists, tables, callouts, notes, letters and conversations; missing = the defaults. */
+  blocks?: Partial<BlockStyles>;
+  /** Part openings, chapter subtitles, paragraphs after a break, front and back matter; missing = the base style's. */
+  sections?: SectionStyles;
 }
 
 // ---------------------------------------------------------------- built-in components
@@ -132,6 +157,22 @@ export const LIBRARY: TemplateSpec[] = [
     bodyFont: "libre-baskerville", headingFont: "libre-baskerville", heading: "title-only", sceneBreak: "asterisks",
     dropCap: 0, leadIn: true, paragraphs: "indented",
     runningHeads: { verso: "author", recto: "title", folio: "bottom-center" },
+  },
+  {
+    id: "light-loose", name: "Light & Loose", builtIn: true, base: "harbour",
+    description: "For short books that need more pages: larger type, open lines, wide margins, every chapter on a right-hand page.",
+    bodyFont: "eb-garamond", headingFont: "eb-garamond", heading: "spaced-caps", sceneBreak: "diamond-rule",
+    dropCap: 3, leadIn: true, paragraphs: "indented",
+    runningHeads: { verso: "author", recto: "title", folio: "bottom-center" },
+    layout: { typeScale: 1.1, lineHeight: 1.55, marginScale: 1.25, chapterStart: "right" },
+  },
+  {
+    id: "compact", name: "Compact", builtIn: true, base: "harbour",
+    description: "For long books that need fewer pages: slightly smaller type, tighter lines and margins, chapters start on the next page.",
+    bodyFont: "crimson-pro", headingFont: "crimson-pro", heading: "title-only", sceneBreak: "asterisks",
+    dropCap: 0, leadIn: true, paragraphs: "indented",
+    runningHeads: { verso: "author", recto: "title", folio: "bottom-center" },
+    layout: { typeScale: 0.93, lineHeight: 1.28, marginScale: 0.85, chapterStart: "either" },
   },
   {
     id: "fieldbook", name: "Fieldbook", builtIn: true, base: "meridian",
