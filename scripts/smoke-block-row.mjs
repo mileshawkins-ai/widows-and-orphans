@@ -87,7 +87,7 @@ try {
   await caret(nth(1)); await page.keyboard.press("ArrowRight"); await sleep(300); await click("line"); await pick("Dotted line"); await click("scalpel"); r = await row(); let sc = await on();
   check(sc.on && sc.all > 3 && r?.on === "scalpel,line", `the scalpel is on, carries the dotted line and shows every slice (${JSON.stringify(sc)}, ${r?.on})`);
   await cut(2); await cut(4); check((await order()).startsWith("p -dotted- p -dotted- p -dotted- p"), `two clicks, two more dotted lines (${await order()})`);
-  sc = await on(); check(sc.tip && sc.cursor.startsWith('url("data:image/svg'), "the pointer is the scalpel, with what it carries beside it"); await spot(6); await shot("10-scalpel");
+  sc = await on(); check(sc.tip && sc.cursor.startsWith('url("data:image/svg'), "the pointer is the scalpel, with what it carries beside it"); await spot(4); await page.screenshot({ path: `${outDir}/10-scalpel.png` });
   await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(200); check((await order()).startsWith("p -dotted- p -dotted- p p"), `one Undo takes back one (${await order()})`);
   await caret(nth(1)); r = await row(); check(r?.on === "scalpel,line", "the row stays while the caret is in the text"); await click("gap5"); check((await order()).startsWith("p -dotted- p -dotted- p p") && (await row()).on === "scalpel,gap5", "where a choice only loads it");
   const dl = await page.$(`${M} .ed-divider`), db = await dl.boundingBox(); await page.mouse.move(db.x + 60, db.y + db.height / 2); await page.mouse.click(db.x + 60, db.y + db.height / 2); await sleep(350); check((await order()).startsWith("p [4] p -dotted- p"), `a click on a line replaces it (${await order()})`);

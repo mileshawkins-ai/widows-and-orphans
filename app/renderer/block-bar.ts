@@ -2,7 +2,7 @@
  * The second row of the toolbar for the [ ] button. With the caret in a text block, a quotation,
  * verse or a subheading it holds the types of block; with a slice, gap, break, line or ornament
  * selected, all that it can become. A click converts; a click on the one that is lit opens its
- * choices (levels, alignments, widths...), as the small corner on it says; an ornament or a line
+ * choices (levels, alignments, widths...), as the small triangle at its foot says; an ornament or a line
  * opens them at the first click.
  */
 import type { Editor } from "@tiptap/core";

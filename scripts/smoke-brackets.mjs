@@ -63,13 +63,20 @@ try {
   // ---- the caret in a paragraph
   await setDoc(1); await press(); let o = await outline();
   check(o[1] === `[${start[1]}]` && await page.$eval(".tblock .tb-type", (e) => e.dataset.type) === "body", `with the caret in a paragraph it becomes a text block (${o.slice(0, 3).join(" | ")})`);
-  const at = await page.evaluate(() => { const t = document.querySelector(".tblock .tb-type").getBoundingClientRect(), b = document.querySelector(".tblock").getBoundingClientRect(); return { above: b.top - 2 - t.bottom, side: t.right - (b.left - 11), line: [getComputedStyle(document.querySelector(".tblock .tb-type"), "::after").borderRightWidth, getComputedStyle(document.querySelector(".tblock"), "::before").borderLeftWidth] }; });
-  check(at.above >= 0 && at.above < 6 && at.side === 1 && at.line[0] === at.line[1], `its type is an icon in the same lines, straight above the left bracket's corner (${JSON.stringify(at)})`); await shot("1-paragraph");
+  const at = await page.evaluate(() => { const t = document.querySelector(".tblock .tb-type").getBoundingClientRect(), b = document.querySelector(".tblock").getBoundingClientRect(); return { top: t.top - (b.top - 2), side: b.left - 11 - t.right, line: [getComputedStyle(document.querySelector(".tblock .tb-type"), "::after").borderRightWidth, getComputedStyle(document.querySelector(".tblock"), "::before").borderLeftWidth] }; });
+  check(Math.abs(at.top) < 1 && at.side >= 2 && at.side < 8 && at.line[0] === at.line[1], `its type is an icon in the same lines, left of the block and level with its top (${JSON.stringify(at)})`); await shot("1-paragraph");
   const ico = await page.$eval(".tblock .tb-type", (e) => e.innerHTML);
   await page.click(".tblock .tb-type"); await sleep(300); await shot("2-type-menu"); await (await item("Inset")).click(); await sleep(300); await esc();
   check(await page.$eval(".tblock .tb-type", (e, was) => e.dataset.type === "inset" && e.innerHTML !== was, ico), "changing the type changes the icon");
   await page.click(".tblock .tb-type"); await sleep(300); await (await item("Text block")).click(); await sleep(300); await esc();
   await page.click(".tblock p"); await press(); check((await outline())[1] === start[1], "clicked again, the block is body text again");
+
+  // ---- a block of one line: the asterisk, the eye and the type icon keep out of each other's way
+  await setDoc(2); await press(); await sleep(200);
+  const one = await page.evaluate(() => { const q = (s) => document.querySelector(".tblock" + s).getBoundingClientRect(), b = q(""), st = q(" .tb-star svg"), ey = q(" .tb-eye svg"), ty = q(" .tb-type"), pg = document.querySelector("#editor").parentElement.getBoundingClientRect(); return { h: Math.round(b.height), gap: Math.round(ey.top - st.bottom), foot: Math.round(ey.bottom - (b.bottom + 2)), beside: ey.left > b.right + 11, room: Math.round(ty.left - pg.left), eye: getComputedStyle(document.querySelector(".tb-eye")).color }; });
+  check(one.h < 45 && one.gap >= 0 && Math.abs(one.foot) <= 4 && one.beside && one.room > 4 && one.eye === "rgb(201, 196, 186)", `on one line the light grey eye stands at the foot of the ], clear of the asterisk, and the type icon is on the page (${JSON.stringify(one)})`); await shot("2b-one-line");
+  await page.click(".tblock .tb-type"); await sleep(300); await (await item("Written note")).click(); await sleep(300); await esc(); await shot("2c-one-line-note"); await undo(2); if ((await outline()).join() !== start.join()) await undo(1);
+  check((await outline()).join() === start.join(), "and Undo puts it back");
 
   // ---- selected text
   await select(".manuscript > p:nth-child(2)", 9, 30); await press(); o = await outline();

@@ -42,7 +42,7 @@ const CORE = {
 const small = (core: string) => ico(`<g transform="translate(-5 -1)">${core}</g>`);
 /** Square, as wide as high; grey until the icon is selected or under the pointer (.bk-br). */
 const BRACKETS = `<path class="bk-br" d="M4 .5H.5v19H4M16 .5h3.5v19H16" ${THIN}/>`;
-const boxed = (core: string) => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRACKETS}<g transform="translate(10 10) scale(0.88) translate(-13 -9)">${core}</g></svg>`;
+const boxed = (core: string, scale = 0.8) => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRACKETS}<g transform="translate(10 10) scale(${scale}) translate(-13 -9)">${core}</g></svg>`;
 export const LEAD = {
   callout: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.2" fill="currentColor" fill-opacity="0.18"/><path d="M4.5 6.5h7M4.5 9.5h5" stroke-width="1" opacity="0.7"/></svg>`,
   note: small(CORE.note),
@@ -246,7 +246,7 @@ export const TextBlockNode = Node.create({
       const body = h("div", { class: "tb-body" });
       const label = h("span", { class: "tb-label", contenteditable: "false" });
       const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Block customisations", "aria-label": "Block customisations", html: STAR });
-      // Above the left bracket's top corner: what type of block it is, and a click to change it.
+      // Left of the block, level with its top: what type of block it is, and a click to change it.
       const type = h("button", { class: "tb-type", type: "button", contenteditable: "false", "aria-haspopup": "menu" });
       const eye = h("button", { class: "tb-eye", type: "button", contenteditable: "false" });
       // The space above and below, when set: light corner marks, and a grip to drag it taller or shorter.
@@ -366,7 +366,7 @@ export const TextBlockNode = Node.create({
         label.title = labelFor(n);
         const now = BLOCK_TYPES.find((x) => x.id === blockTypeOf(a))!;
         // Its brackets are drawn like the block's own (in the style sheet), so only what is inside them.
-        type.innerHTML = now.icon.replace(/<path d="M5 2\.5[^"]*" stroke="#4c9bff"\/>/, "");
+        type.innerHTML = now.id === "body" ? small(CORE.text) : now.id === "aligned" ? small(CORE.align) : now.icon; // As in the toolbar's row; it has its own brackets.
         type.dataset.type = now.id;
         type.title = `${now.name}: click to change the type of block`;
         type.setAttribute("aria-label", type.title);
@@ -791,7 +791,7 @@ function blockTools(editor: Editor, b: Found): RowTool[] {
   const index = (id: BlockType) => BLOCK_TYPES.findIndex((t) => t.id === id);
   /** The looks or alignments within a type. */
   const within = (id: BlockType) => () => typeItems(editor, refSelection(editor))[index(id)].sub?.() ?? [];
-  const type = (id: BlockType, title: string, core: string, sub = false): RowTool => ({ id, title, icon: boxed(core), on: cur === id, run: () => convertBlock(editor, id), more: sub ? within(id) : undefined });
+  const type = (id: BlockType, title: string, core: string, sub = false): RowTool => ({ id, title, icon: boxed(core, id === "note" ? 0.7 : undefined), on: cur === id, run: () => convertBlock(editor, id), more: sub ? within(id) : undefined });
   const inHeading = name === "heading" || cur === "scene";
   const extra = (label: string, id: BlockType | "verse", lead: string, tip?: string): Item => ({ label, lead, tip, checked: cur === id, run: () => convertBlock(editor, id),
     sub: id === "callout" ? () => typeItems(editor, () => undefined)[index(id)].sub!().map((x, i) => (x.sep ? x : { ...x, checked: cur === id ? x.checked : undefined, keepOpen: false, run: () => convertBlock(editor, id, (t) => t.sub!()[i].run?.()) })) : undefined });

@@ -807,7 +807,9 @@ try {
       /** Right-click the slice under the second paragraph; then on through the menu, one name for each level. */
       const onSlice = async (...names) => {
         // Nothing selected: a selection's own bar would lie over the gap.
-        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); }); await sleep(350);
+        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); });
+        // The second toolbar row goes away a moment later; at the top of a page the text then moves up by its height.
+        await page.waitForFunction(() => document.getElementById("toolbar-block").hidden, { timeout: 5000 }); await sleep(350);
         const g = await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[1]; p.scrollIntoView({ block: "center" }); let n = p.nextElementSibling; while (n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; const a = p.getBoundingClientRect(), b = n.getBoundingClientRect(); return { x: a.x + 60, y: (a.bottom + b.top) / 2 }; });
         await sleep(200); await page.mouse.move(g.x, g.y - 20); await page.mouse.move(g.x, g.y); await sleep(150); await page.mouse.click(g.x, g.y, { button: "right" }); await sleep(250);
         await on(names, 0);
