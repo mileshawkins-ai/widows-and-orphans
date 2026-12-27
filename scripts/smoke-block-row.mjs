@@ -1,0 +1,73 @@
+// Smoke test for the second toolbar row of the [ ] button: types of block, and what a slice or break can become.
+// Usage: xvfb-run -a node scripts/smoke-block-row.mjs <docx> <outDir>
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import puppeteer from "puppeteer-core";
+
+const [docx, outDir] = process.argv.slice(2).map((p) => path.resolve(p));
+fs.rmSync(path.join(outDir, "profile"), { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
+const proc = spawn(path.resolve("node_modules/electron/dist/electron"), [".", "--no-sandbox", "--remote-debugging-port=9392", `--user-data-dir=${path.join(outDir, "profile")}`, docx], {
+  env: { ...process.env, WAO_TEST_SAVE_DIR: outDir }, stdio: "ignore",
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+const check = (cond, msg) => { console.log(`${cond ? "ok" : "FAILED"} - ${msg}`); if (!cond) failed++; };
+let browser;
+for (let i = 0; i < 40 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9392", defaultViewport: null }).catch(() => undefined); }
+if (!browser) throw new Error("could not connect to Electron");
+
+try {
+  let page;
+  for (let i = 0; i < 20 && !page; i++) { page = (await browser.pages()).find((p) => p.url().endsWith("renderer/index.html")); if (!page) await sleep(300); }
+  page.on("pageerror", (e) => check(false, `no script errors (${e.message})`));
+  await page.setViewport({ width: 1600, height: 960, deviceScaleFactor: Number(process.env.WAO_SHOT_SCALE ?? 1) });
+  const shot = async (name) => { await sleep(400); await page.screenshot({ path: `${outDir}/${name}.png` }); };
+  const settle = async () => { await sleep(900); await page.waitForFunction(() => document.getElementById("preview-busy").hidden, { timeout: 90000 }); await sleep(400); };
+  await page.waitForFunction(() => document.body.classList.contains("has-book"), { timeout: 60000 }); await settle();
+  await page.evaluate(() => [...document.querySelectorAll("#nav .row[data-id] .name")].find((e) => e.textContent.trim() === "Aldwick").click()); await sleep(900);
+  const M = "#editor .manuscript", nth = (n) => `${M} > :nth-child(${n})`;
+  const order = () => page.$$eval(`${M} > *`, (l) => l.slice(0, 7).map((e) => (e.matches(".ed-spacer") ? `[${e.dataset.size}]` : e.matches(".tblock") ? `(${e.dataset.kind})` : e.matches(".ed-divider") ? `-${e.dataset.look}-` : e.matches(".scene-break") ? "***" : e.matches(".page-break") ? "PAGE" : e.tagName === "P" ? (e.textContent.trim() ? "p" : "_") : e.matches(".verse") ? "verse" : e.tagName.toLowerCase())).join(" "));
+  const html = () => page.$eval(M, (e) => e.innerText.replace(/\s+/g, " ").trim());
+  const row = () => page.evaluate(() => { const r = document.getElementById("toolbar-block"); return r.hidden ? null : { ids: [...r.children].map((e) => e.classList.contains("tb-sep") ? "|" : e.id.slice(3)).join(" "), on: [...r.querySelectorAll(".tb.on")].map((e) => e.id.slice(3)).join(), h: r.offsetHeight }; });
+  const caret = async (sel, end = true) => { await page.evaluate(([sel, end]) => { const p = document.querySelector(sel), g = document.createRange(); g.selectNodeContents(p); g.collapse(!end); document.querySelector("#editor .ProseMirror").focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(g); }, [sel, end]); await sleep(300); };
+  const click = async (id) => { await page.click(`#bk-${id}`); await sleep(300); };
+  const block = async () => { await page.click("#tb-textblock"); await sleep(300); };
+  const pick = async (name, level = 0) => { await page.evaluate(([l, n]) => { const e = [...document.querySelectorAll(`.smenu[data-level="${l}"] .smenu-item`)].find((x) => x.querySelector(".smenu-label").textContent.trim().startsWith(n)); if (!e) throw new Error("no " + n); e.click(); }, [level, name]); await sleep(300); };
+  const undoTo = async (want) => { for (let i = 0; i < 25 && (await order()) !== want; i++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(120); } check((await order()) === want, "undo brings the text back"); };
+  const start = await order(), words = await html();
+  await caret(nth(2)); check(!(await row()), "no second row in plain text");
+
+  // Types of block.
+  const y0 = await page.$eval(nth(4), (e) => e.getBoundingClientRect().y); await block(); let r = await row();
+  check((await order()).startsWith("p (text) p") && r?.ids === "body aligned quote inset heading chat note custom" && r.on === "body", `[ ] makes a text block and shows the types (${JSON.stringify(r)})`);
+  const y1 = await page.$eval(nth(4), (e) => e.getBoundingClientRect().y); check(Math.abs(y1 - y0) < 2, `the page does not jump when the row appears (${y0} -> ${y1})`);
+  await shot("1-types");
+  await page.screenshot({ path: `${outDir}/1b-row.png`, clip: await page.evaluate(() => { const a = document.getElementById("toolbar").getBoundingClientRect(), b = document.getElementById("toolbar-block").getBoundingClientRect(); return { x: a.x, y: a.y, width: a.width, height: b.bottom - a.y }; }) });
+  for (const [id, want] of [["aligned", "(aligned)"], ["quote", "blockquote"], ["inset", "(inset)"], ["heading", "h2"], ["body", "(text)"], ["quote", "blockquote"], ["heading", "h2"], ["quote", "blockquote"], ["body", "(text)"]]) {
+    await click(id); r = await row(); check((await order()).split(" ")[1] === want && r?.on === id && (await html()) === words, `${id}: ${(await order()).slice(0, 26)}, lit ${r?.on}, no word lost`);
+  }
+  for (const id of ["chat", "note"]) { await click(id); r = await row(); check(r?.on === id && (await order()).includes(`(${id})`) && (await html()).includes(words.slice(0, 200)), `${id}: ${await order()}, lit ${r?.on}`); await shot(`2-${id}`); }
+  await click("note"); const looks = await page.$$eval(".smenu .smenu-label", (l) => l.map((e) => e.textContent.trim())); check(looks.length > 5, `a second click on the lit type opens its choices (${looks.slice(0, 4).join(", ")}...)`); await shot("3-choices"); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+  await sleep(200); await click("custom"); const cus = await page.$$eval('.smenu[data-level="0"] .smenu-label', (l) => l.map((e) => e.textContent.trim())); check(cus[0] === "Callout" && cus[1] === "Verse" && cus.length > 4, `[*] holds callout, verse and the block's own style (${cus.join(", ")})`); await shot("4-custom");
+  await pick("Verse"); r = await row(); check((await order()).includes("verse") && r?.on === "custom", "verse"); await block(); check(!(await page.$(`${M} .verse`)) && !(await page.$(`${M} .tblock`)), "[ ] turns it back into plain text");
+  await undoTo(start);
+  await caret(nth(2)); await block(); await click("heading"); await click("heading"); await pick("Subheading 2"); check((await order()).split(" ")[1] === "h3", "the subheading's level"); await click("heading"); await pick("Scene header"); r = await row(); check((await order()).split(" ")[1] === "(scene)" && r?.on === "heading", `scene header (${await order()}, ${r?.on})`); await undoTo(start);
+  await caret(nth(2)); await block(); await caret(nth(4)); check(!(await row()), "outside the block the row goes away"); await caret(`${nth(2)} p`); check(!!(await row()), "and comes back inside it"); await undoTo(start);
+
+  // Slices, gaps, breaks and lines.
+  await caret(nth(1)); await page.keyboard.press("ArrowRight"); await sleep(300); r = await row();
+  check(r?.ids === "gap1 gap2 gap3 gap4 gap5 gap-custom | scene-break page-break chapter-break | line dotted dashed dashdot ornament | scene-header element" && r.on === "", `an active slice shows gaps | breaks | lines (${JSON.stringify(r)})`); await shot("5-slice"); check(r?.h < 45, "in one line");
+  for (const [id, want] of [["gap2", "[1]"], ["gap5", "[4]"], ["scene-break", "***"], ["page-break", "PAGE"], ["dotted", "-dotted-"], ["line", "-line-"], ["ornament", "***"], ["gap3", "[1.5]"]]) { await click(id); r = await row(); check((await order()).split(" ")[1] === want && r?.on === id, `${id}: ${(await order()).slice(0, 20)}, lit ${r?.on}`); if (id === "ornament") await shot("6-ornament"); }
+  await click("dashed"); await click("dashed"); await pick("Half"); check(await page.$(`${M} .ed-divider[data-look="dashed"][data-width="half"]`), "a line's width under a second click");
+  await block(); r = await row(); check((await order()).split(" ")[1] === "[2.5]" && r?.on === "gap4", `[ ] on a line makes it a gap (${await order()})`); await click("scene-header"); r = await row(); check((await order()).split(" ")[1] === "(scene)" && r?.on === "heading", "scene header, and the row changes with it"); await undoTo(start);
+  await caret(nth(1)); await page.keyboard.press("ArrowRight"); await sleep(300); await block(); check((await order()).startsWith("p [2.5] p"), "[ ] on a slice makes a gap"); await undoTo(start);
+  await caret(nth(1)); await page.keyboard.press("Enter"); await sleep(200); await block(); r = await row(); check((await order()).startsWith("p [1] p") && r?.on === "gap2", `[ ] in an empty line makes it a gap (${await order()})`); await undoTo(start);
+  // With the text row open too.
+  await page.click("#tb-text"); await sleep(200); await caret(nth(2)); await block(); await shot("7-both-rows"); check(await page.$eval("#toolbar-text", (e) => !e.hidden) && !!(await row()), "the T's row and this one stand together"); await page.click("#tb-text"); await undoTo(start);
+  check((await html()) === words, "the text is as it was");
+} catch (e) { failed++; console.log("FAILED -", e.stack); }
+finally { await browser?.disconnect(); proc.kill(); }
+console.log(failed ? `${failed} FAILED` : "all ok");
+process.exit(failed ? 1 : 0);
