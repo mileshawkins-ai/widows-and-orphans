@@ -34,7 +34,7 @@ try {
   const state = () => ev(() => {
     const sheet = document.querySelector("#editor-scroll > .sheet:not(.ed-peek)"), b = document.querySelector(".ed-turn");
     const left = b.classList.contains("left"), y = b.getBoundingClientRect().top, r = sheet.getBoundingClientRect();
-    const tops = [{ y: r.top, n: 0 }, ...[...sheet.querySelectorAll(".pb-line, .pb-tick")].map((m, i) => ({ y: left ? m.getBoundingClientRect().bottom : m.getBoundingClientRect().top, n: i + 1, page: Number(m.dataset.page) }))];
+    const tops = [{ y: r.top, n: 0 }, ...[...sheet.querySelectorAll(".pb-line, .pb-tick")].map((m, i) => ({ y: left && m.classList.contains("pb-tick") ? m.getBoundingClientRect().bottom - 1 : m.getBoundingClientRect().top, n: i + 1, page: Number(m.dataset.page) }))];
     const best = tops.reduce((a, t) => (Math.abs(t.y - y) < Math.abs(a.y - y) ? t : a));
     const row = document.querySelector("#nav .row.active[data-id]");
     const sec = row?.dataset.id;
@@ -85,6 +85,12 @@ try {
     const mid = await state();
     // A screenshot can let go of the corner: point at it again.
     if (mode === "chapter") { await shot("3-after-one-click"); await page.mouse.move(b.r - 11, b.t + 12); await sleep(200); }
+    if (mode === "chapter") {
+      const seen = await ev(async () => { const b = document.querySelector(".ed-turn"), out = [b.style.cursor]; const o = new MutationObserver(() => { if (out.at(-1) !== b.style.cursor) out.push(b.style.cursor); }); o.observe(b, { attributes: true }); b.click(); await new Promise((r) => setTimeout(r, 400)); o.disconnect(); return { n: out.length, back: out[0] === out.at(-1), spots: [...new Set(out.map((c) => c.match(/"\) (\d+ \d+)/)[1]))].length }; });
+      check(seen.n === 6 && seen.back && seen.spots === 1, `a click flicks the hand and brings it back, its point unmoved (${JSON.stringify(seen)})`);
+      await open(chapter); await page.mouse.move((b.l + b.r) / 2, 500); await page.mouse.move(b.r - 10, b.t + 12); await sleep(200);
+      await page.mouse.down(); await page.mouse.up(); await sleep(500);
+    }
     check(mid.n === 1, `${mode}: one click goes to the chapter's second page`);
     const pp = await previewPage(), want = await ev(() => document.querySelector("#editor .pb-line, #editor .pb-tick").dataset.page);
     check(pp.split("-").includes(want), `${mode}: the preview shows the same page (${pp}, page ${want})`);

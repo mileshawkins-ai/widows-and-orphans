@@ -38,7 +38,7 @@ function openPages(s: Side): { y: number; page?: number }[] {
   const marks = [...sheet.querySelectorAll<HTMLElement>(".manuscript .pb-line, .manuscript .pb-tick")].map((m) => {
     const r = m.getBoundingClientRect();
     // Inside a paragraph the new page begins beside the old one's last line at the right, under it at the left.
-    return { y: s === "left" ? r.bottom : r.top, page: Number(m.dataset.page) || undefined };
+    return { y: s === "left" && m.classList.contains("pb-tick") ? r.bottom - 1 : r.top, page: Number(m.dataset.page) || undefined };
   });
   return [{ y: sheet.getBoundingClientRect().top, page: S.sectionPages[S.current]?.page }, ...marks];
 }
@@ -104,6 +104,7 @@ function follow(e: MouseEvent) {
   button.setAttribute("aria-label", button.title);
   button.style.left = `${Math.round(side === "right" ? c.x - REACH : c.x - PAST)}px`;
   button.style.top = `${Math.round(c.y)}px`;
+  if (button.hidden || !flicking) hand(0);
   button.hidden = false;
 }
 
@@ -181,6 +182,40 @@ function turn() {
   // The corner bends anew, a sign that the page has turned.
   const flap = button.querySelector("svg")!;
   flap.getAnimations().forEach((a) => { a.cancel(); a.play(); });
+  flick();
+}
+
+// ------------------------------------------------------------------ the page-turning hand
+
+/** How far the hand leans in each step of a flick, in degrees: quickly over, and back to rest. */
+const FLICK = [-7, -15, -12, -6, 0];
+const STEP = 32;
+
+/**
+ * The pointer: a hand (Lucide's "pointer") with a thin blue arrow the way the page goes. It turns on
+ * its heel, so the finger sweeps the page over; the point that clicks stays where it is.
+ */
+const HANDS = Object.fromEntries((["right", "left"] as const).map((s) => [s, new Map([0, ...FLICK].map((lean) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g${s === "left" ? ' transform="matrix(-1 0 0 1 32 0)"' : ""} stroke-linecap="round" stroke-linejoin="round">` +
+    `<g transform="rotate(${lean} 18 27) translate(9.5 10) rotate(-14) scale(.86) translate(-8 -2)" fill="#fff" stroke="#2b2a27" stroke-width="1.45"><path d="M10 9.5V4a2 2 0 0 0-4 0v10l-.6-.6a2 2 0 0 0-2.83 2.82l3.6 3.6C7.5 21.14 9.2 22 12 22h2a8 8 0 0 0 8-8v-3a2 2 0 1 0-4 0v-1a2 2 0 0 0-4 0V9a2 2 0 0 0-4 0Z"/><path d="M10 9v1.5M14 10v1M18 11v.5" fill="none"/></g>` +
+    `<path d="M14 5.5H27M23.5 2 27 5.5 23.5 9" fill="none" stroke="#4c9bff" stroke-width="1"/></g></svg>`;
+  return [lean, `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${s === "left" ? 23 : 9} 10, pointer`] as const;
+}))])) as Record<Side, Map<number, string>>;
+
+const hand = (lean: number) => { button.style.cursor = HANDS[side].get(lean)!; };
+
+let flicking = 0;
+/** A flick of the hand with each click. A click during one starts it afresh, so it keeps up with fast clicking. */
+function flick() {
+  clearTimeout(flicking);
+  flicking = 0;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let i = 0;
+  const step = () => {
+    hand(FLICK[i++]);
+    flicking = i < FLICK.length ? window.setTimeout(step, STEP) : 0;
+  };
+  step();
 }
 
 /** Put the page just turned to back under the pointer, if something moved it. */
