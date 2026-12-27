@@ -1460,9 +1460,9 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 }
 .sb-first > :last-child { justify-self: end; }
 .sb-end { display: inline-flex; align-items: center; gap: 2px; }
-.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 7px; margin-left: -8px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
-button.sb-kind-ico { cursor: pointer; } .sb-kind-now { display: grid; } .sb-kind-turn { display: none; color: #6f6758; } button.sb-kind-ico:is(:hover, :focus-visible, .open) .sb-kind-now { display: none; } button.sb-kind-ico:is(:hover, :focus-visible, .open) .sb-kind-turn { display: grid; } .sb-kind-star { color: var(--accent); } button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
-.sb-kind-ico { display: grid; place-items: center; box-sizing: border-box; width: 31px; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: #8d8677; } .sb-down { display: grid; opacity: 0.8; }
+.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin-left: -5px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
+button.sb-kind-ico { cursor: pointer; } .sb-kind-now { display: grid; } .sb-kind-turn { display: none; } .sb-kind-front { stroke: #6f6758; } .sb-kind-behind { stroke: #b9b2a3; } button.sb-kind-ico:is(:hover, :focus-visible, .open) .sb-kind-now { display: none; } button.sb-kind-ico:is(:hover, :focus-visible, .open) .sb-kind-turn { display: grid; } .sb-kind-star { color: var(--accent); } button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
+.sb-kind-ico { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; padding: 0; position: relative; top: -1px; border: 0; border-radius: 3px; background: none; color: #8d8677; } .sb-down { display: grid; opacity: 0.8; }
 .sb-templates { display: inline-flex; align-items: center; gap: 6px; max-width: 330px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 12px; color: #8d8677; white-space: nowrap; }
 .sb-templates > span:first-child { display: grid; }
 .sb-templates:hover:not(:disabled) { border-color: transparent; color: #2f6fd6; } .sb-templates:hover .sb-look, .sb-templates[aria-expanded="true"] .sb-look { color: #2f6fd6; }

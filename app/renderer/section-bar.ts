@@ -57,8 +57,8 @@ let adding: Extra | "" = "";
 
 /** What kind of section follows, and only that: "Chapter", "Title". Its number stands in the sidebar and under the asterisk. */
 export const kindLabel = (s: Section) => (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
-/** Under the pointer: a carousel of pages in brackets, the asterisk on the front one. Drawn pixel for pixel. */
-const CAROUSEL = `<svg viewBox="0 0 31 20" width="31" height="20" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M3.5 0.5h-3v19h3M27.5 0.5h3v19h-3" stroke="#4c9bff"/><rect x="11.5" y="2.5" width="8" height="15"/><path d="M11.5 5.5h-4v9h4M7.5 7.5h-3v5h3M19.5 5.5h4v9h-4M23.5 7.5h3v5h-3"/>${asterisk(7).replace("<svg ", '<svg x="12" y="6.5" class="sb-kind-star" stroke="none" ')}</svg>`;
+/** Under the pointer: a carousel of pages in square brackets, the asterisk on the front one and the pages behind it lighter. Drawn pixel for pixel. */
+const CAROUSEL = `<svg viewBox="0 0 25 25" width="25" height="25" fill="none" stroke-width="1" aria-hidden="true"><path d="M5 0.5H0.5v24H5M20 0.5h4.5v24H20" stroke="#4c9bff"/><path class="sb-kind-behind" d="M7 7.5H5.5v10H7M4 10.5H2.5v4H4M18 7.5h1.5v10H18M21 10.5h1.5v4H21"/><rect class="sb-kind-front" x="8.5" y="5.5" width="8" height="14"/>${asterisk(7).replace("<svg ", '<svg x="9" y="9" class="sb-kind-star" ')}</svg>`;
 /** The label above a page. Its icon opens the menu that changes what the section is. */
 export function kindButton(s: Section): HTMLElement {
   const icon = kindIcon(s.kind).replace('fill="#fff"', 'fill="none"');
