@@ -366,24 +366,9 @@ button.glyph { font-family: "EB Garamond", serif; min-width: 34px; justify-conte
 .segmented button { border: 0; border-radius: 0; padding: 4px 11px; background: transparent; font-size: 12.5px; }
 .segmented button + button { border-left: 1px solid var(--line-soft); }
 .segmented button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.view-modes { display: inline-flex; align-items: center; gap: 0; padding: 2px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
-.view-modes button { border: 0; background: transparent; }
 .mode-ico { display: inline-grid; place-items: center; width: 28px; height: 22px; padding: 0; border-radius: 11px; color: var(--muted, #8d8371); }
 .mode-ico:hover { color: var(--accent); }
-.mode-pill { display: inline-flex; align-items: center; gap: 2px; padding: 0 3px 0 0; border-radius: 13px; }
-.mode-pill.active { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.mode-pill.active .mode-ico { color: var(--accent); }
-.ebook-ico { margin-left: 3px; position: relative; }
-.ebook-ico::before { content: ""; position: absolute; left: -3px; top: 4px; bottom: 4px; width: 1px; background: var(--line); }
-.mode-pill.active + .ebook-ico::before { display: none; }
-.ebook-ico[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.pill-seg { display: inline-flex; align-items: center; border-radius: 11px; }
-.pill-seg button + button { position: relative; margin-left: 7px; }
-.pill-seg button + button::before { content: ""; position: absolute; left: -4px; top: 4px; bottom: 4px; width: 1px; background: var(--line); }
 .print-ico .paper-fill { transition: fill 0.2s; }
-.pill-seg button { padding: 3px 10px; font-size: 12px; border-radius: 11px; color: var(--muted, #8d8371); }
-.mode-pill:not(.active) .pill-seg button { opacity: 0.75; }
-.pill-seg button[aria-selected="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
 .pager { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .pager .icon-btn { font-size: 18px; width: 24px; height: 24px; }
 .pager .side { color: var(--muted); font-size: 11px; display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
@@ -529,12 +514,15 @@ summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .page-sides { position: absolute; inset: 0; pointer-events: none; }
 .page-side { position: absolute; width: 4px; pointer-events: auto; cursor: help; }
 .page-side { width: 18px; }
-.page-side.right { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.14), rgba(60,45,20,0.04) 35%, rgba(60,45,20,0)); border-left: 1px solid rgba(60,45,20,0.12); }
-.page-side.left { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.14), rgba(60,45,20,0.04) 35%, rgba(60,45,20,0)); border-right: 1px solid rgba(60,45,20,0.12); }
+.page-side.right { left: 0; background: linear-gradient(to right, rgba(60,45,20,0.14), rgba(60,45,20,0.04) 35%, rgba(60,45,20,0)); }
+.page-side.left { right: 0; background: linear-gradient(to left, rgba(60,45,20,0.14), rgba(60,45,20,0.04) 35%, rgba(60,45,20,0)); }
 /* The outer edge: the edges of the pages beneath, as when looking at the fore-edge of a book */
 .page-edge { position: absolute; width: 7px; pointer-events: none; background: repeating-linear-gradient(to right, #d3cbbd 0 1px, #fbf9f4 1px 2.4px); }
-.page-edge.right { right: -7px; clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 3px), 0 100%); }
-.page-edge.left { left: -7px; clip-path: polygon(0 3px, 100% 0, 100% 100%, 0 calc(100% - 3px)); }
+.page-edge { --t: 0px; --f: 0px; } .page-edge.at-top { --t: 3px; } .page-edge.at-foot { --f: 3px; }
+.page-edge.right { right: -7px; clip-path: polygon(0 var(--t), 100% calc(var(--t) + 3px), 100% calc(100% - var(--f) - 3px), 0 calc(100% - var(--f))); }
+.page-edge.left { left: -7px; clip-path: polygon(0 calc(var(--t) + 3px), 100% var(--t), 100% calc(100% - var(--f)), 0 calc(100% - var(--f) - 3px)); }
+/* The sheet's corners are rounded; its shadow at the spine follows them. */
+.page-side.right.at-top { border-top-left-radius: 3px; } .page-side.right.at-foot { border-bottom-left-radius: 3px; } .page-side.left.at-top { border-top-right-radius: 3px; } .page-side.left.at-foot { border-bottom-right-radius: 3px; }
 .smenu-item.disabled { opacity: 0.42; }
 .row.active .actions { display: inline-flex; }
 .toolbar .tb-ff { font-size: 13.5px; line-height: 1; }
@@ -889,16 +877,9 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .cr-row .v-chip.on { border-color: var(--accent); color: var(--accent); }
 
 /* Preview bar (Dec 22, back to one flat pill): [book: paper colour] Page | Spread, a gap, eBook [device]. */
-#view.view-modes { gap: 0; padding: 2px; background: #f4f1eb; border-color: var(--line-soft); }
 #view .mode-pill, #view .mode-pill.active { background: transparent; box-shadow: none; padding: 0; }
 #view .mode-ico { color: #8a8273; }
 #view .mode-pill.active .mode-ico { color: var(--accent); }
-#view .pill-seg button { opacity: 1; }
-#view .pill-seg button[aria-selected="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
-#view .ebook-ico { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; padding: 3px 9px 3px 10px; border-radius: 11px; font-size: 12px; color: var(--muted, #8d8371); }
-#view .ebook-ico::before { display: none; }
-#view .ebook-ico:hover { color: var(--accent); }
-#view .ebook-ico[aria-selected="true"] { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
 /* The page number box: clearly a field, room for three digits. */
 .pager #pg-input, .pager #pg-input:hover { width: 4.2ch; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; background: #fff; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06); }
 .pager #pg-input, .pager #pg-input:hover, .pager #pg-input:focus { box-sizing: content-box; width: 3.2ch; padding: 1px 5px; }
@@ -924,13 +905,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .row .cover-thumb.no-cover:hover { color: var(--accent); }
 
 /* Preview bar on one line: view icons left, pager centred, zoom right. */
-.preview-pane .preview-bar { flex-wrap: nowrap; gap: 6px; padding: 5px 8px; }
-/* The bars at the top of the three panels end on one line, which meets the dividers between them. */
-.tabs, #toolbar, .preview-pane .preview-bar { flex: none; box-sizing: border-box; height: 43px; }
-#view .pill-seg .seg-ico { display: inline-grid; place-items: center; width: 30px; height: 22px; padding: 0; }
-#view .pill-seg button + button { margin-left: 3px; }
-#view .pill-seg button + button::before { display: none; }
-#view .ebook-ico { margin-left: 8px; width: 30px; height: 22px; padding: 0; justify-content: center; }
+.preview-pane .preview-bar { box-sizing: border-box; min-height: 43px; flex-wrap: nowrap; gap: 6px; padding: 5px 8px; }
 .preview-bar .pager { margin: 0 auto; }
 .preview-bar .zoom { margin-left: 0; gap: 0; }
 .zoom .icon-btn { min-width: 20px; height: 22px; }
@@ -1073,6 +1048,11 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .zoom .zoom-pct { font: 11.5px "Segoe UI", system-ui, sans-serif; color: var(--muted, #8d8371); margin: 0 3px 0 2px; }
 .zoom .fit { margin-left: 4px; }
 /* The pager shows only the number box and the total. */
+/* The number stands against the "/25" after it and looks like it; the same for the zoom and its "%". */
+.pager #pg-input, .zoom .zoom-input { text-align: right; color: var(--muted); } .pager #pg-input, .pager #pg-total { font: 12px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.preview-bar .pager[hidden] ~ .zoom { margin-left: auto; }
+/* In a narrow preview the chapter arrows give way; the line of chapters below does the same. */
+.preview-pane { container-type: inline-size; } @container (max-width: 450px) { .preview-bar :is(#pg-prev-ch, #pg-next-ch) { display: none; } }
 #pg-word { display: none; }
 
 .manuscript .ed-divider[data-look="dotted"] hr { border-top: 1.5px dotted #b9b2a4; }
@@ -1094,7 +1074,6 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .manuscript .ed-divider[data-look="dashdot"] hr { border-top: 0; height: 1px; background: repeating-linear-gradient(90deg, #b9b2a4 0 7px, transparent 7px 10px, #b9b2a4 10px 11px, transparent 11px 14px); }
 
 /* Ebook first, then the print book (paper colour, one page / spread) */
-#view .ebook-ico { margin-left: 0; margin-right: 6px; }
 
 /* Internal numbers: counted within the chapter, set like the printed number */
 .manuscript { counter-reset: inum; }
@@ -1105,9 +1084,6 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 .manuscript .ed-inum + p { text-indent: 0; }
 
 /* Three view icons: ebook, one page, spread; the print pages take the paper colour */
-#view .view-seg .seg-ico { width: 30px; height: 22px; padding: 0; display: inline-grid; place-items: center; margin-left: 0; }
-#view .view-seg .ebook-ico { margin-right: 0; }
-#view .view-seg .seg-ico svg .pg { fill: var(--paper, #fff); }
 
 /* The book scrubber: one line across the preview with a mark per chapter or section */
 .scrub { position: relative; padding: 5px 12px 7px; border-bottom: 1px solid var(--line); background: var(--panel, #faf8f3); }
@@ -1391,10 +1367,14 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 @counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
 .tb-star svg, .sp-star svg, .blk-star svg, .ed-star svg { display: block; margin: auto; }
 
+/* Above the preview: ebook or book, the chosen one in blue brackets; beside the book, while it is chosen, one page or two. */
+.view-modes, .v-pages { display: inline-flex; align-items: center; } .view-modes { gap: 6px; flex: none; } .v-pages { gap: 3px; margin-left: 2px; }
+.view-modes button { display: grid; padding: 0; border: 0; background: none; color: #aaa394; cursor: pointer; } .view-modes svg { display: block; }
+.view-modes .vb { stroke: none; } .view-modes button:hover { color: #6f6758; } .view-modes .pg { fill: var(--paper, #fff); }
+.v-format[aria-selected="true"] { color: #6f6758; & .vb { stroke: #4c9bff; } } .v-pages button[aria-selected="true"] { color: #8d8677; & .pg { stroke: #4c9bff; } }
+/* Out of sight with the ebook, but its room is kept, so nothing in the bar moves. */
+.v-pages.off { visibility: hidden; }
 /* Icons that show a mode: grey, with light blue on the part that says which one is chosen */
-#view .view-seg .seg-ico { color: #9a958a; }
-#view .view-seg .seg-ico[aria-selected="true"] { color: #6c6a64; background: transparent; }
-#view .seg-ico[aria-selected="true"] svg .screen, #view .seg-ico[aria-selected="true"] svg .pg { stroke: #4c9bff; stroke-width: 1.5; }
 #view-group .view-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 34px; height: 26px; padding: 0 9px; white-space: nowrap; }
 @media (max-width: 1180px) { #view-group .seg-word { display: none; } #view-group .view-seg button { padding: 0; } }
 #view-group .view-seg .edge { stroke: #a8a398; }
@@ -1453,10 +1433,10 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 .sb-first > :last-child { justify-self: end; }
 .sb-end { display: inline-flex; align-items: center; gap: 2px; }
 .sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin-left: -5px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.48em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
-button.sb-kind-ico { cursor: pointer; } .sb-kind-brackets { stroke: #d6cfc1; } .sb-kind-behind { stroke: #b9b2a3; } .sb-kind-star { color: var(--accent); } .sb-kind-behind, .sb-kind-star { visibility: hidden; }
-button.sb-kind-ico:is(:hover, :focus-visible, .open) { & .sb-kind-brackets { stroke: #4c9bff; } & .sb-kind-front { stroke: #6f6758; } & :is(.sb-kind-behind, .sb-kind-star) { visibility: visible; } & .sb-kind-lines { visibility: hidden; } }
+button.sb-kind-ico { cursor: pointer; } .sb-kind-brackets { stroke: #d6cfc1; } .sb-kind-behind { stroke: #cfc8ba; } .sb-kind-star { color: var(--accent); } .sb-kind-behind, .sb-kind-star { visibility: hidden; }
+button.sb-kind-ico:is(:hover, :focus-visible, .open) { & .sb-kind-brackets { stroke: #4c9bff; } & :is(.sb-kind-behind, .sb-kind-star) { visibility: visible; } & .sb-kind-lines { visibility: hidden; } }
 button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
-.sb-kind-ico { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; padding: 0; position: relative; top: -1px; border: 0; border-radius: 3px; background: none; color: #aaa394; } .sb-down { display: grid; opacity: 0.8; }
+.sb-kind-ico { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; padding: 0; position: relative; top: -1px; border: 0; border-radius: 3px; background: none; color: #9a9384; } .sb-down { display: grid; opacity: 0.8; }
 .sb-templates { display: inline-flex; align-items: center; gap: 6px; max-width: 330px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 12px; color: #8d8677; white-space: nowrap; }
 .sb-templates > span:first-child { display: grid; }
 .sb-templates:hover:not(:disabled) { border-color: transparent; color: #2f6fd6; } .sb-templates:hover .sb-look, .sb-templates[aria-expanded="true"] .sb-look { color: #2f6fd6; }

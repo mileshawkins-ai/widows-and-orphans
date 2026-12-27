@@ -350,7 +350,8 @@ function drawPageSides() {
   layer.innerHTML = "";
   const first = S.sectionPages[S.current ?? ""];
   if (!first) return;
-  const top = sheet.getBoundingClientRect().top;
+  // Measured inside the sheet's border, where the bands are placed.
+  const top = sheet.getBoundingClientRect().top + sheet.clientTop, end = sheet.clientHeight;
   const cuts: { y: number; side: string }[] = [];
   sheet.querySelectorAll<HTMLElement>(".manuscript .pb-line, .manuscript .pb-tick").forEach((el) => {
     const r = el.getBoundingClientRect();
@@ -361,12 +362,13 @@ function drawPageSides() {
   const band = (from: number, to: number, s: string) => {
     if (to - from < 2) return;
     // As in the preview: the spine shadow on the inside edge, and the edges of the other pages on the outside.
-    const title = `${s === "right" ? "Right" : "Left"}-hand page`;
-    layer!.append(h("div", { class: `page-side ${s}`, style: `top:${from}px;height:${to - from}px`, title }),
-      h("div", { class: `page-edge ${s}`, style: `top:${from}px;height:${to - from}px`, title }));
+    // The first and the last band follow the rounded corners of the sheet.
+    const ends = `${from === 0 ? " at-top" : ""}${to === end ? " at-foot" : ""}`, title = `${s === "right" ? "Right" : "Left"}-hand page`;
+    layer!.append(h("div", { class: `page-side ${s}${ends}`, style: `top:${from}px;height:${to - from}px`, title }),
+      h("div", { class: `page-edge ${s}${ends}`, style: `top:${from}px;height:${to - from}px`, title }));
   };
   for (const c of cuts) { band(y, c.y, side); y = c.y; side = c.side as typeof side; }
-  band(y, sheet.offsetHeight, side);
+  band(y, end, side);
 }
 
 /**
@@ -976,7 +978,8 @@ function renderPeeks() {
     const at = S.sectionPages[other.id];
     const flip = dir === "Previous" && at && at.pages % 2 === 0;
     const side = !at ? "right" : flip ? (at.side === "right" ? "left" : "right") : at.side;
-    b.replaceChildren(h("div", { class: `page-side ${side}`, style: "top:0;height:100%" }), h("div", { class: `page-edge ${side}`, style: "top:0;height:100%" }));
+    const ends = dir === "Previous" ? "at-foot" : "at-top"; // the other end is out of sight
+    b.replaceChildren(h("div", { class: `page-side ${side} ${ends}`, style: "top:0;height:100%" }), h("div", { class: `page-edge ${side} ${ends}`, style: "top:0;height:100%" }));
     b.onclick = () => emit("select", other.id);
   }
 }

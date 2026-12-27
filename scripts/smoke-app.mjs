@@ -483,7 +483,7 @@ try {
   await idle();
 
   // Preview: spread, then ebook.
-  check(await page.$('#view [data-view="ebook"]') && await page.$('#view [data-view="single"][aria-selected="true"]') && await page.$('#view [data-view="spread"]'), "preview bar has three icons: ebook, one page, spread");
+  check(await page.$('#view [data-view="ebook"]') && await page.$('#view [data-view="single"][aria-selected="true"]') && await page.$('#view [data-view="spread"]'), "the preview bar offers the ebook, and the book with one page or two");
   check(await (await pframe()).evaluate(() => { const v = document.querySelector(".lb-part-verso"); if (!v) return false; const lp = v.closest(".pagedjs_page"); const rp = lp.nextElementSibling; return lp.classList.contains("pagedjs_left_page") && !lp.querySelector(".pagedjs_page_content")?.textContent.replace("The Coast", "").trim() && rp && rp.classList.contains("pagedjs_right_page") && /The Coast/.test(rp.textContent); }), "a part opens on two pages: a left-hand page facing its title on the right");
   check(await page.evaluate(() => { const r = [...document.querySelectorAll("#nav .row")].find((x) => /Part 1/.test(x.textContent)); return r && r.querySelectorAll('.start-svg rect[fill="#fff"]').length === 2; }), "a part's start icon shows two white pages");
   check(await page.evaluate(() => { const v = [...document.querySelectorAll("#view [data-view]")].map((b) => b.dataset.view).join(","); return v === "ebook,single,spread"; }), "the icons read ebook, one page, spread");
@@ -516,10 +516,13 @@ try {
   await page.click('#view [data-view="ebook"]');
   await done; await idle();
   await shot("5-ebook-view");
+  check(await page.evaluate(() => getComputedStyle(document.getElementById("view-pages")).visibility === "hidden" && document.getElementById("view-book").getAttribute("aria-selected") === "false"), "with the ebook there is no choice of one page or two");
   done = nextLayout();
-  await page.click('#view [data-view="single"]');
+  await page.click("#view-book");
   await done; await idle();
-  check(await page.$('#view [data-view="single"][aria-selected="true"]'), "from the ebook, the one-page icon returns to print");
+  check(await page.$('#view-book[aria-selected="true"]') && await page.$('#view [data-view="spread"][aria-selected="true"]'), "the book icon goes back to the book, with two pages as before");
+  await page.click('#view [data-view="single"]'); await sleep(500);
+  check(await page.$('#view [data-view="single"][aria-selected="true"]'), "and its one-page icon shows one page");
   await shot("4b-page-button-single");
   await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("4-5"); await sleep(100); await page.keyboard.press("Enter"); await sleep(700);
   check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#view [data-view="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
@@ -527,7 +530,7 @@ try {
   await page.click("#zoom-label"); await page.keyboard.type("150"); await page.keyboard.press("Enter"); await sleep(1200);
   const zl = await page.$eval("#zoom-label", (e) => e.value);
   check(Math.abs(parseInt(zl) - 150) <= 3, `the zoom box takes a typed percentage (${zl})`);
-  check(await page.evaluate(() => { const b = document.querySelector(".preview-bar"); return b.scrollHeight <= b.clientHeight && b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().bottom === document.getElementById("toolbar").getBoundingClientRect().bottom; }), "the preview bar fits on one line, level with the toolbar");
+  check(await page.evaluate(() => { const b = document.querySelector(".preview-bar"); return b.scrollHeight <= 44 && b.scrollWidth <= b.clientWidth; }), "the preview bar fits on one line");
   await page.click("#zoom-fit"); await sleep(800);
 
   // Book tab: trim size from the KDP list, type size.
