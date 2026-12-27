@@ -136,6 +136,10 @@ figure.lb-fullpage img { max-width: 100%; ${print ? "" : "max-height: 95vh;"} }
 .lb-head-icon img { display: inline-block; ${print ? "max-height: 0.7in; max-width: 1.6in;" : "max-height: 4em; max-width: 60%;"} }
 .lb-head-author { text-indent: 0; text-align: center; margin-top: 0.9em; }
 
+.lb-unseen { ${print ? "visibility: hidden;" : ""} }
+${print ? "" : ".lb-head-icon.lb-unseen { height: 2.4em; } .lb-head-icon.lb-unseen.lb-own { height: 4em; }"}
+.lb-no-head { margin: 0 !important; padding: 0 !important; border: 0 !important; }
+
 /* --- part pages --- */
 .lb-part-head, .lb-volume .lb-part-head { text-align: center; ${print ? "padding-top: 32%;" : "margin-top: 3em;"} }
 .lb-part-head .lb-label { text-indent: 0; text-align: center; font-variant: small-caps; letter-spacing: 0.2em; }

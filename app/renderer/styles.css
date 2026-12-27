@@ -1319,7 +1319,7 @@ body.show-marks .manuscript .tblock + .tblock { border-top: 1px dotted #c9c4ba; 
 /* An entry dragged onto a part or volume goes inside it. */
 #nav .row.drop-into { box-shadow: inset 0 0 0 1.5px #4c9bff; background: #eaf3ff; border-radius: 6px; }
 /* A heading left out of the book's pages. */
-.ed-head.off .ed-title, .ed-head.off .ed-subtitle { opacity: 0.4; text-decoration: line-through; text-decoration-color: #b9b2a4; text-decoration-thickness: 1px; }
+.ed-head.off .ed-title, .ed-head.off .ed-subtitle, .ed-title.unseen, .ed-subtitle.unseen, .cont-sec .unseen { opacity: 0.4; text-decoration: line-through; text-decoration-color: #b9b2a4; text-decoration-thickness: 1px; }
 
 /* Samples of lists, tables and blocks in the style designer: drawn by the book's own rules. */
 /* A letter, a note or a conversation in the editor. */
@@ -1532,10 +1532,12 @@ button.sb-kind-ico { cursor: pointer; } button.sb-kind-ico:is(:hover, :focus-vis
 .sb-panel[data-panel="templates"] > .sb-look-box { padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .ed-icon { margin: 0 0 10px; text-align: center; color: #333; line-height: 1; } .ed-icon svg { width: 38px; height: 38px; } .ed-icon img { max-width: 150px; max-height: 66px; }
 .ed-author, .cont-sec .cont-author { font-style: normal; }
-.sb-names :is(#sb-heading, #sb-toc) { margin-left: -3px; color: #8d8677; } .sb-names :is(#sb-heading, #sb-toc).on { color: #2f6fd6; } .sb-names :is(#sb-heading, #sb-toc):hover:not(:disabled) { color: var(--accent); } :is(#sb-heading, #sb-toc) svg { width: 18px; height: 18px; } #sb-toc:disabled { opacity: 0.4; }
 .sb-names .sb-second { margin-left: 34px; } .sb-names .sb-second + .cr-label { width: 76px; }
 .icon-panel input { padding: 5px 8px; border: 1px solid #ddd5c5; border-radius: 6px; } .icon-panel input:focus { outline: none; border-color: #4c9bff; }
 .sb-names .sb-number { letter-spacing: 0; text-transform: none; font: 12.5px "Segoe UI", system-ui, sans-serif; color: #6f6758; cursor: default; }
 .sb-seg { flex: none; display: inline-flex; border: 1px solid #ddd5c5; border-radius: 13px; } .sb-seg button { min-height: 24px; padding: 2px 11px; border: 1px solid transparent; border-radius: 13px; margin: -1px; background: none; font-size: 12.5px; color: #8d8677; }
 .sb-seg button.on { border-color: var(--accent); color: var(--accent); } .sb-seg button:hover:not(:disabled) { color: var(--accent); } .sb-seg:has(:disabled) { opacity: 0.45; }
 .sb-names .sb-seg button:disabled { opacity: 1; }
+.ed-head.off .ed-icon, .ed-icon.unseen { opacity: 0.3; }
+.sb-names .cr-label { width: 90px; } .sb-names .sb-eye { width: 28px; } span.sb-eye { flex: none; }
+.sb-names :is(.sb-eye, #sb-toc) { margin-left: -3px; color: #8d8677; } .sb-names :is(.sb-eye, #sb-toc).on { color: #2f6fd6; } .sb-names :is(.sb-eye, #sb-toc):hover:not(:disabled) { color: var(--accent); } :is(.sb-eye, #sb-toc) svg { width: 18px; height: 18px; } :is(.sb-eye, #sb-toc):disabled { opacity: 0.4; }

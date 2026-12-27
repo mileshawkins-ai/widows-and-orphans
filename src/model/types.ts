@@ -144,6 +144,8 @@ export interface Section {
   noHeads?: boolean;
   /** The heading is left out of the pages; the section keeps its place and name in the contents. Missing = as its kind does: a copyright page, dedication or epigraph prints no heading. */
   hideHeading?: boolean;
+  /** Parts of the heading that are not shown while the rest is; they keep their words and their space on the page. */
+  hide?: HeadPart[];
   /** The chapter (or part) number is left out of the heading; it is still counted. */
   hideLabel?: boolean;
   /** Which page the section starts on in print. Missing = the book's rule (BookSettings.chapterStart) for chapters, else defaultStart(kind). */
@@ -179,6 +181,7 @@ export interface Section {
   blocks: Block[];
 }
 
+export type HeadPart = "title" | "subtitle" | "author" | "icon";
 export type Edition = "print" | "ebook" | "draft";
 
 /** Book-wide rule for which page chapters open on. */

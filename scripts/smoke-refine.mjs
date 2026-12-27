@@ -85,6 +85,20 @@ try {
   check(await page.$("#ed-icon:not([hidden]) svg"), "an icon can be added"); await settle();
   await page.click("#sb-icon-upload"); await sleep(1200); check(await page.$("#ed-icon img") && await page.$(".sb-icon-now img"), "an image can be uploaded in its place"); await settle();
   check(await printed("Ann Tide"), "the printed chapter has its author"); await shot("1b-chapter-options");
+  // The heading's parts one by one: a hidden one keeps its space; the whole block hidden, the text starts at the top.
+  const first = async () => { await settle(); for (const f of page.frames()) { const r = await f.evaluate((x) => {
+    const sec = innerWidth > 100 && document.querySelector(".pagedjs_pages") && getComputedStyle(frameElement).visibility !== "hidden" && [...document.querySelectorAll(".pagedjs_pages section")].find((e) => (e.dataset.id || e.id) === x);
+    if (!sec) return null; const top = sec.closest(".pagedjs_page_content").getBoundingClientRect().top, t = sec.querySelector(".lb-title"), p = sec.querySelector(".lb-body p");
+    return { text: Math.round(p.getBoundingClientRect().top - top), title: t ? getComputedStyle(t).visibility : "none" };
+  }, ch).catch(() => null); if (r) return r; } };
+  const whole = await first(); await page.click("#sb-eye-title"); const blank = await first();
+  check(whole.title === "visible" && blank.title === "hidden" && Math.abs(blank.text - whole.text) <= 1, `a hidden title leaves its space (${JSON.stringify([whole, blank])})`);
+  check(await ev(() => document.querySelector("#ed-title").classList.contains("unseen") && document.querySelector("#sb-name").value.length > 3), "and keeps its words, greyed on the page"); await shot("1d-title-hidden");
+  await page.click("#sb-heading"); const none = await first();
+  check(none.title === "none" && none.text < 12, `the whole block hidden, the text starts at the top of the page (${JSON.stringify(none)})`);
+  check(await ev(() => [...document.querySelectorAll(".sb-names button[id^=sb-eye-]")].every((b) => b.disabled && b.getAttribute("aria-pressed") === "false")), "the eyes of its parts are closed and wait"); await shot("1e-block-hidden");
+  await page.click("#sb-heading"); await sleep(400);
+  check(await ev(() => ["title", "author", "icon"].map((x) => document.querySelector(`#sb-eye-${x}`).getAttribute("aria-pressed")).join()) === "false,true,true", "back again, each part is as it was"); await page.click("#sb-eye-title"); await sleep(300);
   await page.click("#sb-style"); await sleep(600); check(await page.$eval("#style-designer", (e) => !e.hidden) && /Chapter headings/.test(await page.$eval("#style-designer", (e) => e.innerText)), "the last line opens the chapter headings in the Styles tab");
   await page.click('#tabs [data-tab="contents-tab"]').catch(() => ev(() => [...document.querySelectorAll("#tabs [data-tab]")][1].click())); await sleep(400); await open(ch); await star();
   await page.click("#sb-no-icon"); await sleep(300); check(!(await page.$("#ed-icon:not([hidden])")), "and taken off again");

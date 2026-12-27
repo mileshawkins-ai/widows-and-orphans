@@ -7,7 +7,7 @@
  */
 import { fixDepths, isNumbered, subtreeRange } from "./outline.js";
 import { fieldOf, fieldsFor, titleBlocks } from "./title-blocks.js";
-import { plainText, type Block, type BookMeta, type Matter, type Section, type SectionKind } from "./types.js";
+import { plainText, type Block, type BookMeta, type HeadPart, type Matter, type Section, type SectionKind } from "./types.js";
 
 /** The types offered, in groups. Full-page images, the contents and the notes are pages of their own making. */
 export const KIND_GROUPS: SectionKind[][] = [
@@ -35,6 +35,8 @@ const START_TITLE: Partial<Record<SectionKind, string>> = { uncategorized: "New 
 export const NAMELESS: SectionKind[] = ["half-title", "title-page", "full-page-image"];
 /** Whether a section's name is printed on its page. */
 export const headingShown = (s: Pick<Section, "kind" | "hideHeading">) => !NAMELESS.includes(s.kind) && (s.hideHeading === undefined ? showsTitle(s.kind) : !s.hideHeading);
+/** Whether one part of a heading is left blank by itself. Only headings that have several parts can do that. */
+export const partHidden = (s: Pick<Section, "kind" | "hide">, part: HeadPart) => showsSubtitle(s.kind) && !!s.hide?.includes(part);
 export const showsTitle = (k: SectionKind) => !["half-title", "title-page", "copyright", "dedication", "epigraph", "full-page-image"].includes(k);
 /** Kinds with room under and over their title: for a subtitle, an author and an icon. */
 export const showsSubtitle = (k: SectionKind) => ["chapter", "part", "volume", "uncategorized", "acknowledgements", "about-author", "also-by"].includes(k);

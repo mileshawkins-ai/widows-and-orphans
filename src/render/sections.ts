@@ -2,12 +2,12 @@
  * Section-level rendering: chapter openers, part pages and generated front matter
  * (title page, copyright page, table of contents).
  */
-import { defaultStart, type Book, type Section, type StartPage } from "../model/types.js";
+import { defaultStart, type Book, type HeadPart, type Section, type StartPage } from "../model/types.js";
 import { renumber } from "../model/outline.js";
 import { isPlaced, lookClasses, lookOf } from "../model/looks.js";
 import { chapterIcon } from "../model/chapter-icons.js";
 import { headingAnchor, tocColumns, tocEntries, tocSettings } from "../model/toc.js";
-import { headingShown } from "../model/change-kind.js";
+import { headingShown, partHidden } from "../model/change-kind.js";
 import { titleBlocks } from "../model/title-blocks.js";
 import { addNotesPage, endnoteGroups, notesPage } from "../model/endnotes.js";
 import { COPYRIGHT_PRESETS, withoutEmptyFields } from "../model/copyright.js";
@@ -143,12 +143,24 @@ const fieldStart = (field: string) => new RegExp(`<\\w+(?: data-wb="[^"]*")? cla
 /** The name of a page that prints none by itself, once its author shows it. */
 const shownName = (s: Section) => (headingShown(s) && s.title ? `<h1 class="lb-section-title">${esc(s.title)}</h1>\n` : "");
 
-/** What a section has over its heading and under its title. */
-const headIcon = (s: Section, ctx: RenderContext) => {
-  const icon = chapterIcon(s, (id) => { const a = ctx.book.assets[id]; return a && `images/${esc(a.fileName)}`; });
-  return icon ? `<p class="lb-head-icon">${icon}</p>\n` : "";
-};
-const headAuthor = (s: Section) => (s.author ? `\n<p class="lb-head-author">${esc(s.author)}</p>` : "");
+/**
+ * One part of a heading. A hidden one leaves its space: in print exactly the room its words take;
+ * in an ebook, where lines break anew on every screen, one blank line in its style, without the words.
+ */
+function headPart(s: Section, ctx: RenderContext, part: HeadPart, tag: string, cls: string, html: string): string {
+  if (!html) return "";
+  if (!partHidden(s, part)) return `<${tag} class="${cls}">${html}</${tag}>`;
+  return ctx.target === "print" ? `<${tag} class="${cls} lb-unseen">${html}</${tag}>` : `<div class="${cls} lb-unseen${s.icon && "assetId" in s.icon ? " lb-own" : ""}" aria-hidden="true">\u00A0</div>`;
+}
+const headIcon = (s: Section, ctx: RenderContext) => headPart(s, ctx, "icon", "p", "lb-head-icon", chapterIcon(s, (id) => { const a = ctx.book.assets[id]; return a && `images/${esc(a.fileName)}`; }));
+/** The title, and what stands under it. */
+const headWords = (s: Section, ctx: RenderContext, untitled = "") => [
+  s.title ? headPart(s, ctx, "title", "h1", "lb-title", esc(s.title)) : untitled,
+  headPart(s, ctx, "subtitle", "p", "lb-subtitle", esc(s.subtitle ?? "")),
+  headPart(s, ctx, "author", "p", "lb-head-author", esc(s.author ?? "")),
+].filter(Boolean).join("\n");
+/** Where a heading is left out altogether: the text starts at the top of the page. */
+const noHead = (cls: string) => `<header class="${cls} lb-no-head"></header>`;
 
 function sectionHtml(s: Section, ctx: RenderContext): string {
   const { book, theme } = ctx;
@@ -163,7 +175,7 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
     case "toc":
       return `${s.hideHeading ? "" : `<h1 class="lb-section-title">${esc(s.title ?? "Contents")}</h1>\n`}${tocList(ctx, s)}`;
     case "endnotes":
-      return `<header class="lb-chapter-head">${s.hideHeading ? "" : `<h1 class="lb-title">${esc(s.title || "Notes")}</h1>`}</header>
+      return `${s.hideHeading ? noHead("lb-chapter-head") : `<header class="lb-chapter-head"><h1 class="lb-title">${esc(s.title || "Notes")}</h1></header>`}
 <div class="lb-body lb-endnotes">\n${endnoteGroups(book).map((g) => `<h2 class="lb-en-head">${esc(g.section.title || sectionTocTitle(g.section, theme) || "Notes")}</h2>\n${g.notes.map((n) => renderEndnote(n.id, ctx)).join("\n")}`).join("\n")}\n</div>`;
     case "full-page-image": {
       const img = s.image && book.assets[s.image.assetId];
@@ -178,10 +190,11 @@ function sectionHtml(s: Section, ctx: RenderContext): string {
 <div class="lb-testimonials-text">${renderBlocks(s.blocks, ctx).replace(/ class="lb-first lb-opening"/g, ' class="lb-first"').replace(/ class="lb-opening"/g, "")}</div>`;
     case "volume":
     case "part":
-      if (s.hideHeading) return `<header class="lb-part-head"></header>\n${renderBlocks(s.blocks, ctx)}`;
+      if (s.hideHeading) return `${noHead("lb-part-head")}\n${renderBlocks(s.blocks, ctx)}`;
       return `<header class="lb-part-head">
-${headIcon(s, ctx)}${s.hideLabel || !(theme.openingLabel ?? theme.formatLabel).call(theme, s) ? "" : `<p class="lb-label">${esc((theme.openingLabel ?? theme.formatLabel).call(theme, s))}</p>`}
-${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}${headAuthor(s)}
+${headIcon(s, ctx)}
+${s.hideLabel || !(theme.openingLabel ?? theme.formatLabel).call(theme, s) ? "" : `<p class="lb-label">${esc((theme.openingLabel ?? theme.formatLabel).call(theme, s))}</p>`}
+${headWords(s, ctx)}
 </header>
 ${renderBlocks(s.blocks, ctx)}`;
     case "dedication":
@@ -190,14 +203,14 @@ ${renderBlocks(s.blocks, ctx)}`;
     case "chapter": {
       const label = s.hideLabel ? "" : (theme.openingLabel ?? theme.formatLabel).call(theme, s);
       const head = s.hideHeading ? "" : `<header class="lb-chapter-head">
-${headIcon(s, ctx)}${label ? `<p class="lb-label">${esc(label)}</p>` : ""}
-${s.title ? `<h1 class="lb-title">${esc(s.title)}</h1>` : label ? `<h1 class="lb-title lb-title-empty">${esc(label)}</h1>` : ""}
-${s.subtitle ? `<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}${headAuthor(s)}
+${headIcon(s, ctx)}
+${label ? `<p class="lb-label">${esc(label)}</p>` : ""}
+${headWords(s, ctx, label ? `<h1 class="lb-title lb-title-empty">${esc(label)}</h1>` : "")}
 </header>`;
       return `${head}\n<div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
     }
     default:
-      return `<header class="lb-chapter-head">${s.hideHeading ? "" : headIcon(s, ctx)}${s.title && !s.hideHeading ? `<h1 class="lb-title">${esc(s.title)}</h1>` : ""}${s.subtitle && !s.hideHeading ? `\n<p class="lb-subtitle">${esc(s.subtitle)}</p>` : ""}${s.hideHeading ? "" : headAuthor(s)}</header>
+      return `${s.hideHeading ? noHead("lb-chapter-head") : `<header class="lb-chapter-head">${headIcon(s, ctx)}${headWords(s, ctx)}</header>`}
 <div class="lb-body">\n${renderBlocks(s.blocks, ctx)}\n</div>`;
   }
 }
