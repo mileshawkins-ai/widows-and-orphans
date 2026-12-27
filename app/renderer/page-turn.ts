@@ -92,6 +92,9 @@ function cornerNear(x: number, y: number): { stop: Stop; side: Side; x: number; 
   return null;
 }
 
+/** On a whole pixel of the screen, which is a fraction of one where the display is scaled. */
+const onPixel = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio;
+
 function hide() {
   at = null;
   held = false;
@@ -111,8 +114,8 @@ function follow(e: MouseEvent) {
   button.className = `ed-turn ${side}`;
   button.title = side === "right" ? "Next page" : "Previous page";
   button.setAttribute("aria-label", button.title);
-  button.style.left = `${Math.round(side === "right" ? c.x - REACH : c.x - PAST)}px`;
-  button.style.top = `${Math.round(c.y)}px`;
+  button.style.left = `${onPixel(side === "right" ? c.x - REACH : c.x - PAST)}px`;
+  button.style.top = `${onPixel(c.y)}px`;
   if (button.hidden || !flicking) hand(0);
   button.hidden = shadow.hidden = false;
   castShadow();
