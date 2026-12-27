@@ -74,9 +74,9 @@ const ON_PAGE = (kind: SectionKind): [number, number, number, boolean?][] => {
 };
 /**
  * The icon of a section above its page: one page in square brackets. Under the pointer the brackets turn blue, the pages
- * of a carousel appear behind it and an asterisk takes the place of its lines; page and brackets stay where they are.
+ * of a carousel appear behind it, two pixels from the brackets on every side, and an asterisk takes the place of its lines; page and brackets stay where they are.
  */
-const kindPage = (kind: SectionKind, brackets: boolean) => `<svg viewBox="0 0 25 25" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${brackets ? `<path class="sb-kind-brackets" d="M5 0.5H0.5v24H5M20 0.5h4.5v24H20"/><path class="sb-kind-behind" d="M7 7.5H5.5v10H7M4 10.5H2.5v4H4M18 7.5h1.5v10H18M21 10.5h1.5v4H21"/>` : ""}<rect class="sb-kind-front" x="8.5" y="5.5" width="8" height="14"/><g class="sb-kind-lines">${ON_PAGE(kind).map(([x, w, y, faint]) => `<path d="M${x} ${y}h${w}"${faint ? ' opacity="0.6"' : ""}/>`).join("")}</g>${brackets ? asterisk(7).replace("<svg ", '<svg x="9" y="9" class="sb-kind-star" stroke="none" ') : ""}</svg>`;
+const kindPage = (kind: SectionKind, brackets: boolean) => `<svg viewBox="-1 2 27 21" width="27" height="21" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${brackets ? `<path class="sb-kind-brackets" d="M3 2.5H-0.5v20H3M22 2.5h3.5v20H22"/><path class="sb-kind-behind" d="M7 7.5H5.5v10H7M4 10.5H2.5v4H4M18 7.5h1.5v10H18M21 10.5h1.5v4H21"/>` : ""}<rect class="sb-kind-front" x="8.5" y="5.5" width="8" height="14"/><g class="sb-kind-lines">${ON_PAGE(kind).map(([x, w, y, faint]) => `<path d="M${x} ${y}h${w}"${faint ? ' opacity="0.6"' : ""}/>`).join("")}</g>${brackets ? asterisk(7).replace("<svg ", '<svg x="9" y="9" class="sb-kind-star" stroke="none" ') : ""}</svg>`;
 /** The label above a page. Its icon opens the menu that changes what the section is. */
 export function kindButton(s: Section): HTMLElement {
   const words = h("span", { class: "sb-type-name" }, kindLabel(s));
