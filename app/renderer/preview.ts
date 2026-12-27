@@ -73,7 +73,15 @@ export function initPreview() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => {
     b.onclick = () => setView(b.dataset.view as View);
   });
-  $("view-book").onclick = () => { if (S.view === "ebook") setView(lastPrint()); };
+  $("view-book").onclick = () => { if (S.view === "ebook") setView("single"); };
+  // Pointing only moves the brackets; the preview changes on a click, so brushing past does not lay out the book again.
+  const point = (v: View | null) => { pointed = v; renderPointed(); };
+  const pointBook = () => point(S.view === "ebook" ? "single" : null);
+  $("view-book").addEventListener("mouseenter", pointBook);
+  $("view-book").addEventListener("focus", () => { if ($("view-book").matches(":focus-visible")) pointBook(); });
+  document.querySelectorAll<HTMLButtonElement>("#view-pages button").forEach((b) => ["mouseenter", "focus"].forEach((e) => b.addEventListener(e, () => point(b.dataset.view as View))));
+  $("view-print").addEventListener("mouseleave", () => point(null));
+  $("view-print").addEventListener("focusout", (e) => { if (!$("view-print").contains(e.relatedTarget as Node) && !$("view-print").matches(":hover")) point(null); });
   initPageInput();
   $("pg-prev-ch").onclick = () => goChapter(-1);
   $("pg-next-ch").onclick = () => goChapter(1);
@@ -167,11 +175,16 @@ function goChapter(dir: -1 | 1) {
   if (to) turnTo({ page: to });
 }
 
-/** The print view (page or spread) to return to from the ebook. */
-const lastPrint = (): View => (localStorage.getItem("print-view") === "spread" ? "spread" : "single");
+/** One page or two, while the pointer is on the book's icons: the brackets go there before it is chosen. */
+let pointed: View | null = null;
+
+function renderPointed() {
+  const at = pointed ?? S.view;
+  document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.classList.toggle("at", b.dataset.view === at));
+  $("view-pages").classList.toggle("off", at === "ebook");
+}
 
 export function setView(v: View) {
-  if (v !== "ebook") localStorage.setItem("print-view", v);
   const wasEbook = S.view === "ebook";
   S.view = v;
   localStorage.setItem("view", v);
@@ -183,7 +196,7 @@ export function setView(v: View) {
 function renderViewButtons() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
   $("view-book").setAttribute("aria-selected", String(S.view !== "ebook"));
-  $("view-pages").classList.toggle("off", S.view === "ebook");
+  renderPointed();
   $("scrub").hidden = S.view === "ebook";
   $("pager").hidden = S.view === "ebook";
   $("strip-toggle").hidden = S.view === "ebook";
