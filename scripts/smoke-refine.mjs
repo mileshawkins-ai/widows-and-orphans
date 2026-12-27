@@ -124,18 +124,18 @@ try {
   check(woodcut, "a woodcut stands on the page, larger than a line drawing"); await page.click('#sb-icon'); await sleep(300); await page.click('[data-tab="Modern"]'); await sleep(200); await page.click(`.icon-panel .ch-modern [data-icon]`); await sleep(300);
 
   // At rest the bar shows only the kind of section; pointing at it, or opening something from it, shows the rest.
-  const seen = () => ev(() => [".sb-kind-ico", ".sb-templates", ".sb-end", ".sb-type-name"].map((q) => getComputedStyle(document.querySelector(`#ed-above ${q}`)).opacity).join());
-  await page.mouse.move(700, 960); await sleep(300); check((await seen()) === "1,1,1,1", "open options keep the whole bar in sight");
+  const seen = () => ev(() => [".sb-kind-ico", ".sb-templates", ".sb-end", ".sb-type-name"].map((q) => document.querySelector(`#ed-above ${q}`)).map((e) => e ? getComputedStyle(e).opacity : "none").join());
+  await page.mouse.move(700, 960); await sleep(300); check((await seen()) === "1,none,1,1", "a chapter has no template selector"); await open(id("copyright")); await page.click("#sb-custom"); await page.mouse.move(700, 960); await sleep(300); check((await seen()) === "1,1,1,1", "open options keep the whole bar in sight");
   await page.click("#sb-custom"); await sleep(200); await page.mouse.move(700, 960); await sleep(400); check((await seen()) === "1,0,0,1", `at rest only the kind of section and its icon show (${await seen()})`); await shot("1g-bar-at-rest");
   await page.hover("#sb-templates"); await sleep(400); check((await seen()) === "1,1,1,1", "pointing at it brings the rest back");
 
   // Favourite templates come first, and marking one doesn't take it.
   await page.click("#sb-templates"); await sleep(800);
   const row = () => ev(() => [...document.querySelectorAll(".lk-thumb")].map((b) => b.dataset.layout + (b.classList.contains("on") ? "*" : "")));
-  const r0 = await row(), pick = r0[4]; await ev((x) => document.querySelector(`[data-fav="heading/${x}"]`).click(), pick); await sleep(500); const r1 = await row();
-  check(r1[0] === "book*" && r1[1] === pick && r1.length === r0.length, `a favourite moves to the front and is not applied (${r1.slice(0, 3)})`); await shot("1h-favourite");
-  check(await ev((x) => document.querySelector(`[data-fav="heading/${x}"]`).getAttribute("aria-pressed"), pick) === "true", "its asterisk is filled");
-  await ev((x) => document.querySelector(`[data-fav="heading/${x}"]`).click(), pick); await sleep(400); check((await row()).join() === r0.join(), "a second click puts it back");
+  const r0 = await row(), pick = r0[4]; await ev((x) => document.querySelector(`[data-fav="section:copyright/${x}"]`).click(), pick); await sleep(500); const r1 = await row();
+  check(r1[0] === pick && r1.includes(r0.find((x) => x.endsWith("*"))) && r1.length === r0.length, `a favourite moves to the front and is not applied (${r1.slice(0, 3)})`); await shot("1h-favourite");
+  check(await ev((x) => document.querySelector(`[data-fav="section:copyright/${x}"]`).getAttribute("aria-pressed"), pick) === "true", "its asterisk is filled");
+  await ev((x) => document.querySelector(`[data-fav="section:copyright/${x}"]`).click(), pick); await sleep(400); check((await row()).join() === r0.join(), "a second click puts it back"); await open(ch);
   await star();
   await page.click("#sb-style"); await sleep(600); check(await page.$eval("#style-designer", (e) => !e.hidden) && /Chapter headings/.test(await page.$eval("#style-designer", (e) => e.innerText)), "the last line opens the chapter headings in the Styles tab");
   await page.click('#tabs [data-tab="contents-tab"]').catch(() => ev(() => [...document.querySelectorAll("#tabs [data-tab]")][1].click())); await sleep(400); await open(ch); await star();
@@ -150,7 +150,7 @@ try {
   const face = () => ev(() => ["now", "turn"].map((x) => getComputedStyle(document.querySelector(`#ed-above .sb-kind-${x}`)).display).join()), nameAt = () => page.$eval("#ed-above .sb-type-name", (e) => e.getBoundingClientRect().left);
   await page.mouse.move(700, 960); await sleep(200); const f0 = await face(), x0 = await nameAt(); await page.hover("#ed-above .sb-kind-ico"); await sleep(200);
   check(f0 === "grid,none" && await face() === "none,grid" && await nameAt() === x0, "under the pointer it becomes the carousel of pages, and the name beside it stays put");
-  await page.click(".sb-type button"); await page.mouse.move(700, 960); await sleep(300); check(await face() === "none,grid" && await ev(() => [...document.querySelectorAll(".smenu-item")].every((e) => e.querySelector("svg"))), "it stays that while its menu is open, where every type has its icon"); await shot("2-types"); await item("^Dedication$");
+  await page.click(".sb-type button"); await page.mouse.move(700, 960); await sleep(300); check(await face() === "none,grid" && await ev(() => [...document.querySelectorAll(".smenu-item")].every((e) => e.querySelector("svg"))), "it stays that while its menu is open, where every type has its icon"); await shot("2-types"); const typeNames = await page.$$eval(".smenu-item .smenu-label", (l) => l.map((e) => e.textContent.trim())); check(typeNames.slice(0, 3).join() === "Chapter,Uncategorised,Part" && !typeNames.includes("Section"), `the types begin with Chapter and Uncategorised, without a plain Section (${typeNames.slice(0, 3)})`); await item("^Dedication$");
   let now = await rows(); const at = now.findIndex((r) => r.id === ch);
   check(now[at].kind === "dedication" && at > now.findIndex((r) => r.kind === "copyright") && at < now.findIndex((r) => r.kind === "toc"), "a chapter made a dedication moves to the front, before the contents");
   check(await ev((w) => document.querySelector("#editor").textContent.includes(w) && document.querySelector("#editor").textContent.includes("A beginning"), words), "with all its words, title and subtitle");

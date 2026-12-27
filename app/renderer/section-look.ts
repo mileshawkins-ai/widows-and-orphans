@@ -12,7 +12,7 @@ import { favouriteMark, favouritesFirst } from "./favourites.js";
 import { ICONS } from "./icons.js";
 import { settingIcon } from "./setting-icons.js";
 import { customOf, nextName, styleName } from "./style-names.js";
-import { keepInProject, moveToLibrary, ownComponents, ownLooks, ownProject, project } from "./project-styles.js";
+import { moveToLibrary, ownComponents, ownLooks, ownProject, project } from "./project-styles.js";
 import { currentSpec, LIBRARY_ICON, saveLibrary, templateHeading } from "./styles-tab.js";
 import type { LookThumbs, SavedLook } from "../../src/render/look-thumbs.js";
 import { alignIcon, popupMenu, type Align } from "./style-menu.js";
@@ -21,7 +21,8 @@ import { $, KIND_NAMES, S, changed, emit, h, onSynced, toast, unwrap, wao } from
 
 /** A blank page (an untitled section without text) has nothing to lay out. */
 const isBlank = (s: Section) => s.kind === "uncategorized" && !s.title && s.blocks.every((b) => b.type === "page-break");
-export const hasLooks = (s: Section) => s.kind === "chapter" || (layoutsOf(s.kind).length > 0 && !isBlank(s));
+/** Only special pages have templates of their own. Chapters, numbered or not, follow the book's chapter style. */
+export const hasLooks = (s: Section) => layoutsOf(s.kind).length > 0 && !isBlank(s);
 const open = () => S.book?.sections.find((x) => x.id === S.current && hasLooks(x));
 
 const PAPER = 92; // width of a small page, in pixels
@@ -36,14 +37,14 @@ export function initSectionLook() {
 const chevron = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 export function lookGallery(s: Section): HTMLElement {
-  const type = favouritesOf(s), names = choices(s);
+  const type = typeOf(s.kind), names = choices(s);
   const row = h("div", { class: "lk-row", role: "listbox", "aria-label": "Templates" }, ...names.map((l) => {
     const b = h("button", { class: `lk-thumb${l.own ? " own" : ""}`, type: "button", role: "option", "data-layout": l.id, title: l.description },
       h("span", { class: "lk-paper", "aria-hidden": "true" }), h("span", { class: "lk-name" }, ...styleName(l.name, !!l.own)));
     b.addEventListener("click", () => choose(l.id));
     if (l.own) b.addEventListener("contextmenu", (e) => { e.preventDefault(); ownMenu(l.id, { x: e.clientX, y: e.clientY }); });
-    // Only what can be found again gets a mark: not the book's own style, nor a look without a name.
-    return h("div", { class: "lk-cell", role: "presentation" }, b, ["book", "own", "custom"].includes(l.id) ? null : favouriteMark(type, l, () => emit("look")));
+    // Only what can be found again gets a mark, so not a look without a name.
+    return h("div", { class: "lk-cell", role: "presentation" }, b, l.id === "custom" ? null : favouriteMark(type, l, () => emit("look")));
   }));
   const arrow = (dir: -1 | 1) => {
     const b = h("button", { class: `lk-arrow ${dir < 0 ? "prev" : "next"}`, type: "button", title: dir < 0 ? "Earlier templates" : "More templates", "aria-label": dir < 0 ? "Earlier templates" : "More templates", html: chevron(dir < 0 ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5") });
@@ -68,7 +69,7 @@ let drawn = "";
 export async function drawThumbs() {
   const id = S.current, s = open();
   if (!s || !document.querySelector("#ed-above .lk-thumb")) return;
-  const own: SavedLook[] = s.kind === "chapter" ? [...headings(), ...(s.ownHeading ? [s.ownHeading] : [])].map((c) => ({ id: c.id, heading: c })) : [...saved(s.kind).map((x) => ({ id: x.id, look: x.value as SectionLook })), ...(s.look ? [{ id: "custom", look: s.look }] : [])];
+  const own: SavedLook[] = [...saved(s.kind).map((x) => ({ id: x.id, look: x.value as SectionLook })), ...(s.look ? [{ id: "custom", look: s.look }] : [])];
   const res = await wao.lookThumbs(id, own).catch(() => null);
   if (!res || S.current !== id) return;
   const t = unwrap(res) as LookThumbs;
@@ -103,17 +104,11 @@ export async function drawThumbs() {
 function choose(id: string) {
   const s = open();
   if (!s) return;
-  if (s.kind === "chapter") {
-    const c = headings().find((x) => x.id === id);
-    s.ownHeading = c ? structuredClone(c) : undefined;
-    emit("outline");
-  } else {
-    const mine = saved(s.kind).find((x) => x.id === id);
-    if (mine) s.look = structuredClone(mine.value) as SectionLook;
-    s.lookId = mine ? mine.id : undefined;
-    s.layout = mine || id === "custom" ? "custom" : id;
-    s.vAlign = undefined;
-  }
+  const mine = saved(s.kind).find((x) => x.id === id);
+  if (mine) s.look = structuredClone(mine.value) as SectionLook;
+  s.lookId = mine ? mine.id : undefined;
+  s.layout = mine || id === "custom" ? "custom" : id;
+  s.vAlign = undefined;
   changed();
   syncLook();
 }
@@ -123,26 +118,18 @@ function choose(id: string) {
 /** A section's saved styles are kept by its kind, in the project or in the style library. */
 const typeOf = (kind: SectionKind) => `section:${kind}`;
 const saved = (kind: SectionKind) => ownLooks(typeOf(kind));
-const inProject = (id: string) => !!project().looks?.some((x) => x.id === id) || project().components.some((x) => x.id === id);
-const headings = () => [...S.options.builtInComponents, ...ownComponents().reverse()].filter((c): c is HeadingComponent => c.kind === "heading");
+const inProject = (id: string) => !!project().looks?.some((x) => x.id === id);
 
 interface Choice { id: string; name: string; description: string; own?: boolean }
-/** Which favourites a section's gallery has: chapter headings are the same ones as in the Styles tab. */
-const favouritesOf = (s: Section) => (s.kind === "chapter" ? "heading" : typeOf(s.kind));
 /** Everything the gallery offers: the favourites, the ready-made templates, then the author's own. */
 function choices(s: Section): Choice[] {
   const own = (id: string) => (inProject(id) ? "This project's own style. Right-click to put it in your style library, rename or delete it." : "From your style library, for every book. Right-click to rename or delete it.");
-  if (s.kind === "chapter") {
-    const list: Choice[] = [{ id: "book", name: "Book style", description: "As the book's template sets its chapter headings" }, ...favouritesFirst("heading", headings()).map((c) => ({ id: c.id, name: c.name, description: c.builtIn ? `Heading: ${c.name}` : own(c.id), own: !c.builtIn }))];
-    if (s.ownHeading && !list.some((c) => c.id === s.ownHeading!.id)) list.push({ id: s.ownHeading.id, name: s.ownHeading.id === "own" ? "This chapter" : s.ownHeading.name, description: "The look this chapter has now", own: true });
-    return list;
-  }
-  const list: Choice[] = favouritesFirst(favouritesOf(s), [...layoutsOf(s.kind), ...saved(s.kind).map((x) => ({ id: x.id, name: x.name, description: own(x.id), own: true }))]);
+  const list: Choice[] = favouritesFirst(typeOf(s.kind), [...layoutsOf(s.kind), ...saved(s.kind).map((x) => ({ id: x.id, name: x.name, description: own(x.id), own: true }))]);
   // From a file made elsewhere, or before styles were saved by themselves.
   if (s.layout === "custom" && !saved(s.kind).some((x) => x.id === s.lookId)) list.push({ id: "custom", name: "This section", description: "The look this section has now", own: true });
   return list;
 }
-const chosenId = (s: Section) => (s.kind === "chapter" ? s.ownHeading?.id ?? "book" : s.layout === "custom" ? (saved(s.kind).some((x) => x.id === s.lookId) ? s.lookId! : "custom") : layoutId(s));
+const chosenId = (s: Section) => (s.layout === "custom" ? (saved(s.kind).some((x) => x.id === s.lookId) ? s.lookId! : "custom") : layoutId(s));
 /** The style a section has now, by name, for the bar above the page. */
 export function lookName(s: Section): { name: string; own: boolean } {
   const c = choices(s).find((x) => x.id === chosenId(s));
@@ -151,7 +138,7 @@ export function lookName(s: Section): { name: string; own: boolean } {
 
 function ownMenu(id: string, at: { x: number; y: number }) {
   const s = open();
-  const entry = (s && saved(s.kind).find((x) => x.id === id)) ?? ownComponents().find((x) => x.id === id), here = inProject(id);
+  const entry = s && saved(s.kind).find((x) => x.id === id), here = inProject(id);
   if (!s || !entry) return;
   popupMenu(() => [
     ...(here ? [{ label: "Save to style library", lead: LIBRARY_ICON, tip: "Offer it in every book", run: () => toLibrary(id) }] : []),
@@ -159,7 +146,7 @@ function ownMenu(id: string, at: { x: number; y: number }) {
       const label = document.querySelector<HTMLElement>(`#ed-above .lk-thumb[data-layout="${CSS.escape(id)}"] .lk-name`);
       if (!label) return;
       const input = h("input", { class: "name-edit lk-rename", value: entry.name, "aria-label": "Name of the style" }) as HTMLInputElement;
-      const end = (keep: boolean) => { if (keep && input.value.trim()) { entry.name = input.value.trim(); if (s.ownHeading?.id === id) s.ownHeading.name = entry.name; if (!here) saveLibrary(); changed(); } emit("look"); };
+      const end = (keep: boolean) => { if (keep && input.value.trim()) { entry.name = input.value.trim(); if (!here) saveLibrary(); changed(); } emit("look"); };
       input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") input.blur(); if (e.key === "Escape") { input.value = ""; input.blur(); } });
       input.addEventListener("blur", () => end(true));
       input.addEventListener("click", (e) => e.stopPropagation());
@@ -168,19 +155,13 @@ function ownMenu(id: string, at: { x: number; y: number }) {
     } },
     { label: "Delete", lead: ICONS.trash, tip: "Sections that have this style keep their look", run: () => {
       if (here) {
-        if (project().templates.some((t) => t.heading === id)) { toast("This project's template uses this heading. Choose another there first."); return; }
         const own = ownProject();
         own.looks = own.looks?.filter((x) => x.id !== id);
-        own.components = own.components.filter((x) => x.id !== id);
         emit("look");
         changed();
         return;
       }
-      if (S.library.templates.some((t) => t.heading === id)) { toast("One of your templates uses this heading. Choose another there first."); return; }
       S.library.looks = S.library.looks?.filter((x) => x.id !== id);
-      const gone = S.library.components.find((x) => x.id === id);
-      if (gone) keepInProject(gone);
-      S.library.components = S.library.components.filter((x) => x.id !== id);
       saveLibrary();
       emit("look");
     } },
@@ -257,7 +238,7 @@ const chip = (label: string, name: string, v: string | number, icon: string | un
 const fieldRow = (field: string, icon: string, label: string, chips: HTMLElement[]) =>
   h("div", { class: "cr-row", "data-field": field }, h("span", { class: "lk-ico", html: settingIcon(field, icon || undefined) }), h("span", { class: "cr-label" }, label), h("span", { class: "cr-chips" }, ...chips));
 
-/** What a special page’s template is made of, under the templates. A chapter’s look is edited in the Styles tab. */
+/** What a special page’s template is made of, under the templates. */
 export function lookOptions(s: Section): HTMLElement {
   const rows = fieldsOf(s.kind).map(({ field, label, values }) => fieldRow(field, FIELD_ICON[field] ?? "", label, values.map(([v, name]) => chip(label, name, v, ICON[field]?.[v], () => set(field, v)))));
   const save = h("button", { class: "small lk-save", id: "lk-save", type: "button", title: "Offer this style in every book", html: LIBRARY_ICON });
@@ -290,8 +271,8 @@ export function syncLook() {
   const ed = $("editor");
   for (const c of [...ed.classList]) if (c.startsWith("ek-")) ed.classList.remove(c);
   if (!s) return;
-  const now = chosenId(s), look: Record<string, unknown> = s.kind === "chapter" ? { ...(s.ownHeading ?? templateHeading()) } : { ...lookOf(s) };
-  if (s.kind !== "chapter") for (const [f, v] of Object.entries(look)) ed.classList.add(`ek-${f}-${v}`);
+  const now = chosenId(s), look: Record<string, unknown> = { ...lookOf(s) };
+  for (const [f, v] of Object.entries(look)) ed.classList.add(`ek-${f}-${v}`);
   for (const b of document.querySelectorAll<HTMLElement>("#ed-above .lk-thumb")) {
     const on = b.dataset.layout === now;
     b.classList.toggle("on", on);

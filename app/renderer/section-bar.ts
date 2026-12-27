@@ -331,7 +331,7 @@ function drawPanel() {
   el.hidden = !panel;
   el.dataset.panel = panel;
   if (panel === "templates") {
-    el.replaceChildren(lookGallery(s), ...(s.kind === "chapter" ? [] : [h("div", { class: "sb-look-box" }, lookOptions(s))]));
+    el.replaceChildren(lookGallery(s), h("div", { class: "sb-look-box" }, lookOptions(s)));
     syncLook();
     revealChosen();
     void drawThumbs();

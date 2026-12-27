@@ -46,9 +46,10 @@ try {
     seen.add(k.kind);
     await openId(k.id);
     check((await thumbs()).length === 0, `${k.name}: the templates are folded away at first`);
+    if (k.kind === "chapter") { check(!(await page.$("#sb-templates")), "a chapter has no templates: it follows the chapter style of the book"); continue; }
     await panel("templates"); await settle();
     const t = await thumbs();
-    check(t.length >= 5 && t[0].on && t[0].id === (k.kind === "chapter" ? "book" : "classic") && t.every((x) => x.text.length > 3), `${k.name}: ${t.length} templates showing the book's text (${t.map((x) => x.id)})`);
+    check(t.length >= 5 && t[0].on && t[0].id === "classic" && t.every((x) => x.text.length > 3), `${k.name}: ${t.length} templates showing the book's text (${t.map((x) => x.id)})`);
     await shot(`k-${k.kind}`);
   }
   const id = (kind) => all.find((k) => k.kind === kind).id;
