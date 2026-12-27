@@ -9,9 +9,9 @@ import { fixDepths, isNumbered, subtreeRange } from "./outline.js";
 import { fieldOf, fieldsFor, titleBlocks } from "./title-blocks.js";
 import { plainText, type Block, type BookMeta, type HeadPart, type Matter, type Section, type SectionKind } from "./types.js";
 
-/** The types offered, in groups. Full-page images, the contents and the notes are pages of their own making. */
+/** The types offered, in groups. A plain section (a foreword, a glossary) is made in the Add menu, not by a change of type. Full-page images, the contents and the notes are pages of their own making. */
 export const KIND_GROUPS: SectionKind[][] = [
-  ["chapter", "uncategorized"],
+  ["chapter"],
   ["part", "volume"],
   ["half-title", "title-page", "copyright", "dedication", "epigraph", "testimonials"],
   ["acknowledgements", "about-author", "also-by"],

@@ -466,7 +466,7 @@ try {
   check(side0 !== side1 && await page.evaluate((n) => [...document.querySelectorAll("#nav .row[data-id]")].find((r) => r.querySelector(".name").textContent === n).querySelector(".start-ico.overridden") !== null, target), `the menu switches the start page (${side0} to ${side1})`);
   await (await item(0, "Convert to")).hover(); await sleep(400);
   const typeTop = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((x) => x.textContent.trim()));
-  check(["Chapter", "Uncategorised chapter", "Dedication", "Acknowledgements"].every((x) => typeTop.includes(x)) && !["Contents", "Notes", "Full-page image"].some((x) => typeTop.includes(x)) && (await page.$$('.smenu[data-level="1"] .smenu-sep')).length >= 2 && !(await page.$('.smenu[data-level="1"] [aria-haspopup="menu"]')), `Convert to lists every type in one menu (${typeTop.join(", ")})`);
+  check(["Chapter", "Uncategorised", "Dedication", "Acknowledgements"].every((x) => typeTop.includes(x)) && !["Section", "Contents", "Notes", "Full-page image"].some((x) => typeTop.includes(x)) && (await page.$$('.smenu[data-level="1"] .smenu-sep')).length >= 2 && !(await page.$('.smenu[data-level="1"] [aria-haspopup="menu"]')), `Convert to lists every type in one menu (${typeTop.join(", ")})`);
   await shot("2d-type-menu");
   await (await item(0, "Include in Table of Contents")).hover(); await sleep(300);
   await (await item(0, "Include in Table of Contents")).click(); await sleep(200);

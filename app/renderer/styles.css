@@ -160,15 +160,15 @@ input.narrow { width: 72px !important; flex: none; }
 .tree .empty { color: var(--muted); font-size: 12px; padding: 6px 12px; font-style: italic; }
 .row { --d: 0; display: flex; align-items: center; gap: 4px; padding: 1px 6px 1px calc(6px + var(--d) * 14px); border-radius: 6px; cursor: pointer; position: relative; min-height: 23px; }
 .row:hover { background: var(--hover); }
-.row.active { background: var(--accent-soft); }
-.row.active .name { color: var(--accent); }
+.row.active { background: #e6effc; }
+.row.active .name { color: #2f6fd6; }
 .row .twist { width: 14px; height: 18px; border: 0; background: none; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; border-radius: 4px; }
 .row .twist svg { width: 12px; height: 12px; transition: transform 0.15s; }
 .row .twist.open svg { transform: rotate(90deg); }
 .row .twist:disabled { opacity: 1; cursor: pointer; }
 .row .kind-ico { color: var(--muted); display: inline-grid; flex: none; }
 .row .start-ico { color: #8a8273; display: inline-grid; flex: none; }
-.row .start-ico.overridden, .row.active .start-ico { color: var(--accent); }
+.row .start-ico.overridden { color: var(--accent); } .row.active .start-ico { color: #2f6fd6; }
 .row .grip { width: 8px; margin: 0 -2px 0 -3px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; visibility: hidden; flex: none; touch-action: none; }
 .row:hover .grip, .row:focus-within .grip { visibility: visible; }
 .row .grip:active { cursor: grabbing; }
@@ -844,7 +844,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .row .num-pill:hover { color: var(--accent); }
 .row .num-pill.off { display: grid; place-items: center end; padding: 0; color: #9d9585; }
 .row .num-pill.off:hover { color: var(--accent); }
-.row.active .num-pill:not(.off) { color: var(--accent); }
+.row.active .num-pill:not(.off) { color: #2f6fd6; }
 
 /* Other blocks use the text block's brackets: the chapter heading (with an asterisk to its
    style), and quotations and verse on hover. */
@@ -1450,9 +1450,11 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 }
 .sb-first > :last-child { justify-self: end; }
 .sb-end { display: inline-flex; align-items: center; gap: 2px; }
-.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 7px; margin-left: -8px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
-button.sb-kind-ico { cursor: pointer; } .sb-kind-now { display: grid; } .sb-kind-turn { display: none; color: #6f6758; } button.sb-kind-ico:is(:hover, :focus-visible, .open) .sb-kind-now { display: none; } button.sb-kind-ico:is(:hover, :focus-visible, .open) .sb-kind-turn { display: grid; } .sb-kind-star { color: var(--accent); } button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
-.sb-kind-ico { display: grid; place-items: center; box-sizing: border-box; width: 31px; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: #8d8677; } .sb-down { display: grid; opacity: 0.8; }
+.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin-left: -5px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.48em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
+button.sb-kind-ico { cursor: pointer; } .sb-kind-brackets { stroke: #d6cfc1; } .sb-kind-behind { stroke: #b9b2a3; } .sb-kind-star { color: var(--accent); } .sb-kind-behind, .sb-kind-star { visibility: hidden; }
+button.sb-kind-ico:is(:hover, :focus-visible, .open) { & .sb-kind-brackets { stroke: #4c9bff; } & .sb-kind-front { stroke: #6f6758; } & :is(.sb-kind-behind, .sb-kind-star) { visibility: visible; } & .sb-kind-lines { visibility: hidden; } }
+button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
+.sb-kind-ico { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; padding: 0; position: relative; top: -1px; border: 0; border-radius: 3px; background: none; color: #aaa394; } .sb-down { display: grid; opacity: 0.8; }
 .sb-templates { display: inline-flex; align-items: center; gap: 6px; max-width: 330px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 12px; color: #8d8677; white-space: nowrap; }
 .sb-templates > span:first-child { display: grid; }
 .sb-templates:hover:not(:disabled) { border-color: transparent; color: #2f6fd6; } .sb-templates:hover .sb-look, .sb-templates[aria-expanded="true"] .sb-look { color: #2f6fd6; }

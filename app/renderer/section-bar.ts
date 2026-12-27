@@ -7,7 +7,7 @@ import { chapterIcon, iconNamed } from "../../src/model/chapter-icons.js";
 import { headingShown, partHidden, isAutomatic, NAMELESS, showsSubtitle } from "../../src/model/change-kind.js";
 import { isNumbered } from "../../src/model/outline.js";
 import { addField, BOOK_FIELD_NAMES, fieldOf, fieldsFor } from "../../src/model/title-blocks.js";
-import type { BookField, HeadPart, Section } from "../../src/model/types.js";
+import type { BookField, HeadPart, Section, SectionKind } from "../../src/model/types.js";
 import { EYE, EYE_CLOSED } from "../../src/render/eye-icons.js";
 import { asterisk } from "../../src/util/asterisk.js";
 import { copyrightBar, copyrightBuilder } from "./copyright-page.js";
@@ -16,7 +16,6 @@ import { flushEditor, goToField } from "./editor.js";
 import { openIconLibrary } from "./icon-picker.js";
 import { ICONS } from "./icons.js";
 import { STAR } from "./linked.js";
-import { kindIcon } from "./page-icons.js";
 import { drawThumbs, hasLooks, lookGallery, lookOptions, revealChosen, syncLook } from "./section-look.js";
 import { cycleState, EDITIONS, kindItems, numberOf, setEdition, tocItem } from "./section-menu.js";
 import { popupMenu, type Item } from "./style-menu.js";
@@ -57,16 +56,33 @@ let adding: Extra | "" = "";
 
 /** What kind of section follows, and only that: "Chapter", "Title". Its number stands in the sidebar and under the asterisk. */
 export const kindLabel = (s: Section) => (KIND_NAMES[s.kind] ?? "Section").replace(/ page$/, "");
-/** Under the pointer: a carousel of pages in brackets, the asterisk on the front one. Drawn pixel for pixel. */
-const CAROUSEL = `<svg viewBox="0 0 31 20" width="31" height="20" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M3.5 0.5h-3v19h3M27.5 0.5h3v19h-3" stroke="#4c9bff"/><rect x="11.5" y="2.5" width="8" height="15"/><path d="M11.5 5.5h-4v9h4M7.5 7.5h-3v5h3M19.5 5.5h4v9h-4M23.5 7.5h3v5h-3"/>${asterisk(7).replace("<svg ", '<svg x="12" y="6.5" class="sb-kind-star" stroke="none" ')}</svg>`;
+/** What stands on the page of the icon above a section, line by line on whole pixels: [start, width, height on the page, faint]. */
+const ON_PAGE = (kind: SectionKind): [number, number, number, boolean?][] => {
+  const text = (from: number): [number, number, number, boolean][] => { const l: [number, number, number, boolean][] = []; for (let y = from; y < 18; y += 2) l.push([10, 5, y, true]); l[l.length - 1][1] = 3; return l; };
+  switch (kind) {
+    case "chapter": case "uncategorized": return [[11, 3, 8.5], ...text(11.5)];
+    case "title-page": return [[10, 5, 8.5], [11, 3, 10.5], [11, 3, 16.5, true]];
+    case "half-title": return [[10, 5, 9.5]];
+    case "part": case "volume": return [[11, 3, 9.5], [10, 5, 11.5]];
+    case "dedication": case "epigraph": return [[10, 5, 8.5, true], [11, 3, 10.5, true]];
+    case "copyright": return text(13.5);
+    case "toc": return [8.5, 10.5, 12.5, 14.5].flatMap((y): [number, number, number, boolean][] => [[10, 3, y, true], [14, 1, y, true]]);
+    case "endnotes": return [8.5, 10.5, 12.5, 14.5].flatMap((y): [number, number, number, boolean][] => [[10, 1, y, true], [12, 3, y, true]]);
+    case "full-page-image": return Array.from({ length: 9 }, (_, i) => [10, 5, 8.5 + i, true]);
+    default: return text(8.5);
+  }
+};
+/**
+ * The icon of a section above its page: one page in square brackets. Under the pointer the brackets turn blue, the pages
+ * of a carousel appear behind it and an asterisk takes the place of its lines; page and brackets stay where they are.
+ */
+const kindPage = (kind: SectionKind, brackets: boolean) => `<svg viewBox="0 0 25 25" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${brackets ? `<path class="sb-kind-brackets" d="M5 0.5H0.5v24H5M20 0.5h4.5v24H20"/><path class="sb-kind-behind" d="M7 7.5H5.5v10H7M4 10.5H2.5v4H4M18 7.5h1.5v10H18M21 10.5h1.5v4H21"/>` : ""}<rect class="sb-kind-front" x="8.5" y="5.5" width="8" height="14"/><g class="sb-kind-lines">${ON_PAGE(kind).map(([x, w, y, faint]) => `<path d="M${x} ${y}h${w}"${faint ? ' opacity="0.6"' : ""}/>`).join("")}</g>${brackets ? asterisk(7).replace("<svg ", '<svg x="9" y="9" class="sb-kind-star" stroke="none" ') : ""}</svg>`;
 /** The label above a page. Its icon opens the menu that changes what the section is. */
 export function kindButton(s: Section): HTMLElement {
-  const icon = kindIcon(s.kind).replace('fill="#fff"', 'fill="none"');
   const words = h("span", { class: "sb-type-name" }, kindLabel(s));
-  if (isAutomatic(s.kind)) return h("div", { class: "sb-type", title: "Made from the rest of the book, so it can\u2019t become another type" }, h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: icon }), words);
+  if (isAutomatic(s.kind)) return h("div", { class: "sb-type", title: "Made from the rest of the book, so it can\u2019t become another type" }, h("span", { class: "sb-kind-ico", "aria-hidden": "true", html: kindPage(s.kind, false) }), words);
   const tip = `Convert ${s.kind === "chapter" ? "chapter" : "section"} to\u2026`;
-  const b = h("button", { class: "sb-kind-ico", type: "button", "aria-haspopup": "menu", title: tip, "aria-label": `${tip} (now: ${kindLabel(s)})` },
-    h("span", { class: "sb-kind-now", html: icon }), h("span", { class: "sb-kind-turn", html: CAROUSEL }));
+  const b = h("button", { class: "sb-kind-ico", type: "button", "aria-haspopup": "menu", title: tip, "aria-label": `${tip} (now: ${kindLabel(s)})`, html: kindPage(s.kind, true) });
   b.addEventListener("mousedown", (e) => e.stopPropagation());
   b.addEventListener("click", (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); b.classList.add("open"); popupMenu(() => kindItems(s.id), { x: r.left, y: r.bottom + 4 }, () => b.classList.remove("open")); });
   return h("div", { class: "sb-type" }, b, words);
@@ -331,7 +347,7 @@ function drawPanel() {
   el.hidden = !panel;
   el.dataset.panel = panel;
   if (panel === "templates") {
-    el.replaceChildren(lookGallery(s), ...(s.kind === "chapter" ? [] : [h("div", { class: "sb-look-box" }, lookOptions(s))]));
+    el.replaceChildren(lookGallery(s), h("div", { class: "sb-look-box" }, lookOptions(s)));
     syncLook();
     revealChosen();
     void drawThumbs();
