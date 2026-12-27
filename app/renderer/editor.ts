@@ -46,6 +46,7 @@ const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none
 import { TRIM_SIZES } from "../../src/export/trims.js";
 import { customItems, setTableLimits, LEAD, SPACES, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
+import { setMarks } from "./marks.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -216,7 +217,7 @@ function drawHyphens() {
     const attrs = { "data-hyphen": String(i), title: `Breaks at the end of a line on page ${w.page}: ${w.word.slice(0, w.at)}-${w.word.slice(w.at)}. Click to see it; right-click to stop it.` };
     decos.push(Decoration.inline(from, mid, { class: "wo-hyphen wo-hyphen-a", ...attrs }), Decoration.inline(mid, to, { class: "wo-hyphen", ...attrs }));
   });
-  editor.view.dispatch(editor.state.tr.setMeta(hyphenKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+  setMarks(editor.view, hyphenKey, DecorationSet.create(doc, decos));
 }
 
 const FLAG_TEXT: Record<string, { name: string; what: string; why: string; fix: string }> = {
@@ -269,7 +270,7 @@ export function drawLayoutFlags() {
       title: `${FLAG_TEXT[f.kind].name}: ${FLAG_TEXT[f.kind].why} ${pageName(f)} in print. Click to see it; right-click for more.`,
     }));
   }
-  editor.view.dispatch(editor.state.tr.setMeta(flagKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+  setMarks(editor.view, flagKey, DecorationSet.create(doc, decos));
 }
 
 const IGNORE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 11.5h7" stroke="#c4c8ce"/><path d="M10 4l4 4M14 4l-4 4" stroke="#4c9bff"/></svg>`;
@@ -405,7 +406,7 @@ function drawPageTag(first: { page: number; side: string } | undefined) {
   // Drawn as in the Navigator: the start page white with a darker border, the facing page shaded.
   const L = 1.5, R = 11, W = 9.5, T = 1.5, H = 13;
   const st = right ? R : L, fc = right ? L : R;
-  const lines = [5.5, 7.5, 9.5, 11.5].map((y, i) => `<path d="M${st + 1.8} ${y}h${i === 3 ? 3.5 : 5.9}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
+  const lines = [5.5, 7.5, 9.5, 11.5].map((y, i) => `<path d="M${st + 2.65} ${y}h${i === 3 ? 2.5 : 4.2}" stroke="currentColor" stroke-width="0.7" opacity="0.65"/>`).join("");
   // On hover, a blue arrow in the facing page points to where the start would move: click to switch.
   const ax = fc + W / 2, d = right ? -1 : 1;
   const swap = locked ? "" : `<path class="swap" d="M${ax - 2.4 * d} 8h${4.8 * d}M${ax + 0.6 * d} 6.1 ${ax + 2.4 * d} 8l${-1.8 * d} 1.9" stroke="#4c9bff" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -453,7 +454,7 @@ export function drawPageMarkers() {
   }
   const first = S.sectionPages[S.current];
   drawPageTag(first);
-  editor.view.dispatch(editor.state.tr.setMeta(pageKey, DecorationSet.create(doc, decos)).setMeta("addToHistory", false));
+  setMarks(editor.view, pageKey, DecorationSet.create(doc, decos));
   requestAnimationFrame(placeTicks);
 }
 

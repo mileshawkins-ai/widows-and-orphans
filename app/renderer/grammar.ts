@@ -10,6 +10,7 @@ import type { GrammarHint } from "../shared.js";
 import { FIX_ICON, plainText, replaceText, spellingLanguage } from "./spelling.js";
 import { SEP, type Item } from "./style-menu.js";
 import { S, changed, h, info, on, settings, toast, wao } from "./state.js";
+import { setMarks } from "./marks.js";
 
 const IGNORE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M1.8 8S4 4 8 4s6.2 4 6.2 4-2.2 4-6.2 4-6.2-4-6.2-4Z"/><path d="M3 13 13 3" stroke="#4c9bff"/></svg>`;
 const OFF_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2 11q1.5-2 3 0t3 0 3 0 3 0"/><path d="m5 3 6 5M11 3 5 8" stroke="#4c9bff"/></svg>`;
@@ -32,7 +33,7 @@ export const Grammar = Extension.create({
         const later = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(() => void draw(view), ms); };
         const set = (v: EditorView, decos: Decoration[]) => {
           if (!decos.length && key.getState(v.state) === DecorationSet.empty) return;
-          v.dispatch(v.state.tr.setMeta(key, decos.length ? DecorationSet.create(v.state.doc, decos) : DecorationSet.empty).setMeta("addToHistory", false));
+          setMarks(v, key, decos.length ? DecorationSet.create(v.state.doc, decos) : DecorationSet.empty);
         };
         const draw = async (v: EditorView) => {
           const mine = ++run;

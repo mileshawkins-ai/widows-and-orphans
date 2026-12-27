@@ -2,7 +2,7 @@
  * The small icon beside each setting of a style, in the designer and on the pages of the Styles
  * tab. A setting that has an icon in the menus keeps that one; blue is what the setting changes.
  */
-import { ICONS } from "./icons.js";
+import { THIN, ICONS } from "./icons.js";
 import { h } from "./state.js";
 import { ACTION, alignIcon, indentIcon } from "./style-menu.js";
 import { HYPHEN_ICON, LEAD } from "./text-block.js";
@@ -56,7 +56,7 @@ const sections = (): Record<string, string> => ({
   Content: ICONS.book,
   Navigation: ICONS.list,
   "Subheadings 1": level(1), "Subheadings 2": level(2), "Subheadings 3": level(3),
-  Blocks: ico(`<path d="M4.6 2.8H2v10.4h2.6M11.4 2.8H14v10.4h-2.6" stroke="${ACTION}"/><path d="M5.4 6h5.2M5.4 8.2h5.2M5.4 10.4h3.2"/>`),
+  Blocks: ico(`<path d="M4.5 2.5h-3v11h3M11.5 2.5h3v11h-3" stroke="${ACTION}" ${THIN}/><path d="M5.4 6h5.2M5.4 8.2h5.2M5.4 10.4h3.2"/>`),
   "Breaks and pictures": ICONS.scene,
   Settings: SLIDERS, "Advanced settings": SLIDERS,
   "Style library": ico(`<path d="M2.5 2.5h3v11h-3ZM5.5 2.5h3v11h-3Z"/><b d="m9.6 3.4 2.6-.7 2.4 10-2.6.7Z"/>`),

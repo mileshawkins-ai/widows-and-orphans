@@ -7,6 +7,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { h, info } from "./state.js";
 import type { Item } from "./style-menu.js";
+import { setMarks } from "./marks.js";
 
 // ------------------------------------------------------------------ spaces and hyphens
 
@@ -85,7 +86,7 @@ export const FormattingMarks = Extension.create({
       props: { decorations: (state) => key.getState(state) },
       view: (view) => {
         let timer = 0;
-        const later = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(() => { if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, draw(view)).setMeta("addToHistory", false)); }, ms); };
+        const later = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(() => { if (!view.isDestroyed) setMarks(view, key, draw(view)); }, ms); };
         redraw = () => later(0);
         const onScroll = () => { if (marksShown()) later(80); };
         document.getElementById("editor-scroll")!.addEventListener("scroll", onScroll, { passive: true });

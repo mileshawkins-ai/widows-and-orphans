@@ -5,7 +5,7 @@
  * with the Delete key, and moved to a left or right-hand page by a click on their page icon;
  * their menus are in section-menu.ts.
  */
-import { asterisk } from "../../src/util/asterisk.js";
+import { settingsAsterisk } from "../../src/util/asterisk.js";
 import type { Matter, Section, SectionKind } from "../../src/model/types.js";
 import { NOT_IN_TOC } from "../../src/model/change-kind.js";
 import { fieldsFor, titleBlocks } from "../../src/model/title-blocks.js";
@@ -121,7 +121,7 @@ const ONE_PAGE: SectionKind[] = ["half-title", "title-page", "copyright", "dedic
  * last entry that is one left-hand page).
  */
 /** The entry settings button: an asterisk. */
-const ASTERISK = asterisk(14);
+const ASTERISK = settingsAsterisk(14);
 
 function startIcon(s: Section, index: number): { svg: string; title: string } {
   const at = S.sectionPages[s.id];
