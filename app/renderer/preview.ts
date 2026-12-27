@@ -57,7 +57,7 @@ export function initPreview() {
   frames = [$("preview-a") as HTMLIFrameElement, $("preview-b") as HTMLIFrameElement];
   on("select", () => setTimeout(() => { sectionStats(); askHyphens(); }));
   document.documentElement.style.setProperty("--paper", paper().color);
-  // The paper colour: right-click either print icon.
+  // The paper colour: right-click the book or one of its page icons.
   const paperMenu = (e: MouseEvent) => {
     e.preventDefault();
     popupMenu(() => PAPERS.map((p) => ({
@@ -66,13 +66,14 @@ export function initPreview() {
       run: () => { localStorage.setItem("paper", p.id); document.documentElement.style.setProperty("--paper", p.color); post({ type: "wao-paper", color: p.color }); },
     })), { x: e.clientX, y: e.clientY });
   };
-  document.querySelectorAll<HTMLButtonElement>('#view [data-view="single"], #view [data-view="spread"]').forEach((b) => b.addEventListener("contextmenu", paperMenu));
+  document.querySelectorAll<HTMLButtonElement>('#view-book, #view-pages button').forEach((b) => b.addEventListener("contextmenu", paperMenu));
   initScrub();
   on("content", () => stats());
   on("layout", sectionStats);
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => {
     b.onclick = () => setView(b.dataset.view as View);
   });
+  $("view-book").onclick = () => { if (S.view === "ebook") setView(lastPrint()); };
   initPageInput();
   $("pg-prev-ch").onclick = () => goChapter(-1);
   $("pg-next-ch").onclick = () => goChapter(1);
@@ -181,6 +182,8 @@ export function setView(v: View) {
 
 function renderViewButtons() {
   document.querySelectorAll<HTMLButtonElement>("#view button[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === S.view)));
+  $("view-book").setAttribute("aria-selected", String(S.view !== "ebook"));
+  $("view-pages").classList.toggle("off", S.view === "ebook");
   $("scrub").hidden = S.view === "ebook";
   $("pager").hidden = S.view === "ebook";
   $("strip-toggle").hidden = S.view === "ebook";
