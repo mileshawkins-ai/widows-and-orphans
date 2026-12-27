@@ -36,6 +36,10 @@ const BOXED = {
   none: box(`<circle cx="8" cy="8" r="3.7" stroke-dasharray="0 2.325"/>`),
   draft: box(`<path d="M4 7s1.5 2.3 4 2.3S12 7 12 7M8 9.3v1.6M5.7 8.8l-.7 1.4M10.3 8.8l.7 1.4"/>`),
 };
+/** The first page of a section: opening with its header in brackets, or with the text at once. */
+const pageOf = (inner: string) => `<svg viewBox="0 0 30 44" width="34" height="50" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="0.75" y="0.75" width="28.5" height="42.5" rx="1" stroke-width="1.2"/>${inner}</svg>`;
+const PAGE_WITH_HEADER = pageOf(`<path d="M6.4 3.8H4v12.4h2.4M23.6 3.8H26v12.4h-2.4" stroke="#4c9bff" stroke-width="1.3" stroke-linecap="butt" stroke-linejoin="miter"/><circle cx="15" cy="5.3" r="1.1" fill="currentColor" stroke="none"/><path d="M11 8.4h8" stroke-width="1.9"/><path d="M10 11.6h10M13.4 14.2h3.2"/><path d="M5 20.5h20M5 23.5h20M5 26.5h20M5 29.5h8.5M5 34.5h20M5 37.5h7" opacity="0.6"/>`);
+const PAGE_OF_TEXT = pageOf(`<path d="M5 5.5h20M5 8.5h20M5 11.5h20M5 14.5h8.5M5 19.5h20M5 22.5h20M5 25.5h11M5 30.5h20M5 33.5h20M5 36.5h20M5 39.5h7" opacity="0.75"/>`);
 /** A chapter's number over its title. */
 const NUMBERED_TITLE = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.9 8.2 1v4.1"/><path d="M2.5 8h11" stroke="#4c9bff" stroke-width="2"/><path d="M4.5 11.3h7M5.5 14.2h5" opacity="0.5"/></svg>`;
 
@@ -143,9 +147,10 @@ function settingRows(s: Section): HTMLElement[] {
   };
   const block = headingShown(s), parts = showsSubtitle(s.kind), what = COUNTED.includes(s.kind) ? `${kind} header` : "header";
   if (!NAMELESS.includes(s.kind)) {
-    // The words in the brackets and the eye say how it is now: blue brackets when it shows, all grey when it does not.
+    // The page, the words in the brackets and the eye on top of them are one switch, and say how it is now:
+    // blue brackets when the header shows, all grey when it does not.
     const b = h("button", { class: `so-block${block ? " on" : ""}`, type: "button", id: "sb-heading", "aria-pressed": String(block), title: block ? `Click to hide the ${what} block: the text then starts at the top of the page` : `Click to show the ${what} block` },
-      h("span", { class: "so-brackets" }, `${block ? "Show" : "Hide"} ${COUNTED.includes(s.kind) ? kind : "section"}`, h("br"), "header block"), h("span", { class: "so-block-eye", "aria-hidden": "true", html: block ? EYE : EYE_CLOSED }));
+      h("span", { class: "so-page", "aria-hidden": "true", html: block ? PAGE_WITH_HEADER : PAGE_OF_TEXT }), h("span", { class: "so-brackets" }, `${block ? "Show" : "Hide"} ${COUNTED.includes(s.kind) ? kind : "section"}`, h("br"), "header block"), h("span", { class: "so-block-eye", "aria-hidden": "true", html: block ? EYE : EYE_CLOSED }));
     b.addEventListener("click", () => { s.hideHeading = block; save(); document.getElementById("sb-heading")?.focus(); });
     rows.push(h("div", { class: "so-top", "data-option": "heading" }, b));
   }
