@@ -144,6 +144,8 @@ export interface Section {
   noHeads?: boolean;
   /** The heading is left out of the pages; the section keeps its place and name in the contents. Missing = as its kind does: a copyright page, dedication or epigraph prints no heading. */
   hideHeading?: boolean;
+  /** The heading keeps its place on the page, but nothing in it can be seen: neither its number nor its words. */
+  emptyHeading?: boolean;
   /** Parts of the heading that are not shown while the rest is; they keep their words and their space on the page. */
   hide?: HeadPart[];
   /** The chapter (or part) number is left out of the heading; it is still counted. */

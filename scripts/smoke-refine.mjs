@@ -72,12 +72,17 @@ try {
   await open(ch2); await star(); check(await number() === "Chapter 1", "the chapters after it are renumbered"); await open(ch);
   await count("Uncategorised"); check(await number() === "Uncategorised" && !(await page.$(`#nav .row[data-id="${ch}"].draft`)), "a draft goes back without a number"); await count("Chapter #"); check(await number() === "Chapter 1", "or with one");
   const eye = async () => { await star(); await page.click("#sb-heading"); await sleep(400); };
-  // The page, the box and the eye on top of it are one switch.
-  const hdrLook = () => ev(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = r(".so-brackets"), e = r(".so-block-eye"), p = r(".so-page"); return { on: document.querySelector("#sb-heading").getAttribute("aria-pressed"), page: document.querySelector(".so-page").innerHTML, eye: document.querySelector(".so-block-eye").innerHTML, middle: Math.abs((e.left + e.right - b.left - b.right) / 2), top: Math.abs((e.top + e.bottom) / 2 - b.top), left: p.right < b.left }; });
-  await star(); const hdr0 = await hdrLook(); await page.click(".so-page"); await sleep(400); const hdr1 = await hdrLook(); await page.click(".so-block-eye"); await sleep(400); const hdr2 = await hdrLook();
-  check(hdr0.on === "true" && hdr1.on === "false" && hdr2.on === "true" && hdr0.page !== hdr1.page && hdr0.eye !== hdr1.eye && hdr2.page === hdr0.page && hdr2.eye === hdr0.eye, "the page beside the box and the eye switch the header too, and change together");
-  check(hdr0.left && hdr0.middle < 1 && hdr0.top < 2 && hdr1.middle < 1 && hdr1.top < 3, `the page stands at the left, the eye in the middle of the top (${hdr0.middle}, ${hdr0.top})`);
-  await eye(); check(await ev(() => document.querySelector("#sb-heading").getAttribute("aria-pressed")) === "false" && await page.$eval("#ed-head", (e) => e.classList.contains("off")) && await page.$eval(".so-brackets", (e) => e.innerText.replace(/\s+/g, " ").trim()) === "Hide chapter header block", "the brackets go grey, and the heading is left off the page"); await eye(); check(await page.$eval("#sb-heading", (e) => e.innerText.replace(/\s+/g, " ").trim()) === "Show chapter header block" && await page.$eval(".so-brackets", (e) => getComputedStyle(e, "::before").borderLeftColor) === "rgb(76, 155, 255)", "and blue when it shows");
+  // The page goes round three states; the box, with the eye on top of it, hides the header or shows it.
+  const hdr = () => ev(() => { const q = (x) => document.querySelector(x), r = (x) => q(x).getBoundingClientRect(), b = r(".so-brackets"), e = r(".so-block-eye"), p = r(".so-page"); return {
+    state: q("#sb-page").dataset.state, words: q(".so-brackets").innerText.replace(/\s+/g, " ").trim(), page: q(".so-page").innerHTML, eye: q(".so-block-eye").innerHTML, bracket: getComputedStyle(q(".so-brackets"), "::before").borderLeftColor, ink: getComputedStyle(q(".so-block-eye")).color,
+    blues: q(".so-page").innerHTML.split("#4c9bff").length - 1, fits: p.height === b.height && p.right < b.left && Math.abs((e.left + e.right - b.left - b.right) / 2) < 1 && Math.abs((e.top + e.bottom) / 2 - b.top) < 3 }; });
+  const turnPage = async () => { await page.click("#sb-page"); await page.mouse.move(800, 940); await sleep(400); return hdr(); };
+  await star(); const h1 = await hdr(), h2 = await turnPage(), off2 = await page.$eval("#ed-head", (e) => e.classList.contains("off")), h3 = await turnPage(), off3 = await page.$eval("#ed-head", (e) => e.classList.contains("off")), h4 = await turnPage();
+  check([h1, h2, h3, h4].map((x) => x.state).join() === "on,empty,hidden,on" && new Set([h1.page, h2.page, h3.page]).size === 3 && h4.page === h1.page && !off2 && off3, "the page beside the box goes round: on, on but empty, hidden");
+  check([h1, h2, h3].map((x) => x.words).join() === "Chapter header block on,Chapter header block on, empty,Chapter header block hidden", `the words say how it is (${[h1, h2, h3].map((x) => x.words).join("; ")})`);
+  check(h1.bracket === "rgb(76, 155, 255)" && h2.bracket === h1.bracket && h3.bracket !== h1.bracket && h1.ink === h1.bracket && h1.eye !== h2.eye && h2.eye === h3.eye, "blue brackets while the header has its place, with an eye of the same blue");
+  check(h1.blues === 1 && h2.blues === 1 && h3.blues === 0 && [h1, h2, h3].every((x) => x.fits), "only the brackets are blue in the page, which is as tall as the box");
+  await eye(); check((await hdr()).state === "hidden", "a click on the box hides the header"); await eye(); check((await hdr()).state === "on", "and shows it");
   check(!(await page.$("#ed-above .sb-panel .lk-fields")), "no settings for the look of a chapter are among its options");
   const inToc = () => ev(() => document.querySelector('[data-option="title"] #sb-toc').getAttribute("aria-pressed")); await page.click("#sb-toc"); await sleep(400);
   check(await inToc() === "false", "the list button leaves a chapter out of the contents"); check(await page.$eval("#sb-toc", (e) => e.title) === "Not included in Table of Contents", "and says so"); await page.click("#sb-toc"); await sleep(400); check(await inToc() === "true", "and lists it again"); check(await page.$eval("#sb-toc", (e) => e.title) === "Included in Table of Contents", "with its tooltip");
@@ -100,6 +105,10 @@ try {
   const whole = await first(); await page.click("#sb-eye-title"); const blank = await first();
   check(whole.title === "visible" && blank.title === "hidden" && Math.abs(blank.text - whole.text) <= 1, `a hidden title leaves its space (${JSON.stringify([whole, blank])})`);
   check(await ev(() => document.querySelector("#ed-title").classList.contains("unseen") && document.querySelector("#sb-name").value.length > 3), "and keeps its words, greyed on the page"); await shot("1d-title-hidden");
+  await page.click("#sb-page"); const empty = await first();
+  check(empty.title === "hidden" && Math.abs(empty.text - whole.text) <= 1, `an empty header keeps its whole space (${JSON.stringify([whole, empty])})`);
+  let visible = "none"; for (const f of page.frames()) visible = await f.evaluate((x) => { const sec = innerWidth > 100 && document.querySelector(".pagedjs_pages") && getComputedStyle(frameElement).visibility !== "hidden" && [...document.querySelectorAll(".pagedjs_pages section")].find((e) => (e.dataset.id || e.id) === x); return sec ? [...sec.querySelectorAll("header, header *")].filter((e) => getComputedStyle(e).visibility !== "hidden").length : null; }, ch).catch(() => null) ?? visible;
+  check(visible === 0, "with nothing in it to be seen, the number included"); await shot("1d2-block-empty"); await page.click("#sb-heading"); await sleep(300);
   await page.click("#sb-heading"); const none = await first();
   check(none.title === "none" && none.text < 12, `the whole block hidden, the text starts at the top of the page (${JSON.stringify(none)})`);
   check(await ev(() => [...document.querySelectorAll(".sb-names button[id^=sb-eye-]")].every((b) => b.disabled && b.getAttribute("aria-pressed") === "false")), "the eyes of its parts are closed and wait"); await shot("1e-block-hidden");
@@ -117,7 +126,7 @@ try {
   // At rest the bar shows only the kind of section; pointing at it, or opening something from it, shows the rest.
   const seen = () => ev(() => [".sb-kind-ico", ".sb-templates", ".sb-end", ".sb-type-name"].map((q) => getComputedStyle(document.querySelector(`#ed-above ${q}`)).opacity).join());
   await page.mouse.move(700, 960); await sleep(300); check((await seen()) === "1,1,1,1", "open options keep the whole bar in sight");
-  await page.click("#sb-custom"); await sleep(200); await page.mouse.move(700, 960); await sleep(400); check((await seen()) === "0,0,0,1", `at rest only the kind of section shows (${await seen()})`); await shot("1g-bar-at-rest");
+  await page.click("#sb-custom"); await sleep(200); await page.mouse.move(700, 960); await sleep(400); check((await seen()) === "1,0,0,1", `at rest only the kind of section and its icon show (${await seen()})`); await shot("1g-bar-at-rest");
   await page.hover("#sb-templates"); await sleep(400); check((await seen()) === "1,1,1,1", "pointing at it brings the rest back");
 
   // Favourite templates come first, and marking one doesn't take it.
@@ -137,8 +146,11 @@ try {
 
   // ---- another type: moves to its place, keeps the words, and can be undone
   await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();
-  check(await page.$eval(".sb-type", (e) => !e.querySelector(".sb-down") && e.querySelector("button").title) === "Convert section to\u2026", "the icon of the label is the button that converts the section, without an arrow");
-  await page.click(".sb-type button"); await sleep(300); await shot("2-types"); await item("^Dedication$");
+  check(await page.$eval(".sb-type", (e) => !e.querySelector(".sb-down") && e.querySelector("button").title) === "Convert chapter to\u2026", "the icon of the label is the button that converts the section, without an arrow");
+  const face = () => ev(() => ["now", "turn"].map((x) => getComputedStyle(document.querySelector(`#ed-above .sb-kind-${x}`)).display).join()), nameAt = () => page.$eval("#ed-above .sb-type-name", (e) => e.getBoundingClientRect().left);
+  await page.mouse.move(700, 960); await sleep(200); const f0 = await face(), x0 = await nameAt(); await page.hover("#ed-above .sb-kind-ico"); await sleep(200);
+  check(f0 === "grid,none" && await face() === "none,grid" && await nameAt() === x0, "under the pointer it becomes the carousel of pages, and the name beside it stays put");
+  await page.click(".sb-type button"); await page.mouse.move(700, 960); await sleep(300); check(await face() === "none,grid" && await ev(() => [...document.querySelectorAll(".smenu-item")].every((e) => e.querySelector("svg"))), "it stays that while its menu is open, where every type has its icon"); await shot("2-types"); await item("^Dedication$");
   let now = await rows(); const at = now.findIndex((r) => r.id === ch);
   check(now[at].kind === "dedication" && at > now.findIndex((r) => r.kind === "copyright") && at < now.findIndex((r) => r.kind === "toc"), "a chapter made a dedication moves to the front, before the contents");
   check(await ev((w) => document.querySelector("#editor").textContent.includes(w) && document.querySelector("#editor").textContent.includes("A beginning"), words), "with all its words, title and subtitle");

@@ -36,7 +36,7 @@ export const NAMELESS: SectionKind[] = ["half-title", "title-page", "full-page-i
 /** Whether a section's name is printed on its page. */
 export const headingShown = (s: Pick<Section, "kind" | "hideHeading">) => !NAMELESS.includes(s.kind) && (s.hideHeading === undefined ? showsTitle(s.kind) : !s.hideHeading);
 /** Whether one part of a heading is left blank by itself. Only headings that have several parts can do that. */
-export const partHidden = (s: Pick<Section, "kind" | "hide">, part: HeadPart) => showsSubtitle(s.kind) && !!s.hide?.includes(part);
+export const partHidden = (s: Pick<Section, "kind" | "hide" | "emptyHeading">, part: HeadPart) => !!s.emptyHeading || (showsSubtitle(s.kind) && !!s.hide?.includes(part));
 export const showsTitle = (k: SectionKind) => !["half-title", "title-page", "copyright", "dedication", "epigraph", "full-page-image"].includes(k);
 /** Kinds with room under and over their title: for a subtitle, an author and an icon. */
 export const showsSubtitle = (k: SectionKind) => ["chapter", "part", "volume", "uncategorized", "acknowledgements", "about-author", "also-by"].includes(k);
@@ -47,7 +47,7 @@ const isLine = (b: Block | undefined, text: string) => b?.type === "paragraph" &
 /** The section as another type, in place. */
 export function asKind(s: Section, kind: SectionKind, meta: BookMeta): Section {
   if (s.kind === kind) return s;
-  const out: Section = { ...s, kind, inToc: !NOT_IN_TOC.includes(kind), start: undefined, lookId: undefined, layout: undefined, look: undefined, vAlign: undefined, hideHeading: undefined };
+  const out: Section = { ...s, kind, inToc: !NOT_IN_TOC.includes(kind), start: undefined, lookId: undefined, layout: undefined, look: undefined, vAlign: undefined, hideHeading: undefined, emptyHeading: undefined };
   let blocks = [...s.blocks];
   // A title page's own blocks belong to the book's details, which stay where they are.
   if (fieldsFor(s.kind).length) blocks = blocks.filter((b) => !fieldOf(b));

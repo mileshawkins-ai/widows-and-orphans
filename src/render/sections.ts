@@ -162,7 +162,15 @@ const headWords = (s: Section, ctx: RenderContext, untitled = "") => [
 /** Where a heading is left out altogether: the text starts at the top of the page. */
 const noHead = (cls: string) => `<header class="${cls} lb-no-head"></header>`;
 
-function sectionHtml(s: Section, ctx: RenderContext): string {
+/** A heading that keeps its place but shows nothing: in print it is there unseen, in an ebook blank lines take its room. */
+function emptied(html: string, ctx: RenderContext): string {
+  if (ctx.target === "print") return html.replace(/<(header|h1) class="(lb-chapter-head|lb-part-head|lb-section-title)"/, '<$1 class="$2 lb-unseen"');
+  const blank = (x: string) => x.replace(/<(h1|p) class="([^"]*)">[\s\S]*?<\/\1>/g, '<div class="$2 lb-unseen" aria-hidden="true">\u00A0</div>');
+  return html.replace(/<header class="lb-(?:chapter|part)-head">[\s\S]*?<\/header>|<h1 class="lb-section-title">[\s\S]*?<\/h1>/, (x) => blank(x).replace(/^<header class="/, '<header class="lb-empty-head '));
+}
+const sectionHtml = (s: Section, ctx: RenderContext) => (s.emptyHeading && headingShown(s) ? emptied(sectionPage(s, ctx), ctx) : sectionPage(s, ctx));
+
+function sectionPage(s: Section, ctx: RenderContext): string {
   const { book, theme } = ctx;
   switch (s.kind) {
     case "title-page":
