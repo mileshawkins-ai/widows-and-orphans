@@ -806,9 +806,10 @@ try {
       const undo = async (n = 1) => { for (let k = 0; k < n; k++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(250); } };
       /** Right-click the slice under the second paragraph; then on through the menu, one name for each level. */
       const onSlice = async (...names) => {
+        // Nothing selected: a selection's own bar would lie over the gap.
+        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); }); await sleep(350);
         const g = await page.evaluate(() => { const p = document.querySelectorAll("#editor .manuscript > p")[1]; p.scrollIntoView({ block: "center" }); let n = p.nextElementSibling; while (n.classList.contains("ProseMirror-widget")) n = n.nextElementSibling; const a = p.getBoundingClientRect(), b = n.getBoundingClientRect(); return { x: a.x + 60, y: (a.bottom + b.top) / 2 }; });
-        // A selection's own bar would lie over the gap.
-        await page.evaluate(() => { document.querySelector("#editor .ProseMirror").focus(); getSelection().collapse(document.querySelectorAll("#editor .manuscript > p")[1], 0); }); await sleep(250); await page.mouse.move(g.x, g.y - 20); await page.mouse.move(g.x, g.y); await sleep(150); await page.mouse.click(g.x, g.y, { button: "right" }); await sleep(250);
+        await sleep(200); await page.mouse.move(g.x, g.y - 20); await page.mouse.move(g.x, g.y); await sleep(150); await page.mouse.click(g.x, g.y, { button: "right" }); await sleep(250);
         await on(names, 0);
       };
       const on = async (names, level) => { for (const [i, name] of names.entries()) { await page.evaluate(([lv, name]) => [...document.querySelectorAll(`.smenu[data-level="${lv}"] .smenu-item`)].find((e) => e.textContent.trim().startsWith(name)).dispatchEvent(new MouseEvent("mouseenter")), [level + i, name]); await sleep(400); } };

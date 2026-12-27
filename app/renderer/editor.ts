@@ -40,6 +40,7 @@ import { initHeadMenu } from "./page-menu.js";
 import { FindHighlight } from "./find.js";
 import { Figure, patchFigure } from "./figure.js";
 import { initSliceLines, OneEmptyLine, showSlices, Slices, slicesShown } from "./slices.js";
+import { updateBlockBar } from "./block-bar.js";
 import { makeDraggable, type DragSpec } from "./tool-drag.js";
 const ICON_SCALPEL = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 1.8 3.6 12.9C6.6 12.6 11.9 8.6 14.3 4.2Z"/><path d="M1.5 14.2h13" stroke="#4c9bff"/></svg>`;
 import { TRIM_SIZES } from "../../src/export/trims.js";
@@ -910,6 +911,7 @@ export function openSection(id: string, block?: number) {
   lastBlock = -1;
   $("toolbar").classList.toggle("disabled", !editable);
   $("toolbar-text").classList.toggle("disabled", !editable);
+  $("toolbar-block").hidden ||= !editable;
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
   fitTitles(editor);
@@ -1595,10 +1597,10 @@ function buildToolbar() {
   const left = h("div", { class: "tb-area tb-left" });
   const tbBtn = h("button", { id: "tb-textblock", class: "tb", title: "Text block (Ctrl+T): hold this paragraph, or the selection, as an object with its own formatting", "aria-label": "Text block", html: `<span class="tb-i">${ICON_BRACKETS}</span>` });
   tbBtn.addEventListener("mousedown", (e) => e.preventDefault());
-  tbBtn.addEventListener("click", () => blockHere(editor));
+  tbBtn.addEventListener("click", () => { blockHere(editor); updateBlockBar(editor, true); });
   makeDraggable(tbBtn, () => editor, { kind: "apply" }, () => blockHere(editor));
   // Blue when the caret is in a block; a click makes one, or takes it away again.
-  tbBtn.title = "Block (Ctrl+T): makes this paragraph, or the selected text, a text block, or turns the block back into body text. In an empty line: makes the gap a spacer. Or drag it onto a paragraph.";
+  tbBtn.title = "Block (Ctrl+T): makes this paragraph, or the selected text, a text block, or turns the block back into body text. On an empty line, a slice, a break or a line: makes it a gap. The row below then holds what it can be turned into. Or drag it onto a paragraph.";
   tbBtn.setAttribute("aria-label", "Toggle text block on/off");
   // An outline drawn over the paragraph (not a class on it, which the editor would undo).
   const hintBox = h("div", { class: "tb-would-block", hidden: true });
@@ -1647,6 +1649,7 @@ function buildToolbar() {
 
 function updateToolbar() {
   if (!editor) return;
+  updateBlockBar(editor);
   updatePicker();
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);

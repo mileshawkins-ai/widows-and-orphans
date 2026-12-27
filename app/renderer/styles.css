@@ -1590,3 +1590,9 @@ button.sb-kind-ico { cursor: pointer; } .sb-kind-now { display: grid; } .sb-kind
 /* A gap sized with the keys shows its height for a moment */
 .manuscript .ed-spacer.sized .sp-steps { visibility: visible; opacity: 1; }
 .manuscript .ed-spacer.sized .sp-step { visibility: hidden; }
+
+/* The row under the toolbar for the [ ] button: types of block, or what a slice or break can become */
+#toolbar-block { gap: 0; padding-inline: 6px; }
+#toolbar-block .tb { min-width: 24px; padding: 3px 4px; }
+#toolbar-block .tb-sep { margin: 4px 3px; }
+#toolbar-block .tb.has-more::after { content: ""; position: absolute; right: 2px; bottom: 2px; border: 2.5px solid; border-color: transparent currentColor currentColor transparent; }
