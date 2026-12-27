@@ -91,8 +91,8 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0 0 0 
 body:not(.has-book) .needs-book { display: none; }
 
 /* ---------- three panels ---------- */
-.layout { display: grid; grid-template-columns: var(--sidebar-w) 5px minmax(360px, 1fr) 5px var(--preview-w); min-height: 0; position: relative; }
-.splitter { cursor: col-resize; background: var(--line); width: 1px; margin: 0 2px; position: relative; }
+.layout { display: grid; grid-template-columns: var(--sidebar-w) 1px minmax(360px, 1fr) 1px var(--preview-w); min-height: 0; position: relative; }
+.splitter { cursor: col-resize; background: var(--line); width: 1px; position: relative; z-index: 2; }
 .splitter::after { content: ""; position: absolute; inset: 0 -3px; }
 .splitter:hover { background: var(--accent); }
 
@@ -455,7 +455,7 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; }
 .menu-item:hover { background: var(--hover); }
 .fn-text { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 14px/1.4 "WAO Garamond", Georgia, serif; resize: vertical; }
-.statusbar { display: grid; grid-template-columns: var(--sidebar-w) 5px minmax(360px, 1fr) 5px var(--preview-w); align-items: center; padding: 4px 0; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12px; }
+.statusbar { display: grid; grid-template-columns: var(--sidebar-w) 1px minmax(360px, 1fr) 1px var(--preview-w); align-items: center; padding: 4px 0; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12px; }
 .toast { position: fixed; right: 18px; bottom: 38px; max-width: 420px; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0,0,0,0.15); line-height: 1.45; z-index: 60; }
 
 /* ---------- marked sliders (type size, line spacing) ---------- */
@@ -925,6 +925,8 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 
 /* Preview bar on one line: view icons left, pager centred, zoom right. */
 .preview-pane .preview-bar { flex-wrap: nowrap; gap: 6px; padding: 5px 8px; }
+/* The bars at the top of the three panels end on one line, which meets the dividers between them. */
+.tabs, #toolbar, .preview-pane .preview-bar { flex: none; box-sizing: border-box; height: 43px; }
 #view .pill-seg .seg-ico { display: inline-grid; place-items: center; width: 30px; height: 22px; padding: 0; }
 #view .pill-seg button + button { margin-left: 3px; }
 #view .pill-seg button + button::before { display: none; }
