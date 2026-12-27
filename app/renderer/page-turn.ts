@@ -190,15 +190,15 @@ function hold() {
   if (now && Math.abs(now.y - cornerY) > 0.6) land(at.nth, cornerY);
 }
 
-/** The corner of the sketch: the tip folded down along a slanting crease, its sides slightly curved, shade in the fold. */
+/** The corner of the sketch: the tip folded down along a slanting crease, its sides slightly curved, shade in the fold. Lines in the grey of the dashed page-break lines. */
 const FOLD = `<svg viewBox="0 0 34 34" width="34" height="34" fill="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
   <defs>
-    <linearGradient id="turn-shade" gradientUnits="userSpaceOnUse" x1="21" y1="11" x2="29" y2="1"><stop offset="0" stop-color="#8f8676" stop-opacity=".75"/><stop offset="1" stop-color="#d9d2c4" stop-opacity=".35"/></linearGradient>
-    <linearGradient id="turn-flap" gradientUnits="userSpaceOnUse" x1="21" y1="11" x2="12" y2="27"><stop offset="0" stop-color="#e9e4d9"/><stop offset=".35" stop-color="#fdfcf9"/><stop offset="1" stop-color="#f3efe6"/></linearGradient>
+    <linearGradient id="turn-shade" gradientUnits="userSpaceOnUse" x1="21" y1="11" x2="29" y2="1"><stop offset="0" stop-color="#cbc6be" stop-opacity=".6"/><stop offset="1" stop-color="#e6e2db" stop-opacity=".3"/></linearGradient>
+    <linearGradient id="turn-flap" gradientUnits="userSpaceOnUse" x1="21" y1="11" x2="12" y2="27"><stop offset="0" stop-color="#f3f1ec"/><stop offset=".35" stop-color="#fefefd"/><stop offset="1" stop-color="#faf8f5"/></linearGradient>
   </defs>
-  <path d="M7.5 .5H33.5V21.5Z" fill="#f6f3ec"/><path d="M7.5 .5H33.5V21.5Z" fill="url(#turn-shade)" stroke="#a89f8c"/>
-  <path class="under" d="M7.5 .5Q13 13 9.5 29.5Q24 29.5 33.5 21.5Z" fill="#5a4f3a" opacity=".12"/>
-  <path d="M7.5 .5Q13.5 13.5 10.5 28Q24 27.5 33.5 21.5Z" fill="url(#turn-flap)" stroke="#857b68"/>
+  <path d="M7.5 .5H33.5V21.5Z" fill="#faf8f5"/><path d="M7.5 .5H33.5V21.5Z" fill="url(#turn-shade)" stroke="#d0cbc4"/>
+  <path class="under" d="M7.5 .5Q13 13 9.5 29.5Q24 29.5 33.5 21.5Z" fill="#5a4f3a" opacity=".05"/>
+  <path d="M7.5 .5Q13.5 13.5 10.5 28Q24 27.5 33.5 21.5Z" fill="url(#turn-flap)" stroke="#d0cbc4"/>
 </svg>`;
 
 export function initPageTurn() {
