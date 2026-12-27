@@ -1,14 +1,16 @@
 /**
  * The small icon a chapter can have above its heading: a drawing from the library, or a picture of the
- * author's own. The drawings take the colour of the text, so they print in black and follow an
+ * author's own. The library has two tabs: "Modern", line drawings, and "Classic", old woodcuts and printers'
+ * ornaments. The drawings take the colour of the text, so they print in black and follow an
  * ebook reader's night mode.
  */
+import { CLASSIC } from "./icon-classic.js";
 import { LIBRARY } from "./icon-library.js";
 import type { Section } from "./types.js";
 
 const svg = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="2.4em" height="2.4em" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
-export interface ChapterIcon { id: string; name: string; /** Words to search by. */ tags: string; svg: string }
+export interface ChapterIcon { id: string; name: string; /** Words to search by. */ tags: string; svg: string; /** Its height on the page, in em. */ height: number }
 
 /** The app's own drawings: group, id, name, words to search by, drawing. */
 const OWN: [string, string, string, string, string][] = [
@@ -23,12 +25,21 @@ const OWN: [string, string, string, string, string][] = [
   ["Objects", "candle", "Candle", "light flame night", `<path d="M9 11h6v9H9ZM6.5 20h11M12 11V8.8"/><path d="M12 8.8c-1.7 0-2.4-1.1-2.4-2.3C9.6 5 11 4.2 12 2.5c1 1.7 2.4 2.5 2.4 4 0 1.2-.7 2.3-2.4 2.3Z"/>`],
   ["Objects", "lantern", "Lantern", "light lamp night", `<path d="M9.5 5h5M8 8l1.5-3h5L16 8M7 8h10M8 8v9M16 8v9M7 17h10v3.5H7Z"/><path d="M10 5a2 2 0 0 1 4 0"/><path d="M12 14.8c-1.2 0-1.8-.8-1.8-1.7 0-1.1 1-1.7 1.8-3 .8 1.3 1.8 1.9 1.8 3 0 .9-.6 1.7-1.8 1.7Z"/>`],
 ];
-/** The library an icon is chosen from; the app's own drawings come first in their groups. */
-export const ICON_GROUPS: { name: string; icons: ChapterIcon[] }[] = LIBRARY.map(([group, list]) => ({
+/** A solid drawing in one outline, as large as its lines need. */
+const solid = (w: number, h: number, d: string, foot: number, em: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${+(em * w / h).toFixed(2)}em" height="${em}em" fill="currentColor" aria-hidden="true"><path transform="matrix(1 0 0 -1 0 ${h - foot})" d="${d}"/></svg>`;
+
+export interface IconGroup { name: string; icons: ChapterIcon[] }
+/** The line drawings; the app's own come first in their groups. */
+const MODERN: IconGroup[] = LIBRARY.map(([group, list]) => ({
   name: group,
-  icons: [...OWN.filter(([g]) => g === group).map(([, ...x]) => x), ...list].map(([id, name, tags, d]) => ({ id, name, tags, svg: svg(d) })),
+  icons: [...OWN.filter(([g]) => g === group).map(([, ...x]) => x), ...list].map(([id, name, tags, d]) => ({ id, name, tags, svg: svg(d), height: 2.4 })),
 }));
-const byId = new Map(ICON_GROUPS.flatMap((g) => g.icons.map((x) => [x.id, x] as const)));
+/** The library an icon is chosen from, tab by tab. */
+export const ICON_TABS: { name: string; tip: string; groups: IconGroup[] }[] = [
+  { name: "Modern", tip: "Line drawings", groups: MODERN },
+  { name: "Classic", tip: "Old woodcuts and printers\u2019 ornaments", groups: CLASSIC.map(([name, list]) => ({ name, icons: list.map(([id, title, tags, w, h, d, foot, em]) => ({ id, name: title, tags, svg: solid(w, h, d, foot, em), height: em })) })) },
+];
+const byId = new Map(ICON_TABS.flatMap((t) => t.groups).flatMap((g) => g.icons.map((x) => [x.id, x] as const)));
 export const iconNamed = (id: string): ChapterIcon | undefined => byId.get(id);
 
 /** The icon as it goes on the page; "" for none, or for a picture that is gone. `src` says where a picture is. */

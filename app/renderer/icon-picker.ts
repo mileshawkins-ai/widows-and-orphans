@@ -1,10 +1,12 @@
 /**
- * The icon library: a small window of drawings, in groups and with a search, from which a chapter
- * takes its icon. A click takes one and closes the window.
+ * The icon library: a small window of drawings, in two tabs (Modern and Classic), in groups and with a
+ * search over both tabs, from which a chapter takes its icon. A click takes one and closes the window.
  */
-import { ICON_GROUPS, type ChapterIcon } from "../../src/model/chapter-icons.js";
+import { ICON_TABS, type ChapterIcon } from "../../src/model/chapter-icons.js";
 import { h, on } from "./state.js";
 
+/** The tab last used, while the app is open. */
+let tab = ICON_TABS[0].name;
 let panel: HTMLElement | null = null, back: HTMLElement | null = null;
 
 function close() {
@@ -33,16 +35,26 @@ export function openIconLibrary(from: HTMLElement, now: string, pick: (id: strin
     for (const ev of ["mouseenter", "focus"]) b.addEventListener(ev, () => { name.textContent = x.name; });
     return b;
   };
+  const tabs = ICON_TABS.map((t) => {
+    const b = h("button", { type: "button", role: "tab", "data-tab": t.name, title: t.tip }, t.name);
+    b.addEventListener("click", () => { tab = t.name; search.value = ""; draw(); search.focus(); });
+    return b;
+  });
+  // The tab the chapter's icon is in comes first.
+  tab = ICON_TABS.find((t) => t.groups.some((g) => g.icons.some((x) => x.id === now)))?.name ?? tab;
   const draw = () => {
     const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const found = ICON_GROUPS.map((g) => ({ name: g.name, icons: g.icons.filter((x) => matches(x, g.name, words)) })).filter((g) => g.icons.length);
-    body.replaceChildren(...(found.length ? found.map((g) => h("section", { "data-group": g.name }, h("h4", {}, g.name), h("div", { class: "ch-grid" }, ...g.icons.map(cell)))) : [h("p", { class: "ch-none" }, "No icon of that name. You can upload an image of your own instead.")]));
+    // Words typed are looked for in both tabs, so neither is the open one then.
+    const from = words.length ? ICON_TABS : ICON_TABS.filter((t) => t.name === tab);
+    for (const b of tabs) b.setAttribute("aria-selected", String(!words.length && b.dataset.tab === tab));
+    const found = from.flatMap((t) => t.groups.map((g) => ({ tab: t.name, name: g.name, icons: g.icons.filter((x) => matches(x, `${g.name} ${t.name}`, words)) }))).filter((g) => g.icons.length);
+    body.replaceChildren(...(found.length ? found.map((g) => h("section", { "data-group": g.name, class: `ch-${g.tab.toLowerCase()}` }, h("h4", {}, g.name, words.length ? h("span", { class: "ch-from" }, g.tab) : ""), h("div", { class: "ch-grid" }, ...g.icons.map(cell)))) : [h("p", { class: "ch-none" }, "No icon of that name. You can upload an image of your own instead.")]));
     body.scrollTop = 0;
   };
   search.addEventListener("input", draw);
   const x = h("button", { class: "ch-close", type: "button", title: "Close (Esc)", "aria-label": "Close", html: "&times;" });
   x.addEventListener("click", close);
-  panel = h("div", { class: "char-panel icon-panel", role: "dialog", "aria-label": "Icon library" }, h("div", { class: "ch-title" }, h("b", {}, "Icon library"), x), search, body, name);
+  panel = h("div", { class: "char-panel icon-panel", role: "dialog", "aria-label": "Icon library" }, h("div", { class: "ch-title" }, h("b", {}, "Icon library"), x), h("div", { class: "ch-icontabs", role: "tablist" }, ...tabs), search, body, name);
   panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
   document.body.append(panel);
   draw();

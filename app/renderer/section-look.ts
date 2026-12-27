@@ -8,6 +8,7 @@ import { fieldsOf, layoutId, layoutsOf, lookOf } from "../../src/model/looks.js"
 import type { Section, SectionKind, SectionLook } from "../../src/model/types.js";
 import { newId, type HeadingComponent } from "../../src/themes/templates.js";
 import { changeLook } from "../../src/themes/type-spec.js";
+import { favouriteMark, favouritesFirst } from "./favourites.js";
 import { ICONS } from "./icons.js";
 import { settingIcon } from "./setting-icons.js";
 import { customOf, nextName, styleName } from "./style-names.js";
@@ -35,13 +36,14 @@ export function initSectionLook() {
 const chevron = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 export function lookGallery(s: Section): HTMLElement {
-  const names = choices(s);
+  const type = favouritesOf(s), names = choices(s);
   const row = h("div", { class: "lk-row", role: "listbox", "aria-label": "Templates" }, ...names.map((l) => {
     const b = h("button", { class: `lk-thumb${l.own ? " own" : ""}`, type: "button", role: "option", "data-layout": l.id, title: l.description },
       h("span", { class: "lk-paper", "aria-hidden": "true" }), h("span", { class: "lk-name" }, ...styleName(l.name, !!l.own)));
     b.addEventListener("click", () => choose(l.id));
     if (l.own) b.addEventListener("contextmenu", (e) => { e.preventDefault(); ownMenu(l.id, { x: e.clientX, y: e.clientY }); });
-    return b;
+    // Only what can be found again gets a mark: not the book's own style, nor a look without a name.
+    return h("div", { class: "lk-cell", role: "presentation" }, b, ["book", "own", "custom"].includes(l.id) ? null : favouriteMark(type, l, () => emit("look")));
   }));
   const arrow = (dir: -1 | 1) => {
     const b = h("button", { class: `lk-arrow ${dir < 0 ? "prev" : "next"}`, type: "button", title: dir < 0 ? "Earlier templates" : "More templates", "aria-label": dir < 0 ? "Earlier templates" : "More templates", html: chevron(dir < 0 ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5") });
@@ -125,15 +127,17 @@ const inProject = (id: string) => !!project().looks?.some((x) => x.id === id) ||
 const headings = () => [...S.options.builtInComponents, ...ownComponents().reverse()].filter((c): c is HeadingComponent => c.kind === "heading");
 
 interface Choice { id: string; name: string; description: string; own?: boolean }
-/** Everything the gallery offers: the ready-made templates, then the author's own. */
+/** Which favourites a section's gallery has: chapter headings are the same ones as in the Styles tab. */
+const favouritesOf = (s: Section) => (s.kind === "chapter" ? "heading" : typeOf(s.kind));
+/** Everything the gallery offers: the favourites, the ready-made templates, then the author's own. */
 function choices(s: Section): Choice[] {
   const own = (id: string) => (inProject(id) ? "This project's own style. Right-click to put it in your style library, rename or delete it." : "From your style library, for every book. Right-click to rename or delete it.");
   if (s.kind === "chapter") {
-    const list: Choice[] = [{ id: "book", name: "Book style", description: "As the book's template sets its chapter headings" }, ...headings().map((c) => ({ id: c.id, name: c.name, description: c.builtIn ? `Heading: ${c.name}` : own(c.id), own: !c.builtIn }))];
+    const list: Choice[] = [{ id: "book", name: "Book style", description: "As the book's template sets its chapter headings" }, ...favouritesFirst("heading", headings()).map((c) => ({ id: c.id, name: c.name, description: c.builtIn ? `Heading: ${c.name}` : own(c.id), own: !c.builtIn }))];
     if (s.ownHeading && !list.some((c) => c.id === s.ownHeading!.id)) list.push({ id: s.ownHeading.id, name: s.ownHeading.id === "own" ? "This chapter" : s.ownHeading.name, description: "The look this chapter has now", own: true });
     return list;
   }
-  const list: Choice[] = [...layoutsOf(s.kind), ...saved(s.kind).map((x) => ({ id: x.id, name: x.name, description: own(x.id), own: true }))];
+  const list: Choice[] = favouritesFirst(favouritesOf(s), [...layoutsOf(s.kind), ...saved(s.kind).map((x) => ({ id: x.id, name: x.name, description: own(x.id), own: true }))]);
   // From a file made elsewhere, or before styles were saved by themselves.
   if (s.layout === "custom" && !saved(s.kind).some((x) => x.id === s.lookId)) list.push({ id: "custom", name: "This section", description: "The look this section has now", own: true });
   return list;
@@ -306,5 +310,5 @@ export function syncLook() {
 /** Bring the chosen small page into view, without moving the editor. */
 export function revealChosen() {
   const row = document.querySelector<HTMLElement>("#ed-above .lk-row"), on = row?.querySelector<HTMLElement>(".lk-thumb.on");
-  if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  if (row && on) row.scrollLeft = on.parentElement!.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
 }

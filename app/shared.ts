@@ -53,6 +53,8 @@ export interface UserLibrary {
   looks?: { id: string; type: string; name: string; value: Record<string, unknown> }[];
   /** The writer's own dictionary: words that are right in every book. */
   words?: string[];
+  /** Templates marked as favourites, which come first in their lists (see favourites.ts). */
+  favourites?: string[];
 }
 
 /** British (with -ise, or with -ize allowed too) or American spelling. */

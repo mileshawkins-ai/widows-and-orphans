@@ -14,7 +14,6 @@ import { plain } from "./convert.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { ICONS, NO_NUMBER } from "./icons.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
-import { setDetail } from "./details.js";
 import { kindIcon, pageDetail } from "./page-icons.js";
 import { cycleState, deleteSection, EDITIONS, entryMenu, nextState, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
 import { popupMenu, SEP, type Item } from "./style-menu.js";
@@ -78,21 +77,19 @@ function initKeys() {
   });
 }
 
-/** Type a new name in the entry itself. A title page's name is the book's title, so that changes. */
+/** Type a new name in the entry itself. A title page is only called what it is: the book's title is changed on the page or in Book details. */
 function rename(id: string) {
   const s = S.book!.sections.find((x) => x.id === id);
   const el = document.querySelector<HTMLElement>(`#nav .row[data-id="${CSS.escape(id)}"] .name`);
-  if (!s || !el) return;
-  const book = !!fieldsFor(s.kind).length;
-  const input = h("input", { class: "name-edit", value: book ? S.book!.meta.title : s.title ?? "", placeholder: s.kind === "chapter" ? "Untitled" : KIND_NAMES[s.kind], "aria-label": "Name" }) as HTMLInputElement;
+  if (!s || !el || fieldsFor(s.kind).length) return;
+  const input = h("input", { class: "name-edit", value: s.title ?? "", placeholder: s.kind === "chapter" ? "Untitled" : KIND_NAMES[s.kind], "aria-label": "Name" }) as HTMLInputElement;
   let over = false;
   const end = (keep: boolean) => {
     if (over) return;
     over = true;
     renaming = false;
     const v = input.value.trim();
-    if (keep && book) setDetail("title", v);
-    else if (keep && v !== (s.title ?? "")) { const x = S.book!.sections.find((y) => y.id === id); if (x) { x.title = v || undefined; emit("outline"); changed(); } }
+    if (keep && v !== (s.title ?? "")) { const x = S.book!.sections.find((y) => y.id === id); if (x) { x.title = v || undefined; emit("outline"); changed(); } }
     render();
   };
   input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); end(e.key === "Enter"); } });

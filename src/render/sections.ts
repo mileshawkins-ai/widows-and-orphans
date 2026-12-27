@@ -5,7 +5,7 @@
 import { defaultStart, type Book, type HeadPart, type Section, type StartPage } from "../model/types.js";
 import { renumber } from "../model/outline.js";
 import { isPlaced, lookClasses, lookOf } from "../model/looks.js";
-import { chapterIcon } from "../model/chapter-icons.js";
+import { chapterIcon, iconNamed } from "../model/chapter-icons.js";
 import { headingAnchor, tocColumns, tocEntries, tocSettings } from "../model/toc.js";
 import { headingShown, partHidden } from "../model/change-kind.js";
 import { titleBlocks } from "../model/title-blocks.js";
@@ -147,12 +147,12 @@ const shownName = (s: Section) => (headingShown(s) && s.title ? `<h1 class="lb-s
  * One part of a heading. A hidden one leaves its space: in print exactly the room its words take;
  * in an ebook, where lines break anew on every screen, one blank line in its style, without the words.
  */
-function headPart(s: Section, ctx: RenderContext, part: HeadPart, tag: string, cls: string, html: string): string {
+function headPart(s: Section, ctx: RenderContext, part: HeadPart, tag: string, cls: string, html: string, room = ""): string {
   if (!html) return "";
   if (!partHidden(s, part)) return `<${tag} class="${cls}">${html}</${tag}>`;
-  return ctx.target === "print" ? `<${tag} class="${cls} lb-unseen">${html}</${tag}>` : `<div class="${cls} lb-unseen${s.icon && "assetId" in s.icon ? " lb-own" : ""}" aria-hidden="true">\u00A0</div>`;
+  return ctx.target === "print" ? `<${tag} class="${cls} lb-unseen">${html}</${tag}>` : `<div class="${cls} lb-unseen${s.icon && "assetId" in s.icon ? " lb-own" : ""}"${room && ` style="height: ${room}"`} aria-hidden="true">\u00A0</div>`;
 }
-const headIcon = (s: Section, ctx: RenderContext) => headPart(s, ctx, "icon", "p", "lb-head-icon", chapterIcon(s, (id) => { const a = ctx.book.assets[id]; return a && `images/${esc(a.fileName)}`; }));
+const headIcon = (s: Section, ctx: RenderContext) => headPart(s, ctx, "icon", "p", "lb-head-icon", chapterIcon(s, (id) => { const a = ctx.book.assets[id]; return a && `images/${esc(a.fileName)}`; }), s.icon && "name" in s.icon ? `${iconNamed(s.icon.name)?.height ?? 2.4}em` : "");
 /** The title, and what stands under it. */
 const headWords = (s: Section, ctx: RenderContext, untitled = "") => [
   s.title ? headPart(s, ctx, "title", "h1", "lb-title", esc(s.title)) : untitled,

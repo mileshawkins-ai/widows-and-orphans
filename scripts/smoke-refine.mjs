@@ -47,7 +47,9 @@ try {
   await page.click('#editor [data-field="title"] p'); await sleep(200); await press("End"); await page.keyboard.type(" North"); await sleep(700);
   const star = async () => { if (!(await page.$('#ed-above .sb-panel[data-panel="custom"]:not([hidden])'))) { await page.click("#sb-custom"); await sleep(400); } };
   check(!(await page.$("#sb-name")), "the bar has no field for the name"); await star();
-  check(await val("#sb-name") === "The Salt Road North" && await val('#book-tab [data-key="title"]') === "The Salt Road North" && (await rows()).find((r) => r.kind === "title-page").name === "The Salt Road North", "a title typed there is the book's title everywhere");
+  check(await val("#sb-name") === "The Salt Road North" && await val('#book-tab [data-key="title"]') === "The Salt Road North" && (await rows()).find((r) => r.kind === "title-page").name === "Title Page", "a title typed there is the book's title; the sidebar says \"Title Page\"");
+  await ev((x) => document.querySelector(`#nav .row[data-id="${x}"] .name`).dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), id("title-page")); await sleep(200);
+  check(!(await page.$("#nav .name-edit")) && await val("#sb-name") === "The Salt Road North", "a double click there can't change the book's title");
   await page.click('#editor [data-field="title"] p'); await sleep(200);
   await press("Home", "ArrowRight", "ArrowRight", "ArrowRight", "Enter"); await sleep(400);
   check(await page.$eval('#editor [data-field="title"] .tb-body', (e) => e.querySelectorAll("p").length === 1 && !!e.querySelector("p br")) && await val("#sb-name") === "The Salt Road North", "Enter breaks the title's line and leaves its words alone");
@@ -99,6 +101,29 @@ try {
   check(await ev(() => [...document.querySelectorAll(".sb-names button[id^=sb-eye-]")].every((b) => b.disabled && b.getAttribute("aria-pressed") === "false")), "the eyes of its parts are closed and wait"); await shot("1e-block-hidden");
   await page.click("#sb-heading"); await sleep(400);
   check(await ev(() => ["title", "author", "icon"].map((x) => document.querySelector(`#sb-eye-${x}`).getAttribute("aria-pressed")).join()) === "false,true,true", "back again, each part is as it was"); await page.click("#sb-eye-title"); await sleep(300);
+  // The icon library's second tab, and a search over both.
+  await page.click("#sb-icon"); await sleep(300); await page.click('[data-tab="Classic"]'); await sleep(300);
+  check(await ev(() => document.querySelectorAll(".icon-panel .ch-classic .ch").length > 80 && !document.querySelector(".icon-panel .ch-modern")), "the Classic tab has its own drawings"); await shot("1f-classic");
+  await page.click(".icon-panel input"); await page.keyboard.type("ship"); await sleep(300);
+  check(await ev(() => !!document.querySelector('.ch-modern [data-icon="ship"]') && !!document.querySelector('.ch-classic [data-icon="classic-ship"]')), "a search finds drawings of both tabs");
+  await page.click('[data-icon="classic-ship"]'); await settle();
+  let woodcut = false; for (const f of page.frames()) woodcut ||= await f.evaluate(() => [...document.querySelectorAll('.pagedjs_pages .lb-head-icon svg[fill="currentColor"]')].some((e) => e.getBoundingClientRect().height > 30)).catch(() => false);
+  check(woodcut, "a woodcut stands on the page, larger than a line drawing"); await page.click('#sb-icon'); await sleep(300); await page.click('[data-tab="Modern"]'); await sleep(200); await page.click(`.icon-panel .ch-modern [data-icon]`); await sleep(300);
+
+  // At rest the bar shows only the kind of section; pointing at it, or opening something from it, shows the rest.
+  const seen = () => ev(() => [".sb-kind-ico", ".sb-templates", ".sb-end", ".sb-type-name"].map((q) => getComputedStyle(document.querySelector(`#ed-above ${q}`)).opacity).join());
+  await page.mouse.move(700, 960); await sleep(300); check((await seen()) === "1,1,1,1", "open options keep the whole bar in sight");
+  await page.click("#sb-custom"); await sleep(200); await page.mouse.move(700, 960); await sleep(400); check((await seen()) === "0,0,0,1", `at rest only the kind of section shows (${await seen()})`); await shot("1g-bar-at-rest");
+  await page.hover("#sb-templates"); await sleep(400); check((await seen()) === "1,1,1,1", "pointing at it brings the rest back");
+
+  // Favourite templates come first, and marking one doesn't take it.
+  await page.click("#sb-templates"); await sleep(800);
+  const row = () => ev(() => [...document.querySelectorAll(".lk-thumb")].map((b) => b.dataset.layout + (b.classList.contains("on") ? "*" : "")));
+  const r0 = await row(), pick = r0[4]; await ev((x) => document.querySelector(`[data-fav="heading/${x}"]`).click(), pick); await sleep(500); const r1 = await row();
+  check(r1[0] === "book*" && r1[1] === pick && r1.length === r0.length, `a favourite moves to the front and is not applied (${r1.slice(0, 3)})`); await shot("1h-favourite");
+  check(await ev((x) => document.querySelector(`[data-fav="heading/${x}"]`).getAttribute("aria-pressed"), pick) === "true", "its asterisk is filled");
+  await ev((x) => document.querySelector(`[data-fav="heading/${x}"]`).click(), pick); await sleep(400); check((await row()).join() === r0.join(), "a second click puts it back");
+  await star();
   await page.click("#sb-style"); await sleep(600); check(await page.$eval("#style-designer", (e) => !e.hidden) && /Chapter headings/.test(await page.$eval("#style-designer", (e) => e.innerText)), "the last line opens the chapter headings in the Styles tab");
   await page.click('#tabs [data-tab="contents-tab"]').catch(() => ev(() => [...document.querySelectorAll("#tabs [data-tab]")][1].click())); await sleep(400); await open(ch); await star();
   await page.click("#sb-no-icon"); await sleep(300); check(!(await page.$("#ed-icon:not([hidden])")), "and taken off again");

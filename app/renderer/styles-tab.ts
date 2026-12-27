@@ -26,6 +26,7 @@ import { sampleView } from "./sample.js";
 import { SLIDERS, sectionIcon, settingIcon } from "./setting-icons.js";
 import { numberField } from "./number-field.js";
 import { customMark, customOf, styleName } from "./style-names.js";
+import { favouriteMark, favouritesFirst } from "./favourites.js";
 import { adoptEmbedded, allComponents, allTemplates, isProjects, keepInProject, keyOf, originOf, ownComponents, ownProject, project, type ProjectTemplate } from "./project-styles.js";
 import { refreshStyleCss } from "./style-menu.js";
 import { begin, changedHere, drop as dropStyle, projectsOwn, saveStyleRow, designerPage, draftOf, forgetDrafts, inUse, mineOf, newStyleName, ownStyles, plainly } from "./style-design.js";
@@ -382,7 +383,7 @@ function typeSection(x: StyleType): Node[] {
 
 /** Chapter headings are seen one at a time, large, with arrows to go through them; their settings open with "Customise". */
 function carousel(x: StyleType, t: TemplateSpec): (Node | null)[] {
-  const all = [...S.options.builtInComponents, ...ownComponents()].filter((c) => c.kind === "heading"), at = Math.max(0, all.findIndex((c) => c.id === t.heading)), c = all[at];
+  const all = favouritesFirst("heading", [...S.options.builtInComponents, ...ownComponents()].filter((c) => c.kind === "heading")), at = Math.max(0, all.findIndex((c) => c.id === t.heading)), c = all[at];
   const saved = mineOf(x).find((m) => m.id === c.id), here = projectsOwn(x);
   const arrow = (by: number) => h("button", { class: `hc-step ${by > 0 ? "hc-next" : "hc-prev"}`, type: "button", title: by > 0 ? "Next heading style" : "Previous heading style", "aria-label": by > 0 ? "Next heading style" : "Previous heading style", html: ICONS.chevron, onclick: () => {
     edit((s) => { s.heading = all[(at + by + all.length) % all.length].id; });
@@ -392,7 +393,7 @@ function carousel(x: StyleType, t: TemplateSpec): (Node | null)[] {
   return [
     h("div", { class: "hc-name", "aria-live": "polite" }, h("strong", {}, ...styleName(c.name, !c.builtIn)), h("span", { class: "hc-count" }, `${at + 1} of ${all.length}`),
       saved ? h("button", { class: "sd-act", type: "button", title: `Delete \u201C${c.name}\u201D`, "aria-label": `Delete \u201C${c.name}\u201D`, html: ICONS.trash, onclick: () => dropStyle(x, saved) }) : null),
-    h("div", { class: "hc" }, arrow(-1), h("div", { class: "ds-canvas page" }, sampleView(t, x.sample, 1.05, false, text)), arrow(1)),
+    h("div", { class: "hc" }, arrow(-1), h("div", { class: "hc-pic" }, h("div", { class: "ds-canvas page" }, sampleView(t, x.sample, 1.05, false, text)), favouriteMark("heading", c, () => { renderDesigner(); emit("look"); })), arrow(1)),
     h("div", { class: "hc-more" }, h("button", { class: "sd-new", type: "button", onclick: () => begin(x, saved ?? (here ? { id: here.id, name: here.name, value: here as unknown as Value } : undefined), !!here) }, h("span", { html: SLIDERS }), "Customise")),
     saveStyleRow(x),
   ];
@@ -426,9 +427,9 @@ function tour(x: TemplateSpec): HTMLElement {
 }
 
 function templatePage(t: TemplateSpec): (Node | null)[] {
-  const grid = h("div", { class: "sd-tiles pages" }, ...allTemplates().map((x) => {
+  const grid = h("div", { class: "sd-tiles pages" }, ...favouritesFirst("template", allTemplates()).map((x) => {
     const card = h("div", { class: "sd-tile tpl-card" + (x.id === t.id ? " on selected" : "") + (x.builtIn ? "" : " own"), role: "button", tabindex: 0, title: x.description },
-      tour(x),
+      tour(x), favouriteMark("template", x, () => render()),
       h("div", { class: "tpl-meta" }, h("strong", {}, ...styleName(x.name, !x.builtIn)), info(x.description)),
       x.builtIn ? null : h("div", { class: "tpl-actions" },
         h("button", { class: "small", title: "Delete this template", onclick: (e: Event) => { e.stopPropagation(); remove(x); } }, h("span", { html: ICONS.trash }), " Delete")));

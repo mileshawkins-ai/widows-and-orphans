@@ -4,3 +4,4 @@ out/
 *.log
 dist/
 release/
+__pycache__/
