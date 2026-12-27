@@ -97,10 +97,10 @@ export function headingItems(id: string): Item[] {
   const kind = (KIND_NAMES[s.kind] ?? "Section").toLowerCase();
   const custom = headingCustomItems(s);
   const items: Item[] = custom.length ? [{ label: "Customisations", lead: STAR, sub: () => headingCustomItems(s) }, { label: "", sep: true }] : [];
-  if (HEADED.includes(s.kind)) items.push({ label: "Show heading", lead: ICON.heading, checked: !s.hideHeading, keepOpen: true, tip: "Off: the heading is left out of the book's pages. It stays in the contents.", run: () => { s.hideHeading = !s.hideHeading || undefined; done(); } });
+  if (HEADED.includes(s.kind)) items.push({ label: "Show heading", lead: ICON.heading, checked: !s.hideHeading && !s.emptyHeading, keepOpen: true, tip: "Off: the heading is left out of the book's pages. It stays in the contents.", run: () => { const shown = !s.hideHeading && !s.emptyHeading; s.hideHeading = shown || undefined; s.emptyHeading = undefined; done(); } });
   if (NUMBERED.includes(s.kind)) {
     const numbered = s.numbered ?? !!s.label;
-    items.push({ label: `Show ${kind} number`, lead: ICON.number, checked: numbered && !s.hideLabel && !s.hideHeading, disabled: !numbered || s.hideHeading, keepOpen: true, tip: `Off: the number is left out of the heading, but the ${kind} is still counted`, run: () => { s.hideLabel = !s.hideLabel || undefined; done(); } },
+    items.push({ label: `Show ${kind} number`, lead: ICON.number, checked: numbered && !s.hideLabel && !s.hideHeading && !s.emptyHeading, disabled: !numbered || s.hideHeading || s.emptyHeading, keepOpen: true, tip: `Off: the number is left out of the heading, but the ${kind} is still counted`, run: () => { s.hideLabel = !s.hideLabel || undefined; done(); } },
       numberedItem(s)!);
   }
   return items;
