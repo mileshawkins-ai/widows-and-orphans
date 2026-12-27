@@ -530,7 +530,7 @@ try {
   await page.click("#zoom-label"); await page.keyboard.type("150"); await page.keyboard.press("Enter"); await sleep(1200);
   const zl = await page.$eval("#zoom-label", (e) => e.value);
   check(Math.abs(parseInt(zl) - 150) <= 3, `the zoom box takes a typed percentage (${zl})`);
-  check(await page.evaluate(() => { const b = document.querySelector(".preview-bar"); return b.scrollHeight <= 40; }), "the preview bar fits on one line");
+  check(await page.evaluate(() => { const b = document.querySelector(".preview-bar"); return b.scrollHeight <= 44 && b.scrollWidth <= b.clientWidth; }), "the preview bar fits on one line");
   await page.click("#zoom-fit"); await sleep(800);
 
   // Book tab: trim size from the KDP list, type size.

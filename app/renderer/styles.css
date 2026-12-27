@@ -1051,6 +1051,8 @@ body.tool-dragging, body.tool-dragging * { cursor: grabbing !important; user-sel
 /* The number stands against the "/25" after it and looks like it; the same for the zoom and its "%". */
 .pager #pg-input, .zoom .zoom-input { text-align: right; color: var(--muted); } .pager #pg-input, .pager #pg-total { font: 12px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .preview-bar .pager[hidden] ~ .zoom { margin-left: auto; }
+/* In a narrow preview the chapter arrows give way; the line of chapters below does the same. */
+.preview-pane { container-type: inline-size; } @container (max-width: 450px) { .preview-bar :is(#pg-prev-ch, #pg-next-ch) { display: none; } }
 #pg-word { display: none; }
 
 /* A slice: an invisible placeholder, shown in the editor as a faint dashed line */
