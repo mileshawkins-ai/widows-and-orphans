@@ -32,15 +32,16 @@ const CORE = {
   text: `<path d="M8.5 5.6V4.2h9v1.4M13 4.2v9.6M11.2 13.8h3.6"/>`,
   align: `<path d="M7.5 4h11M9.5 7.4h7M7.5 10.8h11M10.8 14.2h4.4"/>`,
   quote: `<path d="M12 4.6C9.2 5.6 7.6 7.6 7.6 10.6a2.2 2.2 0 1 0 2.2-2.2c.1-1.3.9-2.2 2.5-2.9ZM18.4 4.6C15.6 5.6 14 7.6 14 10.6a2.2 2.2 0 1 0 2.2-2.2c.1-1.3.9-2.2 2.5-2.9Z" fill="currentColor" stroke="none"/>`,
-  inset: `<path d="M7 3.5v11" stroke="#9aa0a8" stroke-dasharray="1.2 1.6" stroke-linecap="butt"/><path d="M9.7 3.5v11" stroke="${ACTION}" stroke-width="1.4"/><path d="M12.5 4.5h7M12.5 7.5h7M12.5 10.5h7M12.5 13.5h3.5"/>`,
+  inset: `<path d="M7 3.5v11" stroke="#b9bdc4"/><path d="M9.7 3.5v11" stroke="${ACTION}" stroke-width="1.4"/><path d="M12.5 4.5h7M12.5 7.5h7M12.5 10.5h7M12.5 13.5h3.5"/>`,
   heading: `<path d="M7.8 4h3v3.8h4.4V4h3v10h-3v-3.8h-4.4V14h-3Z" fill="currentColor" stroke="none"/>`,
   chat: `<path d="M6.5 3.5h9.5v4.5H9.8L7.6 9.9V8H6.5Z"/><path d="M9.8 10.3h9.7v4.2h-.9v1.5l-1.9-1.5H9.8Z" stroke="${ACTION}"/>`,
   /** An ink pot with a label, and a feather. */
   note: `<path d="M6.8 7.6h4.9M7.8 7.6v1.7L6.3 10.5v4h5.9v-4L10.7 9.3V7.6"/><path d="M8 12.5h2.5" stroke-width="1.6"/><path d="M15.2 15 17 6" stroke="${ACTION}"/><path d="M15.7 12.2C14 9.3 14.9 5.2 18.4 2.8c1.6 3.5.6 7.5-2.7 9.4Z" stroke="${ACTION}"/>`,
 };
 const small = (core: string) => ico(`<g transform="translate(-5 -1)">${core}</g>`);
-const BRACKETS = `<path d="M4.5 1.5H1.5v15h3M21.5 1.5h3v15h-3" stroke="${ACTION}"/>`;
-const boxed = (core: string) => `<svg viewBox="0 0 26 18" width="26" height="18" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRACKETS}${core}</svg>`;
+/** Square, as wide as high; grey until the icon is selected or under the pointer (.bk-br). */
+const BRACKETS = `<path class="bk-br" d="M4 1H1v18h3M16 1h3v18h-3"/>`;
+const boxed = (core: string) => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRACKETS}<g transform="translate(10 10) scale(0.88) translate(-13 -9)">${core}</g></svg>`;
 export const LEAD = {
   callout: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.2" fill="currentColor" fill-opacity="0.18"/><path d="M4.5 6.5h7M4.5 9.5h5" stroke-width="1" opacity="0.7"/></svg>`,
   note: small(CORE.note),
@@ -767,7 +768,7 @@ function blockTools(editor: Editor, b: Found): RowTool[] {
     type("chat", "Conversation", CORE.chat, true),
     type("note", "Handwritten note", CORE.note, true),
     { id: "custom", title: "Custom: callout, verse, and this block\u2019s own style", on: cur === "callout" || cur === "verse", menu: true, run: () => {},
-      icon: boxed(`<g style="color:var(--accent)"><svg x="6" y="2" width="14" height="14" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg></g>`),
+      icon: boxed(`<g class="bk-star" fill="currentColor" stroke="none"><svg x="6" y="2" width="14" height="14" viewBox="0 0 16 16">${asterisk().replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg></g>`),
       more: () => {
         const now = blockAt(editor);
         return [

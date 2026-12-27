@@ -1592,7 +1592,13 @@ button.sb-kind-ico { cursor: pointer; } .sb-kind-now { display: grid; } .sb-kind
 .manuscript .ed-spacer.sized .sp-step { visibility: hidden; }
 
 /* The row under the toolbar for the [ ] button: types of block, or what a slice or break can become */
-#toolbar-block { gap: 0; padding-inline: 6px; }
-#toolbar-block .tb { min-width: 24px; padding: 3px 4px; }
+#toolbar-block { gap: 2px; padding-inline: 6px; }
+#toolbar-block .tb { width: 28px; min-width: 28px; height: 28px; padding: 0; justify-content: center; }
+/* The brackets, and the gaps drawn with one, are grey until selected or under the pointer; then blue, and the custom asterisk red. */
+#toolbar-block .bk-br, #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom) path { stroke: #a3a7ae; }
+#toolbar-block .tb:is(:hover, :focus-visible, .on, .open) .bk-br, #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom):is(:hover, :focus-visible, .on) path { stroke: #4c9bff; }
+#toolbar-block .tb:is(:hover, :focus-visible, .on, .open) .bk-star { color: var(--accent); }
+/* The drawing inside keeps its colour when selected. */
+#toolbar-block .tb.on { color: #3a3f47; }
 #toolbar-block .tb-sep { margin: 4px 3px; }
 #toolbar-block .tb.has-more::after { content: ""; position: absolute; right: 2px; bottom: 2px; border: 2.5px solid; border-color: transparent currentColor currentColor transparent; }
