@@ -123,7 +123,7 @@ const ONE_PAGE: SectionKind[] = ["half-title", "title-page", "copyright", "dedic
  * last entry that is one left-hand page).
  */
 /** The entry settings button: an asterisk. */
-const ASTERISK = settingsAsterisk(14);
+const ASTERISK = settingsAsterisk(7);
 
 function startIcon(s: Section, index: number): { svg: string; title: string } {
   const at = S.sectionPages[s.id];

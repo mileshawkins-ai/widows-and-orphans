@@ -45,16 +45,21 @@ const tags = () => ev(() => [...document.querySelectorAll("#editor-scroll > .she
 const edge = () => ev(() => document.querySelector("#editor-scroll > .sheet:not(.ed-peek)").getBoundingClientRect().right);
 const place = async (y, dx = -4) => { await page.click("#tb-notetag"); await page.mouse.move(await edge() + dx, y + 5); await page.mouse.click(await edge() + dx, y + 5); await sleep(200); };
 const near = (a, b, by = 1.5) => Math.abs(a - b) <= by;
-const strip = async () => { for (const f of page.frames()) { const n = await f.evaluate(() => [...document.querySelectorAll(".wao-th")].map((t, i) => [i + 1, t.querySelectorAll(".wao-th-tag").length]).filter((x) => x[1])).catch(() => []); if (n.length) return n; } return []; };
+const strip = async () => { for (const f of page.frames()) { const n = await f.evaluate(() => [...document.querySelectorAll(".wao-th")].map((t, i) => [i + 1, document.querySelectorAll(`.wao-th-tag[data-page="${i + 1}"]`).length]).filter((x) => x[1])).catch(() => []); if (n.length) return n; } return []; };
 
 try {
   await launch(docx);
   const chapters = await page.$$eval("#nav .row.kind-chapter[data-id]", (l) => l.map((r) => r.dataset.id));
   await open(chapters[0]);
 
+  // ---- the sidebar's asterisk: small, with a button around it that is still easy to hit
+  const star = await ev(() => { const b = document.querySelector("#nav .row.active .gear"), r = b.getBoundingClientRect(), i = b.querySelector("svg").getBoundingClientRect(); return [i.width, i.height, r.width, r.height, i.left + i.width / 2 - r.left - r.width / 2, i.top + i.height / 2 - r.top - r.height / 2]; });
+  check(near(star[0], 7, .1) && star[2] >= 16 && star[3] >= 16 && near(star[4], 0, .6) && near(star[5], 0, .6), `the sidebar's asterisk is half its old size, in the middle of its button (${star})`);
+
   // ---- the button and the tool
   const bar = await ev(() => { const l = [...document.querySelectorAll("#toolbar .tb-right > *")], i = l.findIndex((x) => x.id === "tb-notetag"); return [l[i - 1]?.className, l[i + 1]?.className, l[i + 2]?.id, l[i].hidden, document.getElementById("tb-insert").hidden]; });
   check(bar[0] === "tb-sep" && bar[1] === "tb-sep" && bar[2] === "tb-insert" && !bar[3] && !bar[4], `the note tag stands left of Insert, a divider on each side (${bar})`);
+  check(await ev(() => getComputedStyle(document.querySelector('#tb-notetag svg path:last-of-type')).fill) === "rgb(245, 213, 205)", "its icon is filled light red");
   await page.click("#tb-notetag");
   let L = await lines(1);
   await page.mouse.move(await edge() - 200, L[1].y + 6); await sleep(250);
@@ -152,6 +157,8 @@ try {
   // ---- on the second page of a chapter
   const br = await ev(() => { const e = document.querySelector("#editor .pb-line, #editor .pb-tick"); e.scrollIntoView({ block: "center" }); return { y: e.getBoundingClientRect().bottom, page: Number(e.dataset.page) }; });
   await place(br.y + 60); await sleep(300);
+  const hang = []; for (const f of page.frames()) hang.push(...await f.evaluate(() => { const ths = [...document.querySelectorAll(".wao-th")]; return [...document.querySelectorAll(".wao-th-tag")].map((t) => { const th = ths[t.dataset.page - 1], a = t.getBoundingClientRect(), b = th.getBoundingClientRect(), r = th.classList.contains("wao-th-r"); return [r ? "r" : "l", a.width, r ? a.right - b.right : b.left - a.left]; }); }).catch(() => []));
+  check(hang.every((x) => near(x[1], 8) && near(x[2], 4, 0.6)) && new Set(hang.map((x) => x[0])).size === 2, `small, half in the gap beside the spread, on left and right pages: ${hang.map((x) => x[0] + x[2].toFixed(1))}`);
   check((await strip()).some((x) => x[0] === br.page && x[1] === 1), `a tag past a page break is on the next page of the strip (${br.page}): ${JSON.stringify(await strip())}`);
   await page.keyboard.press("Escape"); t = await tags(); await page.mouse.click(t.at(-1).x, t.at(-1).y); await sleep(150); await page.click(".note-foot .danger"); await sleep(200);
 
