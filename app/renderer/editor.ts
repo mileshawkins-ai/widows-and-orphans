@@ -1201,7 +1201,9 @@ function initCloseX() {
     const pic = target.querySelector(":scope > .fig-box");
     const r = (pic ?? target).getBoundingClientRect();
     const inset = pic ? -8 : target.classList.contains("tblock") || target.classList.contains("ed-spacer") ? 11 : 4;
-    x.style.left = `${r.right + inset - 15}px`;
+    // The brackets of a block or gap stand at the page's margins, wherever the block itself ends.
+    const right = inset === 11 ? target.closest(".manuscript")!.getBoundingClientRect().right : r.right;
+    x.style.left = `${right + inset - 15}px`;
     x.style.top = `${r.top + (pic ? 8 : -7)}px`;
     x.hidden = false;
   };

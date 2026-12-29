@@ -82,6 +82,10 @@ try {
   await undoAll();
   await caret(1, true); await key("ArrowRight"); await page.keyboard.type("New"); await sleep(100);
   check((await page.$eval(nth(2), (e) => e.textContent)) === "New", "writing on a slice starts a paragraph there"); await undoAll();
+  // Writing in a gap that is selected makes it a text block with all that was written.
+  await caret(1, true); await key("ArrowRight", "Enter"); await sleep(150); { const gap = (await order()).split(" ").slice(0, 3).join(" "); await page.keyboard.type("New words"); await sleep(150);
+    const b = await page.$eval(nth(2), (e) => ({ block: e.matches(".tblock"), kind: e.dataset.kind, text: e.querySelector("p")?.textContent })); check(/^p \[.+\] p$/.test(gap) && b.block && b.kind === "text" && b.text === "New words" && !(await page.$(`${M} .ed-spacer`)), `writing in a gap makes it a text block (${gap}: ${JSON.stringify(b)})`); await shot("3b-gap-to-text-block"); }
+  await undoAll(); check(await order() === start, "and Undo takes it all back");
   await caret(1, true); await key("ArrowRight", "Backspace"); check(await order() === start && await inBlock() === 1, "Backspace on a slice deletes nothing");
 
   // One empty line at most.

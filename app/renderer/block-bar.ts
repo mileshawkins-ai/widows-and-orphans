@@ -38,7 +38,7 @@ function triangle(title: string, open: (b: HTMLElement) => void): HTMLElement {
 
 function button(editor: Editor, t: RowTool): HTMLElement {
   const menu = t.more && (t.on || t.menu || t.split), corner = menu || t.opens || t.below;
-  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}`, type: "button", title: t.on && menu && !t.split ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": t.below ? "dialog" : corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>${t.window === undefined ? "" : `<span class="bk-window">${t.window}</span>`}` });
+  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}${t.type ? " bk-type" : ""}`, type: "button", title: t.on && menu && !t.split ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": t.below ? "dialog" : corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>${t.window === undefined ? "" : `<span class="bk-window">${t.window}</span>`}` });
   b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
   if (t.split && menu) b.append(triangle("Types of heading", () => open()));
   const open = () => { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => { b.classList.remove("open"); updateBlockBar(editor); }); b.classList.add("open"); };

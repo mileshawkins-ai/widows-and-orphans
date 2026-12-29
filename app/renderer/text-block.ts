@@ -42,7 +42,7 @@ const CORE = {
   note: `<path d="M6.8 7.6h4.9M7.8 7.6v1.7L6.3 10.5v4h5.9v-4L10.7 9.3V7.6"/><path d="M6.9 11.4h4.7v2.5H6.9Z" fill="${ACTION}" stroke="none"/><path d="M15.7 12.2 17 6M15.7 12.2C14 9.3 14.9 5.2 18.4 2.8c1.6 3.5.6 7.5-2.7 9.4Z"/><path d="M15.1 15.3 15.6 12.9" stroke="${ACTION}" stroke-width="1.7"/>`,
 };
 const small = (core: string) => ico(`<g transform="translate(-5 -1)">${core}</g>`);
-/** Square, as wide as high; grey until the icon is selected or under the pointer (.bk-br). */
+/** Square, as wide as high; when they show, and in which colour, is in the style sheet (.bk-br, .bk-type). */
 const BRACKETS = `<path class="bk-br" d="M4 .5H.5v19H4M16 .5h3.5v19H16" ${THIN}/>`;
 const boxed = (core: string, scale = 0.8) => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRACKETS}<g transform="translate(10 10) scale(${scale}) translate(-13 -9)">${core}</g></svg>`;
 /** The first icon of the row mirrors the [ ] button above it: the same brackets, at the same size. */
@@ -279,8 +279,8 @@ export const TextBlockNode = Node.create({
           const move = (ev: MouseEvent) => {
             const dy = (ev.clientY - y0) * (k === "spaceAbove" ? -1 : 1);
             v = Math.max(0, Math.min(8, Math.round((start + dy / em) * 20) / 20));
-            if (k === "spaceAbove") { dom.style.marginTop = `${v}em`; el.style.top = `-${v}em`; el.style.height = `${v}em`; }
-            else { dom.style.marginBottom = `${v}em`; el.style.bottom = `-${v}em`; el.style.height = `${v}em`; }
+            if (k === "spaceAbove") { dom.style.marginTop = `${v}em`; el.style.top = `calc(anchor(--blk top) - ${v}em)`; el.style.height = `${v}em`; }
+            else { dom.style.marginBottom = `${v}em`; el.style.bottom = `calc(anchor(--blk bottom) - ${v}em)`; el.style.height = `${v}em`; }
             grip.dataset.v = `${v} line${v === 1 ? "" : "s"}`;
           };
           const up = () => {
@@ -355,8 +355,8 @@ export const TextBlockNode = Node.create({
         const sib = (d: number) => { try { return p0 === undefined ? null : d < 0 ? doc.resolve(p0).nodeBefore : doc.nodeAt(p0 + n.nodeSize); } catch { return null; } };
         addAbove.hidden = !!a.spaceAbove || sib(-1)?.type.name === "spacer";
         addBelow.hidden = !!a.spaceBelow || sib(1)?.type.name === "spacer";
-        above.hidden = !a.spaceAbove; above.style.top = `-${a.spaceAbove || 0}em`; above.style.height = `${a.spaceAbove || 0}em`;
-        below.hidden = !a.spaceBelow; below.style.bottom = `-${a.spaceBelow || 0}em`; below.style.height = `${a.spaceBelow || 0}em`;
+        above.hidden = !a.spaceAbove; above.style.top = `calc(anchor(--blk top) - ${a.spaceAbove || 0}em)`; above.style.height = `${a.spaceAbove || 0}em`;
+        below.hidden = !a.spaceBelow; below.style.bottom = `calc(anchor(--blk bottom) - ${a.spaceBelow || 0}em)`; below.style.height = `${a.spaceBelow || 0}em`;
         if (a.field) dom.dataset.field = a.field; else delete dom.dataset.field;
         dom.classList.toggle("tb-hidden", !!a.hidden);
         dom.classList.toggle("tb-callout", !!a.callout);
@@ -706,6 +706,7 @@ export interface RowTool { id: string; title: string; icon: string; on: boolean;
   /** What it opens is not a menu, but stands below it in the same way. */ below?: boolean;
   /** A switch: a click puts it on or off, and only its triangle opens the choices. */ split?: boolean;
   /** What the window beside its icon shows. */ window?: string;
+  /** A type of block: brackets only when selected or under the pointer. */ type?: boolean;
   /** Not possible here. */ off?: boolean }
 
 interface Found { node: PMNode; pos: number }
@@ -912,7 +913,7 @@ export function rowTools(editor: Editor): (RowTool | "|")[] {
   const brk = breakAt(editor);
   if (brk || scalpelOn()) return breakTools(editor, brk);
   const b = blockAt(editor);
-  return b ? blockTools(editor, b) : [];
+  return b ? blockTools(editor, b).map((t) => (t === "|" ? t : { ...t, type: true })) : [];
 }
 
 /** A getter for the text block being formatted (its position), and its attributes. */

@@ -289,16 +289,24 @@ export const Slices = Extension.create({
     };
   },
   addProseMirrorPlugins() {
+    /** A gap that is selected. */
+    const gap = (sel: Selection) => (sel instanceof NodeSelection && sel.node.type.name === "spacer" ? sel : null);
+    const writable = (sel: Selection) => sel instanceof SliceSelection || !!gap(sel);
     const write = (text: string) => {
-      const { view, state } = this.editor, { schema, selection } = state;
+      const { view, state } = this.editor, { schema, selection } = state, at = gap(selection), block = schema.nodes.textBlock;
+      if (at && at.$from.parent.canReplaceWith(at.$from.index(), at.$from.index() + 1, block)) {
+        const tr = closeHistory(state.tr).replaceWith(at.from, at.to, block.create(null, schema.nodes.paragraph.create(null, text ? schema.text(text) : null)));
+        view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at.from + 2 + text.length)).scrollIntoView());
+        return;
+      }
       const tr = state.tr.insert(selection.head, schema.nodes.paragraph.create(null, text ? schema.text(text) : null));
       view.dispatch(tr.setSelection(TextSelection.create(tr.doc, selection.head + 1 + text.length)).scrollIntoView());
     };
     return [new Plugin({
       props: {
-        // Writing at a slice starts a paragraph there.
-        handleTextInput: (view, _f, _t, text) => { if (!(view.state.selection instanceof SliceSelection)) return false; write(text); return true; },
-        handleDOMEvents: { beforeinput: (view, e) => { if (e.inputType === "insertCompositionText" && view.state.selection instanceof SliceSelection) write(""); return false; } },
+        // Writing at a slice starts a paragraph there; writing in a gap makes it a text block.
+        handleTextInput: (view, _f, _t, text) => { if (!writable(view.state.selection)) return false; write(text); return true; },
+        handleDOMEvents: { beforeinput: (view, e) => { if (e.inputType === "insertCompositionText" && writable(view.state.selection)) write(""); return false; } },
       },
     }), new Plugin<number | null>({
       key: spareKey,
