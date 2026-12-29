@@ -516,19 +516,14 @@ try {
   await page.click('#view [data-view="ebook"]');
   await done; await idle();
   await shot("5-ebook-view");
-  check(await page.evaluate(() => getComputedStyle(document.getElementById("view-pages")).visibility === "hidden" && document.getElementById("view-book").getAttribute("aria-selected") === "false"), "with the ebook there is no choice of one page or two");
-  const at = () => page.evaluate(() => [...document.querySelectorAll("#view .at")].map((b) => b.dataset.view).join() + (getComputedStyle(document.getElementById("view-pages")).visibility === "visible" ? " open" : ""));
-  const steps = [await at()];
-  for (const q of ["#view-book", '#view [data-view="spread"]', "#view-book"]) { await page.hover(q); steps.push(await at()); }
-  await page.mouse.move(700, 600); steps.push(await at());
-  check(steps.join(" / ") === "ebook / single open / spread open / single open / ebook", `pointing at the book opens one page and two pages and moves the brackets there (${steps.join(" / ")})`);
-  check(await page.$('#view [data-view="ebook"][aria-selected="true"]'), "pointing alone leaves the ebook in view");
+  const blue = () => page.evaluate(() => [...document.querySelectorAll("#view svg *")].filter((e) => getComputedStyle(e).stroke === "rgb(76, 155, 255)").map((e) => e.closest("button").dataset.view + (e.matches(".sel") ? "" : "!")).join());
+  check(await page.$('#view [data-view="ebook"][aria-selected="true"]') && await blue() === "ebook", `with the ebook only the screen of the e-reader has a blue outline (${await blue()})`);
   done = nextLayout();
-  await page.click("#view-book");
+  await page.click('#view [data-view="spread"]');
   await done; await idle();
-  check(await page.$('#view-book[aria-selected="true"]:not(.at)') && await page.$('#view [data-view="single"].at[aria-selected="true"]'), "a click on the book icon shows the book with one page");
+  check(await page.$('#view [data-view="spread"][aria-selected="true"]') && await blue() === "spread", `one click goes from the ebook to two pages (${await blue()})`);
   await page.click('#view [data-view="single"]'); await sleep(500);
-  check(await page.$('#view [data-view="single"][aria-selected="true"]'), "and its one-page icon shows one page");
+  check(await page.$('#view [data-view="single"][aria-selected="true"]') && await blue() === "single", `with one page that page has a blue outline, the empty one beside it does not (${await blue()})`);
   await shot("4b-page-button-single");
   await page.click("#pg-input", { clickCount: 3 }); await sleep(100); await page.keyboard.type("4-5"); await sleep(100); await page.keyboard.press("Enter"); await sleep(700);
   check(/^Pages 4-5\//.test(await pageInfo()) && await page.$('#view [data-view="spread"][aria-selected="true"]'), `typing 4-5 in page view switches to that spread (${await pageInfo()})`);
