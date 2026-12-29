@@ -1257,7 +1257,7 @@ function initStar() {
     if (!target?.isConnected) return hide();
     const r = target.getBoundingClientRect(), sheet = target.closest(".manuscript")!.getBoundingClientRect(), low = r.height < 40;
     star.style.left = `${Math.max(r.right, sheet.right) + 12}px`;
-    star.style.top = `${low ? r.top + r.height / 2 - 9 : r.top - 6}px`;
+    star.style.top = `${low ? r.top + r.height / 2 - 9 : r.top - 7}px`;
     star.hidden = false;
   };
   scroll.addEventListener("mousemove", (e) => {

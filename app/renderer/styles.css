@@ -768,12 +768,11 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock:hover .tb-type, body.show-marks .manuscript .tblock .tb-type { opacity: 1; }
 .manuscript .tblock.tb-active .tb-type { opacity: 1; color: #4b5563; }
 .manuscript .tblock .tb-type:hover { background: #eaf3ff; }
-.manuscript .tblock .tb-star { top: calc(anchor(--blk top) - 6px); }
+.manuscript .tblock .tb-star { top: calc(anchor(--blk top) - 7px); }
 /* At the foot of the right bracket, always light grey. */
 .manuscript .tblock .tb-eye { bottom: calc(anchor(--blk bottom) - 5px); }
 .manuscript .tblock:hover .tb-star, .manuscript .tblock:hover .tb-eye, .manuscript .tblock.tb-hidden .tb-eye { opacity: 1; }
 .manuscript .tblock.tb-active .tb-star, .manuscript .tblock.tb-active .tb-eye { opacity: 1; }
-.manuscript .tblock.tb-active .tb-star { color: #4c9bff; }
 .manuscript .tblock .tb-star:hover, .manuscript .tblock .tb-eye:hover { background: #eaf3ff; }
 .manuscript .tblock.tb-hidden .tb-body { opacity: 0.4; }
 .manuscript .tblock[data-align="left"] .tb-body > * { text-align: left !important; }
@@ -1004,7 +1003,7 @@ body.tool-dragging .manuscript .ed-spacer, body.tool-dragging .manuscript .ed-sp
 @keyframes sp-flash { 0%, 35% { color: #fff; background: #4c9bff; } 100% { color: #a39b8b; background: transparent; } }
 .manuscript .ed-spacer .sp-custom { width: 54px; margin-left: 4px; padding: 1px 4px; border: 1px solid #4c9bff; border-radius: 4px; font: 11px "Segoe UI", system-ui, sans-serif; }
 .manuscript .ed-spacer .sp-custom[hidden] { display: none; }
-.manuscript .ed-spacer .sp-star { position: absolute; right: -34px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #4c9bff; font: 13px/18px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.manuscript .ed-spacer .sp-star { position: absolute; z-index: 1; right: -30px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #4c9bff; font: 13px/18px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 /* A gap at rest is only its faint brackets. Its options show while the pointer is over it, while they are used from the keyboard, and on a touch screen while it is selected. */
 .manuscript .ed-spacer :is(.sp-sizes, .sp-steps, .sp-star) { opacity: 0; }
 .manuscript .ed-spacer:is(:hover, :has(.sp-custom:focus, :focus-visible)) :is(.sp-sizes, .sp-steps, .sp-star) { opacity: 1; }
@@ -1375,7 +1374,9 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 .ed-star:hover { background: #eaf3ff; color: #4c9bff; }
 /* Internal numbers written out, as in the book. */
 @counter-style wo-words { system: fixed; symbols: "One" "Two" "Three" "Four" "Five" "Six" "Seven" "Eight" "Nine" "Ten" "Eleven" "Twelve" "Thirteen" "Fourteen" "Fifteen" "Sixteen" "Seventeen" "Eighteen" "Nineteen" "Twenty"; suffix: ""; }
-.tb-star svg, .sp-star svg, .blk-star svg, .ed-star svg { display: block; margin: auto; }
+/* The asterisks beside the blocks and gaps of the page: small and grey, red under the pointer (elsewhere they are red). The button around them stays as large as it was. */
+:is(.tb-star, .sp-star, .blk-star, .ed-star) svg { display: block; margin: auto; width: 7.5px; height: 7.5px; fill: #a39b8b; }
+:is(.tb-star, .sp-star, .blk-star, .ed-star):is(:hover, :focus-visible) svg { fill: #a4482f; }
 
 /* Above the preview: ebook or book. Pointing at the book opens one page and two pages beside it. The blue brackets stand
    around the ebook, one page or two pages, never around the book itself; the ebook is greyed out while the book is shown. */

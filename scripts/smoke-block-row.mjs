@@ -120,6 +120,14 @@ try {
     return { n: l.length, inset: l.some((e) => e.getBoundingClientRect().left > base + 20), left: set(l.map((e) => own(e, "::before", "left"))), right: set(l.map((e) => own(e, "::after", "right"))), tall: l.filter((e) => !e.matches(".ed-spacer")).every((e) => Math.abs(parseFloat(getComputedStyle(e, "::before").height) + 2 - e.getBoundingClientRect().height - 4) < 1), type: set([...document.querySelectorAll(`${m} .tb-type`)].map((e) => e.getBoundingClientRect().left - base)), eye: set([...document.querySelectorAll(`${m} .tb-eye`)].map((e) => e.getBoundingClientRect().left - page0.right)) }; }, M);
   check(cols.n > 7 && cols.inset && cols.tall && cols.left.join() === "-11" && cols.right.join() === "-11" && cols.type.length === 1 && cols.eye.length === 1, `the [ ] of all blocks and gaps line up down the page (${JSON.stringify(cols)})`);
   await page.click("#view-marks"); await caret(`${M} > .tblock[data-kind=note] p`); await page.mouse.move(5, 500); await page.setViewport({ width: 1600, height: 1500, deviceScaleFactor: Number(process.env.WAO_SHOT_SCALE ?? 1) }); await sleep(600); await page.evaluate((m) => document.querySelector(m).scrollIntoView(), M); await shot("13-columns");
+  // The asterisks beside them: half as large as they were, grey, red under the pointer, with room to click, in one column.
+  const star = (sel) => page.evaluate((s) => { const b = document.querySelector(s), v = b.querySelector("svg"), q = v.getBoundingClientRect(); return { size: q.width, room: b.getBoundingClientRect().width, fill: getComputedStyle(v).fill, x: Math.round((q.left + q.width / 2) * 2) / 2 }; }, sel), xs = [];
+  for (const [what, sel] of [["a text block", `${M} > .tblock[data-kind=note]`], ["a gap", `${M} > .ed-spacer`], ["a quotation", `${M} > blockquote`]]) {
+    const btn = what === "a quotation" ? ".ed-star" : `${sel} ${what === "a gap" ? ".sp-star" : ".tb-star"}`, q = await page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 12, r: r.right }; });
+    await page.mouse.move(q.x, q.y, { steps: 3 }); await sleep(250); const a = await star(btn); if (what === "a text block") await shot("14-asterisk"); const at = await page.$eval(btn, (e) => { const r = e.getBoundingClientRect(); return { x: r.left + 3, y: r.top + r.height / 2 }; });
+    await page.mouse.move(at.x, at.y, { steps: 12 }); await sleep(250); const b = await star(btn); xs.push(a.x); check(a.size === 7.5 && a.room === 18 && a.fill === "rgb(163, 155, 139)" && b.fill === RED, `the asterisk of ${what} is small and grey, and red under the pointer (${JSON.stringify([a, b.fill])})`); if (what === "a text block") await shot("15-asterisk-hover");
+  }
+  check(new Set(xs).size === 1, `they stand in one column (${xs.join(", ")})`);
 } catch (e) { failed++; console.log("FAILED -", e.stack); }
 finally { await browser?.disconnect(); proc.kill(); }
 console.log(failed ? `${failed} FAILED` : "all ok");
