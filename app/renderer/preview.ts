@@ -14,6 +14,7 @@ import { folioOf } from "./toc-editor.js";
 import { openPreviewMenu, setPageMark } from "./page-menu.js";
 import { getEditor } from "./editor.js";
 import { $, S, emit, h, on, sectionName, settings, toast, unwrap, wao, esc, type View } from "./state.js";
+import { tagsByPage } from "./note-tags.js";
 
 let frames: HTMLIFrameElement[] = [];
 let active = 0;
@@ -420,6 +421,7 @@ function onMessage(e: MessageEvent) {
     else { S.pages = d.pages; post({ type: "wao-view", view: S.view }); } // reports the page shown
     if (target) post({ type: "wao-reveal", ...target });
     if (instance) post({ type: "wao-instance", ...instance, turn: !target && !turned });
+    showTags();
     // Measured once the page is on screen, so it doesn't hold it up.
     setTimeout(askHyphens, 60);
     stats();
@@ -503,6 +505,12 @@ export function reveal(id: string, block: number, force = false, flash = false) 
   target = { id, block };
   post({ type: "wao-reveal", id, block, force, flash });
 }
+
+/** The note tags on the pages of the strip: colours by page. Sent to the finished layout, so the layout itself knows nothing of them. */
+function showTags() {
+  if (mode() === "print") post({ type: "wao-tags", pages: tagsByPage() });
+}
+on("tags", showTags);
 
 /** Bring one page of the print layout up. */
 export function showPage(page: number) {

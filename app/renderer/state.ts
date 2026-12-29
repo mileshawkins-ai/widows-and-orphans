@@ -71,6 +71,8 @@ type Events = {
   layout: [];
   /** Another spelling was chosen. */
   spelling: [];
+  /** The author's note tags changed, or where they stand. */
+  tags: [];
   /** A sidebar tab was opened (its panel id). */
   tab: [id: string];
 };
@@ -166,13 +168,19 @@ export function showSaved() {
 /** Record a change: marks the book as edited and (after a pause) syncs it to the main process and refreshes the preview. */
 let syncTimer = 0;
 let syncListeners: (() => void)[] = [];
-export function changed(delay = 300) {
+/** Something the preview shows changed since the last sync. */
+let shows = false;
+/** `inBook` false: a change that no page shows (the author's own notes), so the preview has nothing to do. */
+export function changed(delay = 300, inBook = true) {
   if (!S.book) return;
   if (!S.dirty) { S.dirty = true; showSaved(); wao.setDirty(true); }
+  shows ||= inBook;
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(async () => {
+    const tell = shows;
+    shows = false;
     await wao.setBook(S.book!);
-    for (const fn of syncListeners) fn();
+    if (tell) for (const fn of syncListeners) fn();
   }, delay);
 }
 /** Called after each sync (the preview refreshes here). */

@@ -5,6 +5,7 @@
  * the words go to the top of the text; a picture page's picture becomes a figure there. The
  * section moves to where its new type stands in a book.
  */
+import { retag } from "./note-tags.js";
 import { fixDepths, isNumbered, subtreeRange } from "./outline.js";
 import { fieldOf, fieldsFor, titleBlocks } from "./title-blocks.js";
 import { plainText, type Block, type BookMeta, type HeadPart, type Matter, type Section, type SectionKind } from "./types.js";
@@ -72,6 +73,7 @@ export function asKind(s: Section, kind: SectionKind, meta: BookMeta): Section {
   if (author && !showsSubtitle(kind)) { top.push(line(author)); was.author = author; author = undefined; }
   if (s.kind === "full-page-image" && s.image?.assetId) top.push({ type: "figure", assetId: s.image.assetId, alt: s.image.alt });
   out.blocks = [...(fieldsFor(kind).length ? titleBlocks(kind, meta) : []), ...top, ...blocks];
+  out.tags = retag(s.tags, s.blocks, out.blocks);
   out.title = title ?? START_TITLE[kind] ?? (showsTitle(kind) ? undefined : GIVEN[kind]?.at(-1));
   out.subtitle = subtitle;
   out.author = author;

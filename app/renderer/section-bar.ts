@@ -3,6 +3,7 @@
  * that), its templates, and the asterisk for the options of this
  * section alone. The templates and the options open below, one at a time.
  */
+import { retag } from "../../src/model/note-tags.js";
 import { chapterIcon, iconNamed } from "../../src/model/chapter-icons.js";
 import { headingShown, partHidden, isAutomatic, NAMELESS, showsSubtitle } from "../../src/model/change-kind.js";
 import { isNumbered } from "../../src/model/outline.js";
@@ -272,12 +273,15 @@ function settingRows(s: Section): HTMLElement[] {
   // A title page: the details of the book it does not show yet.
   for (const f of fieldsFor(s.kind)) if (!s.blocks.some((b) => fieldOf(b) === f)) chips.push(add(f, BOOK_FIELD_NAMES[f], S.book!.meta[f] || "Put it on the page, ready to type in", () => {
     flushEditor();
-    s.blocks = addField(s.blocks, f, S.book!.meta[f] ?? "");
+    const was = s.blocks;
+    s.blocks = addField(was, f, S.book!.meta[f] ?? "");
+    s.tags = retag(s.tags, was, s.blocks);
     save();
     emit("select", s.id, s.blocks.findIndex((b) => fieldOf(b) === f));
   }));
   if (parts && s.blocks[0]?.type !== "blockquote") chips.push(add("quotation", "Opening quotation", "A quotation before the text begins, ready to type in", () => {
     flushEditor();
+    s.tags = s.tags?.map((t) => (t.block < 0 ? t : { ...t, block: t.block + 1 }));
     s.blocks = [{ type: "blockquote", blocks: [{ type: "paragraph", content: [] }] }, ...s.blocks];
     emit("select", s.id, 0);
     save();

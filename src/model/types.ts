@@ -180,7 +180,20 @@ export interface Section {
   lookId?: string;
   /** Words that had a place of their own (a title, a picture) and went into the text when the section changed type, so that changing back can lift them out again. */
   moved?: { title?: string; subtitle?: string; author?: string };
+  /** The author's own notes beside the text (see note-tags.ts). Never printed or exported. */
+  tags?: NoteTag[];
   blocks: Block[];
+}
+
+/** A note tag on the right edge of the page, beside one line. Replaced, never changed in place, so that an earlier state can be put back. */
+export interface NoteTag {
+  id: string;
+  /** The block it stands beside, and how far into it (in the editor's own count). Block -1: the heading. */
+  block: number;
+  at: number;
+  /** One of TAG_COLOURS; missing = the first. */
+  colour?: string;
+  note?: string;
 }
 
 export type HeadPart = "title" | "subtitle" | "author" | "icon";

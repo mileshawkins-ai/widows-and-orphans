@@ -5,6 +5,7 @@
  * the next click needs no move of the mouse, across chapters too.
  */
 import { placeTicks } from "./editor.js";
+import { tagUnder } from "./note-tags.js";
 import { showPage } from "./preview.js";
 import { $, S, emit, h, on } from "./state.js";
 
@@ -102,7 +103,7 @@ function hide() {
 }
 
 function follow(e: MouseEvent) {
-  if (!S.book || e.buttons || document.querySelector(".smenu")) return hide();
+  if (!S.book || e.buttons || document.querySelector(".smenu") || tagUnder(e.clientX, e.clientY)) return hide();
   const c = (e.target as HTMLElement).closest(".ed-star, .ed-close-x, .page-tag, .ed-peek, .ed-gap, .ed-above, .sb-label") ? null : cornerNear(e.clientX, e.clientY);
   // Page -1: a closed section scrolled past its top; which page that is shows once it is open.
   if (!c || !canTurn({ ...c.stop, nth: c.stop.nth < 0 ? 1 : c.stop.nth }, c.side)) return hide();
@@ -284,6 +285,8 @@ export function initPageTurn() {
   const sc = scroller();
   sc.addEventListener("mousemove", follow);
   button.addEventListener("mouseleave", hide);
+  // A note tag that stands in the corner can still be reached: the corner lies flat again over it.
+  button.addEventListener("mousemove", (e) => { if (tagUnder(e.clientX, e.clientY)) hide(); });
   button.addEventListener("mousedown", (e) => e.preventDefault()); // the caret stays in the text
   button.addEventListener("click", turn);
   button.addEventListener("contextmenu", (e) => e.preventDefault());

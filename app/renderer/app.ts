@@ -95,6 +95,7 @@ function loaded(r: OpenResult) {
   S.dirty = false;
   showSaved();
   S.pages = 0;
+  S.current = ""; // what is open in the editor belongs to the book before, whatever the new one calls its sections
   document.body.classList.add("has-book");
   $("welcome").hidden = true;
   emit("book-opened");

@@ -499,7 +499,7 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .info:hover, .info:focus-visible { color: var(--accent); }
 summary .info { vertical-align: -1px; text-transform: none; letter-spacing: 0; }
 .tpl-meta .info { margin-left: auto; }
-.tip { position: fixed; z-index: 90; background: #2b2a27; color: #f5f2ea; font: 12px/1.4 "Segoe UI", system-ui, sans-serif; padding: 7px 9px; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.22); pointer-events: none; }
+.tip, .note-tip { position: fixed; z-index: 90; background: #2b2a27; color: #f5f2ea; font: 12px/1.4 "Segoe UI", system-ui, sans-serif; padding: 7px 9px; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.22); pointer-events: none; }
 
 /* Formatting bar: one row when the editor is wide; otherwise the style menu gets its own
    centred row above the tools, so neither side wraps awkwardly. */
@@ -1641,3 +1641,44 @@ body.scalpel .slice-hot::before { background: #4c9bff; }
 .bk-height .ds-num input, .bk-height .ds-num input:focus { border: 0; }
 /* The triangle of a button that is a switch as well. */
 .tb-tri { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; border-radius: 0 0 5px 5px; } .tb-tri:hover { background: rgba(76, 155, 255, 0.28); }
+
+/* ---------- note tags: the author's own markers on the right edge of the page (note-tags.ts) ---------- */
+.cont-sec { position: relative; }
+.tag-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+/* The edge that can take a tag. */
+.tag-layer::before { content: ""; position: absolute; top: 0; bottom: 0; right: -1px; width: 22px; border-right: 1px solid #9cc3f5; background: linear-gradient(to left, rgba(76, 155, 255, 0.13), rgba(76, 155, 255, 0)); opacity: 0; transition: opacity 0.15s; }
+body.tag-edges .tag-layer::before { opacity: 1; }
+.note-tag { position: absolute; height: 15px; padding: 0; border: 0; background: none; border-radius: 3px; pointer-events: auto; cursor: pointer; }
+.note-tag svg { display: block; overflow: visible; filter: drop-shadow(0.5px 1px 0.8px rgba(60, 45, 20, 0.22)); }
+.note-tag > span { position: absolute; inset: 0 2px 0 6px; text-align: center; font: 600 8.5px/15px "Segoe UI", system-ui, sans-serif; color: #6f6656; pointer-events: none; }
+.note-tag[data-tag]:hover svg { filter: drop-shadow(0.5px 1.5px 1.5px rgba(60, 45, 20, 0.38)); }
+.note-tag:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
+.note-tag.ghost { pointer-events: none; } .note-tag.ghost:has(path[fill="none"]) svg { filter: none; }
+.note-tag.moving { opacity: 0.3; }
+.note-tag.lit svg { filter: drop-shadow(0 0 3px #4c9bff); }
+body.note-tagging #editor-scroll, body.note-tagging #editor-scroll * { cursor: var(--note-tag) !important; }
+body.note-tagging.tag-close #editor-scroll:has(.note-tag.ghost), body.note-tagging.tag-close #editor-scroll:has(.note-tag.ghost) * { cursor: none !important; }
+body.note-tagging :is(.ed-star, .ed-close-x, .ed-turn, .ed-turn-shadow) { display: none; }
+body.tag-dragging, body.tag-dragging * { cursor: grabbing !important; user-select: none; }
+#toolbar #tb-notetag.on { background: #e3eefc; color: #2f6fd6; box-shadow: inset 0 0 0 1px #9cc3f5; }
+.note-tip { max-width: 260px; display: flex; gap: 7px; white-space: pre-wrap; overflow-wrap: anywhere; } .note-tip b { font-weight: 600; opacity: 0.65; flex: none; } .note-tip i { opacity: 0.75; }
+.note-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; } .note-head b { font-size: 12px; font-weight: 600; color: var(--muted); }
+.note-dots { display: flex; gap: 7px; }
+.note-dot { width: 16px; height: 16px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--fill); }
+.note-dot:hover:not(:disabled) { border-color: var(--line); box-shadow: 0 0 0 2px #fff, 0 0 0 3px #d6d0c3; } .note-dot[aria-checked="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 3px #4c9bff; }
+.note-text { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: #fdfcf8; font-size: 13px; line-height: 1.45; resize: vertical; } .note-text:focus { outline: none; border-color: #4c9bff; }
+.note-foot { display: flex; margin-top: 9px; }
+/* The way to the index, and the index itself */
+.notes-row { margin: 0 0 14px; color: var(--muted); } .notes-row .name { font-style: italic; } .notes-row .start-ico svg { width: 15px; height: 15px; margin: auto; } .notes-count { flex: none; padding-right: 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; color: #8a8171; }
+.ni { width: 100%; max-width: 620px; }
+.ni-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 18px; } .ni-head h2 { margin: 0; font: italic 400 24px/1.2 "WAO Garamond", Georgia, serif; }
+.ni h3 { margin: 18px 0 4px; padding-bottom: 5px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.ni ul { list-style: none; margin: 0; padding: 0; }
+.ni-row { position: relative; border-bottom: 1px solid var(--line-soft); }
+.ni-open { width: 100%; display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: start; padding: 9px 30px 10px 4px; border: 0; border-radius: 0; background: none; text-align: left; } .ni-open:hover { background: var(--hover); } .ni-open:focus-visible { outline: 2px solid #4c9bff; outline-offset: -2px; }
+.ni-tag { padding-top: 2px; } .note-tag.still { position: relative; display: block; cursor: inherit; }
+.ni-words { min-width: 0; } .ni-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; } .ni-note.none { font-style: italic; color: #8f897d; }
+.ni-line { display: block; margin-top: 2px; font: italic 14px/1.35 "WAO Garamond", Georgia, serif; color: #8a8171; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ni-page { padding-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ni-x { position: absolute; right: 4px; top: 8px; width: 20px; height: 20px; font-size: 15px; opacity: 0; } .ni-row:hover .ni-x, .ni-x:focus-visible { opacity: 1; }
+.ni-empty { display: flex; align-items: center; gap: 9px; color: var(--muted); }

@@ -573,6 +573,14 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     make("wao-nav-next", "wao-nav", 1, "Next page or spread (Right arrow)");
     sizeStrip();
   }
+  /** The author's note tags, small on the right edge of their pages in the strip. Only on screen: this is no part of the page. */
+  function stripTags(pages) {
+    document.querySelectorAll(".wao-th-tag").forEach((x) => x.remove());
+    for (const n of Object.keys(pages)) {
+      const th = st.thumbs[Number(n) - 1];
+      if (th) pages[n].slice(0, 5).forEach((c, k) => th.insertAdjacentHTML("beforeend", '<svg class="wao-th-tag" style="top:' + (5 + k * 8) + 'px" viewBox="0 0 12 7" width="12" height="7" aria-hidden="true"><path d="M.5 3.5 3.3.5H12.5V6.5H3.3Z" fill="' + c.fill + '" stroke="' + c.line + '" stroke-linejoin="round"/></svg>'));
+    }
+  }
   function navState(vis) {
     const first = vis[0] <= 0, last = vis[vis.length - 1] >= st.pages.length - 1;
     for (const id of ["wao-nav-prev"]) { const b = document.getElementById(id); if (b) b.disabled = first; }
@@ -877,6 +885,7 @@ const previewScript = (pageW: number, pageH: number) => `<script>
     const d = e.data || {};
     if (d.type === "wao-zoom") { st.zoom = d.zoom; layout(); }
     else if (d.type === "wao-strip") { st.strip = d.height; sizeStrip(); layout(); }
+    else if (d.type === "wao-tags") stripTags(d.pages);
     else if (d.type === "wao-view") { st.view = d.view; show(); }
     else if (d.type === "wao-paper") document.documentElement.style.setProperty("--wao-paper", d.color);
     else if (d.type === "wao-go") { if (typeof d.page === "number") { st.index = Math.max(0, Math.min(st.pages.length - 1, d.page - 1)); show(); } else go(d.delta || 0); }
@@ -956,6 +965,7 @@ const PREVIEW_CSS = `
   .wao-th-label { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px/1 "Segoe UI", system-ui, sans-serif; color: #5d5a52; }
   .wao-th { width: var(--th-w); height: var(--th-h); overflow: hidden; position: relative; background: var(--wao-paper, #fff); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
   .wao-th .pagedjs_page { transform: scale(var(--th-s)); transform-origin: 0 0; pointer-events: none; box-shadow: none; display: block !important; }
+  .wao-th-tag { position: absolute; right: 0; z-index: 1; display: block; pointer-events: none; }
   /* What the preview shows: a thin blue line around the page, or one line around both pages of a spread. */
   .wao-th.wao-th-on { outline: 1px solid #4c9bff; z-index: 1; }
   .wao-th-spread:has(.wao-th-l.wao-th-on):has(.wao-th-r.wao-th-on)  .wao-th-on { outline: 0; }

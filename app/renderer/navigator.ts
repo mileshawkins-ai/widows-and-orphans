@@ -13,6 +13,7 @@ import { isNumbered, isTwoPage, renumber, openAsBook, fixDepths, indent, outdent
 import { plain } from "./convert.js";
 import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { ICONS, NO_NUMBER } from "./icons.js";
+import { ICON_NOTE_TAG } from "./note-tags.js";
 import { coverOpen, showCover, pickCover } from "./cover.js";
 import { kindIcon, pageDetail } from "./page-icons.js";
 import { cycleState, deleteSection, EDITIONS, entryMenu, nextState, starMenu, startOf, swapArrow, switchSide, switchTip } from "./section-menu.js";
@@ -62,6 +63,7 @@ export function initNavigator() {
   on("select", () => markActive());
   on("content", () => { if (showSubs.has(S.current)) render(); });
   on("layout", render);
+  on("tags", () => { const n = document.querySelector("#nav .notes-count"); if (n) n.textContent = tagCount(); });
   initKeys();
 }
 
@@ -224,8 +226,18 @@ export function render() {
       last.after(li);
     } else root.querySelector(`.tree[data-matter="${dock.matter}"]`)?.prepend(li);
   } else { dock = null; root.append(add); }
+  root.append(notesRow());
   markActive();
 }
+
+/** Last of all, in italics: the way to the author's own note tags. It is no page of the book, unlike the Notes page. */
+function notesRow() {
+  const open = () => { showCover(true, "notes"); markActive(); };
+  return h("div", { class: "row notes-row", role: "button", tabindex: "0", title: "All your note tags in one place. Private: never in the finished book.", onclick: open,
+    onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
+  h("span", { class: "twist" }), numberSlot(), h("span", { class: "start-ico", html: ICON_NOTE_TAG }), h("span", { class: "name" }, "Notes index"), h("span", { class: "notes-count" }, tagCount()));
+}
+const tagCount = () => String((S.book?.sections ?? []).reduce((n, s) => n + (s.tags?.length ?? 0), 0) || "");
 
 // ------------------------------------------------------------------ the Add button and where it adds
 
@@ -375,7 +387,7 @@ function row(s: Section, index: number, depth: number, expandable: boolean, open
 function markActive() {
   document.querySelectorAll("#nav .row.active").forEach((x) => x.classList.remove("active"));
   const c = coverOpen();
-  if (c) document.querySelector(c === "print" ? "#nav .row.print-cover-row" : "#nav .row.cover-row")?.classList.add("active");
+  if (c) document.querySelector(c === "notes" ? "#nav .notes-row" : c === "print" ? "#nav .row.print-cover-row" : "#nav .row.cover-row")?.classList.add("active");
   else document.querySelector(`#nav .row[data-id="${CSS.escape(S.current)}"]`)?.classList.add("active");
 }
 

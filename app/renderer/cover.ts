@@ -5,17 +5,18 @@
  */
 import { $, S, changed, emit, esc, h, info, on, toast, unwrap, wao } from "./state.js";
 import { isbnOf } from "../../src/model/copyright.js";
+import { renderNotesIndex } from "./note-tags.js";
 import type { PrintPaper } from "../../src/model/types.js";
 
 let open = false;
-let which: "ebook" | "print" = "ebook";
+let which: "ebook" | "print" | "notes" = "ebook";
 
-export function coverOpen(): false | "ebook" | "print" {
+export function coverOpen(): false | "ebook" | "print" | "notes" {
   return open ? which : false;
 }
 
-/** Show or hide a cover page (ebook or print) in place of the manuscript editor. */
-export function showCover(on: boolean, kind: "ebook" | "print" = "ebook") {
+/** Show or hide a cover page (ebook or print), or the index of the author's notes, in place of the manuscript editor. */
+export function showCover(on: boolean, kind: "ebook" | "print" | "notes" = "ebook") {
   open = on;
   if (on) which = kind;
   const pane = document.querySelector<HTMLElement>(".editor-pane");
@@ -30,11 +31,13 @@ export function showCover(on: boolean, kind: "ebook" | "print" = "ebook") {
 export function initCover() {
   // Choosing any other entry in Contents goes back to the manuscript.
   on("select", () => { if (open) showCover(false); });
+  for (const ev of ["tags", "outline", "layout"] as const) on(ev, () => { if (open && which === "notes") render(); });
 }
 
 function render() {
   if (which === "print") return renderPrint();
   const root = $("cover-pane");
+  if (which === "notes") return renderNotesIndex(root);
   root.innerHTML = "";
   const book = S.book;
   if (!book) return;

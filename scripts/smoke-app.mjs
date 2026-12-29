@@ -943,6 +943,8 @@ try {
       await page.keyboard.down("Control"); for (let i = 0; i < 1; i++) await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(300);
       await page.$eval("#editor-scroll", (e) => { e.scrollTop = 0; });
       // Widows, orphans and runts get a thin grey underline; a click shows them in the preview; right-click ignores one.
+      // The last chapter has none, so in one that does (Undo used to bring that one's text in here, by mistake).
+      await page.evaluate(() => [...document.querySelectorAll("#nav .row.kind-chapter[data-id]")].find((r) => r.textContent.includes("Low Water")).click()); await sleep(600);
       let nf = 0;
       for (let i = 0; i < 120 && !nf; i++) { await sleep(300); nf = await count("#editor .wo-flag"); }
       console.log(`layout flags in this chapter: ${nf}`, await page.$eval("#ed-title", (e) => e.value), await page.$$eval("#editor .wo-flag", (e) => e.map((x) => x.textContent).join(" | ")), await page.evaluate(() => JSON.stringify((window.__waoFlags ?? "none").slice?.(0, 4) ?? "none") + " of " + (window.__waoFlags?.length ?? "?")));

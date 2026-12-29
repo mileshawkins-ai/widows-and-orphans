@@ -47,6 +47,7 @@ import { TRIM_SIZES } from "../../src/export/trims.js";
 import { customItems, setTableLimits, LEAD, SPACER_SIZES, ICON_TEXT_BLOCK, ICON_BRACKETS, blockHere, insertBlockItems, ChatKeys, FieldKeys, SpacerNode, TextBlockNode, inTextBlock, initEditorMenus, leaveScene, SceneKeys, sliceMenu, textItems, toggleTextBlock } from "./text-block.js";
 import { alignIcon, applyAlign, popupMenu, refreshStyleCss, setStyleEditor, showOwnCss, stylePicker, updatePicker, type Item } from "./style-menu.js";
 import { setMarks } from "./marks.js";
+import { ICON_NOTE_TAG, initNoteTags, keepTags, loadTags, NoteTagPlaces, placeOtherTags, placeTags, setTagging, tagging } from "./note-tags.js";
 
 // ------------------------------------------------------------------ book-specific nodes and marks
 
@@ -335,6 +336,7 @@ export function placeTicks() {
     l.style.marginRight = `${-(right - m.right)}px`;
   });
   drawPageSides();
+  placeTags();
 }
 
 /**
@@ -648,6 +650,7 @@ function writeBack() {
   const s = section();
   if (!s || loading) return;
   s.blocks = docToBlocks(editor.getJSON());
+  keepTags(s);
   readTitlePage(s);
   numberFootnotes();
   emit("content");
@@ -702,12 +705,14 @@ function splitSectionAtCaret(atBlock?: number) {
   }
   writeBack();
   if (at <= 0) { toast("Put the caret after the first words: a new chapter starts from there."); return; }
-  const tail = s.blocks.splice(at);
+  const tail = s.blocks.splice(at), tags = s.tags?.filter((t) => t.block >= at).map((t) => ({ ...t, block: t.block - at }));
+  s.tags = s.tags?.filter((t) => t.block < at);
   const kind = s.kind === "chapter" || s.kind === "uncategorized" ? s.kind : "uncategorized";
-  const next = { id: newSectionId(), kind, matter: s.matter, depth: s.depth, title: kind === "chapter" ? undefined : "New section", inToc: kind === s.kind ? s.inToc : true, numbered: kind === s.kind ? s.numbered : undefined, edition: s.edition, blocks: tail } as typeof s;
+  const next = { id: newSectionId(), kind, matter: s.matter, depth: s.depth, title: kind === "chapter" ? undefined : "New section", inToc: kind === s.kind ? s.inToc : true, numbered: kind === s.kind ? s.numbered : undefined, edition: s.edition, tags, blocks: tail } as typeof s;
   book.sections.splice(book.sections.indexOf(s) + 1, 0, next);
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks));
+  loadTags(s);
   loading = false;
   emit("outline");
   emit("select", next.id);
@@ -734,7 +739,7 @@ export function initEditor() {
         heading: { levels: [2, 3, 4] },
         link: { openOnClick: false, autolink: true },
       }),
-      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, Slices, OneEmptyLine, PlainAfterEnter, PageMarkers, LayoutFlags, HyphenMarks, Spelling, Grammar, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
+      BookParagraph, FormatAttrs, HeadingToc, IndentKeys, Slices, OneEmptyLine, PlainAfterEnter, PageMarkers, NoteTagPlaces, LayoutFlags, HyphenMarks, Spelling, Grammar, SmallCaps, FontSans, FontMono, Redact, FormattingMarks, Subscript, Superscript, Typography,
       FindHighlight, TextBlockNode, FieldNode, SceneBreak, Divider, SpacerNode, InternalNumber, PageBreak, Verse, VerseLine, Figure, FootnoteRef, IndexTerm,
       FieldKeys, SplitKeys, ChatKeys, SceneKeys, Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     ],
@@ -766,6 +771,7 @@ export function initEditor() {
   initEditorMenus(editor, { splitSection: splitSectionAtCaret, canSplit: splittable, insertPicture: () => void insertPicture(), replacePicture: (pos) => void replacePicture(pos) });
   initSliceLines(editor, (pos, at) => sliceMenu(editor, pos, at));
   initScalpel(editor, () => updateBlockBar(editor, true));
+  initNoteTags(editor, () => updateToolbar());
   new ResizeObserver(() => placeTicks()).observe($("editor"));
   buildToolbar();
   for (const id of ["ed-title", "ed-subtitle", "ed-author"]) {
@@ -783,6 +789,7 @@ export function initEditor() {
   for (const id of ["ed-subtitle", "ed-author"]) $(id).addEventListener("blur", () => { if (!($(id) as HTMLInputElement).value) stopAdding(); });
   on("select", (id, block) => openSection(id, block));
   on("section-text", reloadText);
+  on("book-opened", () => steps.clear());
   initSectionBar();
   // The chapter heading block: its asterisk opens the heading styles.
   $("ed-head-star").innerHTML = STAR;
@@ -847,6 +854,7 @@ function reloadText() {
   clearTimeout(writeTimer); writeTimer = 0;
   loading = true;
   editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
+  loadTags(s);
   loading = false;
   numberFootnotes();
   showPicture(s);
@@ -898,11 +906,29 @@ function startText(s: Section) {
   changed();
 }
 
+/**
+ * Every section has its own steps to undo. Without this, one step further than what was changed
+ * since a section was opened would put the text of the one open before into it. The steps come
+ * back with the section, if its text is still as it was left.
+ */
+const steps = new Map<string, { doc: PmNode; history: unknown }>();
+const HISTORY = "history$"; // the key of ProseMirror's own undo plugin
+function leaveSteps(id: string) {
+  const history = editor.state.plugins.find((p) => (p as unknown as { key: string }).key === HISTORY)?.getState(editor.state);
+  if (id && history) steps.set(id, { doc: editor.state.doc, history });
+}
+function takeUpSteps(id: string) {
+  const was = steps.get(id), init = editor.state.plugins.find((p) => (p as unknown as { key: string }).key === HISTORY)?.spec.state?.init as (() => unknown) | undefined;
+  steps.delete(id);
+  if (init) editor.view.dispatch(editor.state.tr.setMeta(HISTORY, { historyState: was?.doc.eq(editor.state.doc) ? was.history : init() }));
+}
+
 /** Load a section into the editor, optionally putting the caret in one of its blocks. */
 export function openSection(id: string, block?: number) {
   const s = section(id);
   if (!s) return;
-  if (S.current !== id) flushEditor();
+  const other = S.current !== id;
+  if (other) { flushEditor(); leaveSteps(S.current); }
   S.current = id;
   refreshStyleCss();
   $("editor-scroll").dataset.kind = s.kind;
@@ -918,8 +944,12 @@ export function openSection(id: string, block?: number) {
   $("toolbar-text").classList.toggle("disabled", !editable);
   $("toolbar-block").hidden ||= !editable;
   loading = true;
-  editor.commands.setContent(blocksToDoc(s.blocks), { emitUpdate: false });
+  // Opened again as it stands, a section keeps its text, and with it what can be undone there.
+  const json = blocksToDoc(s.blocks);
+  if (other || !PmNode.fromJSON(editor.schema, json).eq(editor.state.doc)) editor.commands.setContent(json, { emitUpdate: false });
   fitTitles(editor);
+  if (other) takeUpSteps(id);
+  loadTags(s);
   loading = false;
   numberFootnotes();
   editor.setEditable(editable);
@@ -1024,6 +1054,7 @@ function renderContinuous() {
     });
     (past ? after : before).append(whole);
   }
+  placeOtherTags();
 }
 
 let quietCaret = false;
@@ -1575,6 +1606,8 @@ function buildToolbar() {
     { id: "bullets", title: "Bulleted list; drag onto a paragraph", icon: ICONS.bullets, run: () => editor.chain().focus().toggleBulletList().run(), active: () => editor.isActive("bulletList"), drag: { kind: "apply" } },
     { id: "numbers", title: "Numbered list; drag onto a paragraph", icon: ICONS.numbers, run: () => editor.chain().focus().toggleOrderedList().run(), active: () => editor.isActive("orderedList"), drag: { kind: "apply" } },
     "|",
+    { id: "notetag", title: "Note tag: click, then click beside a line of the page to mark it, with a note of your own if you like. Never in the finished book.", icon: ICON_NOTE_TAG, run: () => setTagging(!tagging()), active: tagging },
+    "|",
     { id: "insert", title: "Insert: ornamental or scene break, page break, spacer, picture, table, link, footnote\u2026", icon: `<span class="tb-ins">${ICONS.insert}<span>Insert</span><span class="tb-caret">\u25BE</span></span>`, run: insertMenu },
   ];
   const left = h("div", { class: "tb-area tb-left" });
@@ -1636,7 +1669,7 @@ function updateToolbar() {
   document.querySelectorAll<HTMLButtonElement>("#toolbar button.tb").forEach((b) => {
     const id = b.id.slice(3);
     const active: Record<string, () => boolean> = {
-      text: textRowShown, textblock: () => inTextBlock(editor), align: () => !!curAlign(),
+      text: textRowShown, notetag: tagging, textblock: () => inTextBlock(editor), align: () => !!curAlign(),
       bullets: () => editor.isActive("bulletList"),
       numbers: () => editor.isActive("orderedList"), table: () => editor.isActive("table"), link: () => editor.isActive("link"),
     };
