@@ -86,7 +86,7 @@ export const OWN_NAME: Record<OwnKind, { one: string; all: string }> = {
   text: { one: "text block", all: "text blocks" }, inset: { one: "inset", all: "insets" }, aligned: { one: "alignment block", all: "alignment blocks" },
   sub1: { one: "subheading", all: "level 1 subheadings" }, sub2: { one: "subheading", all: "level 2 subheadings" }, sub3: { one: "subheading", all: "level 3 subheadings" },
   quote: { one: "quotation", all: "block quotations" }, verse: { one: "verse", all: "verse" }, ornament: { one: "ornament", all: "ornaments" }, line: { one: "line", all: "horizontal lines" },
-  number: { one: "number", all: "internal numbers" }, scene: { one: "scene header", all: "scene headers" }, picture: { one: "picture", all: "pictures" },
+  number: { one: "number", all: "internal numbers" }, scene: { one: "scene", all: "scenes" }, picture: { one: "picture", all: "pictures" },
 };
 /** What a text block is, from its settings. */
 export const ownKind = (b: Pick<TextBlock, "callout" | "look" | "indent" | "indentRight" | "align">): "callout" | "note" | "chat" | "scene" | "text" | "inset" | "aligned" =>

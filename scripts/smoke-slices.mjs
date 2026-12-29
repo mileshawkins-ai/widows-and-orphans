@@ -137,8 +137,8 @@ try {
 
   // The styles tab.
   await page.evaluate(() => [...document.querySelectorAll("[role=tab], .tab")].find((e) => e.textContent.trim() === "Styles").click()); await sleep(800);
-  const found = await page.evaluate(() => { const e = [...document.querySelectorAll("button, .row, a")].filter((x) => x.textContent.trim().startsWith("Scene headers")).pop(); e?.click(); return !!e; });
-  await sleep(1800); check(found, "Scene headers has its page in the Styles tab"); await shot("8-styles");
+  const found = await page.evaluate(() => { const e = [...document.querySelectorAll("button, .row, a")].filter((x) => /^Scene(?! ?break)/.test(x.textContent.trim())).pop(); e?.click(); return !!e; });
+  await sleep(1800); check(found, "Scene has its page in the Styles tab"); await shot("8-styles");
   check(await text() > 0, "the text is still there");
 } catch (e) { failed++; console.log("FAILED -", e.stack); }
 finally { await browser?.disconnect(); proc.kill(); }

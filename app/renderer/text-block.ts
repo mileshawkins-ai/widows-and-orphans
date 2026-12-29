@@ -1569,7 +1569,7 @@ function elementItems(editor: Editor, at: () => number, size: number, hooks: Edi
       const looks = typeItems(editor, () => undefined)[i].sub!;
       return { label: type.name, tip: type.tip, lead: type.icon, run: make, sub: () => looks().map((x, j) => (x.sep ? x : { ...x, checked: undefined, keepOpen: false, run: () => { make(); typeItems(editor, refSelection(editor))[i].sub!()[j].run?.(); } })) };
     }),
-    { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [...[2, 3, 4].map((lv, i): Item => ({ label: `Subheading ${i + 1}`, lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: lv } }) })), SEP, { label: "Scene header", lead: LEAD.sceneHeader, run: () => put(sceneJson()) }] },
+    { label: "Subheading", lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: 2 } }), sub: () => [...[2, 3, 4].map((lv, i): Item => ({ label: `Subheading ${i + 1}`, lead: LEAD.heading, run: () => put({ type: "heading", attrs: { level: lv } }) })), SEP, { label: "Scene", lead: LEAD.sceneHeader, run: () => put(sceneJson()) }] },
     { label: "Quote block", lead: LEAD.quote, run: () => put({ type: "blockquote", content: [para()] }), sub: () => [
       { label: "Quotation", run: () => put({ type: "blockquote", content: [para()] }) },
       { label: "Quotation with attribution", tip: "With a last line for the name", run: () => put({ type: "blockquote", content: [para(), para("\u2014 ", "attribution")] }) },

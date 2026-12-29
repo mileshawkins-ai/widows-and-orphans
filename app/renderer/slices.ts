@@ -201,7 +201,7 @@ function measure(p: Place): Seen {
   return { ...p, y, top: Math.min(a.bottom, y) - 3, bottom: Math.max(b.top, y) + 3 };
 }
 
-const TIP = "Slice. Click it, then press Enter for a gap, and again for a larger one. Right-click for a gap, break, line, ornament or scene header.";
+const TIP = "Slice. Click it, then press Enter for a gap, and again for a larger one. Right-click for a gap, break, line, ornament or scene.";
 let showAll = false;
 let redraw = () => {};
 /** The scalpel's use of a click on a slice: true when it did something there. */
