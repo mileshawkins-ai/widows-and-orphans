@@ -7,9 +7,14 @@ on:
   # Builds for open pull requests too, so a preview installer can be tried before merging.
   pull_request:
   workflow_dispatch:
+    inputs:
+      upgrade_from_run:
+        description: "Run whose installer is installed first, to check that the new one replaces it"
+        required: false
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build:
@@ -40,6 +45,38 @@ jobs:
           name: Widows-and-Orphans-Windows-installer
           path: release/*.exe
           if-no-files-found: error
+
+      - name: Older version first (only when a run is named)
+        if: inputs.upgrade_from_run != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_RUN: ${{ inputs.upgrade_from_run }}
+        run: |
+          gh run download $env:OLD_RUN --dir old-installer
+          $old = Get-ChildItem old-installer -Recurse -Filter *.exe | Select-Object -First 1
+          Write-Output "Installing $($old.Name)"
+          Start-Process $old.FullName -ArgumentList '/S' -Wait
+
+      - name: Install it, open it, import a manuscript, export
+        shell: pwsh
+        run: |
+          $new = Get-ChildItem release -Filter *Setup*.exe | Select-Object -First 1
+          Start-Process $new.FullName -ArgumentList '/S' -Wait
+          $entries = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object { $_.DisplayName -like 'Widows and Orphans*' })
+          $entries | Select-Object DisplayName, DisplayVersion | Format-Table | Out-String | Write-Output
+          if ($entries.Count -ne 1) { throw "expected one installed copy, found $($entries.Count)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Widows and Orphans.exe' | Select-Object -First 1
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          node scripts/check-installed.mjs $exe.FullName samples/the-salt-road-styled.docx check-installed $version
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-of-the-installed-app
+          path: check-installed
+          if-no-files-found: ignore
 
       - name: Publish release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
