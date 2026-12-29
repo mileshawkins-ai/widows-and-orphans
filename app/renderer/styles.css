@@ -1600,23 +1600,25 @@ button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1
 .sheet.ed-peek-prev { height: calc(22px + var(--turn-room, 0px)); }
 .editor-scroll:not(:has(> .ed-peek-prev:not([hidden]))) { padding-top: calc(26px + var(--turn-room, 0px)); }
 /* The row under the toolbar for the [ ] button: types of block, or what a slice or break can become */
-#toolbar-block { gap: 2px; padding-inline: 6px; }
+/* The first icon and the divider after it repeat the [ ] button and its divider above them: same size, same column. */
+#toolbar-block { gap: 2px; }
 #toolbar-block .tb { width: 28px; min-width: 28px; height: 28px; padding: 0; justify-content: center; }
+#toolbar-block .tb:first-child { width: 26px; min-width: 26px; }
+/* The scalpel, alone at the far right: a rectangle with a small window that shows what it holds. */
+#toolbar-block #bk-scalpel { width: auto; margin-left: auto; padding: 0 3px 0 7px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cfc8b9; background: #fdfcf8; }
+#toolbar-block #bk-scalpel.on { border-color: #9cc3f5; background: #e3eefc; }
+.bk-window { display: grid; place-items: center; width: 24px; height: 20px; border: 1px solid #d8d2c5; border-radius: 3px; background: #fff; }
+.bk-window svg { width: 16px; height: 16px; }
 /* The brackets, and the gaps drawn with one, are grey until selected or under the pointer; then blue, and the custom asterisk red. */
 #toolbar-block .bk-br, #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom) path { stroke: #a3a7ae; }
 #toolbar-block .tb:is(:hover, :focus-visible, .on, .open) .bk-br, #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom):is(:hover, :focus-visible, .on) path { stroke: #4c9bff; }
 #toolbar-block .tb:is(:hover, :focus-visible, .on, .open) .bk-star { color: var(--accent); }
 #toolbar-block .tb[id^="bk-gap"]:not(#bk-gap-custom) svg { width: 16px; height: 16px; }
-/* The H of the toolbar: its brackets and triangle take no room, so nothing moves when they appear. */
-#toolbar #tb-subheading { width: 28px; padding: 0; }
-#toolbar #tb-subheading.on { background: #e8f1fe; color: #3a3f47; box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.25), inset 0 0 0 1px rgba(76, 155, 255, 0.35); }
-.toolbar .tb-h, .toolbar .tb-h > svg { display: block; } .tb-h .tb-br { display: none; } #tb-subheading.on .tb-br { display: inline; }
 /* The drawing inside keeps its colour when selected. */
 #toolbar-block .tb.on { color: #3a3f47; }
 #toolbar-block .tb-sep { margin: 4px 3px; }
-/* A submenu: a small black triangle, its sides equal, in the gap at the foot of the brackets; its top edge is on their lower line. */
-#toolbar-block .tb.has-more::after, #tb-subheading.on::after { content: ""; position: absolute; left: 50%; top: 23px; margin-left: -2.5px; border: 2.5px solid transparent; border-top: 4.33px solid #1d2733; border-bottom: 0; pointer-events: none; }
-#toolbar #tb-subheading.on::after { top: 20px; }
+/* A submenu: a small grey triangle, its sides equal, in the gap at the foot of the brackets; its top edge is on their lower line. */
+#toolbar-block .tb.has-more::after { content: ""; position: absolute; left: 50%; top: 23px; margin-left: -2.5px; border: 2.5px solid transparent; border-top: 4.33px solid #8f949c; border-bottom: 0; pointer-events: none; }
 #toolbar-block .tb:disabled { opacity: 0.35; pointer-events: none; }
 /* The scalpel while it is on: its pointer, and what it carries beside it. */
 body.scalpel #editor .ProseMirror :is(.ed-spacer, .ed-divider, .scene-break, .page-break), body.scalpel .slice-hot { cursor: var(--scalpel); }
@@ -1626,4 +1628,4 @@ body.scalpel .slice-hot::before { background: #4c9bff; }
 .bk-height { padding: 4px; } .bk-height .ds-num input { width: 52px; }
 .bk-height .ds-num input, .bk-height .ds-num input:focus { border: 0; }
 /* The triangle of a button that is a switch as well. */
-.tb-tri { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; border-radius: 0 0 5px 5px; } #tb-subheading:not(.on) .tb-tri { display: none; } .tb-tri:hover { background: rgba(76, 155, 255, 0.28); }
+.tb-tri { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; border-radius: 0 0 5px 5px; } .tb-tri:hover { background: rgba(76, 155, 255, 0.28); }

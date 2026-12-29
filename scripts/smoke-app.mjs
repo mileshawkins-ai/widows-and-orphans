@@ -145,11 +145,11 @@ try {
     check(await page.$eval("#ed-before", (e) => e.hidden) && !(await page.evaluate(() => document.body.classList.contains("show-marks"))), "Chapter mode and brackets off go back to one chapter");
     await page.evaluate((t) => { const r = [...document.querySelectorAll("#nav .row")].find((x) => x.textContent.includes(t)); r?.click(); }, startTitle); await sleep(600);
   }
-  // The editor toolbar starts with the text block toggle, then the T, then subheading; the scalpel is in the second row; no undo or redo.
+  // The editor toolbar starts with the text block toggle, then the T; the scalpel is in the second row; no undo or redo.
   {
     const firstIds = await page.$$eval("#toolbar .tb-left > button.tb", (b) => b.map((x) => x.id));
-    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-text" && firstIds[2] === "tb-subheading" && firstIds.length === 3 && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
-      `the toolbar starts with the [ ] button, then T and subheading, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
+    check(firstIds[0] === "tb-textblock" && firstIds[1] === "tb-text" && firstIds.length === 2 && !(await page.$("#tb-blocktype")) && !(await page.$("#tb-undo")) && !(await page.$("#tb-redo")),
+      `the toolbar starts with the [ ] button, then T, with no undo/redo (${firstIds.slice(0, 4).join(", ")})`);
     {
       const p3 = await page.$("#editor .manuscript > p:nth-of-type(3)");
       const b3 = await p3.boundingBox();
@@ -850,7 +850,7 @@ try {
       check(await clean(), "undo takes the line away");
       const scenes = (await page.$$("#editor .manuscript > .scene-break")).length;
       await onSlice("Convert to break");
-      check(["Convert to gap", "Convert to break", "Convert to line or ornament", "Convert to scene header", "Block"].join() === (await names(0)).join(), "right-clicking a slice offers gap, break, line or ornament, scene header and block");
+      check(["Convert to gap", "Convert to break", "Convert to line or ornament", "Convert to scene", "Block"].join() === (await names(0)).join(), "right-clicking a slice offers gap, break, line or ornament, scene header and block");
       check((await names(1)).join() === "Scene break,Page break,Chapter break", "Convert to break holds scene, page and chapter breaks");
       await shot("10e1-divider-menu");
       await on(["Convert to line or ornament"], 0);

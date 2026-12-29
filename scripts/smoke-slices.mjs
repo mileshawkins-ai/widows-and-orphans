@@ -98,8 +98,8 @@ try {
   await page.evaluate(() => document.querySelector("#editor .manuscript").scrollIntoView({ block: "start" })); await sleep(300);
   const menu = async (at) => { await page.mouse.move(at.x, at.y + 30); await page.mouse.move(at.x, at.y); await sleep(200); await page.mouse.click(at.x, at.y, { button: "right" }); await sleep(300); };
   let at = await between(1); await menu(at);
-  check((await items()).join() === "Convert to gap,Convert to break,Convert to line or ornament,Convert to scene header,Block", `its menu (${(await items()).join()})`);
-  await page.mouse.move(at.x + 30, at.y + 100); { const h = await page.evaluateHandle(() => [...document.querySelectorAll(".smenu-item")].find((e) => e.textContent.includes("scene header"))); await h.hover(); } await sleep(300);
+  check((await items()).join() === "Convert to gap,Convert to break,Convert to line or ornament,Convert to scene,Block", `its menu (${(await items()).join()})`);
+  await page.mouse.move(at.x + 30, at.y + 100); { const h = await page.evaluateHandle(() => [...document.querySelectorAll(".smenu-item")].find((e) => e.textContent.includes("Convert to scene"))); await h.hover(); } await sleep(300);
   check(await active(), "the slice is blue while its menu is open"); await shot("4-menu");
   await pick("Convert to break", "Page break"); check((await order()).startsWith("p PAGE p"), "a page break"); await undoAll();
   await menu(await between(1)); await pick("Convert to line or ornament", "Dotted line"); check((await order()).startsWith("p --- p"), "a line"); await undoAll();
@@ -119,17 +119,17 @@ try {
 
   // Scene headers.
   await page.evaluate(() => document.querySelector("#editor .manuscript").scrollIntoView({ block: "start" })); await sleep(300);
-  await menu(await between(1)); await pick("Convert to scene header");
+  await menu(await between(1)); await pick("Convert to scene");
   check((await order()).startsWith("p {} p") && await inBlock() === 2, `an empty scene header with the caret in it (${(await order()).slice(0, 20)})`);
   const hint = await page.$eval(`${M} .tb-look-scene p`, (e) => getComputedStyle(e, "::before").content); check(/Place, time/.test(hint), `it says what to write (${hint})`); await shot("5-empty-header");
   await page.keyboard.type("London, 1987"); await key("Enter"); await sleep(100);
   check((await order()).startsWith("p {London, 1987} p") && await inBlock() === 3, "Enter goes on to the text of the scene");
   await settle(); await shot("6-header");
   await page.waitForFunction(() => [...document.querySelectorAll("iframe")].some((f) => f.contentDocument?.querySelector(".lb-tb-scene")), { timeout: 60000 }).then(() => check(true, "it is in the preview of the book"), () => check(false, "it is in the preview of the book"));
-  await menu(await between(4)); await pick("Convert to scene header", "Ten years later");
+  await menu(await between(4)); await pick("Convert to scene", "Ten years later");
   check((await order()).includes("{Ten years later}"), "ready-made words");
   // From a paragraph, by the subheading menu and back.
-  await undoAll(); if (!(await page.$eval("#tb-style", (e) => e.offsetWidth))) { await page.click("#tb-text"); await sleep(300); } await caret(2, true); await page.click("#tb-style"); await sleep(250); await pick("Subheading", "Scene header");
+  await undoAll(); if (!(await page.$eval("#tb-style", (e) => e.offsetWidth))) { await page.click("#tb-text"); await sleep(300); } await caret(2, true); await page.click("#tb-style"); await sleep(250); await pick("Subheading", "Scene");
   check(/^p \{.+\} p/.test(await order()), "the subheading menu makes the paragraph a scene header");
   await page.click("#tb-style"); await sleep(250); await pick("Subheading", "Subheading 1");
   check(!(await page.$(`${M} .tb-look-scene`)) && (await page.$(`${M} > h2`)), "and a subheading again"); await undoAll();

@@ -3,7 +3,7 @@
  * verse or a subheading it holds the types of block; with a slice, gap, break, line or ornament
  * selected, all that it can become. A click converts; a click on the one that is lit opens its
  * choices (alignments, widths...), as the small triangle at its foot says; an ornament or a line
- * opens them at the first click. The lit H is a switch: only its triangle opens the types.
+ * opens them at the first click. The H is a switch: only its triangle opens the types.
  */
 import type { Editor } from "@tiptap/core";
 import { h } from "./state.js";
@@ -17,7 +17,7 @@ function draw(editor: Editor) {
   timer = 0;
   const row = document.getElementById("toolbar-block")!, scroll = document.getElementById("editor-scroll")!;
   const tools = editor.isEditable && !document.getElementById("editor")!.hidden ? rowTools(editor) : [];
-  const key = JSON.stringify(tools.map((t) => (t === "|" ? t : [t.id, t.icon, t.title, t.on, !!t.off, !!t.more])));
+  const key = JSON.stringify(tools.map((t) => (t === "|" ? t : [t.id, t.icon, t.title, t.on, !!t.off, !!t.more, t.window])));
   const carried = scalpelOn() && scalpelLoad() ? tools.find((t): t is RowTool => t !== "|" && t.on && t.id !== "scalpel") : undefined;
   scalpelTip(carried?.icon ?? "");
   if (key === shown) return;
@@ -30,17 +30,17 @@ function draw(editor: Editor) {
 }
 
 /** The part of a button around the triangle at its foot, larger than it looks: opens the choices, while the rest of the button is a switch. */
-export function triangle(title: string, open: (b: HTMLElement) => void): HTMLElement {
+function triangle(title: string, open: (b: HTMLElement) => void): HTMLElement {
   const z = h("span", { class: "tb-tri", title });
   z.addEventListener("click", (e) => { e.stopPropagation(); open(z.parentElement!); });
   return z;
 }
 
 function button(editor: Editor, t: RowTool): HTMLElement {
-  const menu = t.more && (t.on || t.menu), corner = menu || t.opens || t.below;
-  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}`, type: "button", title: t.split && menu ? "Heading: on. Click for body text; the triangle opens the types." : t.on && menu ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": t.below ? "dialog" : corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>` });
+  const menu = t.more && (t.on || t.menu || t.split), corner = menu || t.opens || t.below;
+  const b = h("button", { id: `bk-${t.id}`, class: `tb${t.on ? " on" : ""}${corner ? " has-more" : ""}`, type: "button", title: t.on && menu && !t.split ? `${t.title}: click for its choices` : t.title, "aria-label": t.title, "aria-pressed": String(t.on), "aria-haspopup": t.below ? "dialog" : corner ? "menu" : null, disabled: !!t.off, html: `<span class="tb-i">${t.icon}</span>${t.window === undefined ? "" : `<span class="bk-window">${t.window}</span>`}` });
   b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the editor's selection
-  if (t.split && menu) b.append(triangle(`${t.title}: types`, () => open()));
+  if (t.split && menu) b.append(triangle("Types of heading", () => open()));
   const open = () => { const r = b.getBoundingClientRect(); popupMenu(t.more!, { x: r.left, y: r.bottom + 4 }, () => { b.classList.remove("open"); updateBlockBar(editor); }); b.classList.add("open"); };
   b.addEventListener("click", () => {
     if (menu && !t.split) { open(); return; }

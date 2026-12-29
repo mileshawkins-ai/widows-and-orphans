@@ -45,7 +45,7 @@ try {
   await page.click("#editor .manuscript > p:nth-of-type(2)"); await sleep(200);
   await page.click("#tb-insert"); await sleep(300); await (await item("Block")).hover(); await sleep(400);
   const kinds = await page.$$eval('.smenu[data-level="1"] .smenu-item .smenu-label', (l) => l.map((e) => e.textContent.trim()));
-  check(kinds.join() === "Text block,Callout,Inset,Alignment block,Written note,Text conversation,Scene header,Block quotation,Verse", `Insert has the block types (${kinds.join(", ")})`);
+  check(kinds.join() === "Text block,Callout,Inset,Alignment block,Written note,Text conversation,Scene,Block quotation,Verse", `Insert has the block types (${kinds.join(", ")})`);
   check(await page.$$eval('.smenu[data-level="1"] .smenu-item', (l) => l.slice(0, 6).every((e) => !e.querySelector(".smenu-note")?.textContent && e.title.length > 15)), "with nothing in grey, and an explanation when the pointer rests on one");
   await shot("1-insert-menu"); await esc();
   await insert("Text conversation");

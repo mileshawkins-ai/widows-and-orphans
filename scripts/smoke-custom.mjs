@@ -85,7 +85,7 @@ try {
   await star(".manuscript > blockquote"); await choose2("Typeface", "Italic"); await choose2("Rule", "At the side"); await shot("4-quotation"); await esc(); await settle();
   check(await inBook("blockquote[class*=lb-own-quote]", "fontStyle") === "italic" && await inBook("blockquote[class*=lb-own-quote]", "borderLeftStyle") === "solid" && await page.$eval(".manuscript > blockquote", (e) => getComputedStyle(e).fontStyle) === "italic", "a quotation can be italic with a rule at its side, in the editor and in print");
   await setDoc(9); await page.keyboard.press("Enter"); await page.keyboard.type("Of tides"); await sleep(200);
-  await page.evaluate(() => 0); await page.click("#tb-subheading").catch(() => {}); await sleep(400); await esc();
+  await page.evaluate(() => 0); await page.click("#tb-textblock"); await sleep(350); await page.click("#bk-heading"); await sleep(400); await esc();
   if (await page.$(".manuscript > h2")) { await star(".manuscript > h2"); await choose2("Lettering", "Spaced capitals"); await choose2("Rule", "Below"); await shot("5-subheading"); await esc(); await settle();
     check(await inBook("h2.lb-h2", "textTransform") === "uppercase" && await inBook("h2.lb-h2", "borderBottomStyle") === "solid", "a subheading can have lettering and a rule of its own"); } else check(false, "a subheading for the test");
 
