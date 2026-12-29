@@ -151,7 +151,7 @@ try {
   check(looks.join() === "grey,red,red,grey", `the asterisk of the bar has the grey of the name, red under the pointer and while its panel is open (${looks.join()})`);
 
   const edges = await ev(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r(".editor-scroll > .sheet:not(.ed-peek)"), i = r("#ed-above .sb-kind-ico"); return { name: r("#ed-above .sb-type-name").left - p.left, star: r("#sb-custom svg").right - p.right, out: i.right <= p.left && i.bottom <= p.top, room: i.left - r(".editor-scroll").left }; });
-  check(Math.abs(edges.name) < 1 && Math.abs(edges.star) < 1 && edges.out && edges.room > 6, `the name begins at the left edge of the page, its icon stands in the corner outside it, the asterisk ends at the right edge (${JSON.stringify(edges)})`);
+  check(Math.abs(edges.name - 12.3) < 1 && Math.abs(edges.star) < 1 && edges.out && edges.room > 6, `the name begins one letter in from the left edge of the page, its icon stands in the corner outside it, the asterisk ends at the right edge (${JSON.stringify(edges)})`);
 
   // ---- another type: moves to its place, keeps the words, and can be undone
   await open(ch); const words = await page.$eval("#editor .manuscript > p:nth-of-type(3)", (e) => e.textContent), before = (await rows()).map((r) => r.id).join();

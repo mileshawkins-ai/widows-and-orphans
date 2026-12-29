@@ -1444,8 +1444,8 @@ dialog.confirm p { margin: 0 0 14px; color: var(--muted); }
 }
 .sb-first > :last-child { justify-self: end; }
 .sb-end { display: inline-flex; align-items: center; gap: 2px; }
-/* The name begins at the left edge of the page, its icon stands out in the corner beside it; the asterisk ends at the right edge. */
-.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 3.6px; margin-left: -31px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.48em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
+/* The name begins one letter in from the left edge of the page, its icon stands out in the corner beside it; the asterisk ends at the right edge. */
+.sb-type { justify-self: start; display: inline-flex; align-items: center; gap: 16.3px; margin-left: -31px; font: 400 10.5px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.48em; text-transform: uppercase; color: #9a9384; white-space: nowrap; }
 button.sb-kind-ico { cursor: pointer; } .sb-kind-behind { stroke: #cfc8ba; }
 button.sb-kind-ico:is(:hover, :focus-visible, .open) { & .sb-kind-front { stroke: #4c9bff; } & .sb-kind-lines { visibility: hidden; } }
 button.sb-kind-ico:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
