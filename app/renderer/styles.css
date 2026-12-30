@@ -747,7 +747,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock::before, .manuscript .tblock::after { content: ""; position: absolute; top: calc(anchor(--blk top) - 2px); bottom: calc(anchor(--blk bottom) - 2px); width: 5px; border: 1px solid var(--tb-line); pointer-events: none; }
 .manuscript .tblock::before { left: -11px; border-right: 0; }
 .manuscript .tblock::after { right: -11px; border-left: 0; }
-.manuscript .tblock:hover { --tb-line: #c9c4ba; }
+.manuscript .tblock:is(:hover, .tb-hidden) { --tb-line: #c9c4ba; }
 .manuscript .tblock.tb-active { --tb-line: #4c9bff; }
 .manuscript .tblock .tb-label { position: absolute; right: calc(100% + 16px); top: calc(anchor(--blk top) + 24px); width: 74px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font: 9.5px/1.15 "Segoe UI", system-ui, sans-serif; text-align: right; color: #4c9bff; opacity: 0; white-space: nowrap; pointer-events: none; text-indent: 0; font-style: normal; font-weight: 400; letter-spacing: 0; }
 .manuscript .tblock.tb-active .tb-label { pointer-events: auto; }
@@ -758,7 +758,7 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock .tb-label svg { display: block; width: 13px; height: 11px; }
 .manuscript .tblock:hover .tb-label { opacity: 1; color: #a39b8b; }
 .manuscript .tblock.tb-active .tb-label { opacity: 1; color: #4c9bff; }
-.manuscript .tblock .tb-star, .manuscript .tblock .tb-eye { position: absolute; right: -30px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #c9c4ba; font: 13px/18px "Segoe UI", system-ui, sans-serif; text-indent: 0; cursor: pointer; opacity: 0; display: grid; place-items: center; }
+.manuscript .tblock .tb-star { position: absolute; right: -30px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #c9c4ba; font: 13px/18px "Segoe UI", system-ui, sans-serif; text-indent: 0; cursor: pointer; opacity: 0; display: grid; place-items: center; }
 /* The type of block: a small pair of the block's own brackets in the margin, left of the block and
    level with its top. What is changed on the block is written below it (.tb-label). */
 .manuscript .tblock .tb-type { position: absolute; left: -37px; top: calc(anchor(--blk top) - 2px); width: 22px; height: 22px; padding: 0; border: 0; background: #fff; color: #a39b8b; z-index: 1; cursor: pointer; opacity: 0; display: grid; place-items: center; }
@@ -766,15 +766,13 @@ body.zen .toolbar:hover, body.zen .toolbar:focus-within { opacity: 1; }
 .manuscript .tblock .tb-type::before { left: 0; border-right: 0; }
 .manuscript .tblock .tb-type::after { right: 0; border-left: 0; }
 .manuscript .tblock .tb-type svg { display: block; width: 13px; height: 13px; }
-.manuscript .tblock:hover .tb-type, body.show-marks .manuscript .tblock .tb-type { opacity: 1; }
+.manuscript .tblock:is(:hover, .tb-hidden) .tb-type, body.show-marks .manuscript .tblock .tb-type { opacity: 1; }
 .manuscript .tblock.tb-active .tb-type { opacity: 1; color: #4b5563; }
 .manuscript .tblock .tb-type:hover { background: #eaf3ff; }
 .manuscript .tblock .tb-star { top: calc(anchor(--blk top) - 7px); }
-/* At the foot of the right bracket, always light grey. */
-.manuscript .tblock .tb-eye { bottom: calc(anchor(--blk bottom) - 5px); }
-.manuscript .tblock:hover .tb-star, .manuscript .tblock:hover .tb-eye, .manuscript .tblock.tb-hidden .tb-eye { opacity: 1; }
-.manuscript .tblock.tb-active .tb-star, .manuscript .tblock.tb-active .tb-eye { opacity: 1; }
-.manuscript .tblock .tb-star:hover, .manuscript .tblock .tb-eye:hover { background: #eaf3ff; }
+/* A hidden block keeps its brackets, type and asterisk in sight: it has to be found again, and its menu is what shows it. */
+.manuscript .tblock:is(:hover, .tb-active, .tb-hidden) .tb-star { opacity: 1; }
+.manuscript .tblock .tb-star:hover { background: #eaf3ff; }
 .manuscript .tblock.tb-hidden .tb-body { opacity: 0.4; }
 .manuscript .tblock[data-align="left"] .tb-body > * { text-align: left !important; }
 .manuscript .tblock[data-align="center"] .tb-body > * { text-align: center !important; text-indent: 0; }

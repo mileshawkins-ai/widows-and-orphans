@@ -11,7 +11,6 @@ import { customFoot, customHead, fitTitle, fitTitles, kindAt, lookChoices, objec
 import { blockStyles, ownFor, ownKey, ownKind, type BlockStyles } from "../../src/themes/block-styles.js";
 import { figureMenu, figureStyleItems } from "./figure.js";
 import { COPY_KEY, makeBlockDraggable } from "./tool-drag.js";
-import { EYE, EYE_OFF } from "../../src/render/eye-icons.js";
 import { levelIcon, THIN, ICONS } from "./icons.js";
 import { Editor, Extension, Node } from "@tiptap/core";
 import { NodeRange, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
@@ -200,7 +199,7 @@ function marginLabel(n: PMNode): string {
   const fx = (key: string, html: string, name = html) => `<span class="tb-l tb-fx" data-fx="${key}"><button type="button" class="tb-fx-rm" data-rm="${key}" title="Remove ${esc(name.toLowerCase())}" aria-label="Remove ${esc(name.toLowerCase())}">${MINUS}</button><span>${html}</span></span>`;
   const lines: string[] = [];
   if (a.field) lines.push(`<span class="tb-l tb-field">${BOOK_FIELD_NAMES[a.field as BookField]}</span>`);
-  if (a.hidden) lines.push(`<span class="tb-l tb-draft">Draft</span>`);
+  if (a.hidden) lines.push(fx("hidden", "Draft").replace("tb-fx", "tb-fx tb-draft").replace(/Remove draft/g, "Put it back into the book"));
   if (a.align) lines.push(fx("align", `<span class="tb-l-ico" title="${ALIGN_NAME[a.align]}">${alignIcon(a.align)}</span>`, "alignment"));
   if ((a.indent || a.indentRight) && t !== "inset") lines.push(fx("indent", "Indent"));
   if (a.spaceAbove || a.spaceBelow) lines.push(fx("space", "Space"));
@@ -212,6 +211,7 @@ function marginLabel(n: PMNode): string {
 }
 /** What the minus beside an effect resets. */
 const FX_RESET: Record<string, Record<string, unknown>> = {
+  hidden: { hidden: false },
   align: { align: null }, indent: { indent: 0, indentRight: 0 }, space: { spaceAbove: 0, spaceBelow: 0 },
   own: { own: null }, firstIndent: { firstIndent: null }, dropCap: { dropCap: null }, smallCaps: { smallCaps: null },
 };
@@ -252,7 +252,6 @@ export const TextBlockNode = Node.create({
       const star = h("button", { class: "tb-star", type: "button", contenteditable: "false", title: "Block customisations", "aria-label": "Block customisations", html: STAR });
       // Left of the block, level with its top: what type of block it is, and a click to change it.
       const type = h("button", { class: "tb-type", type: "button", contenteditable: "false", "aria-haspopup": "menu" });
-      const eye = h("button", { class: "tb-eye", type: "button", contenteditable: "false" });
       // The space above and below, when set: light corner marks, and a grip to drag it taller or shorter.
       const spacer = (k: "spaceAbove" | "spaceBelow") => {
         const grip = h("span", { class: "tb-spacer-grip", title: `Drag to change the space ${k === "spaceAbove" ? "above" : "below"}`, html: `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M3.8 3.7 6 1.5l2.2 2.2M3.8 8.3 6 10.5l2.2-2.2"/></svg>` });
@@ -310,9 +309,9 @@ export const TextBlockNode = Node.create({
         return b;
       };
       const addAbove = adder("spaceAbove"), addBelow = adder("spaceBelow");
-      const dom = h("div", { class: "tblock" }, label, type, star, eye, above, below, addAbove, addBelow, body);
+      const dom = h("div", { class: "tblock" }, label, type, star, above, below, addAbove, addBelow, body);
       const pos = () => (typeof getPos === "function" ? getPos() : undefined);
-      for (const b of [star, eye, type]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      for (const b of [star, type]) b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
       // The label: a minus takes one effect off.
       label.addEventListener("mousedown", (e) => { if ((e.target as HTMLElement).closest("button")) { e.preventDefault(); e.stopPropagation(); } });
       label.addEventListener("click", (e) => {
@@ -337,11 +336,6 @@ export const TextBlockNode = Node.create({
         if (p === undefined) return;
         const r = star.getBoundingClientRect();
         popupMenu(() => customItems(editor, p), { x: r.right + 4, y: r.top });
-      });
-      eye.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const p = pos();
-        if (p !== undefined) setBlockAttrs(editor, p, { hidden: !editor.state.doc.nodeAt(p)?.attrs.hidden });
       });
       const apply = (n: PMNode) => {
         const a = n.attrs;
@@ -374,16 +368,13 @@ export const TextBlockNode = Node.create({
         type.dataset.type = now.id;
         type.title = `${now.name}: click to change the type of block`;
         type.setAttribute("aria-label", type.title);
-        eye.innerHTML = a.hidden ? EYE_OFF : EYE;
-        eye.title = a.hidden ? "Draft content (hidden): kept here, but left out of the book. Click to put it back." : "Turn this block into a draft: kept here, but left out of the book";
-        eye.setAttribute("aria-label", eye.title);
       };
       apply(node);
       return {
         dom,
         contentDOM: body,
         update: (n: PMNode) => { if (n.type.name !== TB) return false; apply(n); return true; },
-        stopEvent: (e: Event) => [star, eye, type, above, below, addAbove, addBelow].some((x) => x.contains(e.target as globalThis.Node)) || !!(e.target as HTMLElement).closest?.(".tb-label button"),
+        stopEvent: (e: Event) => [star, type, above, below, addAbove, addBelow].some((x) => x.contains(e.target as globalThis.Node)) || !!(e.target as HTMLElement).closest?.(".tb-label button"),
         ignoreMutation: (m: MutationRecord | { type: "selection"; target: globalThis.Node }) => m.type !== "selection" && !body.contains(m.target),
       };
     };
@@ -1350,7 +1341,9 @@ export function customItems(editor: Editor, pos: number, part = false): Item[] {
   const head = customHead(editor, pos), rest = [...more, ...(more.length ? [SEP] : [])];
   // What sort of line it is comes before how it is drawn.
   const first = n.type.name === "divider" ? 2 : head.length;
-  const all = [...head.slice(0, first), ...rest, ...head.slice(first)];
+  // Hiding a block is the first thing its asterisk offers: there is no eye beside it.
+  const draft = part ? undefined : rest.find((x) => x.label === DRAFT);
+  const all = [...(draft ? [draft, SEP] : []), ...head.slice(0, first), ...rest.filter((x) => x !== draft), ...head.slice(first)];
   return part ? all.slice(0, all.at(-1)?.sep ? -1 : undefined) : [...all, ...customFoot(editor, pos)];
 }
 /** The same in the right-click menu: the look as one entry, then the style as a whole. */

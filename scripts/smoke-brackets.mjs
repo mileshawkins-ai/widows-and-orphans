@@ -71,11 +71,21 @@ try {
   await page.click(".tblock .tb-type"); await sleep(300); await (await item("Text block")).click(); await sleep(300); await esc();
   await page.click(".tblock p"); await press(); check((await outline())[1] === start[1], "clicked again, the block is body text again");
 
-  // ---- a block of one line: the asterisk, the eye and the type icon keep out of each other's way
+  // ---- a block of one line: the asterisk and the type icon keep out of each other's way, and there is no eye
   await setDoc(2); await press(); await sleep(200);
-  const one = await page.evaluate(() => { const q = (s) => document.querySelector(".tblock" + s).getBoundingClientRect(), b = q(""), st = q(" .tb-star svg"), ey = q(" .tb-eye svg"), ty = q(" .tb-type"), pg = document.querySelector("#editor").parentElement.getBoundingClientRect(); return { h: Math.round(b.height), gap: Math.round(ey.top - st.bottom), foot: Math.round(ey.bottom - (b.bottom + 2)), beside: ey.left > b.right + 11, room: Math.round(ty.left - pg.left), eye: getComputedStyle(document.querySelector(".tb-eye")).color }; });
-  check(one.h < 45 && one.gap >= 0 && Math.abs(one.foot) <= 4 && one.beside && one.room > 4 && one.eye === "rgb(201, 196, 186)", `on one line the light grey eye stands at the foot of the ], clear of the asterisk, and the type icon is on the page (${JSON.stringify(one)})`); await shot("2b-one-line");
-  await page.click(".tblock .tb-type"); await sleep(300); await (await item("Written note")).click(); await sleep(300); await esc(); await shot("2c-one-line-note"); await undo(2); if ((await outline()).join() !== start.join()) await undo(1);
+  const one = await page.evaluate(() => { const q = (s) => document.querySelector(".tblock" + s).getBoundingClientRect(), b = q(""), ty = q(" .tb-type"), pg = document.querySelector("#editor").parentElement.getBoundingClientRect(); return { h: Math.round(b.height), beside: q(" .tb-star svg").left > b.right + 11, room: Math.round(ty.left - pg.left), eyes: document.querySelectorAll(".tb-eye").length }; });
+  check(one.h < 45 && one.beside && one.room > 4 && !one.eyes, `on one line the asterisk stands beside the ], the type icon is on the page, and there is no eye (${JSON.stringify(one)})`); await shot("2b-one-line");
+  // Hiding is the first choice under the asterisk; a hidden block says so, keeps its asterisk in sight, and comes back from there or with the minus.
+  const seen = () => page.evaluate(() => { const b = document.querySelector(".tblock"), o = (s) => { const e = b.querySelector(s); return e ? getComputedStyle(e).opacity : null; }; return { hidden: b.classList.contains("tb-hidden"), text: o(".tb-body"), star: o(".tb-star"), label: o(".tb-label"), says: b.querySelector(".tb-draft")?.textContent.trim() ?? "" }; });
+  const openStar = async () => { await page.hover(".tblock"); await page.click(".tblock .tb-star"); await sleep(300); };
+  await openStar(); const first = (await labels())[0]; await (await item("Draft content")).hover(); await shot("2d-asterisk-menu"); await (await item("Draft content")).click(); await sleep(300); await esc();
+  await page.click(".manuscript > p:last-of-type"); await page.mouse.move(5, 500); await page.$eval(".tblock", (e) => e.scrollIntoView({ block: "center" })); await sleep(400); const gone = await seen(); await shot("2e-hidden-block");
+  check(first === "Draft content (hidden)" && gone.hidden && gone.text === "0.4" && gone.star === "1" && gone.label === "1" && gone.says === "Draft", `a block is hidden from its asterisk, and stays recognisable (${first}, ${JSON.stringify(gone)})`);
+  await openStar(); const tick = await page.$eval('.smenu[data-level="0"] .smenu-item .smenu-check', (e) => e.textContent); await shot("2f-hidden-menu"); await (await item("Draft content")).click(); await sleep(300); await esc(); const back = await seen();
+  check(tick === "\u2713" && !back.hidden && !back.says, `the same choice, ticked, shows it again (${JSON.stringify(back)})`);
+  await openStar(); await (await item("Draft content")).click(); await sleep(300); await esc(); await page.click(".tblock p"); await sleep(200); await shot("2g-hidden-active"); await page.click(".tblock .tb-draft button"); await sleep(300);
+  check(!(await seen()).hidden, "and so does the minus beside the word Draft");
+  await page.click(".tblock .tb-type"); await sleep(300); await (await item("Written note")).click(); await sleep(300); await esc(); await shot("2c-one-line-note"); for (let k = 0; k < 9 && (await outline()).join() !== start.join(); k++) await undo(1);
   check((await outline()).join() === start.join(), "and Undo puts it back");
 
   // ---- selected text

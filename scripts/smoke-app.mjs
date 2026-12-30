@@ -729,11 +729,11 @@ try {
     // Hide it: gone from the preview, still in the editor.
     done = nextLayout();
     await page.hover("#editor .tblock"); await sleep(150);
-    await page.click("#editor .tblock .tb-eye");
+    await page.click("#editor .tblock .tb-star"); await sleep(250); await item("Draft content");
     await done; await idle(); await sleep(300);
-    check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock") === null) && await page.$("#editor .tblock.tb-hidden"), `a hidden text block stays in the editor but leaves the preview (${await (await pf()).evaluate(() => document.querySelectorAll(".lb-tblock").length)} in preview, ${await page.$$eval("#editor .tblock", (b) => b.map((x) => x.className).join("; "))}, x: ${await page.$eval(".ed-close-x", (x) => x.hidden + " " + x.style.left + "," + x.style.top)}, eye: ${JSON.stringify(await (await page.$("#editor .tblock .tb-eye"))?.boundingBox())})`);
+    check(await (await pf()).evaluate(() => document.querySelector(".lb-tblock") === null) && await page.$("#editor .tblock.tb-hidden"), `a hidden text block stays in the editor but leaves the preview (${await (await pf()).evaluate(() => document.querySelectorAll(".lb-tblock").length)} in preview, ${await page.$$eval("#editor .tblock", (b) => b.map((x) => x.className).join("; "))}, x: ${await page.$eval(".ed-close-x", (x) => x.hidden + " " + x.style.left + "," + x.style.top)})`);
     await shot("10c-text-block-hidden");
-    await page.click("#editor .tblock .tb-eye"); await sleep(200);
+    await page.click("#editor .tblock .tb-star"); await sleep(250); await item("Draft content"); await sleep(200);
     // Ctrl+T again takes the block away.
     await page.mouse.click(tbb.x + 30, tbb.y + 6); await sleep(150);
     await page.keyboard.down("Control"); await page.keyboard.press("t"); await page.keyboard.up("Control"); await sleep(250);
