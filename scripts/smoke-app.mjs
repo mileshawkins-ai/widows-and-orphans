@@ -521,7 +521,7 @@ try {
   done = nextLayout();
   await page.click('#view [data-view="spread"]');
   await done; await idle();
-  check(await page.$('#view [data-view="spread"][aria-selected="true"]') && await blue() === "spread", `one click goes from the ebook to two pages (${await blue()})`);
+  check(await page.$('#view [data-view="spread"][aria-selected="true"]') && await blue() === "spread" && await page.$("#view .mid:not(.sel)"), `one click goes from the ebook to two pages, with a blue box around them and a grey line between (${await blue()})`);
   await page.click('#view [data-view="single"]'); await sleep(500);
   check(await page.$('#view [data-view="single"][aria-selected="true"]') && await blue() === "single", `with one page that page has a blue outline, the empty one beside it does not (${await blue()})`);
   await shot("4b-page-button-single");

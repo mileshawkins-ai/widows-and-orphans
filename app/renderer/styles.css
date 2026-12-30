@@ -1378,11 +1378,11 @@ body.show-chars .manuscript p::after, body.show-chars .manuscript h2::after, bod
 :is(.tb-star, .sp-star, .blk-star, .ed-star):is(:hover, :focus-visible) svg { fill: #a4482f; }
 
 /* Above the preview: ebook, one page and two pages on one rounded ground. The chosen one lies on white, and the outline of
-   what is shown is blue: the screen of the e-reader, the one page (not the empty one beside it), or both pages. */
+   what is shown is blue: the screen of the e-reader, the one page (not the empty one beside it), or the box around both pages (not the line between them). */
 .view-modes { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 2px; border: 1px solid var(--line-soft); border-radius: 15px; background: #f4f1eb; }
 .view-modes button { display: grid; place-items: center; width: 32px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none; color: #8d8677; cursor: pointer; } .view-modes svg { display: block; }
 .view-modes button:hover { color: #6f6758; } .view-modes .sel { fill: #fff; } .view-modes .pg { fill: var(--paper, #fff); }
-.view-modes button[aria-selected="true"] { background: #fff; color: #6f6758; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); } .view-modes [aria-selected="true"] .sel { stroke: #4c9bff; }
+.view-modes button[aria-selected="true"] { background: #fff; color: #6f6758; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); } .view-modes [aria-selected="true"] .sel { stroke: #4c9bff; } .view-modes .mid { stroke: #8d8677; }
 .view-modes button:focus-visible { outline: 2px solid #4c9bff; outline-offset: 1px; }
 /* Icons that show a mode: grey, with light blue on the part that says which one is chosen */
 #view-group .view-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 34px; height: 26px; padding: 0 9px; white-space: nowrap; }
